@@ -6,3 +6,7 @@ run/
 *.pdb
 *.map
 *.log
+.idea/
+.vscode/
+*.py
+.run-data/
