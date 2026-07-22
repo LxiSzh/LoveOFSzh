@@ -1,7 +1,0 @@
-Java Launcher: C:\Program Files\Zulu\zulu-17\bin\java.exe
-Arguments: '--inJar, D:\LX\Ms\Workspace\LoveOFSzh\build\fg_cache\net\minecraftforge\forge\1.20.1-47.4.18\forge-1.20.1-47.4.18-injected.jar, --outJar, D:\LX\Ms\Workspace\LoveOFSzh\build\fg_cache\net\minecraftforge\forge\1.20.1-47.4.18_mapped_official_1.20.1\forge-1.20.1-47.4.18_mapped_official_1.20.1.jar, --logFile, accesstransform.log, --atFile, D:\LX\Ms\Workspace\LoveOFSzh\src\main\resources\META-INF\accesstransformer.cfg, --atFile, D:\LX\Ms\Workspace\LoveOFSzh\build\_atJar_5\parent_at.cfg'
-Classpath:
- - C:\Users\31704\.gradle\caches\forge_gradle\maven_downloader\net\minecraftforge\accesstransformers\8.2.14\accesstransformers-8.2.14-fatjar.jar
-Working directory: D:\LX\Ms\Workspace\LoveOFSzh\build\_atJar_5
-Main class: net.minecraftforge.accesstransformer.TransformerProcessor
-====================================

@@ -1,6 +1,0 @@
-JVM:         C:\Program Files\Zulu\zulu-17\bin\java.exe
-JVM Args:    
-Run Args:    "--inJar", "D:\LX\Ms\Workspace\LoveOFSzh\build\fg_cache\mcp\1.20.1-20230612.114412\joined\d493b8d3b57c0283a5a28e250e9c634966292d66\rename\output.jar", "--outJar", "D:\LX\Ms\Workspace\LoveOFSzh\build\fg_cache\mcp\1.20.1-20230612.114412\joined\d493b8d3b57c0283a5a28e250e9c634966292d66\AccessTransformer\output.jar", "--atFile", "D:\LX\Ms\Workspace\LoveOFSzh\src\main\resources\META-INF\accesstransformer.cfg", "--atFile", "C:\Users\31704\AppData\Local\Temp\FG_ats_2601933080559928237.cfg"
-Classpath:   C:\Users\31704\.gradle\caches\forge_gradle\maven_downloader\net\minecraftforge\accesstransformers\8.2.14\accesstransformers-8.2.14-fatjar.jar
-Working Dir: D:\LX\Ms\Workspace\LoveOFSzh\build\fg_cache\mcp\1.20.1-20230612.114412\joined\d493b8d3b57c0283a5a28e250e9c634966292d66\AccessTransformer
-Main Class:  net.minecraftforge.accesstransformer.TransformerProcessor

@@ -1,0 +1,8 @@
+﻿.gradle/
+bin/
+build/
+run/
+.trae/
+*.pdb
+*.map
+*.log
