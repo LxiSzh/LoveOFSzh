@@ -1,0 +1,10 @@
+{
+  "parent": "item/handheld",
+  "textures": {
+    "layer0": "loveofszh:item/loveofszh"
+  },
+  "loader": "loveofszh:cosmic",
+  "cosmic": {
+    "mask": "loveofszh:item/loveofszh_mask"
+  }
+}

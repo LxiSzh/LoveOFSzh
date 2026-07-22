@@ -1,0 +1,9 @@
+JVM:         C:\Program Files\Zulu\zulu-17\bin\java.exe
+JVM Args:    
+Run Args:    "--strip", "--input", "D:\LX\Ms\Workspace\LoveOFSzh\build\fg_cache\mcp\1.20.1-20230612.114412\joined\d493b8d3b57c0283a5a28e250e9c634966292d66\AccessTransformer\output.jar", "--output", "D:\LX\Ms\Workspace\LoveOFSzh\build\fg_cache\mcp\1.20.1-20230612.114412\joined\d493b8d3b57c0283a5a28e250e9c634966292d66\SideStripper\output.jar", "--data", "D:\LX\Ms\Workspace\LoveOFSzh\build\fg_cache\mcp\1.20.1-20230612.114412\joined\d493b8d3b57c0283a5a28e250e9c634966292d66\SideStripper\string_data.sas"
+Classpath:   C:\Users\31704\.gradle\caches\forge_gradle\maven_downloader\net\minecraftforge\mergetool\1.2.5\mergetool-1.2.5-fatjar.jar
+Working Dir: D:\LX\Ms\Workspace\LoveOFSzh\build\fg_cache\mcp\1.20.1-20230612.114412\joined\d493b8d3b57c0283a5a28e250e9c634966292d66\SideStripper
+Main Class:  net.minecraftforge.mergetool.ConsoleMerger
+Input:  D:\LX\Ms\Workspace\LoveOFSzh\build\fg_cache\mcp\1.20.1-20230612.114412\joined\d493b8d3b57c0283a5a28e250e9c634966292d66\AccessTransformer\output.jar
+Output: D:\LX\Ms\Workspace\LoveOFSzh\build\fg_cache\mcp\1.20.1-20230612.114412\joined\d493b8d3b57c0283a5a28e250e9c634966292d66\SideStripper\output.jar
+Data:   D:\LX\Ms\Workspace\LoveOFSzh\build\fg_cache\mcp\1.20.1-20230612.114412\joined\d493b8d3b57c0283a5a28e250e9c634966292d66\SideStripper\string_data.sas

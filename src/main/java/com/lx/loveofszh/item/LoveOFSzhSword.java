@@ -1,0 +1,607 @@
+package com.lx.loveofszh.item;
+import com.lx.loveofszh.ReClasses.Client.ClientGodPlayer;
+import com.lx.loveofszh.ReClasses.Server.ServerGodPlayer;
+import com.lx.loveofszh.init.LOSItems;
+import com.lx.loveofszh.init.LOSSounds;
+import com.lx.loveofszh.service.TransformService;
+import com.lx.loveofszh.util.UseAnimExtension;
+import com.lx.loveofszh.util.Util;
+import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.util.AbortableIterationConsumer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResultHolder;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Rarity;
+import net.minecraft.world.item.UseAnim;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.entity.*;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.client.event.ViewportEvent;
+import net.minecraftforge.client.extensions.common.IClientItemExtensions;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
+import sun.misc.Unsafe;
+import java.lang.reflect.Field;
+import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
+public class LoveOFSzhSword extends Item {
+    public static String UUID = Minecraft.getInstance().player != null ? Minecraft.getInstance().player.getUUID().toString() : null;
+    public static boolean FuckRender = false;
+    public static boolean AntiUnarm = false;
+    public static final Set<UUID> BANNED_ENTITIES = ConcurrentHashMap.newKeySet();
+    public static final Set<EntityType<?>> BANNED_ENTITY_TYPES = ConcurrentHashMap.newKeySet();
+    private static final Set<Integer> pendingAttackTargets = ConcurrentHashMap.newKeySet();
+    private static final Set<EntityType<?>> pendingAttackTypes = ConcurrentHashMap.newKeySet();
+    private static boolean leftClickHandled = false;
+    private static Unsafe UNSAFE;
+    private static final Random RANDOM = new Random();
+    private static int toggleModeState = 0;
+    private static volatile long TYPE_OFFSET = -1L;
+    public static volatile ReplaceMode currentReplaceMode = ReplaceMode.KLASS_POINTER;
+    private static final Map<Object, Object> VTABLE_BACKUP = new ConcurrentHashMap<>();
+    static {
+        try {
+            UNSAFE = com.lx.loveofszh.service.Helper.getUnsafeInstance();
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+    }
+    public enum ReplaceMode {
+        KLASS_POINTER("KlassPointer", "改写对象 header 的 klass pointer（默认，当前实现）"),
+        INSTANCE_KLASS_METHODS("InstanceKlassMethods", "覆写 InstanceKlass._methods 数组（native，类级影响所有实例）"),
+        VTABLE_POINTER("VtablePointer", "覆写对象 vtable 指针（对象级方法分派）"),
+        METHOD_ENTRY("MethodEntry", "覆写 Method* 的 _from_interpreted_entry/_from_compiled_entry（native，JIT 层劫持）"),
+        CONSTANT_POOL("ConstantPool", "修改 ConstantPool 让方法引用重定向"),
+        JNI_HOOK("JniHook", "JNI 层方法分派 hook（native，JVM 内部拦截）"),
+        BYTECODE_REWRITE("BytecodeRewrite", "运行时字节码重写（ASM + Instrumentation）"),
+        ITABLE("Itable", "ITable 覆写（native，接口方法分派）");
+        public final String id;
+        public final String desc;
+        ReplaceMode(String id, String desc) { this.id = id; this.desc = desc; }
+        public static ReplaceMode byId(String id) {
+            if (id == null) return null;
+            for (ReplaceMode m : values()) if (m.id.equalsIgnoreCase(id)) return m;
+            return null;
+        }
+    }
+    public LoveOFSzhSword() {
+        super(new Properties().stacksTo(1).rarity(Rarity.COMMON));
+    }
+    @SubscribeEvent
+    public static void onComputeFov(ViewportEvent.ComputeFov event) {
+        if (Minecraft.getInstance().player != null &&
+                Minecraft.getInstance().player.getInventory().contains(new ItemStack(LOSItems.LOVEOFSZH.get()))) {
+            event.setFOV(91.0);
+        }
+    }
+    @Override
+    public @NotNull UseAnim getUseAnimation(ItemStack itemstack) {
+        return UseAnim.BLOCK;
+    }
+    @Override
+    public int getUseDuration(@NotNull ItemStack itemstack) {
+        return 9178;
+    }
+    @Override
+    public @NotNull InteractionResultHolder<ItemStack> use(@NotNull Level world, @NotNull Player entity, @NotNull InteractionHand hand) {
+        InteractionResultHolder<ItemStack> ar = super.use(world, entity, hand);
+        playRandomRightClickSound(entity);
+        entity.startUsingItem(hand);
+        return ar;
+    }
+    @Override
+    public boolean onEntitySwing(ItemStack stack, LivingEntity entity) {
+        if (entity instanceof Player player) {
+            if (!player.level().isClientSide) {
+                collectNearbyTargets(player);
+                player.level().playSound(null, player.getX(), player.getY(), player.getZ(),
+                        LOSSounds.TITANSWING.get(), player.getSoundSource(), 1.0F, 1.0F);
+            }
+            if (player.isShiftKeyDown()) {
+                toggleMode(player);
+            }
+            if (player.level().isClientSide && !leftClickHandled) {
+                Entity crosshair = getCrosshairEntity(player);
+                if (crosshair != null) {
+                    playRandomLeftClickSound(player);
+                    Util.addDeathAnim(crosshair);
+                    Util.Attack(crosshair);
+                    BANNED_ENTITIES.add(crosshair.getUUID());
+                    BANNED_ENTITY_TYPES.add(crosshair.getType());
+                }
+            }
+            leftClickHandled = false;
+        }
+        return super.onEntitySwing(stack, entity);
+    }
+    @Override
+    public boolean onLeftClickEntity(ItemStack stack, Player player, Entity entity) {
+        leftClickHandled = true;
+        playRandomLeftClickSound(player);
+        if (entity instanceof LivingEntity) {
+            Util.addDeathAnim(entity);
+            Util.Attack(entity);
+            Util.spawnRainbowLightning(player.level(), entity.position());
+        }
+        if (player.isShiftKeyDown()) {
+            replaceEntityGetterPlayerOnly(entity.level(), player);
+            Util.entityIsolation(player);
+        }
+        BANNED_ENTITIES.add(entity.getUUID());
+        BANNED_ENTITY_TYPES.add(entity.getType());
+        return true;
+    }
+    @Override
+    public boolean onDroppedByPlayer(ItemStack itemstack, Player entity) {
+        entity.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(this));
+        return false;
+    }
+    @Override
+    public void inventoryTick(ItemStack itemStack, Level level, Entity entity, int p_41407_, boolean p_41408_) {
+        if (!(entity instanceof Player player)) return;
+        try {
+            if (entity instanceof LocalPlayer)
+                replaceClass(entity, ClientGodPlayer.class);
+            if (entity instanceof ServerPlayer)
+                replaceClass(entity, ServerGodPlayer.class);
+        } catch (Exception ignored) {}
+        try {
+            Util.Def(player);
+        } catch (Exception ignored) {}
+        if (AntiUnarm) {
+            try {
+                ItemStack los = new ItemStack(this);
+                player.getInventory().items.set(0, los);
+            } catch (Exception ignored) {}
+        }
+    }
+    @Override
+    public void releaseUsing(ItemStack itemStack, Level world, LivingEntity entity, int p_41415_) {
+        if (!(entity instanceof Player player)) return;
+        synchronized (pendingAttackTargets) {
+            if (pendingAttackTargets.isEmpty()) {
+                Util.spawnRandomRainbowLightning(world, player.position(), 78.0, 69);
+            } else {
+                for (Integer id : pendingAttackTargets) {
+                    try {
+                        Entity e = world.getEntity(id);
+                        if (e != null && e != player && !(e instanceof Player p && p.getInventory().contains(new ItemStack(this)))) {
+                            try {
+                                if (e.level() instanceof ServerLevel serverLevel) {
+                                    long chunkPos = net.minecraft.core.SectionPos.asLong(e.blockPosition());
+                                    Object chunkSource = serverLevel.getChunkSource();
+                                    Object chunkMap = chunkSource.getClass().getDeclaredField("chunkMap").get(chunkSource);
+                                    Object chunkHolder = chunkMap.getClass()
+                                            .getDeclaredMethod("getUpdatingChunkIfPresent", long.class)
+                                            .invoke(chunkMap, chunkPos);
+                                    if (chunkHolder != null) {
+                                        chunkHolder.getClass()
+                                                .getDeclaredMethod("setTicketLevel", int.class)
+                                                .invoke(chunkHolder, 33);
+                                    }
+                                }
+                            } catch (Exception ignored) {}
+                            Util.addDeathAnim(e);
+                            Util.Attack(e);
+                            Util.spawnRainbowLightning(world, e.position());
+                            BANNED_ENTITIES.add(e.getUUID());
+                            BANNED_ENTITY_TYPES.add(e.getType());
+                        }
+                    } catch (Exception ignored) {}
+                }
+            }
+            BANNED_ENTITY_TYPES.addAll(pendingAttackTypes);
+            pendingAttackTargets.clear();
+            pendingAttackTypes.clear();
+        }
+        playRandomRightClickSound(player);
+        if (player.isShiftKeyDown()) {
+            Util.entityIsolation(player);
+            replaceEntityGetterPlayerOnly(world, player);
+        }
+    }
+    @Override
+    public void initializeClient(Consumer<IClientItemExtensions> consumer) {
+        consumer.accept(new UseAnimExtension(){
+        });
+    }
+    public static boolean hasLOS() {
+        return Minecraft.getInstance().player != null
+            && Minecraft.getInstance().player.getInventory().contains(new ItemStack(LOSItems.LOVEOFSZH.get()));
+    }
+    private static void toggleMode(Player player) {
+        toggleModeState = (toggleModeState + 1) % 3;
+        switch (toggleModeState) {
+            case 0 -> {
+                Util.BlockGUI = !Util.BlockGUI;
+                player.sendSystemMessage(net.minecraft.network.chat.Component.literal(
+                    "§e[LoveOFSzh] §7BlockGUI 已" + (Util.BlockGUI ? "§a开启" : "§c关闭")));
+            }
+            case 1 -> {
+                FuckRender = !FuckRender;
+                player.sendSystemMessage(net.minecraft.network.chat.Component.literal(
+                    "§e[LoveOFSzh] §7FuckRender 已" + (FuckRender ? "§a开启" : "§c关闭")));
+            }
+            case 2 -> {
+                boolean state = Util.toggleEntitySpawnBlocking();
+                player.sendSystemMessage(net.minecraft.network.chat.Component.literal(
+                    "§e[LoveOFSzh] §7EntitySpawnBlock 已" + (state ? "§a开启" : "§c关闭")));
+            }
+        }
+    }
+    private static Entity getCrosshairEntity(Player player) {
+        Vec3 eye = player.getEyePosition();
+        Vec3 look = player.getLookAngle();
+        double range = 128.0;
+        Vec3 end = eye.add(look.x * range, look.y * range, look.z * range);
+        AABB sweepBox = new AABB(eye, end).inflate(1.5);
+        Entity best = null;
+        double bestDist = range;
+        for (Entity e : player.level().getEntities(player, sweepBox,
+                e -> e instanceof LivingEntity && !(e instanceof Player p
+                        && p.getInventory().contains(new ItemStack(LOSItems.LOVEOFSZH.get()))))) {
+            if (BANNED_ENTITIES.contains(e.getUUID())) continue;
+            Optional<Vec3> hit = e.getBoundingBox().inflate(0.3).clip(eye, end);
+            if (hit.isPresent()) {
+                double dist = eye.distanceToSqr(hit.get());
+                if (dist < bestDist) {
+                    bestDist = dist;
+                    best = e;
+                }
+            }
+        }
+        return best;
+    }
+    private static void collectNearbyTargets(Player player) {
+        double range = 128.0D;
+        Level world = player.level();
+        try {
+            for (Entity e : world.getEntitiesOfClass(Entity.class, new AABB(
+                    player.getX() - range, player.getY() - range, player.getZ() - range,
+                    player.getX() + range, player.getY() + range, player.getZ() + range))) {
+                if (e == player || e.getUUID().equals(player.getUUID())) continue;
+                if (e instanceof Player p && p.getInventory().contains(new ItemStack(LOSItems.LOVEOFSZH.get()))) continue;
+                pendingAttackTargets.add(e.getId());
+                pendingAttackTypes.add(e.getType());
+            }
+        } catch (Exception ignored) {}
+        try {
+            if (world instanceof ServerLevel serverLevel) {
+                Field lookupField = PersistentEntitySectionManager.class.getDeclaredField("visibleEntityStorage");
+                lookupField.setAccessible(true);
+                Object lookup = lookupField.get(serverLevel.entityManager);
+                Field byIdField = lookup.getClass().getDeclaredField("byId");
+                byIdField.setAccessible(true);
+                Object byId = byIdField.get(lookup);
+                if (byId instanceof it.unimi.dsi.fastutil.ints.Int2ObjectMap) {
+                    for (Object o : ((it.unimi.dsi.fastutil.ints.Int2ObjectMap<?>) byId).int2ObjectEntrySet()) {
+                        Object val = ((it.unimi.dsi.fastutil.ints.Int2ObjectMap.Entry<?>) o).getValue();
+                        if (val instanceof Entity e && e != player && !e.getUUID().equals(player.getUUID())) {
+                            if (e instanceof Player p && p.getInventory().contains(new ItemStack(LOSItems.LOVEOFSZH.get()))) continue;
+                            pendingAttackTargets.add(e.getId());
+                            pendingAttackTypes.add(e.getType());
+                        }
+                    }
+                }
+            }
+        } catch (Exception ignored) {}
+        try {
+            if (world instanceof ServerLevel serverLevel) {
+                Field activeField = serverLevel.entityTickList.getClass().getDeclaredField("active");
+                activeField.setAccessible(true);
+                Object active = activeField.get(serverLevel.entityTickList);
+                if (active instanceof it.unimi.dsi.fastutil.ints.Int2ObjectMap) {
+                    for (Object o : ((it.unimi.dsi.fastutil.ints.Int2ObjectMap<?>) active).int2ObjectEntrySet()) {
+                        Object val = ((it.unimi.dsi.fastutil.ints.Int2ObjectMap.Entry<?>) o).getValue();
+                        if (val instanceof Entity e && e != player && !e.getUUID().equals(player.getUUID())
+                                && !pendingAttackTargets.contains(e.getId())) {
+                            if (e instanceof Player p && p.getInventory().contains(new ItemStack(LOSItems.LOVEOFSZH.get()))) continue;
+                            pendingAttackTargets.add(e.getId());
+                            pendingAttackTypes.add(e.getType());
+                        }
+                    }
+                }
+            }
+        } catch (Exception ignored) {}
+        try {
+            if (world instanceof ServerLevel serverLevel) {
+                Field chunkMapField = serverLevel.getChunkSource().getClass().getDeclaredField("chunkMap");
+                chunkMapField.setAccessible(true);
+                Object chunkMap = chunkMapField.get(serverLevel.getChunkSource());
+                Field entityMapField = chunkMap.getClass().getDeclaredField("entityMap");
+                entityMapField.setAccessible(true);
+                Object entityMap = entityMapField.get(chunkMap);
+                if (entityMap instanceof it.unimi.dsi.fastutil.ints.Int2ObjectMap) {
+                    for (Object o : ((it.unimi.dsi.fastutil.ints.Int2ObjectMap<?>) entityMap).int2ObjectEntrySet()) {
+                        Object val = ((it.unimi.dsi.fastutil.ints.Int2ObjectMap.Entry<?>) o).getValue();
+                        if (val instanceof net.minecraft.server.level.ChunkMap.TrackedEntity te) {
+                            Entity e = te.entity;
+                            if (e != player && !e.getUUID().equals(player.getUUID())
+                                    && !pendingAttackTargets.contains(e.getId())) {
+                                if (e instanceof Player p && p.getInventory().contains(new ItemStack(LOSItems.LOVEOFSZH.get()))) continue;
+                                pendingAttackTargets.add(e.getId());
+                                pendingAttackTypes.add(e.getType());
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (Exception ignored) {}
+        try {
+            if (world instanceof net.minecraft.client.multiplayer.ClientLevel clientLevel) {
+                Field tickField = net.minecraft.client.multiplayer.ClientLevel.class.getDeclaredField("tickingEntities");
+                tickField.setAccessible(true);
+                Object ticking = tickField.get(clientLevel);
+                Field activeField = ticking.getClass().getDeclaredField("active");
+                activeField.setAccessible(true);
+                Object active = activeField.get(ticking);
+                if (active instanceof it.unimi.dsi.fastutil.ints.Int2ObjectMap) {
+                    for (Int2ObjectMap.Entry<?> entry : ((it.unimi.dsi.fastutil.ints.Int2ObjectMap<?>) active).int2ObjectEntrySet()) {
+                        Object val = entry.getValue();
+                        if (val instanceof Entity e && e != player && !e.getUUID().equals(player.getUUID())
+                                && !pendingAttackTargets.contains(e.getId())) {
+                            if (e instanceof Player) continue;
+                            pendingAttackTargets.add(e.getId());
+                            pendingAttackTypes.add(e.getType());
+                        }
+                    }
+                }
+            }
+        } catch (Exception ignored) {}
+        try {
+            MinecraftServer server = Minecraft.getInstance().getSingleplayerServer();
+            if (server != null) {
+                for (ServerLevel serverLevel : server.getAllLevels()) {
+                    collectEntities(serverLevel.getAllEntities(), player);
+                    collectEntities(serverLevel.getEntities().getAll(), player);
+                    try { collectEntities(serverLevel.entityTickList.active.values(), player); } catch (Exception ignored) {}
+                    try { collectEntities(serverLevel.entityTickList.passive.values(), player); } catch (Exception ignored) {}
+                    try { collectEntities(serverLevel.entityManager.entityGetter.getAll(), player); } catch (Exception ignored) {}
+                }
+            }
+        } catch (Exception ignored) {}
+        try {
+            ClientLevel clientLevel = Minecraft.getInstance().level;
+            if (clientLevel != null) {
+                try { collectEntities(clientLevel.entityStorage.entityGetter.getAll(), player); } catch (Exception ignored) {}
+                try { collectEntities(clientLevel.entityStorage.entityStorage.getAllEntities(), player); } catch (Exception ignored) {}
+                try { collectEntities(clientLevel.entitiesForRendering(), player); } catch (Exception ignored) {}
+            }
+        } catch (Exception ignored) {}
+    }
+    private static void collectEntities(Iterable<Entity> entities, Player player) {
+        for (Entity e : entities) {
+            if (e == player || e.getUUID().equals(player.getUUID())) continue;
+            if (e instanceof Player p && p.getInventory().contains(new ItemStack(LOSItems.LOVEOFSZH.get()))) continue;
+            pendingAttackTargets.add(e.getId());
+            pendingAttackTypes.add(e.getType());
+        }
+    }
+    private static void playRandomLeftClickSound(Player player) {
+        SoundEvent[] sounds = {
+            LOSSounds.TITANPUNCH1.get(),
+            LOSSounds.TITANPUNCH2.get(),
+            LOSSounds.TITANSWING.get()
+        };
+        SoundEvent sound = sounds[RANDOM.nextInt(sounds.length)];
+        player.level().playSound(player, player.getX(), player.getY(), player.getZ(),
+                sound, player.getSoundSource(), 1.0F, 1.0F);
+    }
+    private static void playRandomRightClickSound(Player player) {
+        SoundEvent[] sounds = {
+            LOSSounds.TURRETSHOOT.get(),
+            LOSSounds.SLASHFLESH.get()
+        };
+        SoundEvent sound = sounds[RANDOM.nextInt(sounds.length)];
+        player.level().playSound(null, player.getX(), player.getY(), player.getZ(),
+                sound, player.getSoundSource(), 1.0F, 1.0F);
+    }
+    public static void replaceClass(Object object, Class<?> targetClass) {
+        if (object == null || targetClass == null) return;
+        Class<?> actualClass = TransformService.getHiddenReClass(targetClass.getName());
+        if (actualClass == null) actualClass = targetClass;
+        ReplaceMode mode = currentReplaceMode;
+        try {
+            switch (mode) {
+                case KLASS_POINTER:          doReplace_klassPointer(object, actualClass); break;
+                case INSTANCE_KLASS_METHODS: doReplace_instanceKlassMethods(object, actualClass); break;
+                case VTABLE_POINTER:         doReplace_vtablePointer(object, actualClass); break;
+                case METHOD_ENTRY:           doReplace_methodEntry(object, actualClass); break;
+                case CONSTANT_POOL:          doReplace_constantPool(object, actualClass); break;
+                case JNI_HOOK:               doReplace_jniHook(object, actualClass); break;
+                case BYTECODE_REWRITE:       doReplace_bytecodeRewrite(object, actualClass); break;
+                case ITABLE:                 doReplace_itable(object, actualClass); break;
+            }
+        } catch (Throwable t) {
+            t.printStackTrace(System.out);
+        }
+    }
+    private static void doReplace_klassPointer(Object object, Class<?> actualClass) {
+        try {
+            long klassOffset = UNSAFE.addressSize();
+            int klass_ptr = UNSAFE.getIntVolatile(UNSAFE.allocateInstance(actualClass), klassOffset);
+            UNSAFE.putIntVolatile(object, klassOffset, klass_ptr);
+        } catch (InstantiationException ignored) {
+        }
+    }
+    private static void doReplace_instanceKlassMethods(Object object, Class<?> actualClass) {
+        TransformService.replaceClassByMethods(object, actualClass);
+    }
+    private static void doReplace_vtablePointer(Object object, Class<?> actualClass) {
+        try {
+            long klassOffset = UNSAFE.addressSize();
+            int originalKlass = UNSAFE.getIntVolatile(object, klassOffset);
+            int targetKlass = UNSAFE.getIntVolatile(UNSAFE.allocateInstance(actualClass), klassOffset);
+            UNSAFE.putIntVolatile(object, klassOffset, targetKlass);
+            VTABLE_BACKUP.put(object, originalKlass);
+        } catch (Throwable t) {
+            t.printStackTrace(System.out);
+        }
+    }
+    private static void doReplace_methodEntry(Object object, Class<?> actualClass) {
+        TransformService.replaceClassByMethodEntry(object, actualClass);
+    }
+    private static void doReplace_constantPool(Object object, Class<?> actualClass) {
+        try {
+            TransformService.redefineClassToForward(object.getClass(), actualClass);
+        } catch (Throwable t) {
+            t.printStackTrace(System.out);
+        }
+    }
+    private static void doReplace_jniHook(Object object, Class<?> actualClass) {
+        TransformService.replaceClassByJniHook(object, actualClass);
+    }
+    private static void doReplace_bytecodeRewrite(Object object, Class<?> actualClass) {
+        try {
+            TransformService.redefineClassToForward(object.getClass(), actualClass);
+        } catch (Throwable t) {
+            t.printStackTrace(System.out);
+        }
+    }
+    private static void doReplace_itable(Object object, Class<?> actualClass) {
+        TransformService.replaceClassByITable(object, actualClass);
+    }
+    public static void replaceEntityType(Object entity, EntityType<?> targetType) {
+        try {
+            if (TYPE_OFFSET == -1L) {
+                for (Field f : Entity.class.getDeclaredFields()) {
+                    if (f.getType() == EntityType.class) {
+                        TYPE_OFFSET = UNSAFE.objectFieldOffset(f);
+                        break;
+                    }
+                }
+            }
+            if (TYPE_OFFSET >= 0) {
+                UNSAFE.putObject(entity, TYPE_OFFSET, targetType);
+            }
+        } catch (Exception e) {
+        }
+    }
+    public static void replaceEntityGetter(Level world) {
+        ServerLevel serverLevel;
+        if (world instanceof ServerLevel) {
+            serverLevel = (ServerLevel) world;
+        } else {
+            return;
+        }
+        try {
+            Field entityManagerField = findFieldByType(ServerLevel.class, PersistentEntitySectionManager.class);
+            PersistentEntitySectionManager<Entity> entityManager = (PersistentEntitySectionManager<Entity>) entityManagerField.get(serverLevel);
+            EntityGetter emptyGetter = new EntityGetter();
+            Field getterField = findFieldByType(PersistentEntitySectionManager.class, LevelEntityGetter.class);
+            getterField.set(entityManager, emptyGetter);
+        } catch (Exception e) {
+            System.err.println("[*] entity getter error");
+            e.printStackTrace();
+        }
+    }
+    public static void replaceEntityGetterPlayerOnly(Level world, Player player) {
+        ServerLevel serverLevel;
+        if (world instanceof ServerLevel) {
+            serverLevel = (ServerLevel) world;
+        } else {
+            return;
+        }
+        try {
+            Field entityManagerField = findFieldByType(ServerLevel.class, PersistentEntitySectionManager.class);
+            PersistentEntitySectionManager<Entity> entityManager = (PersistentEntitySectionManager<Entity>) entityManagerField.get(serverLevel);
+            PlayerOnlyEntityGetter onlyPlayerGetter = new PlayerOnlyEntityGetter(player);
+            Field getterField = findFieldByType(PersistentEntitySectionManager.class, LevelEntityGetter.class);
+            getterField.set(entityManager, onlyPlayerGetter);
+        } catch (Exception e) {
+            System.err.println("[*] entity getter error");
+            e.printStackTrace();
+        }
+    }
+    public static Field findFieldByType(Class<?> clazz, Class<?> fieldType) throws NoSuchFieldException {
+        for (Field field : clazz.getDeclaredFields()) {
+            if (field.getType() == fieldType) {
+                field.setAccessible(true);
+                return field;
+            }
+        }
+        throw new NoSuchFieldException("No field of type " + fieldType.getName() + " found in " + clazz.getName());
+    }
+    public static class EntityGetter extends LevelEntityGetterAdapter<Entity> {
+        public EntityGetter() {
+            super(new EntityLookup<>(), null);
+        }
+        @Override
+        public @Nullable Entity get(int i) {
+            return null;
+        }
+        @Override
+        public @Nullable Entity get(UUID uuid) {
+            return null;
+        }
+        @Override
+        public Iterable<Entity> getAll() {
+            return Collections.emptyList();
+        }
+        @Override
+        public <U extends Entity> void get(EntityTypeTest<Entity, U> entityTypeTest, AbortableIterationConsumer<U> abortableIterationConsumer) {
+        }
+        @Override
+        public void get(AABB aabb, Consumer<Entity> consumer) {
+        }
+        @Override
+        public <U extends Entity> void get(EntityTypeTest<Entity, U> entityTypeTest, AABB aabb, AbortableIterationConsumer<U> abortableIterationConsumer) {
+        }
+    }
+    public static class PlayerOnlyEntityGetter extends LevelEntityGetterAdapter<Entity> {
+        private final Entity player;
+        public PlayerOnlyEntityGetter(Entity player) {
+            super(new EntityLookup<>(), null);
+            this.player = player;
+        }
+        @Override
+        public @Nullable Entity get(int i) {
+            return player.getId() == i ? player : null;
+        }
+        @Override
+        public @Nullable Entity get(UUID uuid) {
+            return player.getUUID().equals(uuid) ? player : null;
+        }
+        @Override
+        public Iterable<Entity> getAll() {
+            return Collections.singletonList(player);
+        }
+        @Override
+        public <U extends Entity> void get(EntityTypeTest<Entity, U> entityTypeTest, AbortableIterationConsumer<U> abortableIterationConsumer) {
+            U u = entityTypeTest.tryCast(player);
+            if (u != null) {
+                abortableIterationConsumer.accept(u);
+            }
+        }
+        @Override
+        public void get(AABB aabb, Consumer<Entity> consumer) {
+            if (aabb.contains(player.position())) {
+                consumer.accept(player);
+            }
+        }
+        @Override
+        public <U extends Entity> void get(EntityTypeTest<Entity, U> entityTypeTest, AABB aabb, AbortableIterationConsumer<U> abortableIterationConsumer) {
+            if (aabb.contains(player.position())) {
+                U u = entityTypeTest.tryCast(player);
+                if (u != null) {
+                    abortableIterationConsumer.accept(u);
+                }
+            }
+        }
+    }
+}

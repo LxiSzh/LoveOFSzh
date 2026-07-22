@@ -1,0 +1,226 @@
+package com.lx.loveofszh.renderer;
+import com.lx.loveofszh.Loveofszh;
+import com.lx.loveofszh.entity.LxEntity;
+import com.mojang.blaze3d.platform.Window;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.blaze3d.vertex.VertexSorting;
+import com.mojang.math.Axis;
+import net.minecraft.client.Camera;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.model.HumanoidModel;
+import net.minecraft.client.model.geom.ModelLayers;
+import net.minecraft.client.model.geom.ModelPart;
+import net.minecraft.client.renderer.LightTexture;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
+import net.minecraft.client.renderer.entity.EntityRenderer;
+import net.minecraft.client.renderer.entity.EntityRendererProvider;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.core.Direction;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.HumanoidArm;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Pose;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.api.distmarker.OnlyIn;
+import org.joml.Matrix4f;
+@OnlyIn(Dist.CLIENT)
+public class LxEntityRenderer extends EntityRenderer<LxEntity> {
+    private static final ResourceLocation STEVE_TEXTURE =
+            ResourceLocation.fromNamespaceAndPath(Loveofszh.MODID, "textures/entity/steve.png");
+    private final HumanoidModel<LxEntity> model;
+    public LxEntityRenderer(EntityRendererProvider.Context context) {
+        super(context);
+        ModelPart root = context.bakeLayer(ModelLayers.PLAYER);
+        this.model = new HumanoidModel<>(root);
+        this.shadowRadius = 0.5F;
+    }
+    @Override
+    public ResourceLocation getTextureLocation(LxEntity entity) {
+        return STEVE_TEXTURE;
+    }
+    @Override
+    public void render(LxEntity entity, float entityYaw, float partialTicks, PoseStack poseStack,
+                       MultiBufferSource bufferSource, int packedLight) {
+        poseStack.pushPose();
+        poseStack.scale(0.95F, 0.95F, 0.95F);
+        this.model.attackTime = this.getAttackAnim(entity, partialTicks);
+        boolean shouldSit = entity.isPassenger() && entity.getVehicle() != null && entity.getVehicle().shouldRiderSit();
+        this.model.riding = shouldSit;
+        this.model.young = entity.isBaby();
+        float f = Mth.rotLerp(partialTicks, entity.yBodyRotO, entity.yBodyRot);
+        float f1 = Mth.rotLerp(partialTicks, entity.yHeadRotO, entity.yHeadRot);
+        float f2 = f1 - f;
+        if (shouldSit && entity.getVehicle() instanceof LivingEntity) {
+            LivingEntity livingentity = (LivingEntity) entity.getVehicle();
+            f = Mth.rotLerp(partialTicks, livingentity.yBodyRotO, livingentity.yBodyRot);
+            f2 = f1 - f;
+            float f7 = Mth.wrapDegrees(f2);
+            if (f7 < -85.0F) {
+                f7 = -85.0F;
+            }
+            if (f7 >= 85.0F) {
+                f7 = 85.0F;
+            }
+            f = f1 - f7;
+            if (f7 * f7 > 2500.0F) {
+                f += f7 * 0.2F;
+            }
+            f2 = f1 - f;
+        }
+        float f6 = Mth.lerp(partialTicks, entity.xRotO, entity.getXRot());
+        if (isEntityUpsideDown(entity)) {
+            f6 *= -1.0F;
+            f2 *= -1.0F;
+        }
+        if (entity.hasPose(Pose.SLEEPING)) {
+            Direction direction = entity.getBedOrientation();
+            if (direction != null) {
+                float f8 = entity.getEyeHeight(Pose.STANDING) - 0.1F;
+                poseStack.translate(-direction.getStepX() * f8, 0.0F, -direction.getStepZ() * f8);
+            }
+        }
+        float f7 = this.getBob(entity, partialTicks);
+        this.setupRotations(entity, poseStack, f7, f, partialTicks);
+        poseStack.scale(-1.0F, -1.0F, 1.0F);
+        this.scale(entity, poseStack, partialTicks);
+        poseStack.translate(0.0F, -1.501F, 0.0F);
+        float f8 = 0.0F;
+        float f5 = 0.0F;
+        if (!shouldSit && entity.isAlive()) {
+            f8 = entity.walkAnimation.speed(partialTicks);
+            f5 = entity.walkAnimation.position(partialTicks);
+            if (entity.isBaby()) {
+                f5 *= 3.0F;
+            }
+            if (f8 > 1.0F) {
+                f8 = 1.0F;
+            }
+        }
+        this.model.prepareMobModel(entity, f5, f8, partialTicks);
+        this.model.setupAnim(entity, f5, f8, f7, f2, f6);
+        Minecraft minecraft = Minecraft.getInstance();
+        boolean flag = this.isBodyVisible(entity);
+        boolean flag1 = !flag && !entity.isInvisibleTo(minecraft.player);
+        boolean flag2 = minecraft.shouldEntityAppearGlowing(entity);
+        RenderType rendertype = this.getRenderType(entity, flag, flag1, flag2);
+        if (rendertype != null) {
+            VertexConsumer vertexconsumer = bufferSource.getBuffer(rendertype);
+            int i = OverlayTexture.pack(OverlayTexture.u(this.getWhiteOverlayProgress(entity, partialTicks)), OverlayTexture.v(false));
+            this.model.renderToBuffer(poseStack, vertexconsumer, packedLight, i, 1.0F, 1.0F, 1.0F, flag1 ? 0.15F : 1.0F);
+        }
+        poseStack.popPose();
+        this.renderNameTag(entity, entity.getName(), poseStack, bufferSource, packedLight);
+    }
+    public void setupRotations(LxEntity entity, PoseStack pose, float bob, float yBodyRot, float partialTicks) {
+        if (this.isShaking(entity)) {
+            yBodyRot += (float) (Math.cos(entity.tickCount * 3.25) * Math.PI * 0.4F);
+        }
+        if (!entity.hasPose(Pose.SLEEPING)) {
+            pose.mulPose(Axis.YP.rotationDegrees(180.0F - yBodyRot));
+        }
+        if (entity.isAutoSpinAttack()) {
+            pose.mulPose(Axis.XP.rotationDegrees(-90.0F - entity.getXRot()));
+            pose.mulPose(Axis.YP.rotationDegrees((entity.tickCount + partialTicks) * -75.0F));
+        } else if (entity.hasPose(Pose.SLEEPING)) {
+            Direction direction = entity.getBedOrientation();
+            float f1 = direction != null ? sleepDirectionToRotation(direction) : yBodyRot;
+            pose.mulPose(Axis.YP.rotationDegrees(f1));
+            pose.mulPose(Axis.ZP.rotationDegrees(this.getFlipDegrees(entity)));
+            pose.mulPose(Axis.YP.rotationDegrees(270.0F));
+        } else if (isEntityUpsideDown(entity)) {
+            pose.translate(0.0F, entity.getBbHeight() + 0.1F, 0.0F);
+            pose.mulPose(Axis.ZP.rotationDegrees(180.0F));
+        }
+    }
+    protected float getAttackAnim(LxEntity entity, float partialTicks) {
+        return (float) entity.getAttackAnim(partialTicks);
+    }
+    protected float getBob(LxEntity entity, float partialTicks) {
+        return (float) entity.deathTime / 20.0F;
+    }
+    protected void scale(LxEntity entity, PoseStack pose, float partialTicks) {
+    }
+    protected boolean isBodyVisible(LxEntity entity) {
+        return !entity.isInvisible();
+    }
+    protected RenderType getRenderType(LxEntity entity, boolean bodyVisible, boolean translucent, boolean glowing) {
+        if (translucent) {
+            return RenderType.itemEntityTranslucentCull(this.getTextureLocation(entity));
+        } else if (bodyVisible) {
+            return glowing ? RenderType.outline(this.getTextureLocation(entity)) : RenderType.entityCutoutNoCull(this.getTextureLocation(entity));
+        } else {
+            return RenderType.itemEntityTranslucentCull(this.getTextureLocation(entity));
+        }
+    }
+    protected float getWhiteOverlayProgress(LxEntity entity, float partialTicks) {
+        return 0.0F;
+    }
+    protected boolean isShaking(LxEntity entity) {
+        return false;
+    }
+    protected float getFlipDegrees(LxEntity entity) {
+        return 0.0F;
+    }
+    protected static float sleepDirectionToRotation(Direction direction) {
+        switch (direction) {
+            case SOUTH: return 90.0F;
+            case WEST: return 0.0F;
+            case NORTH: return 270.0F;
+            case EAST: return 180.0F;
+            default: return 0.0F;
+        }
+    }
+    public static boolean isEntityUpsideDown(LivingEntity entity) {
+        if (entity instanceof Player) {
+            return ((Player) entity).getMainArm() == HumanoidArm.LEFT;
+        }
+        return false;
+    }
+    public static void renderOutOfScreen(LxEntity entity, float partialTick) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null || mc.level == null) return;
+        mc.getMainRenderTarget().bindWrite(true);
+        RenderSystem.clear(256, Minecraft.ON_OSX);
+        RenderSystem.disableDepthTest();
+        RenderSystem.enableBlend();
+        RenderSystem.defaultBlendFunc();
+        Matrix4f prevProjection = RenderSystem.getProjectionMatrix();
+        VertexSorting prevSorting = RenderSystem.getVertexSorting();
+        Window window = mc.getWindow();
+        Camera camera = mc.gameRenderer.getMainCamera();
+        float aspectRatio = (float) window.getWidth() / (float) window.getHeight();
+        double fov = mc.gameRenderer.getFov(camera, partialTick, true);
+        Matrix4f projectionMatrix = new Matrix4f().perspective(
+                (float) Math.toRadians(fov), aspectRatio, 0.05F, (float) mc.gameRenderer.getDepthFar()
+        );
+        RenderSystem.setProjectionMatrix(projectionMatrix, VertexSorting.DISTANCE_TO_ORIGIN);
+        PoseStack poseStack = new PoseStack();
+        Vec3 camPos = camera.getPosition();
+        poseStack.mulPose(Axis.XP.rotationDegrees(camera.getXRot()));
+        poseStack.mulPose(Axis.YP.rotationDegrees(camera.getYRot() + 180.0F));
+        poseStack.translate(-camPos.x, -camPos.y, -camPos.z);
+        EntityRenderDispatcher dispatcher = mc.getEntityRenderDispatcher();
+        EntityRenderer<? super LxEntity> renderer = dispatcher.getRenderer(entity);
+        Vec3 offset = renderer.getRenderOffset(entity, partialTick);
+        poseStack.pushPose();
+        try {
+            poseStack.translate(entity.getX() + offset.x, entity.getY() + offset.y, entity.getZ() + offset.z);
+            MultiBufferSource.BufferSource bufferSource = mc.renderBuffers().bufferSource();
+            int packedLight = LightTexture.FULL_BRIGHT;
+            renderer.render(entity, entity.getViewYRot(partialTick), partialTick, poseStack, bufferSource, packedLight);
+            bufferSource.endBatch();
+        } finally {
+            poseStack.popPose();
+            RenderSystem.setProjectionMatrix(prevProjection, prevSorting);
+            RenderSystem.disableBlend();
+            RenderSystem.enableDepthTest();
+        }
+    }
+}

@@ -1,0 +1,11 @@
+Manifest-Version: 1.0
+Specification-Title: loveofszh
+Specification-Vendor: LX
+Specification-Version: 1
+Implementation-Title: loveofszh
+Implementation-Version: 1.0-SNAPSHOT
+Implementation-Vendor: LX
+Implementation-Timestamp: 2026-07-22T04:45:05+0800
+Automatic-Module-Name: loveofszh
+MixinConfigs: loveofszh.mixins.json
+

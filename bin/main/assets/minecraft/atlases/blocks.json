@@ -1,0 +1,17 @@
+{
+    "sources": [
+        {
+            "type": "directory",
+            "source": "shader",
+            "prefix": "shader/"
+        },
+        {
+            "type": "minecraft:single",
+            "resource": "loveofszh:item/loveofszh_mask"
+        },
+        {
+            "type": "minecraft:single",
+            "resource": "loveofszh:misc/white"
+        }
+    ]
+}

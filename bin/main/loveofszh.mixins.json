@@ -1,0 +1,42 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "com.lx.loveofszh.mixin",
+  "compatibilityLevel": "JAVA_8",
+  "refmap": "loveofszh.refmap.json",
+  "mixins": [
+    "Mixins$ActuallyHurtMixin",
+    "Mixins$DieMixin",
+    "Mixins$EntityLevelCallbackMixin",
+    "Mixins$EntityLookupMixin",
+    "Mixins$EntitySectionMixin",
+    "Mixins$EntityTickListMixin",
+    "Mixins$HealthMixin",
+    "Mixins$InventoryMixin",
+    "Mixins$KillCommandMixin",
+    "Mixins$LOSEntitySelectorMixin",
+    "Mixins$ServerLevelEntitySpawnMixin",
+    "Mixins$ServerLevelMixin",
+    "Mixins$SetHealthMixin"
+  ],
+  "client": [
+    "Mixins$BossHealthOverlayMixin",
+    "Mixins$ClientLevelMixin",
+    "Mixins$EntityRenderMixin",
+    "Mixins$GameRendererOutOfScreenRenderMixin",
+    "Mixins$GuiGraphicsFuckRenderMixin",
+    "Mixins$GuiRenderMixin",
+    "Mixins$LevelEntityRenderingMixin",
+    "Mixins$LevelRendererFuckRenderMixin",
+    "Mixins$LOSItemRendererMixin",
+    "Mixins$LOSWindowTitleMixin",
+    "Mixins$ScreenRenderMixin",
+    "Mixins$SetScreenFuckRenderMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  },
+  "overwrites": {
+    "requireAnnotations": true
+  }
+}

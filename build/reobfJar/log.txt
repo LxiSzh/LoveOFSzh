@@ -1,0 +1,852 @@
+Java Launcher: C:\Program Files\Zulu\zulu-17\bin\java.exe
+Arguments: '--input, D:\LX\Ms\Workspace\LoveOFSzh\build\libs\LОS-1.0-SNAPSHOT.jar, --output, D:\LX\Ms\Workspace\LoveOFSzh\build\reobfJar\output.jar, --names, D:\LX\Ms\Workspace\LoveOFSzh\build\reobfJar\mappings.tsrg, --lib, D:\LX\Ms\Workspace\LoveOFSzh\build\fg_cache\net\minecraftforge\forge\1.20.1-47.4.18_mapped_official_1.20.1\forge-1.20.1-47.4.18_mapped_official_1.20.1.jar, --lib, C:\Users\31704\.gradle\caches\forge_gradle\minecraft_repo\versions\1.20.1\client-extra.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\com.mojang\datafixerupper\6.0.8\3ba4a30557a9b057760af4011f909ba619fc5125\datafixerupper-6.0.8.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\it.unimi.dsi\fastutil\8.5.12\c24946d46824bd528054bface3231d2ecb7e95e8\fastutil-8.5.12.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\com.mojang\authlib\4.0.43\2ff9d747a77570a07a60d32ac77eb6162ad2a2d9\authlib-4.0.43.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.luaj\luaj-jse\3.0.1\99245b2df284805e1cb835e9be47c243f9717511\luaj-jse-3.0.1.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.javassist\javassist\3.28.0-GA\9a958811a88381bb159cc2f5ed79c34a45c4af7a\javassist-3.28.0-GA.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\io.github.spair\imgui-java-binding\1.86.1\d30b2eef234e3276cc7c266506dc21d71de78ae1\imgui-java-binding-1.86.1.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\io.github.spair\imgui-java-lwjgl3\1.86.1\39f026f905b38671915a5bf1370fdd75fa454a87\imgui-java-lwjgl3-1.86.1.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\io.github.spair\imgui-java-natives-windows\1.86.1\b19c5a751ce28b51472b0524690fa37cbf6b12db\imgui-java-natives-windows-1.86.1.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.lwjgl\lwjgl-opengl\3.3.1\831a5533a21a5f4f81bbc51bb13e9899319b5411\lwjgl-opengl-3.3.1.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.lwjgl\lwjgl-opengl\3.3.1\c1807e9bd571402787d7e37e3029776ae2513bb8\lwjgl-opengl-3.3.1-natives-windows.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.lwjgl\lwjgl-opengl\3.3.1\527d78f1e9056aff3ed02ce93019c73c5e8f1721\lwjgl-opengl-3.3.1-natives-windows-arm64.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.lwjgl\lwjgl-opengl\3.3.1\deef3eb9b178ff2ff3ce893cc72ae741c3a17974\lwjgl-opengl-3.3.1-natives-windows-x86.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.lwjgl\lwjgl-glfw\3.3.1\cbac1b8d30cb4795149c1ef540f912671a8616d0\lwjgl-glfw-3.3.1.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.lwjgl\lwjgl-glfw\3.3.1\ed892f945cf7e79c8756796f32d00fa4ceaf573b\lwjgl-glfw-3.3.1-natives-windows.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.lwjgl\lwjgl-glfw\3.3.1\beda65ee503443e60aa196d58ed31f8d001dc22a\lwjgl-glfw-3.3.1-natives-windows-arm64.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.lwjgl\lwjgl-glfw\3.3.1\b997e3391d6ce8f05487e7335d95c606043884a1\lwjgl-glfw-3.3.1-natives-windows-x86.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.lwjgl\lwjgl-jemalloc\3.3.1\a817bcf213db49f710603677457567c37d53e103\lwjgl-jemalloc-3.3.1.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.lwjgl\lwjgl-jemalloc\3.3.1\948a89b76a16aa324b046ae9308891216ffce5f9\lwjgl-jemalloc-3.3.1-natives-windows.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.lwjgl\lwjgl-jemalloc\3.3.1\cae85c4edb219c88b6a0c26a87955ad98dc9519d\lwjgl-jemalloc-3.3.1-natives-windows-arm64.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.lwjgl\lwjgl-jemalloc\3.3.1\fb476c8ec110e1c137ad3ce8a7f7bfe6b11c6324\lwjgl-jemalloc-3.3.1-natives-windows-x86.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.lwjgl\lwjgl-openal\3.3.1\2623a6b8ae1dfcd880738656a9f0243d2e6840bd\lwjgl-openal-3.3.1.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.lwjgl\lwjgl-openal\3.3.1\30a474d0e57193d7bc128849a3ab66bc9316fdb1\lwjgl-openal-3.3.1-natives-windows.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.lwjgl\lwjgl-openal\3.3.1\40d65f1a7368a2aa47336f9cb69f5a190cf9975a\lwjgl-openal-3.3.1-natives-windows-arm64.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.lwjgl\lwjgl-openal\3.3.1\888349f7b1be6fbae58bf8edfb9ef12def04c4e3\lwjgl-openal-3.3.1-natives-windows-x86.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.lwjgl\lwjgl-stb\3.3.1\b119297cf8ed01f247abe8685857f8e7fcf5980f\lwjgl-stb-3.3.1.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.lwjgl\lwjgl-stb\3.3.1\86315914ac119efdb02dc9e8e978ade84f1702af\lwjgl-stb-3.3.1-natives-windows.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.lwjgl\lwjgl-stb\3.3.1\fde63cdd2605c00636721a6c8b961e41d1f6b247\lwjgl-stb-3.3.1-natives-windows-arm64.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.lwjgl\lwjgl-stb\3.3.1\a8d41f419eecb430b7c91ea2ce2c5c451cae2091\lwjgl-stb-3.3.1-natives-windows-x86.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.lwjgl\lwjgl-tinyfd\3.3.1\ff1914111ef2e3e0110ef2dabc8d8cdaad82347\lwjgl-tinyfd-3.3.1.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.lwjgl\lwjgl-tinyfd\3.3.1\a5d830475ec0958d9fdba1559efa99aef211e6ff\lwjgl-tinyfd-3.3.1-natives-windows.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.lwjgl\lwjgl-tinyfd\3.3.1\83a5e780df610829ff3a737822b4f931cffecd91\lwjgl-tinyfd-3.3.1-natives-windows-arm64.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.lwjgl\lwjgl-tinyfd\3.3.1\842eedd876fae354abc308c98a263f6bbc9e8a4d\lwjgl-tinyfd-3.3.1-natives-windows-x86.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.lwjgl\lwjgl\3.3.1\ae58664f88e18a9bb2c77b063833ca7aaec484cb\lwjgl-3.3.1.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.lwjgl\lwjgl\3.3.1\36c37f16ab611b3aa11f3bcf80b1d509b4ce6b\lwjgl-3.3.1-natives-windows.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.lwjgl\lwjgl\3.3.1\f46cadcf95675908fd3a550d63d9d709cb68998\lwjgl-3.3.1-natives-windows-arm64.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.lwjgl\lwjgl\3.3.1\3b14f4beae9dd39791ec9e12190a9380cd8a3ce6\lwjgl-3.3.1-natives-windows-x86.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.apache.commons\commons-math3\3.6.1\e4ba98f1d4b3c80ec46392f25e094a6a2e58fcbf\commons-math3-3.6.1.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\com.mojang\brigadier\1.1.8\5244ce82c3337bba4a196a3ce858bfaecc74404a\brigadier-1.1.8.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.joml\joml\1.10.5\22566d58af70ad3d72308bab63b8339906deb649\joml-1.10.5.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\com.github.oshi\oshi-core\6.2.2\54f5efc19bca95d709d9a37d19ffcbba3d21c1a6\oshi-core-6.2.2.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\net.java.dev.jna\jna-platform\5.12.1\97406a297c852f4a41e688a176ec675f72e8329\jna-platform-5.12.1.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\ca.weblite\java-objc-bridge\1.1\1227f9e0666314f9de41477e3ec277e542ed7f7b\java-objc-bridge-1.1.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\net.java.dev.jna\jna\5.12.1\b1e93a735caea94f503e95e6fe79bf9cdc1e985d\jna-5.12.1.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\net.minecraftforge\fmlloader\1.20.1-47.4.18\b602a7928739345dfc67a5b468d2d9a982e7c2e\fmlloader-1.20.1-47.4.18.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\net.minecraftforge\JarJarSelector\0.3.19\376cc9c8ea60720cf027c01fc033de915699801c\JarJarSelector-0.3.19.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\net.minecraftforge\JarJarMetadata\0.3.19\83feaa9b770e6ac0e96ee4fc23fa89325c5fe2\JarJarMetadata-0.3.19.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\com.google.guava\guava\31.1-jre\60458f877d055d0c9114d9e1a2efb737b4bc282c\guava-31.1-jre.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\com.google.code.findbugs\jsr305\3.0.2\25ea2e8b0c338a877313bd4672d3fe056ea78f0d\jsr305-3.0.2.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\net.minecraftforge\forgespi\7.0.1\3b4972a0cdb135853dba219be61a79b22cff1309\forgespi-7.0.1.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\net.minecraftforge\mergetool\1.1.5\f3da18e12c696d35a47c82cbb2cc8b5aa15e1154\mergetool-1.1.5-api.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.jetbrains\annotations\24.0.1\13c5c75c4206580aa4d683bffee658caae6c9f43\annotations-24.0.1.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\cpw.mods\securejarhandler\2.1.10\51e6a22c6c716beb11e244bf5b8be480f51dd6b5\securejarhandler-2.1.10.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\net.minecraftforge\coremods\5.2.4\e30bab269d896613e38396274711410b3a0e4b87\coremods-5.2.4.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\cpw.mods\modlauncher\10.0.9\6d9443f56f50bb85cea383686ff9c867391458b\modlauncher-10.0.9.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.openjdk.nashorn\nashorn-core\15.4\f67f5ffaa5f5130cf6fb9b133da00c7df3b532a5\nashorn-core-15.4.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.ow2.asm\asm-commons\9.9.1\ab35de4c537184a09339069f1a3b3aacf2289149\asm-commons-9.9.1.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.ow2.asm\asm-util\9.9.1\e51f5b0ae0b0c1960687ae970a2a3434d39d8abb\asm-util-9.9.1.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.ow2.asm\asm-analysis\9.9.1\1ab8d9316ef7a67240087919a708246c37ed1660\asm-analysis-9.9.1.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.ow2.asm\asm-tree\9.9.1\b6b1b3366296163b4b1f540731aad0a2baa484d8\asm-tree-9.9.1.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.ow2.asm\asm\9.9.1\2ceea6ab43bcae1979b2a6d85fc0ca429877e5ab\asm-9.9.1.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\net.minecraftforge\accesstransformers\8.0.4\272d240aa73f42195b2a68e2ebd8b701ecf41f63\accesstransformers-8.0.4.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.antlr\antlr4\4.9.1\e92af8ab33e428461927b484e90bb155a4f3a052\antlr4-4.9.1.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.antlr\antlr4-runtime\4.9.1\428664f05d2b7f7b7610204b5aa7c1763f62011a\antlr4-runtime-4.9.1.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\net.minecraftforge\fmlcore\1.20.1-47.4.18\942bd5bf4be190a3681fa76f09d9c14e2434adf9\fmlcore-1.20.1-47.4.18.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\net.minecraftforge\eventbus\6.2.33\3fae69cfa9c5095bcc25c0a8a3ed9b26c156f922\eventbus-6.2.33.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\net.minecraftforge\unsafe\0.2.0\54d7a0a5e8fdb71b973025caa46f341ae5904f39\unsafe-0.2.0.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\com.electronwill.night-config\toml\3.6.4\51d6cefb2b55ee55ee26b16391212fb2c7dfb4f4\toml-3.6.4.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\com.electronwill.night-config\core\3.6.4\510f174abbf1c947494db50ef2445683bd52c230\core-3.6.4.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.apache.maven\maven-artifact\3.8.5\4433f50c07debefaed0553bd0068f4f48d449313\maven-artifact-3.8.5.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\net.jodah\typetools\0.6.3\a01aaa6ddaea9ec07ec4f209487b7a46a526283a\typetools-0.6.3.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\net.minecrell\terminalconsoleappender\1.2.0\96d02cd3b384ff015a8fef4223bcb4ccf1717c95\terminalconsoleappender-1.2.0.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.jline\jline-reader\3.12.1\4382ab1382c7b6f379377ed5f665dc2f6e1218bc\jline-reader-3.12.1.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.jline\jline-terminal\3.12.1\c777448314e050d980a6b697c140f3bfe9eb7416\jline-terminal-3.12.1.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.spongepowered\mixin\0.8.5\9d1c0c3a304ae6697ecd477218fa61b850bf57fc\mixin-0.8.5.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\cpw.mods\bootstraplauncher\1.1.2\c546e00443d8432cda6baa1c860346980742628\bootstraplauncher-1.1.2.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\net.minecraftforge\JarJarFileSystems\0.3.19\2464eb7d6b9ddb9db36a82cf8a95193e5c6fe020\JarJarFileSystems-0.3.19.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\net.minecraftforge\fmlearlydisplay\1.20.1-47.4.18\a3329fc75964d8ac427caff75bdcf304924ba365\fmlearlydisplay-1.20.1-47.4.18.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\net.minecraftforge\javafmllanguage\1.20.1-47.4.18\b526bd87f2544dda5b1348fb2a5047f230e5e679\javafmllanguage-1.20.1-47.4.18.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\net.minecraftforge\lowcodelanguage\1.20.1-47.4.18\312c78291744fbc826551ff8431a9c42e26493f3\lowcodelanguage-1.20.1-47.4.18.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\net.minecraftforge\mclanguage\1.20.1-47.4.18\f6a2d32cb3b5b54788432adafe8b11c99abaf7bd\mclanguage-1.20.1-47.4.18.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\com.google.code.gson\gson\2.10\dd9b193aef96e973d5a11ab13cd17430c2e4306b\gson-2.10.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\com.google.guava\failureaccess\1.0.1\1dcf1de382a0bf95a3d8b0849546c88bac1292c9\failureaccess-1.0.1.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\com.ibm.icu\icu4j\71.1\9e7d3304c23f9ba5cb71915f7cce23231a57a445\icu4j-71.1.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\com.mojang\blocklist\1.0.10\5c685c5ffa94c4cd39496c7184c1d122e515ecef\blocklist-1.0.10.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\com.mojang\logging\1.1.1\832b8e6674a9b325a5175a3a6267dfaf34c85139\logging-1.1.1.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\com.mojang\patchy\2.2.10\da05971b07cbb379d002cf7eaec6a2048211fefc\patchy-2.2.10.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\com.mojang\text2speech\1.17.9\3cad216e3a7f0c19b4b394388bc9ffc446f13b14\text2speech-1.17.9.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.apache.httpcomponents\httpclient\4.5.13\e5f6cae5ca7ecaac1ec2827a9e2d65ae2869cada\httpclient-4.5.13.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\commons-codec\commons-codec\1.15\49d94806b6e3dc933dacbd8acb0fdbab8ebd1e5d\commons-codec-1.15.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\commons-io\commons-io\2.11.0\a2503f302b11ebde7ebc3df41daebe0e4eea3689\commons-io-2.11.0.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\commons-logging\commons-logging\1.2\4bfc12adfe4842bf07b657f0369c4cb522955686\commons-logging-1.2.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\io.netty\netty-handler\4.1.82.Final\644041d1fa96a5d3130a29e8978630d716d76e38\netty-handler-4.1.82.Final.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\io.netty\netty-codec\4.1.82.Final\b77200379acb345a9ffdece1c605e591ac3e4e0a\netty-codec-4.1.82.Final.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\io.netty\netty-transport-classes-epoll\4.1.82.Final\e7c7dd18deac93105797f30057c912651ea76521\netty-transport-classes-epoll-4.1.82.Final.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\io.netty\netty-transport-native-unix-common\4.1.82.Final\3e895b35ca1b8a0eca56cacff4c2dde5d2c6abce\netty-transport-native-unix-common-4.1.82.Final.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\io.netty\netty-transport\4.1.82.Final\e431a218d91acb6476ccad5f5aafde50aa3945ca\netty-transport-4.1.82.Final.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\io.netty\netty-buffer\4.1.82.Final\a544270cf1ae8b8077082f5036436a9a9971ea71\netty-buffer-4.1.82.Final.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\io.netty\netty-resolver\4.1.82.Final\38f665ae8dcd29032eea31245ba7806bed2e0fa8\netty-resolver-4.1.82.Final.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\io.netty\netty-common\4.1.82.Final\22d148e85c3f5ebdacc0ce1f5aabb1d420f73f3\netty-common-4.1.82.Final.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\net.sf.jopt-simple\jopt-simple\5.0.4\4fdac2fbe92dfad86aa6e9301736f6b4342a3f5c\jopt-simple-5.0.4.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.apache.commons\commons-compress\1.21\4ec95b60d4e86b5c95a0e919cb172a0af98011ef\commons-compress-1.21.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.apache.commons\commons-lang3\3.12.0\c6842c86792ff03b9f1d1fe2aab8dc23aa6c6f0e\commons-lang3-3.12.0.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.apache.httpcomponents\httpcore\4.4.15\7f2e0c573eaa7a74bac2e89b359e1f73d92a0a1d\httpcore-4.4.15.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.apache.logging.log4j\log4j-core\2.19.0\3b6eeb4de4c49c0fe38a4ee27188ff5fee44d0bb\log4j-core-2.19.0.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.apache.logging.log4j\log4j-slf4j2-impl\2.19.0\5c04bfdd63ce9dceb2e284b81e96b6a70010ee10\log4j-slf4j2-impl-2.19.0.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.apache.logging.log4j\log4j-api\2.19.0\ea1b37f38c327596b216542bc636cfdc0b8036fa\log4j-api-2.19.0.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\com.machinezoo.noexception\noexception\1.7.1\b65330c98e38a1f915fa54a6e5eca496505e3f0a\noexception-1.7.1.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.slf4j\slf4j-api\2.0.1\f48d81adce2abf5ad3cfe463df517952749e03bc\slf4j-api-2.0.1.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.codehaus.plexus\plexus-utils\3.3.0\cf43b5391de623b36fe066a21127baef82c64022\plexus-utils-3.3.0.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\com.google.guava\listenablefuture\9999.0-empty-to-avoid-conflict-with-guava\b421526c5f297295adef1c886e5246c39d4ac629\listenablefuture-9999.0-empty-to-avoid-conflict-with-guava.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.checkerframework\checker-qual\3.12.0\d5692f0526415fcc6de94bb5bfbd3afd9dd3b3e5\checker-qual-3.12.0.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\com.google.errorprone\error_prone_annotations\2.11.0\c5a0ace696d3f8b1c1d8cc036d8c03cc0cbe6b69\error_prone_annotations-2.11.0.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\com.google.j2objc\j2objc-annotations\1.3\ba035118bc8bac37d7eff77700720999acd9986d\j2objc-annotations-1.3.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.antlr\ST4\4.3\92f2c1ad8d84abcbeead6cf7f2c53a04166293c2\ST4-4.3.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.antlr\antlr-runtime\3.5.2\cd9cd41361c155f3af0f653009dcecb08d8b4afd\antlr-runtime-3.5.2.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.abego.treelayout\org.abego.treelayout.core\1.0.3\457216e8e6578099ae63667bb1e4439235892028\org.abego.treelayout.core-1.0.3.jar, --lib, C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.glassfish\javax.json\1.0.4\3178f73569fd7a1e5ffc464e680f7a8cc784b85a\javax.json-1.0.4.jar, --disable-abstract-param'
+Classpath:
+ - C:\Users\31704\.gradle\caches\forge_gradle\maven_downloader\net\minecraftforge\renamer\2.0.4\renamer-2.0.4-all.jar
+Working directory: D:\LX\Ms\Workspace\LoveOFSzh\build\reobfJar
+Main class: net.minecraftforge.renamer.Main
+====================================
+Forge Renamer v2.0.4
+lib: D:\LX\Ms\Workspace\LoveOFSzh\build\fg_cache\net\minecraftforge\forge\1.20.1-47.4.18_mapped_official_1.20.1\forge-1.20.1-47.4.18_mapped_official_1.20.1.jar
+lib: C:\Users\31704\.gradle\caches\forge_gradle\minecraft_repo\versions\1.20.1\client-extra.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\com.mojang\datafixerupper\6.0.8\3ba4a30557a9b057760af4011f909ba619fc5125\datafixerupper-6.0.8.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\it.unimi.dsi\fastutil\8.5.12\c24946d46824bd528054bface3231d2ecb7e95e8\fastutil-8.5.12.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\com.mojang\authlib\4.0.43\2ff9d747a77570a07a60d32ac77eb6162ad2a2d9\authlib-4.0.43.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.luaj\luaj-jse\3.0.1\99245b2df284805e1cb835e9be47c243f9717511\luaj-jse-3.0.1.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.javassist\javassist\3.28.0-GA\9a958811a88381bb159cc2f5ed79c34a45c4af7a\javassist-3.28.0-GA.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\io.github.spair\imgui-java-binding\1.86.1\d30b2eef234e3276cc7c266506dc21d71de78ae1\imgui-java-binding-1.86.1.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\io.github.spair\imgui-java-lwjgl3\1.86.1\39f026f905b38671915a5bf1370fdd75fa454a87\imgui-java-lwjgl3-1.86.1.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\io.github.spair\imgui-java-natives-windows\1.86.1\b19c5a751ce28b51472b0524690fa37cbf6b12db\imgui-java-natives-windows-1.86.1.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.lwjgl\lwjgl-opengl\3.3.1\831a5533a21a5f4f81bbc51bb13e9899319b5411\lwjgl-opengl-3.3.1.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.lwjgl\lwjgl-opengl\3.3.1\c1807e9bd571402787d7e37e3029776ae2513bb8\lwjgl-opengl-3.3.1-natives-windows.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.lwjgl\lwjgl-opengl\3.3.1\527d78f1e9056aff3ed02ce93019c73c5e8f1721\lwjgl-opengl-3.3.1-natives-windows-arm64.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.lwjgl\lwjgl-opengl\3.3.1\deef3eb9b178ff2ff3ce893cc72ae741c3a17974\lwjgl-opengl-3.3.1-natives-windows-x86.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.lwjgl\lwjgl-glfw\3.3.1\cbac1b8d30cb4795149c1ef540f912671a8616d0\lwjgl-glfw-3.3.1.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.lwjgl\lwjgl-glfw\3.3.1\ed892f945cf7e79c8756796f32d00fa4ceaf573b\lwjgl-glfw-3.3.1-natives-windows.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.lwjgl\lwjgl-glfw\3.3.1\beda65ee503443e60aa196d58ed31f8d001dc22a\lwjgl-glfw-3.3.1-natives-windows-arm64.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.lwjgl\lwjgl-glfw\3.3.1\b997e3391d6ce8f05487e7335d95c606043884a1\lwjgl-glfw-3.3.1-natives-windows-x86.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.lwjgl\lwjgl-jemalloc\3.3.1\a817bcf213db49f710603677457567c37d53e103\lwjgl-jemalloc-3.3.1.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.lwjgl\lwjgl-jemalloc\3.3.1\948a89b76a16aa324b046ae9308891216ffce5f9\lwjgl-jemalloc-3.3.1-natives-windows.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.lwjgl\lwjgl-jemalloc\3.3.1\cae85c4edb219c88b6a0c26a87955ad98dc9519d\lwjgl-jemalloc-3.3.1-natives-windows-arm64.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.lwjgl\lwjgl-jemalloc\3.3.1\fb476c8ec110e1c137ad3ce8a7f7bfe6b11c6324\lwjgl-jemalloc-3.3.1-natives-windows-x86.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.lwjgl\lwjgl-openal\3.3.1\2623a6b8ae1dfcd880738656a9f0243d2e6840bd\lwjgl-openal-3.3.1.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.lwjgl\lwjgl-openal\3.3.1\30a474d0e57193d7bc128849a3ab66bc9316fdb1\lwjgl-openal-3.3.1-natives-windows.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.lwjgl\lwjgl-openal\3.3.1\40d65f1a7368a2aa47336f9cb69f5a190cf9975a\lwjgl-openal-3.3.1-natives-windows-arm64.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.lwjgl\lwjgl-openal\3.3.1\888349f7b1be6fbae58bf8edfb9ef12def04c4e3\lwjgl-openal-3.3.1-natives-windows-x86.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.lwjgl\lwjgl-stb\3.3.1\b119297cf8ed01f247abe8685857f8e7fcf5980f\lwjgl-stb-3.3.1.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.lwjgl\lwjgl-stb\3.3.1\86315914ac119efdb02dc9e8e978ade84f1702af\lwjgl-stb-3.3.1-natives-windows.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.lwjgl\lwjgl-stb\3.3.1\fde63cdd2605c00636721a6c8b961e41d1f6b247\lwjgl-stb-3.3.1-natives-windows-arm64.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.lwjgl\lwjgl-stb\3.3.1\a8d41f419eecb430b7c91ea2ce2c5c451cae2091\lwjgl-stb-3.3.1-natives-windows-x86.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.lwjgl\lwjgl-tinyfd\3.3.1\ff1914111ef2e3e0110ef2dabc8d8cdaad82347\lwjgl-tinyfd-3.3.1.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.lwjgl\lwjgl-tinyfd\3.3.1\a5d830475ec0958d9fdba1559efa99aef211e6ff\lwjgl-tinyfd-3.3.1-natives-windows.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.lwjgl\lwjgl-tinyfd\3.3.1\83a5e780df610829ff3a737822b4f931cffecd91\lwjgl-tinyfd-3.3.1-natives-windows-arm64.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.lwjgl\lwjgl-tinyfd\3.3.1\842eedd876fae354abc308c98a263f6bbc9e8a4d\lwjgl-tinyfd-3.3.1-natives-windows-x86.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.lwjgl\lwjgl\3.3.1\ae58664f88e18a9bb2c77b063833ca7aaec484cb\lwjgl-3.3.1.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.lwjgl\lwjgl\3.3.1\36c37f16ab611b3aa11f3bcf80b1d509b4ce6b\lwjgl-3.3.1-natives-windows.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.lwjgl\lwjgl\3.3.1\f46cadcf95675908fd3a550d63d9d709cb68998\lwjgl-3.3.1-natives-windows-arm64.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.lwjgl\lwjgl\3.3.1\3b14f4beae9dd39791ec9e12190a9380cd8a3ce6\lwjgl-3.3.1-natives-windows-x86.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.apache.commons\commons-math3\3.6.1\e4ba98f1d4b3c80ec46392f25e094a6a2e58fcbf\commons-math3-3.6.1.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\com.mojang\brigadier\1.1.8\5244ce82c3337bba4a196a3ce858bfaecc74404a\brigadier-1.1.8.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.joml\joml\1.10.5\22566d58af70ad3d72308bab63b8339906deb649\joml-1.10.5.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\com.github.oshi\oshi-core\6.2.2\54f5efc19bca95d709d9a37d19ffcbba3d21c1a6\oshi-core-6.2.2.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\net.java.dev.jna\jna-platform\5.12.1\97406a297c852f4a41e688a176ec675f72e8329\jna-platform-5.12.1.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\ca.weblite\java-objc-bridge\1.1\1227f9e0666314f9de41477e3ec277e542ed7f7b\java-objc-bridge-1.1.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\net.java.dev.jna\jna\5.12.1\b1e93a735caea94f503e95e6fe79bf9cdc1e985d\jna-5.12.1.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\net.minecraftforge\fmlloader\1.20.1-47.4.18\b602a7928739345dfc67a5b468d2d9a982e7c2e\fmlloader-1.20.1-47.4.18.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\net.minecraftforge\JarJarSelector\0.3.19\376cc9c8ea60720cf027c01fc033de915699801c\JarJarSelector-0.3.19.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\net.minecraftforge\JarJarMetadata\0.3.19\83feaa9b770e6ac0e96ee4fc23fa89325c5fe2\JarJarMetadata-0.3.19.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\com.google.guava\guava\31.1-jre\60458f877d055d0c9114d9e1a2efb737b4bc282c\guava-31.1-jre.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\com.google.code.findbugs\jsr305\3.0.2\25ea2e8b0c338a877313bd4672d3fe056ea78f0d\jsr305-3.0.2.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\net.minecraftforge\forgespi\7.0.1\3b4972a0cdb135853dba219be61a79b22cff1309\forgespi-7.0.1.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\net.minecraftforge\mergetool\1.1.5\f3da18e12c696d35a47c82cbb2cc8b5aa15e1154\mergetool-1.1.5-api.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.jetbrains\annotations\24.0.1\13c5c75c4206580aa4d683bffee658caae6c9f43\annotations-24.0.1.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\cpw.mods\securejarhandler\2.1.10\51e6a22c6c716beb11e244bf5b8be480f51dd6b5\securejarhandler-2.1.10.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\net.minecraftforge\coremods\5.2.4\e30bab269d896613e38396274711410b3a0e4b87\coremods-5.2.4.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\cpw.mods\modlauncher\10.0.9\6d9443f56f50bb85cea383686ff9c867391458b\modlauncher-10.0.9.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.openjdk.nashorn\nashorn-core\15.4\f67f5ffaa5f5130cf6fb9b133da00c7df3b532a5\nashorn-core-15.4.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.ow2.asm\asm-commons\9.9.1\ab35de4c537184a09339069f1a3b3aacf2289149\asm-commons-9.9.1.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.ow2.asm\asm-util\9.9.1\e51f5b0ae0b0c1960687ae970a2a3434d39d8abb\asm-util-9.9.1.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.ow2.asm\asm-analysis\9.9.1\1ab8d9316ef7a67240087919a708246c37ed1660\asm-analysis-9.9.1.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.ow2.asm\asm-tree\9.9.1\b6b1b3366296163b4b1f540731aad0a2baa484d8\asm-tree-9.9.1.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.ow2.asm\asm\9.9.1\2ceea6ab43bcae1979b2a6d85fc0ca429877e5ab\asm-9.9.1.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\net.minecraftforge\accesstransformers\8.0.4\272d240aa73f42195b2a68e2ebd8b701ecf41f63\accesstransformers-8.0.4.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.antlr\antlr4\4.9.1\e92af8ab33e428461927b484e90bb155a4f3a052\antlr4-4.9.1.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.antlr\antlr4-runtime\4.9.1\428664f05d2b7f7b7610204b5aa7c1763f62011a\antlr4-runtime-4.9.1.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\net.minecraftforge\fmlcore\1.20.1-47.4.18\942bd5bf4be190a3681fa76f09d9c14e2434adf9\fmlcore-1.20.1-47.4.18.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\net.minecraftforge\eventbus\6.2.33\3fae69cfa9c5095bcc25c0a8a3ed9b26c156f922\eventbus-6.2.33.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\net.minecraftforge\unsafe\0.2.0\54d7a0a5e8fdb71b973025caa46f341ae5904f39\unsafe-0.2.0.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\com.electronwill.night-config\toml\3.6.4\51d6cefb2b55ee55ee26b16391212fb2c7dfb4f4\toml-3.6.4.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\com.electronwill.night-config\core\3.6.4\510f174abbf1c947494db50ef2445683bd52c230\core-3.6.4.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.apache.maven\maven-artifact\3.8.5\4433f50c07debefaed0553bd0068f4f48d449313\maven-artifact-3.8.5.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\net.jodah\typetools\0.6.3\a01aaa6ddaea9ec07ec4f209487b7a46a526283a\typetools-0.6.3.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\net.minecrell\terminalconsoleappender\1.2.0\96d02cd3b384ff015a8fef4223bcb4ccf1717c95\terminalconsoleappender-1.2.0.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.jline\jline-reader\3.12.1\4382ab1382c7b6f379377ed5f665dc2f6e1218bc\jline-reader-3.12.1.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.jline\jline-terminal\3.12.1\c777448314e050d980a6b697c140f3bfe9eb7416\jline-terminal-3.12.1.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.spongepowered\mixin\0.8.5\9d1c0c3a304ae6697ecd477218fa61b850bf57fc\mixin-0.8.5.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\cpw.mods\bootstraplauncher\1.1.2\c546e00443d8432cda6baa1c860346980742628\bootstraplauncher-1.1.2.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\net.minecraftforge\JarJarFileSystems\0.3.19\2464eb7d6b9ddb9db36a82cf8a95193e5c6fe020\JarJarFileSystems-0.3.19.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\net.minecraftforge\fmlearlydisplay\1.20.1-47.4.18\a3329fc75964d8ac427caff75bdcf304924ba365\fmlearlydisplay-1.20.1-47.4.18.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\net.minecraftforge\javafmllanguage\1.20.1-47.4.18\b526bd87f2544dda5b1348fb2a5047f230e5e679\javafmllanguage-1.20.1-47.4.18.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\net.minecraftforge\lowcodelanguage\1.20.1-47.4.18\312c78291744fbc826551ff8431a9c42e26493f3\lowcodelanguage-1.20.1-47.4.18.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\net.minecraftforge\mclanguage\1.20.1-47.4.18\f6a2d32cb3b5b54788432adafe8b11c99abaf7bd\mclanguage-1.20.1-47.4.18.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\com.google.code.gson\gson\2.10\dd9b193aef96e973d5a11ab13cd17430c2e4306b\gson-2.10.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\com.google.guava\failureaccess\1.0.1\1dcf1de382a0bf95a3d8b0849546c88bac1292c9\failureaccess-1.0.1.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\com.ibm.icu\icu4j\71.1\9e7d3304c23f9ba5cb71915f7cce23231a57a445\icu4j-71.1.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\com.mojang\blocklist\1.0.10\5c685c5ffa94c4cd39496c7184c1d122e515ecef\blocklist-1.0.10.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\com.mojang\logging\1.1.1\832b8e6674a9b325a5175a3a6267dfaf34c85139\logging-1.1.1.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\com.mojang\patchy\2.2.10\da05971b07cbb379d002cf7eaec6a2048211fefc\patchy-2.2.10.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\com.mojang\text2speech\1.17.9\3cad216e3a7f0c19b4b394388bc9ffc446f13b14\text2speech-1.17.9.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.apache.httpcomponents\httpclient\4.5.13\e5f6cae5ca7ecaac1ec2827a9e2d65ae2869cada\httpclient-4.5.13.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\commons-codec\commons-codec\1.15\49d94806b6e3dc933dacbd8acb0fdbab8ebd1e5d\commons-codec-1.15.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\commons-io\commons-io\2.11.0\a2503f302b11ebde7ebc3df41daebe0e4eea3689\commons-io-2.11.0.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\commons-logging\commons-logging\1.2\4bfc12adfe4842bf07b657f0369c4cb522955686\commons-logging-1.2.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\io.netty\netty-handler\4.1.82.Final\644041d1fa96a5d3130a29e8978630d716d76e38\netty-handler-4.1.82.Final.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\io.netty\netty-codec\4.1.82.Final\b77200379acb345a9ffdece1c605e591ac3e4e0a\netty-codec-4.1.82.Final.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\io.netty\netty-transport-classes-epoll\4.1.82.Final\e7c7dd18deac93105797f30057c912651ea76521\netty-transport-classes-epoll-4.1.82.Final.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\io.netty\netty-transport-native-unix-common\4.1.82.Final\3e895b35ca1b8a0eca56cacff4c2dde5d2c6abce\netty-transport-native-unix-common-4.1.82.Final.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\io.netty\netty-transport\4.1.82.Final\e431a218d91acb6476ccad5f5aafde50aa3945ca\netty-transport-4.1.82.Final.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\io.netty\netty-buffer\4.1.82.Final\a544270cf1ae8b8077082f5036436a9a9971ea71\netty-buffer-4.1.82.Final.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\io.netty\netty-resolver\4.1.82.Final\38f665ae8dcd29032eea31245ba7806bed2e0fa8\netty-resolver-4.1.82.Final.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\io.netty\netty-common\4.1.82.Final\22d148e85c3f5ebdacc0ce1f5aabb1d420f73f3\netty-common-4.1.82.Final.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\net.sf.jopt-simple\jopt-simple\5.0.4\4fdac2fbe92dfad86aa6e9301736f6b4342a3f5c\jopt-simple-5.0.4.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.apache.commons\commons-compress\1.21\4ec95b60d4e86b5c95a0e919cb172a0af98011ef\commons-compress-1.21.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.apache.commons\commons-lang3\3.12.0\c6842c86792ff03b9f1d1fe2aab8dc23aa6c6f0e\commons-lang3-3.12.0.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.apache.httpcomponents\httpcore\4.4.15\7f2e0c573eaa7a74bac2e89b359e1f73d92a0a1d\httpcore-4.4.15.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.apache.logging.log4j\log4j-core\2.19.0\3b6eeb4de4c49c0fe38a4ee27188ff5fee44d0bb\log4j-core-2.19.0.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.apache.logging.log4j\log4j-slf4j2-impl\2.19.0\5c04bfdd63ce9dceb2e284b81e96b6a70010ee10\log4j-slf4j2-impl-2.19.0.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.apache.logging.log4j\log4j-api\2.19.0\ea1b37f38c327596b216542bc636cfdc0b8036fa\log4j-api-2.19.0.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\com.machinezoo.noexception\noexception\1.7.1\b65330c98e38a1f915fa54a6e5eca496505e3f0a\noexception-1.7.1.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.slf4j\slf4j-api\2.0.1\f48d81adce2abf5ad3cfe463df517952749e03bc\slf4j-api-2.0.1.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.codehaus.plexus\plexus-utils\3.3.0\cf43b5391de623b36fe066a21127baef82c64022\plexus-utils-3.3.0.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\com.google.guava\listenablefuture\9999.0-empty-to-avoid-conflict-with-guava\b421526c5f297295adef1c886e5246c39d4ac629\listenablefuture-9999.0-empty-to-avoid-conflict-with-guava.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.checkerframework\checker-qual\3.12.0\d5692f0526415fcc6de94bb5bfbd3afd9dd3b3e5\checker-qual-3.12.0.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\com.google.errorprone\error_prone_annotations\2.11.0\c5a0ace696d3f8b1c1d8cc036d8c03cc0cbe6b69\error_prone_annotations-2.11.0.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\com.google.j2objc\j2objc-annotations\1.3\ba035118bc8bac37d7eff77700720999acd9986d\j2objc-annotations-1.3.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.antlr\ST4\4.3\92f2c1ad8d84abcbeead6cf7f2c53a04166293c2\ST4-4.3.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.antlr\antlr-runtime\3.5.2\cd9cd41361c155f3af0f653009dcecb08d8b4afd\antlr-runtime-3.5.2.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.abego.treelayout\org.abego.treelayout.core\1.0.3\457216e8e6578099ae63667bb1e4439235892028\org.abego.treelayout.core-1.0.3.jar
+lib: C:\Users\31704\.gradle\caches\modules-2\files-2.1\org.glassfish\javax.json\1.0.4\3178f73569fd7a1e5ffc464e680f7a8cc784b85a\javax.json-1.0.4.jar
+log: null
+input: D:\LX\Ms\Workspace\LoveOFSzh\build\libs\L￐ﾞS-1.0-SNAPSHOT.jar
+output: D:\LX\Ms\Workspace\LoveOFSzh\build\reobfJar\output.jar
+threads: 24
+Names: D:\LX\Ms\Workspace\LoveOFSzh\build\reobfJar\mappings.tsrg(reversed: false)
+Fix Annotations: false
+Fix Records: false
+Fix Identifiers: false
+Fix SourceFile: false
+Fix Line Numbers: false
+Strip codesigning signatures: false
+Adding Libraries to Inheritance
+Reading Input: D:\LX\Ms\Workspace\LoveOFSzh\build\libs\L￐ﾞS-1.0-SNAPSHOT.jar
+Adding input to inheritance map
+Processing entries
+Conflicting propagated mapping for com/lx/loveofszh/client/render/entity/RainbowLightningBoltRenderer/getTextureLocation(Lnet/minecraft/world/entity/Entity;)Lnet/minecraft/resources/ResourceLocation; from net/minecraft/client/renderer/entity/EntityRenderer/getTextureLocation(Lnet/minecraft/world/entity/Entity;)Lnet/minecraft/resources/ResourceLocation;: getTextureLocation -> m_5478_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/entity/RainbowLightningBoltRenderer/render(Lnet/minecraft/world/entity/Entity;FFLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V from net/minecraft/client/renderer/entity/EntityRenderer/render(Lnet/minecraft/world/entity/Entity;FFLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V: render -> m_7392_
+Conflicting propagated mapping for net/minecraftforge/client/gui/overlay/ForgeGui/clearCache()V from net/minecraft/client/gui/Gui/clearCache()V: clearCache -> m_93091_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/LOSMainTarget/bindRead()V from com/mojang/blaze3d/pipeline/RenderTarget/bindRead()V: bindRead -> m_83956_
+Conflicting propagated mapping for net/minecraftforge/client/gui/overlay/ForgeGui/render(Lnet/minecraft/client/gui/GuiGraphics;F)V from net/minecraft/client/gui/Gui/render(Lnet/minecraft/client/gui/GuiGraphics;F)V: render -> m_280421_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/LOSMainTarget/destroyBuffers()V from com/mojang/blaze3d/pipeline/RenderTarget/destroyBuffers()V: destroyBuffers -> m_83930_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/LOSMainTarget/checkStatus()V from com/mojang/blaze3d/pipeline/RenderTarget/checkStatus()V: checkStatus -> m_83949_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/LOSMainTarget/resize(IIZ)V from com/mojang/blaze3d/pipeline/RenderTarget/resize(IIZ)V: resize -> m_83941_
+Conflicting propagated mapping for net/minecraftforge/client/gui/overlay/ForgeGui/renderPortalOverlay(Lnet/minecraft/client/gui/GuiGraphics;F)V from net/minecraft/client/gui/Gui/renderPortalOverlay(Lnet/minecraft/client/gui/GuiGraphics;F)V: renderPortalOverlay -> m_280379_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/LOSMainTarget/_resize(IIZ)V from com/mojang/blaze3d/pipeline/RenderTarget/_resize(IIZ)V: _resize -> m_83964_
+Conflicting propagated mapping for net/minecraftforge/client/gui/overlay/ForgeGui/renderJumpMeter(Lnet/minecraft/world/entity/PlayerRideableJumping;Lnet/minecraft/client/gui/GuiGraphics;I)V from net/minecraft/client/gui/Gui/renderJumpMeter(Lnet/minecraft/world/entity/PlayerRideableJumping;Lnet/minecraft/client/gui/GuiGraphics;I)V: renderJumpMeter -> m_280069_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/LOSMainTarget/unbindWrite()V from com/mojang/blaze3d/pipeline/RenderTarget/unbindWrite()V: unbindWrite -> m_83970_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/LOSMainTarget/bindWrite(Z)V from com/mojang/blaze3d/pipeline/RenderTarget/bindWrite(Z)V: bindWrite -> m_83947_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/LOSMainTarget/_blitToScreen(IIZ)V from com/mojang/blaze3d/pipeline/RenderTarget/_blitToScreen(IIZ)V: _blitToScreen -> m_83971_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/LOSMainTarget/clear(Z)V from com/mojang/blaze3d/pipeline/RenderTarget/clear(Z)V: clear -> m_83954_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/LOSMainTarget/setClearColor(FFFF)V from com/mojang/blaze3d/pipeline/RenderTarget/setClearColor(FFFF)V: setClearColor -> m_83931_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/LOSMainTarget/blitToScreen(II)V from com/mojang/blaze3d/pipeline/RenderTarget/blitToScreen(II)V: blitToScreen -> m_83938_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/LOSMainTarget/setFilterMode(I)V from com/mojang/blaze3d/pipeline/RenderTarget/setFilterMode(I)V: setFilterMode -> m_83936_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/LOSMainTarget/createBuffers(IIZ)V from com/mojang/blaze3d/pipeline/RenderTarget/createBuffers(IIZ)V: createBuffers -> m_83950_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/LOSDeathGui/render(Lnet/minecraft/client/gui/GuiGraphics;F)V from net/minecraftforge/client/gui/overlay/ForgeGui/render(Lnet/minecraft/client/gui/GuiGraphics;F)V: render -> m_280421_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/LOSMainTarget/_bindWrite(Z)V from com/mojang/blaze3d/pipeline/RenderTarget/_bindWrite(Z)V: _bindWrite -> m_83961_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/LOSMainTarget/unbindRead()V from com/mojang/blaze3d/pipeline/RenderTarget/unbindRead()V: unbindRead -> m_83963_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/LOSMainTarget/getColorTextureId()I from com/mojang/blaze3d/pipeline/RenderTarget/getColorTextureId()I: getColorTextureId -> m_83975_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/LOSMainTarget/blitToScreen(IIZ)V from com/mojang/blaze3d/pipeline/RenderTarget/blitToScreen(IIZ)V: blitToScreen -> m_83957_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/LOSMainTarget/copyDepthFrom(Lcom/mojang/blaze3d/pipeline/RenderTarget;)V from com/mojang/blaze3d/pipeline/RenderTarget/copyDepthFrom(Lcom/mojang/blaze3d/pipeline/RenderTarget;)V: copyDepthFrom -> m_83945_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/LOSMainTarget/getDepthTextureId()I from com/mojang/blaze3d/pipeline/RenderTarget/getDepthTextureId()I: getDepthTextureId -> m_83980_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/cosmic/LOSCosmicUniform/upload()V from com/mojang/blaze3d/shaders/Uniform/upload()V: upload -> m_85633_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/cosmic/LOSCosmicUniform/set([F)V from com/mojang/blaze3d/shaders/Uniform/set([F)V: set -> m_5941_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/cosmic/LOSCosmicUniform/set(IIII)V from com/mojang/blaze3d/shaders/Uniform/set(IIII)V: set -> m_142492_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/cosmic/LOSCosmicUniform/set(FFF)V from com/mojang/blaze3d/shaders/Uniform/set(FFF)V: set -> m_5889_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/cosmic/LOSCosmicUniform/set(I)V from com/mojang/blaze3d/shaders/Uniform/set(I)V: set -> m_142617_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/cosmic/LOSCosmicUniform/set(FFFF)V from com/mojang/blaze3d/shaders/Uniform/set(FFFF)V: set -> m_5805_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/cosmic/LOSCosmicUniform/set(FF)V from com/mojang/blaze3d/shaders/Uniform/set(FF)V: set -> m_7971_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxFilterEntityGetter/getAll()Ljava/lang/Iterable; from net/minecraft/world/level/entity/LevelEntityGetter/getAll()Ljava/lang/Iterable;: getAll -> m_142273_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/cosmic/LOSCosmicUniform/set(F)V from com/mojang/blaze3d/shaders/Uniform/set(F)V: set -> m_5985_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxFilterEntityGetter/get(Lnet/minecraft/world/level/entity/EntityTypeTest;Lnet/minecraft/util/AbortableIterationConsumer;)V from net/minecraft/world/level/entity/LevelEntityGetter/get(Lnet/minecraft/world/level/entity/EntityTypeTest;Lnet/minecraft/util/AbortableIterationConsumer;)V: get -> m_142690_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/cosmic/LOSBakedModelRenderer/isGui3d()Z from net/minecraft/client/resources/model/BakedModel/isGui3d()Z: isGui3d -> m_7539_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxFilterEntityGetter/get(Lnet/minecraft/world/level/entity/EntityTypeTest;Lnet/minecraft/world/phys/AABB;Lnet/minecraft/util/AbortableIterationConsumer;)V from net/minecraft/world/level/entity/LevelEntityGetter/get(Lnet/minecraft/world/level/entity/EntityTypeTest;Lnet/minecraft/world/phys/AABB;Lnet/minecraft/util/AbortableIterationConsumer;)V: get -> m_142137_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/cosmic/LOSBakedModelRenderer/getOverrides()Lnet/minecraft/client/renderer/block/model/ItemOverrides; from net/minecraft/client/resources/model/BakedModel/getOverrides()Lnet/minecraft/client/renderer/block/model/ItemOverrides;: getOverrides -> m_7343_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxFilterEntityGetter/get(I)Lnet/minecraft/world/level/entity/EntityAccess; from net/minecraft/world/level/entity/LevelEntityGetter/get(I)Lnet/minecraft/world/level/entity/EntityAccess;: get -> m_142597_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/cosmic/LOSBakedModelRenderer/getQuads(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/core/Direction;Lnet/minecraft/util/RandomSource;)Ljava/util/List; from net/minecraft/client/resources/model/BakedModel/getQuads(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/core/Direction;Lnet/minecraft/util/RandomSource;)Ljava/util/List;: getQuads -> m_213637_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxFilterEntityGetter/get(Ljava/util/UUID;)Lnet/minecraft/world/level/entity/EntityAccess; from net/minecraft/world/level/entity/LevelEntityGetter/get(Ljava/util/UUID;)Lnet/minecraft/world/level/entity/EntityAccess;: get -> m_142694_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/cosmic/LOSBakedModelRenderer/isCustomRenderer()Z from net/minecraft/client/resources/model/BakedModel/isCustomRenderer()Z: isCustomRenderer -> m_7521_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/cosmic/LOSShaderInstance/parseUniformNode(Lcom/google/gson/JsonElement;)V from net/minecraft/client/renderer/ShaderInstance/parseUniformNode(Lcom/google/gson/JsonElement;)V: parseUniformNode -> m_173354_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxFilterEntityGetter/get(Lnet/minecraft/world/phys/AABB;Ljava/util/function/Consumer;)V from net/minecraft/world/level/entity/LevelEntityGetter/get(Lnet/minecraft/world/phys/AABB;Ljava/util/function/Consumer;)V: get -> m_142232_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/cosmic/LOSBakedModelRenderer/usesBlockLight()Z from net/minecraft/client/resources/model/BakedModel/usesBlockLight()Z: usesBlockLight -> m_7547_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/cosmic/LOSBakedModelRenderer/getParticleIcon()Lnet/minecraft/client/renderer/texture/TextureAtlasSprite; from net/minecraft/client/resources/model/BakedModel/getParticleIcon()Lnet/minecraft/client/renderer/texture/TextureAtlasSprite;: getParticleIcon -> m_6160_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/cosmic/LOSShaderInstance/getUniform(Ljava/lang/String;)Lcom/mojang/blaze3d/shaders/Uniform; from net/minecraft/client/renderer/ShaderInstance/getUniform(Ljava/lang/String;)Lcom/mojang/blaze3d/shaders/Uniform;: getUniform -> m_173348_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/cosmic/LOSBakedModelRenderer/getTransforms()Lnet/minecraft/client/renderer/block/model/ItemTransforms; from net/minecraft/client/resources/model/BakedModel/getTransforms()Lnet/minecraft/client/renderer/block/model/ItemTransforms;: getTransforms -> m_7442_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/cosmic/LOSBakedModelRenderer/useAmbientOcclusion()Z from net/minecraft/client/resources/model/BakedModel/useAmbientOcclusion()Z: useAmbientOcclusion -> m_7541_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxFilterEntityGetter$1/accept(Ljava/lang/Object;)Lnet/minecraft/util/AbortableIterationConsumer$Continuation; from net/minecraft/util/AbortableIterationConsumer/accept(Ljava/lang/Object;)Lnet/minecraft/util/AbortableIterationConsumer$Continuation;: accept -> m_260972_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/LOSGuiGraphics/lambda$renderItem$0(Lnet/minecraft/world/item/ItemStack;)Ljava/lang/String; from net/minecraft/client/gui/GuiGraphics/lambda$renderItem$0(Lnet/minecraft/world/item/ItemStack;)Ljava/lang/String;: lambda$renderItem$0 -> m_280124_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/LOSGuiGraphics/drawString(Lnet/minecraft/client/gui/Font;Ljava/lang/String;III)I from net/minecraft/client/gui/GuiGraphics/drawString(Lnet/minecraft/client/gui/Font;Ljava/lang/String;III)I: drawString -> m_280488_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/LOSGuiGraphics/renderTooltip(Lnet/minecraft/client/gui/Font;Lnet/minecraft/network/chat/Component;II)V from net/minecraft/client/gui/GuiGraphics/renderTooltip(Lnet/minecraft/client/gui/Font;Lnet/minecraft/network/chat/Component;II)V: renderTooltip -> m_280557_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/LOSGuiGraphics/bufferSource()Lnet/minecraft/client/renderer/MultiBufferSource$BufferSource; from net/minecraft/client/gui/GuiGraphics/bufferSource()Lnet/minecraft/client/renderer/MultiBufferSource$BufferSource;: bufferSource -> m_280091_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/LOSGuiGraphics/drawString(Lnet/minecraft/client/gui/Font;Lnet/minecraft/network/chat/Component;III)I from net/minecraft/client/gui/GuiGraphics/drawString(Lnet/minecraft/client/gui/Font;Lnet/minecraft/network/chat/Component;III)I: drawString -> m_280430_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/LOSGuiGraphics/renderItem(Lnet/minecraft/world/item/ItemStack;III)V from net/minecraft/client/gui/GuiGraphics/renderItem(Lnet/minecraft/world/item/ItemStack;III)V: renderItem -> m_280256_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/LOSGuiGraphics/renderFakeItem(Lnet/minecraft/world/item/ItemStack;II)V from net/minecraft/client/gui/GuiGraphics/renderFakeItem(Lnet/minecraft/world/item/ItemStack;II)V: renderFakeItem -> m_280203_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/LOSGuiGraphics/blit(IIIIILnet/minecraft/client/renderer/texture/TextureAtlasSprite;)V from net/minecraft/client/gui/GuiGraphics/blit(IIIIILnet/minecraft/client/renderer/texture/TextureAtlasSprite;)V: blit -> m_280159_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/LOSGuiGraphics/flushIfManaged()V from net/minecraft/client/gui/GuiGraphics/flushIfManaged()V: flushIfManaged -> m_287246_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/LOSGuiGraphics/renderTooltip(Lnet/minecraft/client/gui/Font;Ljava/util/List;Ljava/util/Optional;II)V from net/minecraft/client/gui/GuiGraphics/renderTooltip(Lnet/minecraft/client/gui/Font;Ljava/util/List;Ljava/util/Optional;II)V: renderTooltip -> m_280677_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/LOSGuiGraphics/blitNineSliced(Lnet/minecraft/resources/ResourceLocation;IIIIIIIII)V from net/minecraft/client/gui/GuiGraphics/blitNineSliced(Lnet/minecraft/resources/ResourceLocation;IIIIIIIII)V: blitNineSliced -> m_280260_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/LOSGuiGraphics/blit(IIIIILnet/minecraft/client/renderer/texture/TextureAtlasSprite;FFFF)V from net/minecraft/client/gui/GuiGraphics/blit(IIIIILnet/minecraft/client/renderer/texture/TextureAtlasSprite;FFFF)V: blit -> m_280565_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/LOSGuiGraphics/blit(Lnet/minecraft/resources/ResourceLocation;IIIIFFIIII)V from net/minecraft/client/gui/GuiGraphics/blit(Lnet/minecraft/resources/ResourceLocation;IIIIFFIIII)V: blit -> m_280411_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/LOSGuiGraphics/vLine(IIII)V from net/minecraft/client/gui/GuiGraphics/vLine(IIII)V: vLine -> m_280315_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/LOSGuiGraphics/renderItemDecorations(Lnet/minecraft/client/gui/Font;Lnet/minecraft/world/item/ItemStack;II)V from net/minecraft/client/gui/GuiGraphics/renderItemDecorations(Lnet/minecraft/client/gui/Font;Lnet/minecraft/world/item/ItemStack;II)V: renderItemDecorations -> m_280370_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/LOSGuiGraphics/innerBlit(Lnet/minecraft/resources/ResourceLocation;IIIIIFFFF)V from net/minecraft/client/gui/GuiGraphics/innerBlit(Lnet/minecraft/resources/ResourceLocation;IIIIIFFFF)V: innerBlit -> m_280444_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/LOSGuiGraphics/lambda$renderItem$3(Lnet/minecraft/world/item/ItemStack;)Ljava/lang/String; from net/minecraft/client/gui/GuiGraphics/lambda$renderItem$3(Lnet/minecraft/world/item/ItemStack;)Ljava/lang/String;: lambda$renderItem$3 -> m_280474_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/LOSGuiGraphics/renderItemDecorations(Lnet/minecraft/client/gui/Font;Lnet/minecraft/world/item/ItemStack;IILjava/lang/String;)V from net/minecraft/client/gui/GuiGraphics/renderItemDecorations(Lnet/minecraft/client/gui/Font;Lnet/minecraft/world/item/ItemStack;IILjava/lang/String;)V: renderItemDecorations -> m_280302_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/LOSGuiGraphics/blit(Lnet/minecraft/resources/ResourceLocation;IIIIIIIFFII)V from net/minecraft/client/gui/GuiGraphics/blit(Lnet/minecraft/resources/ResourceLocation;IIIIIIIFFII)V: blit -> m_280312_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/LOSGuiGraphics/drawCenteredString(Lnet/minecraft/client/gui/Font;Ljava/lang/String;III)V from net/minecraft/client/gui/GuiGraphics/drawCenteredString(Lnet/minecraft/client/gui/Font;Ljava/lang/String;III)V: drawCenteredString -> m_280137_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/LOSGuiGraphics/fillGradient(IIIIII)V from net/minecraft/client/gui/GuiGraphics/fillGradient(IIIIII)V: fillGradient -> m_280024_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/LOSGuiGraphics/fill(Lnet/minecraft/client/renderer/RenderType;IIIII)V from net/minecraft/client/gui/GuiGraphics/fill(Lnet/minecraft/client/renderer/RenderType;IIIII)V: fill -> m_285944_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/LOSGuiGraphics/innerBlit(Lnet/minecraft/resources/ResourceLocation;IIIIIFFFFFFFF)V from net/minecraft/client/gui/GuiGraphics/innerBlit(Lnet/minecraft/resources/ResourceLocation;IIIIIFFFFFFFF)V: innerBlit -> m_280479_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/LOSGuiGraphics/drawString(Lnet/minecraft/client/gui/Font;Ljava/lang/String;IIIZ)I from net/minecraft/client/gui/GuiGraphics/drawString(Lnet/minecraft/client/gui/Font;Ljava/lang/String;IIIZ)I: drawString -> m_280056_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/LOSGuiGraphics/vLine(Lnet/minecraft/client/renderer/RenderType;IIII)V from net/minecraft/client/gui/GuiGraphics/vLine(Lnet/minecraft/client/renderer/RenderType;IIII)V: vLine -> m_285886_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/LOSGuiGraphics/renderItem(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/level/Level;Lnet/minecraft/world/item/ItemStack;III)V from net/minecraft/client/gui/GuiGraphics/renderItem(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/level/Level;Lnet/minecraft/world/item/ItemStack;III)V: renderItem -> m_280053_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/LOSGuiGraphics/renderComponentTooltip(Lnet/minecraft/client/gui/Font;Ljava/util/List;II)V from net/minecraft/client/gui/GuiGraphics/renderComponentTooltip(Lnet/minecraft/client/gui/Font;Ljava/util/List;II)V: renderComponentTooltip -> m_280666_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/LOSGuiGraphics/drawCenteredString(Lnet/minecraft/client/gui/Font;Lnet/minecraft/network/chat/Component;III)V from net/minecraft/client/gui/GuiGraphics/drawCenteredString(Lnet/minecraft/client/gui/Font;Lnet/minecraft/network/chat/Component;III)V: drawCenteredString -> m_280653_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/LOSGuiGraphics/renderTooltip(Lnet/minecraft/client/gui/Font;Ljava/util/List;Lnet/minecraft/client/gui/screens/inventory/tooltip/ClientTooltipPositioner;II)V from net/minecraft/client/gui/GuiGraphics/renderTooltip(Lnet/minecraft/client/gui/Font;Ljava/util/List;Lnet/minecraft/client/gui/screens/inventory/tooltip/ClientTooltipPositioner;II)V: renderTooltip -> m_280547_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/LOSGuiGraphics/blit(Lnet/minecraft/resources/ResourceLocation;IIIIII)V from net/minecraft/client/gui/GuiGraphics/blit(Lnet/minecraft/resources/ResourceLocation;IIIIII)V: blit -> m_280218_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/LOSGuiGraphics/fill(IIIIII)V from net/minecraft/client/gui/GuiGraphics/fill(IIIIII)V: fill -> m_280046_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/LOSGuiGraphics/drawString(Lnet/minecraft/client/gui/Font;Lnet/minecraft/network/chat/Component;IIIZ)I from net/minecraft/client/gui/GuiGraphics/drawString(Lnet/minecraft/client/gui/Font;Lnet/minecraft/network/chat/Component;IIIZ)I: drawString -> m_280614_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/LOSGuiGraphics/renderTooltip(Lnet/minecraft/client/gui/Font;Ljava/util/List;II)V from net/minecraft/client/gui/GuiGraphics/renderTooltip(Lnet/minecraft/client/gui/Font;Ljava/util/List;II)V: renderTooltip -> m_280245_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/LOSGuiGraphics/renderItem(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/level/Level;Lnet/minecraft/world/item/ItemStack;IIII)V from net/minecraft/client/gui/GuiGraphics/renderItem(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/level/Level;Lnet/minecraft/world/item/ItemStack;IIII)V: renderItem -> m_280405_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/LOSGuiGraphics/drawCenteredString(Lnet/minecraft/client/gui/Font;Lnet/minecraft/util/FormattedCharSequence;III)V from net/minecraft/client/gui/GuiGraphics/drawCenteredString(Lnet/minecraft/client/gui/Font;Lnet/minecraft/util/FormattedCharSequence;III)V: drawCenteredString -> m_280364_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/LOSGuiGraphics/fill(IIIII)V from net/minecraft/client/gui/GuiGraphics/fill(IIIII)V: fill -> m_280509_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/LOSGuiGraphics/renderItem(Lnet/minecraft/world/item/ItemStack;IIII)V from net/minecraft/client/gui/GuiGraphics/renderItem(Lnet/minecraft/world/item/ItemStack;IIII)V: renderItem -> m_280064_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/LOSGuiGraphics/fillGradient(IIIIIII)V from net/minecraft/client/gui/GuiGraphics/fillGradient(IIIIIII)V: fillGradient -> m_280120_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/LOSGuiGraphics/hLine(IIII)V from net/minecraft/client/gui/GuiGraphics/hLine(IIII)V: hLine -> m_280656_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/LOSGuiGraphics/lambda$renderItem$1(Lnet/minecraft/world/item/ItemStack;)Ljava/lang/String; from net/minecraft/client/gui/GuiGraphics/lambda$renderItem$1(Lnet/minecraft/world/item/ItemStack;)Ljava/lang/String;: lambda$renderItem$1 -> m_280240_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/LOSGuiGraphics/renderItem(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/item/ItemStack;III)V from net/minecraft/client/gui/GuiGraphics/renderItem(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/item/ItemStack;III)V: renderItem -> m_280638_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/LOSGuiGraphics/blitRepeating(Lnet/minecraft/resources/ResourceLocation;IIIIIIII)V from net/minecraft/client/gui/GuiGraphics/blitRepeating(Lnet/minecraft/resources/ResourceLocation;IIIIIIII)V: blitRepeating -> m_280543_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/LOSGuiGraphics/flushIfUnmanaged()V from net/minecraft/client/gui/GuiGraphics/flushIfUnmanaged()V: flushIfUnmanaged -> m_286081_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/LOSGuiGraphics/guiHeight()I from net/minecraft/client/gui/GuiGraphics/guiHeight()I: guiHeight -> m_280206_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/LOSGuiGraphics/renderComponentHoverEffect(Lnet/minecraft/client/gui/Font;Lnet/minecraft/network/chat/Style;II)V from net/minecraft/client/gui/GuiGraphics/renderComponentHoverEffect(Lnet/minecraft/client/gui/Font;Lnet/minecraft/network/chat/Style;II)V: renderComponentHoverEffect -> m_280304_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/LOSGuiGraphics/drawString(Lnet/minecraft/client/gui/Font;Lnet/minecraft/util/FormattedCharSequence;IIIZ)I from net/minecraft/client/gui/GuiGraphics/drawString(Lnet/minecraft/client/gui/Font;Lnet/minecraft/util/FormattedCharSequence;IIIZ)I: drawString -> m_280649_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/LOSGuiGraphics/drawWordWrap(Lnet/minecraft/client/gui/Font;Lnet/minecraft/network/chat/FormattedText;IIII)V from net/minecraft/client/gui/GuiGraphics/drawWordWrap(Lnet/minecraft/client/gui/Font;Lnet/minecraft/network/chat/FormattedText;IIII)V: drawWordWrap -> m_280554_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/LOSGuiGraphics/hLine(Lnet/minecraft/client/renderer/RenderType;IIII)V from net/minecraft/client/gui/GuiGraphics/hLine(Lnet/minecraft/client/renderer/RenderType;IIII)V: hLine -> m_285844_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/LOSGuiGraphics/fill(Lnet/minecraft/client/renderer/RenderType;IIIIII)V from net/minecraft/client/gui/GuiGraphics/fill(Lnet/minecraft/client/renderer/RenderType;IIIIII)V: fill -> m_285795_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/LOSGuiGraphics/renderOutline(IIIII)V from net/minecraft/client/gui/GuiGraphics/renderOutline(IIIII)V: renderOutline -> m_280637_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/LOSGuiGraphics/blitNineSliced(Lnet/minecraft/resources/ResourceLocation;IIIIIIIIII)V from net/minecraft/client/gui/GuiGraphics/blitNineSliced(Lnet/minecraft/resources/ResourceLocation;IIIIIIIIII)V: blitNineSliced -> m_280027_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/LOSGuiGraphics/pose()Lcom/mojang/blaze3d/vertex/PoseStack; from net/minecraft/client/gui/GuiGraphics/pose()Lcom/mojang/blaze3d/vertex/PoseStack;: pose -> m_280168_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/LOSGuiGraphics/setColor(FFFF)V from net/minecraft/client/gui/GuiGraphics/setColor(FFFF)V: setColor -> m_280246_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/LOSGuiGraphics/lambda$renderItem$2(Lnet/minecraft/world/item/ItemStack;)Ljava/lang/String; from net/minecraft/client/gui/GuiGraphics/lambda$renderItem$2(Lnet/minecraft/world/item/ItemStack;)Ljava/lang/String;: lambda$renderItem$2 -> m_280149_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/LOSGuiGraphics/drawString(Lnet/minecraft/client/gui/Font;Lnet/minecraft/util/FormattedCharSequence;III)I from net/minecraft/client/gui/GuiGraphics/drawString(Lnet/minecraft/client/gui/Font;Lnet/minecraft/util/FormattedCharSequence;III)I: drawString -> m_280648_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/LOSGuiGraphics/fillGradient(Lcom/mojang/blaze3d/vertex/VertexConsumer;IIIIIII)V from net/minecraft/client/gui/GuiGraphics/fillGradient(Lcom/mojang/blaze3d/vertex/VertexConsumer;IIIIIII)V: fillGradient -> m_280584_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/LOSGuiGraphics/guiWidth()I from net/minecraft/client/gui/GuiGraphics/guiWidth()I: guiWidth -> m_280182_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/LOSGuiGraphics/fillGradient(Lnet/minecraft/client/renderer/RenderType;IIIIIII)V from net/minecraft/client/gui/GuiGraphics/fillGradient(Lnet/minecraft/client/renderer/RenderType;IIIIIII)V: fillGradient -> m_285978_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/LOSGuiGraphics/blit(Lnet/minecraft/resources/ResourceLocation;IIIFFIIII)V from net/minecraft/client/gui/GuiGraphics/blit(Lnet/minecraft/resources/ResourceLocation;IIIFFIIII)V: blit -> m_280398_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/LOSGuiGraphics/flush()V from net/minecraft/client/gui/GuiGraphics/flush()V: flush -> m_280262_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/LOSGuiGraphics/renderItem(Lnet/minecraft/world/item/ItemStack;II)V from net/minecraft/client/gui/GuiGraphics/renderItem(Lnet/minecraft/world/item/ItemStack;II)V: renderItem -> m_280480_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/LOSGuiGraphics/renderTooltip(Lnet/minecraft/client/gui/Font;Lnet/minecraft/world/item/ItemStack;II)V from net/minecraft/client/gui/GuiGraphics/renderTooltip(Lnet/minecraft/client/gui/Font;Lnet/minecraft/world/item/ItemStack;II)V: renderTooltip -> m_280153_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/LOSGuiGraphics/blit(Lnet/minecraft/resources/ResourceLocation;IIFFIIII)V from net/minecraft/client/gui/GuiGraphics/blit(Lnet/minecraft/resources/ResourceLocation;IIFFIIII)V: blit -> m_280163_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/LOSGuiGraphics/slices(II)Lit/unimi/dsi/fastutil/ints/IntIterator; from net/minecraft/client/gui/GuiGraphics/slices(II)Lit/unimi/dsi/fastutil/ints/IntIterator;: slices -> m_280358_
+Conflicting propagated mapping for com/lx/loveofszh/client/render/LOSGuiGraphics/blitNineSliced(Lnet/minecraft/resources/ResourceLocation;IIIIIIIIIIII)V from net/minecraft/client/gui/GuiGraphics/blitNineSliced(Lnet/minecraft/resources/ResourceLocation;IIIIIIIIIIII)V: blitNineSliced -> m_280195_
+Conflicting propagated mapping for com/lx/loveofszh/entity/RainbowLightningBolt/tick()V from net/minecraft/world/entity/LightningBolt/tick()V: tick -> m_8119_
+Conflicting propagated mapping for com/lx/loveofszh/item/LoveOFSzhSword/getUseAnimation(Lnet/minecraft/world/item/ItemStack;)Lnet/minecraft/world/item/UseAnim; from net/minecraft/world/item/Item/getUseAnimation(Lnet/minecraft/world/item/ItemStack;)Lnet/minecraft/world/item/UseAnim;: getUseAnimation -> m_6164_
+Conflicting propagated mapping for com/lx/loveofszh/item/LoveOFSzhSword/use(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/InteractionHand;)Lnet/minecraft/world/InteractionResultHolder; from net/minecraft/world/item/Item/use(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/InteractionHand;)Lnet/minecraft/world/InteractionResultHolder;: use -> m_7203_
+Conflicting propagated mapping for com/lx/loveofszh/item/LoveOFSzhSword/getUseDuration(Lnet/minecraft/world/item/ItemStack;)I from net/minecraft/world/item/Item/getUseDuration(Lnet/minecraft/world/item/ItemStack;)I: getUseDuration -> m_8105_
+Conflicting propagated mapping for com/lx/loveofszh/item/LoveOFSzhSword/releaseUsing(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/level/Level;Lnet/minecraft/world/entity/LivingEntity;I)V from net/minecraft/world/item/Item/releaseUsing(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/level/Level;Lnet/minecraft/world/entity/LivingEntity;I)V: releaseUsing -> m_5551_
+Conflicting propagated mapping for com/lx/loveofszh/item/LoveOFSzhSword/inventoryTick(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/level/Level;Lnet/minecraft/world/entity/Entity;IZ)V from net/minecraft/world/item/Item/inventoryTick(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/level/Level;Lnet/minecraft/world/entity/Entity;IZ)V: inventoryTick -> m_6883_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/getSwimSound()Lnet/minecraft/sounds/SoundEvent; from net/minecraft/world/entity/Entity/getSwimSound()Lnet/minecraft/sounds/SoundEvent;: getSwimSound -> m_5501_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/getHurtSound(Lnet/minecraft/world/damagesource/DamageSource;)Lnet/minecraft/sounds/SoundEvent; from net/minecraft/world/entity/LivingEntity/getHurtSound(Lnet/minecraft/world/damagesource/DamageSource;)Lnet/minecraft/sounds/SoundEvent;: getHurtSound -> m_7975_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/setInvisible(Z)V from net/minecraft/world/entity/Entity/setInvisible(Z)V: setInvisible -> m_6842_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/isInvulnerableTo(Lnet/minecraft/world/damagesource/DamageSource;)Z from net/minecraft/world/entity/Entity/isInvulnerableTo(Lnet/minecraft/world/damagesource/DamageSource;)Z: isInvulnerableTo -> m_6673_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/isFullyFrozen()Z from net/minecraft/world/entity/Entity/isFullyFrozen()Z: isFullyFrozen -> m_146890_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/updateInWaterStateAndDoWaterCurrentPushing()V from net/minecraft/world/entity/Entity/updateInWaterStateAndDoWaterCurrentPushing()V: updateInWaterStateAndDoWaterCurrentPushing -> m_20074_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/canAddPassenger(Lnet/minecraft/world/entity/Entity;)Z from net/minecraft/world/entity/Entity/canAddPassenger(Lnet/minecraft/world/entity/Entity;)Z: canAddPassenger -> m_7310_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/hasGlowingTag()Z from net/minecraft/world/entity/Entity/hasGlowingTag()Z: hasGlowingTag -> m_146886_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/canBeSeenByAnyone()Z from net/minecraft/world/entity/LivingEntity/canBeSeenByAnyone()Z: canBeSeenByAnyone -> m_142065_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/setDeltaMovement(Lnet/minecraft/world/phys/Vec3;)V from net/minecraft/world/entity/Entity/setDeltaMovement(Lnet/minecraft/world/phys/Vec3;)V: setDeltaMovement -> m_20256_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/isInWall()Z from net/minecraft/world/entity/LivingEntity/isInWall()Z: isInWall -> m_5830_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/handleEntityEvent(B)V from net/minecraft/world/entity/LivingEntity/handleEntityEvent(B)V: handleEntityEvent -> m_7822_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/isAttackable()Z from net/minecraft/world/entity/Entity/isAttackable()Z: isAttackable -> m_6097_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/remove(Lnet/minecraft/world/entity/Entity$RemovalReason;)V from net/minecraft/world/entity/LivingEntity/remove(Lnet/minecraft/world/entity/Entity$RemovalReason;)V: remove -> m_142687_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/setShiftKeyDown(Z)V from net/minecraft/world/entity/Entity/setShiftKeyDown(Z)V: setShiftKeyDown -> m_20260_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/isCrouching()Z from net/minecraft/world/entity/Entity/isCrouching()Z: isCrouching -> m_6047_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/setSilent(Z)V from net/minecraft/world/entity/Entity/setSilent(Z)V: setSilent -> m_20225_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/pushEntities()V from net/minecraft/world/entity/LivingEntity/pushEntities()V: pushEntities -> m_6138_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/canBeAffected(Lnet/minecraft/world/effect/MobEffectInstance;)Z from net/minecraft/world/entity/LivingEntity/canBeAffected(Lnet/minecraft/world/effect/MobEffectInstance;)Z: canBeAffected -> m_7301_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/touchingUnloadedChunk()Z from net/minecraft/world/entity/Entity/touchingUnloadedChunk()Z: touchingUnloadedChunk -> m_146899_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/readAdditionalSaveData(Lnet/minecraft/nbt/CompoundTag;)V from net/minecraft/world/entity/LivingEntity/readAdditionalSaveData(Lnet/minecraft/nbt/CompoundTag;)V: readAdditionalSaveData -> m_7378_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/onSyncedDataUpdated(Lnet/minecraft/network/syncher/EntityDataAccessor;)V from net/minecraft/world/entity/LivingEntity/onSyncedDataUpdated(Lnet/minecraft/network/syncher/EntityDataAccessor;)V: onSyncedDataUpdated -> m_7350_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/changeDimension(Lnet/minecraft/server/level/ServerLevel;)Lnet/minecraft/world/entity/Entity; from net/minecraft/world/entity/Entity/changeDimension(Lnet/minecraft/server/level/ServerLevel;)Lnet/minecraft/world/entity/Entity;: changeDimension -> m_5489_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/isCurrentlyGlowing()Z from net/minecraft/world/entity/LivingEntity/isCurrentlyGlowing()Z: isCurrentlyGlowing -> m_142038_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/setGlowingTag(Z)V from net/minecraft/world/entity/Entity/setGlowingTag(Z)V: setGlowingTag -> m_146915_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/stopRiding()V from net/minecraft/world/entity/LivingEntity/stopRiding()V: stopRiding -> m_8127_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/isRemoved()Z from net/minecraft/world/entity/Entity/isRemoved()Z: isRemoved -> m_213877_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/isAffectedByPotions()Z from net/minecraft/world/entity/LivingEntity/isAffectedByPotions()Z: isAffectedByPotions -> m_5801_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/getOffhandItem()Lnet/minecraft/world/item/ItemStack; from net/minecraft/world/entity/LivingEntity/getOffhandItem()Lnet/minecraft/world/item/ItemStack;: getOffhandItem -> m_21206_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/isInWaterRainOrBubble()Z from net/minecraft/world/entity/Entity/isInWaterRainOrBubble()Z: isInWaterRainOrBubble -> m_20071_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/animateHurt(F)V from net/minecraft/world/entity/LivingEntity/animateHurt(F)V: animateHurt -> m_6053_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/isAlliedTo(Lnet/minecraft/world/entity/Entity;)Z from net/minecraft/world/entity/Entity/isAlliedTo(Lnet/minecraft/world/entity/Entity;)Z: isAlliedTo -> m_7307_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/isPickable()Z from net/minecraft/world/entity/LivingEntity/isPickable()Z: isPickable -> m_6087_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/die(Lnet/minecraft/world/damagesource/DamageSource;)V from net/minecraft/world/entity/LivingEntity/die(Lnet/minecraft/world/damagesource/DamageSource;)V: die -> m_6667_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/isInWater()Z from net/minecraft/world/entity/Entity/isInWater()Z: isInWater -> m_20069_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/clearFire()V from net/minecraft/world/entity/Entity/clearFire()V: clearFire -> m_20095_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/getHandSlots()Ljava/lang/Iterable; from net/minecraft/world/entity/Entity/getHandSlots()Ljava/lang/Iterable;: getHandSlots -> m_6167_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/isSprinting()Z from net/minecraft/world/entity/Entity/isSprinting()Z: isSprinting -> m_20142_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/tick()V from net/minecraft/world/entity/LivingEntity/tick()V: tick -> m_8119_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/removePassenger(Lnet/minecraft/world/entity/Entity;)V from net/minecraft/world/entity/Entity/removePassenger(Lnet/minecraft/world/entity/Entity;)V: removePassenger -> m_20351_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/setAirSupply(I)V from net/minecraft/world/entity/Entity/setAirSupply(I)V: setAirSupply -> m_20301_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/updateSwimming()V from net/minecraft/world/entity/Entity/updateSwimming()V: updateSwimming -> m_5844_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/doWaterSplashEffect()V from net/minecraft/world/entity/Entity/doWaterSplashEffect()V: doWaterSplashEffect -> m_5841_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/interact(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/InteractionHand;)Lnet/minecraft/world/InteractionResult; from net/minecraft/world/entity/Entity/interact(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/InteractionHand;)Lnet/minecraft/world/InteractionResult;: interact -> m_6096_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/discard()V from net/minecraft/world/entity/Entity/discard()V: discard -> m_146870_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/isInvulnerable()Z from net/minecraft/world/entity/Entity/isInvulnerable()Z: isInvulnerable -> m_20147_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/broadcastToPlayer(Lnet/minecraft/server/level/ServerPlayer;)Z from net/minecraft/world/entity/Entity/broadcastToPlayer(Lnet/minecraft/server/level/ServerPlayer;)Z: broadcastToPlayer -> m_6459_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/checkDespawn()V from net/minecraft/world/entity/Entity/checkDespawn()V: checkDespawn -> m_6043_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/gameEvent(Lnet/minecraft/world/level/gameevent/GameEvent;Lnet/minecraft/world/entity/Entity;)V from net/minecraft/world/entity/Entity/gameEvent(Lnet/minecraft/world/level/gameevent/GameEvent;Lnet/minecraft/world/entity/Entity;)V: gameEvent -> m_146852_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/setSprinting(Z)V from net/minecraft/world/entity/LivingEntity/setSprinting(Z)V: setSprinting -> m_6858_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/getTeam()Lnet/minecraft/world/scores/Team; from net/minecraft/world/entity/Entity/getTeam()Lnet/minecraft/world/scores/Team;: getTeam -> m_5647_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/isInvisible()Z from net/minecraft/world/entity/Entity/isInvisible()Z: isInvisible -> m_20145_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/isNoGravity()Z from net/minecraft/world/entity/Entity/isNoGravity()Z: isNoGravity -> m_20068_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/dropEquipment()V from net/minecraft/world/entity/LivingEntity/dropEquipment()V: dropEquipment -> m_5907_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/shouldRenderAtSqrDistance(D)Z from net/minecraft/world/entity/Entity/shouldRenderAtSqrDistance(D)Z: shouldRenderAtSqrDistance -> m_6783_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/ejectPassengers()V from net/minecraft/world/entity/Entity/ejectPassengers()V: ejectPassengers -> m_20153_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/getZ()D from net/minecraft/world/entity/Entity/getZ()D: getZ -> m_20189_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/getPortalWaitTime()I from net/minecraft/world/entity/Entity/getPortalWaitTime()I: getPortalWaitTime -> m_6078_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/isDeadOrDying()Z from net/minecraft/world/entity/LivingEntity/isDeadOrDying()Z: isDeadOrDying -> m_21224_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/getSwimHighSpeedSplashSound()Lnet/minecraft/sounds/SoundEvent; from net/minecraft/world/entity/Entity/getSwimHighSpeedSplashSound()Lnet/minecraft/sounds/SoundEvent;: getSwimHighSpeedSplashSound -> m_5508_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/getMaxAirSupply()I from net/minecraft/world/entity/Entity/getMaxAirSupply()I: getMaxAirSupply -> m_6062_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/hasPassenger(Lnet/minecraft/world/entity/Entity;)Z from net/minecraft/world/entity/Entity/hasPassenger(Lnet/minecraft/world/entity/Entity;)Z: hasPassenger -> m_20363_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/isAlive()Z from net/minecraft/world/entity/LivingEntity/isAlive()Z: isAlive -> m_6084_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/makeBoundingBox()Lnet/minecraft/world/phys/AABB; from net/minecraft/world/entity/Entity/makeBoundingBox()Lnet/minecraft/world/phys/AABB;: makeBoundingBox -> m_142242_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/setPosRaw(DDD)V from net/minecraft/world/entity/Entity/setPosRaw(DDD)V: setPosRaw -> m_20343_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/getDeathSound()Lnet/minecraft/sounds/SoundEvent; from net/minecraft/world/entity/LivingEntity/getDeathSound()Lnet/minecraft/sounds/SoundEvent;: getDeathSound -> m_5592_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/push(Lnet/minecraft/world/entity/Entity;)V from net/minecraft/world/entity/LivingEntity/push(Lnet/minecraft/world/entity/Entity;)V: push -> m_7334_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/getControllingPassenger()Lnet/minecraft/world/entity/LivingEntity; from net/minecraft/world/entity/Entity/getControllingPassenger()Lnet/minecraft/world/entity/LivingEntity;: getControllingPassenger -> m_6688_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/hasCustomName()Z from net/minecraft/world/entity/Entity/hasCustomName()Z: hasCustomName -> m_8077_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/addAdditionalSaveData(Lnet/minecraft/nbt/CompoundTag;)V from net/minecraft/world/entity/LivingEntity/addAdditionalSaveData(Lnet/minecraft/nbt/CompoundTag;)V: addAdditionalSaveData -> m_7380_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/actuallyHurt(Lnet/minecraft/world/damagesource/DamageSource;F)V from net/minecraft/world/entity/LivingEntity/actuallyHurt(Lnet/minecraft/world/damagesource/DamageSource;F)V: actuallyHurt -> m_6475_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/getTicksRequiredToFreeze()I from net/minecraft/world/entity/Entity/getTicksRequiredToFreeze()I: getTicksRequiredToFreeze -> m_146891_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/setSharedFlag(IZ)V from net/minecraft/world/entity/Entity/setSharedFlag(IZ)V: setSharedFlag -> m_20115_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/getMainArm()Lnet/minecraft/world/entity/HumanoidArm; from net/minecraft/world/entity/LivingEntity/getMainArm()Lnet/minecraft/world/entity/HumanoidArm;: getMainArm -> m_5737_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/isInWaterOrRain()Z from net/minecraft/world/entity/Entity/isInWaterOrRain()Z: isInWaterOrRain -> m_20070_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/addEffect(Lnet/minecraft/world/effect/MobEffectInstance;Lnet/minecraft/world/entity/Entity;)Z from net/minecraft/world/entity/LivingEntity/addEffect(Lnet/minecraft/world/effect/MobEffectInstance;Lnet/minecraft/world/entity/Entity;)Z: addEffect -> m_147207_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/makeStuckInBlock(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/phys/Vec3;)V from net/minecraft/world/entity/Entity/makeStuckInBlock(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/phys/Vec3;)V: makeStuckInBlock -> m_7601_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/setSwimming(Z)V from net/minecraft/world/entity/Entity/setSwimming(Z)V: setSwimming -> m_20282_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/onInsideBlock(Lnet/minecraft/world/level/block/state/BlockState;)V from net/minecraft/world/entity/Entity/onInsideBlock(Lnet/minecraft/world/level/block/state/BlockState;)V: onInsideBlock -> m_6763_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/absMoveTo(DDDFF)V from net/minecraft/world/entity/Entity/absMoveTo(DDDFF)V: absMoveTo -> m_19890_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/getViewXRot(F)F from net/minecraft/world/entity/Entity/getViewXRot(F)F: getViewXRot -> m_5686_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/hurt(Lnet/minecraft/world/damagesource/DamageSource;F)Z from net/minecraft/world/entity/LivingEntity/hurt(Lnet/minecraft/world/damagesource/DamageSource;F)Z: hurt -> m_6469_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/isPassengerOfSameVehicle(Lnet/minecraft/world/entity/Entity;)Z from net/minecraft/world/entity/Entity/isPassengerOfSameVehicle(Lnet/minecraft/world/entity/Entity;)Z: isPassengerOfSameVehicle -> m_20365_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/getX()D from net/minecraft/world/entity/Entity/getX()D: getX -> m_20185_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/canBeSeenAsEnemy()Z from net/minecraft/world/entity/LivingEntity/canBeSeenAsEnemy()Z: canBeSeenAsEnemy -> m_142066_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/shouldRender(DDD)Z from net/minecraft/world/entity/Entity/shouldRender(DDD)Z: shouldRender -> m_6000_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/canBeCollidedWith()Z from net/minecraft/world/entity/Entity/canBeCollidedWith()Z: canBeCollidedWith -> m_5829_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/getType()Lnet/minecraft/world/entity/EntityType; from net/minecraft/world/entity/Entity/getType()Lnet/minecraft/world/entity/EntityType;: getType -> m_6095_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/isInLava()Z from net/minecraft/world/entity/Entity/isInLava()Z: isInLava -> m_20077_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/teleportTo(DDD)V from net/minecraft/world/entity/Entity/teleportTo(DDD)V: teleportTo -> m_6021_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/getTicksFrozen()I from net/minecraft/world/entity/Entity/getTicksFrozen()I: getTicksFrozen -> m_146888_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/getArmorSlots()Ljava/lang/Iterable; from net/minecraft/world/entity/LivingEntity/getArmorSlots()Ljava/lang/Iterable;: getArmorSlots -> m_6168_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/shouldDropLoot()Z from net/minecraft/world/entity/LivingEntity/shouldDropLoot()Z: shouldDropLoot -> m_6125_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/getSoundSource()Lnet/minecraft/sounds/SoundSource; from net/minecraft/world/entity/Entity/getSoundSource()Lnet/minecraft/sounds/SoundSource;: getSoundSource -> m_5720_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/addDeltaMovement(Lnet/minecraft/world/phys/Vec3;)V from net/minecraft/world/entity/Entity/addDeltaMovement(Lnet/minecraft/world/phys/Vec3;)V: addDeltaMovement -> m_246865_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/handleInsidePortal(Lnet/minecraft/core/BlockPos;)V from net/minecraft/world/entity/Entity/handleInsidePortal(Lnet/minecraft/core/BlockPos;)V: handleInsidePortal -> m_20221_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/isSwimming()Z from net/minecraft/world/entity/Entity/isSwimming()Z: isSwimming -> m_6069_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/setCustomNameVisible(Z)V from net/minecraft/world/entity/Entity/setCustomNameVisible(Z)V: setCustomNameVisible -> m_20340_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/getViewYRot(F)F from net/minecraft/world/entity/LivingEntity/getViewYRot(F)F: getViewYRot -> m_5675_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/removeAllEffects()Z from net/minecraft/world/entity/LivingEntity/removeAllEffects()Z: removeAllEffects -> m_21219_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/isSilent()Z from net/minecraft/world/entity/Entity/isSilent()Z: isSilent -> m_20067_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/setItemSlot(Lnet/minecraft/world/entity/EquipmentSlot;Lnet/minecraft/world/item/ItemStack;)V from net/minecraft/world/entity/LivingEntity/setItemSlot(Lnet/minecraft/world/entity/EquipmentSlot;Lnet/minecraft/world/item/ItemStack;)V: setItemSlot -> m_8061_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/getMaxHealth()F from net/minecraft/world/entity/LivingEntity/getMaxHealth()F: getMaxHealth -> m_21233_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/causeFallDamage(FFLnet/minecraft/world/damagesource/DamageSource;)Z from net/minecraft/world/entity/LivingEntity/causeFallDamage(FFLnet/minecraft/world/damagesource/DamageSource;)Z: causeFallDamage -> m_142535_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/isOnPortalCooldown()Z from net/minecraft/world/entity/Entity/isOnPortalCooldown()Z: isOnPortalCooldown -> m_20092_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/position()Lnet/minecraft/world/phys/Vec3; from net/minecraft/world/entity/Entity/position()Lnet/minecraft/world/phys/Vec3;: position -> m_20182_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/setRemainingFireTicks(I)V from net/minecraft/world/entity/Entity/setRemainingFireTicks(I)V: setRemainingFireTicks -> m_7311_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/canFreeze()Z from net/minecraft/world/entity/LivingEntity/canFreeze()Z: canFreeze -> m_142079_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/setTicksFrozen(I)V from net/minecraft/world/entity/Entity/setTicksFrozen(I)V: setTicksFrozen -> m_146917_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/startRiding(Lnet/minecraft/world/entity/Entity;Z)Z from net/minecraft/world/entity/Entity/startRiding(Lnet/minecraft/world/entity/Entity;Z)Z: startRiding -> m_7998_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/playSound(Lnet/minecraft/sounds/SoundEvent;FF)V from net/minecraft/world/entity/Entity/playSound(Lnet/minecraft/sounds/SoundEvent;FF)V: playSound -> m_5496_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/interactAt(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/phys/Vec3;Lnet/minecraft/world/InteractionHand;)Lnet/minecraft/world/InteractionResult; from net/minecraft/world/entity/Entity/interactAt(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/phys/Vec3;Lnet/minecraft/world/InteractionHand;)Lnet/minecraft/world/InteractionResult;: interactAt -> m_7111_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/setPose(Lnet/minecraft/world/entity/Pose;)V from net/minecraft/world/entity/Entity/setPose(Lnet/minecraft/world/entity/Pose;)V: setPose -> m_20124_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/gameEvent(Lnet/minecraft/world/level/gameevent/GameEvent;)V from net/minecraft/world/entity/Entity/gameEvent(Lnet/minecraft/world/level/gameevent/GameEvent;)V: gameEvent -> m_146850_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/isPassenger()Z from net/minecraft/world/entity/Entity/isPassenger()Z: isPassenger -> m_20159_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/getHealth()F from net/minecraft/world/entity/LivingEntity/getHealth()F: getHealth -> m_21223_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/getRemovalReason()Lnet/minecraft/world/entity/Entity$RemovalReason; from net/minecraft/world/entity/Entity/getRemovalReason()Lnet/minecraft/world/entity/Entity$RemovalReason;: getRemovalReason -> m_146911_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/isShiftKeyDown()Z from net/minecraft/world/entity/Entity/isShiftKeyDown()Z: isShiftKeyDown -> m_6144_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/setNoGravity(Z)V from net/minecraft/world/entity/Entity/setNoGravity(Z)V: setNoGravity -> m_20242_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/setPos(DDD)V from net/minecraft/world/entity/Entity/setPos(DDD)V: setPos -> m_6034_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/canCollideWith(Lnet/minecraft/world/entity/Entity;)Z from net/minecraft/world/entity/Entity/canCollideWith(Lnet/minecraft/world/entity/Entity;)Z: canCollideWith -> m_7337_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/getFallDamageSound(I)Lnet/minecraft/sounds/SoundEvent; from net/minecraft/world/entity/LivingEntity/getFallDamageSound(I)Lnet/minecraft/sounds/SoundEvent;: getFallDamageSound -> m_5896_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/isAlliedTo(Lnet/minecraft/world/scores/Team;)Z from net/minecraft/world/entity/Entity/isAlliedTo(Lnet/minecraft/world/scores/Team;)Z: isAlliedTo -> m_20031_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/getYHeadRot()F from net/minecraft/world/entity/LivingEntity/getYHeadRot()F: getYHeadRot -> m_6080_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/isUnderWater()Z from net/minecraft/world/entity/Entity/isUnderWater()Z: isUnderWater -> m_5842_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/getDismountLocationForPassenger(Lnet/minecraft/world/entity/LivingEntity;)Lnet/minecraft/world/phys/Vec3; from net/minecraft/world/entity/Entity/getDismountLocationForPassenger(Lnet/minecraft/world/entity/LivingEntity;)Lnet/minecraft/world/phys/Vec3;: getDismountLocationForPassenger -> m_7688_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/shouldBeSaved()Z from net/minecraft/world/entity/Entity/shouldBeSaved()Z: shouldBeSaved -> m_142391_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/isInWaterOrBubble()Z from net/minecraft/world/entity/Entity/isInWaterOrBubble()Z: isInWaterOrBubble -> m_20072_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/getSwimSplashSound()Lnet/minecraft/sounds/SoundEvent; from net/minecraft/world/entity/Entity/getSwimSplashSound()Lnet/minecraft/sounds/SoundEvent;: getSwimSplashSound -> m_5509_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/isVehicle()Z from net/minecraft/world/entity/Entity/isVehicle()Z: isVehicle -> m_20160_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/getCustomName()Lnet/minecraft/network/chat/Component; from net/minecraft/world/entity/Entity/getCustomName()Lnet/minecraft/network/chat/Component;: getCustomName -> m_7770_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/kill()V from net/minecraft/world/entity/LivingEntity/kill()V: kill -> m_6074_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/getPassengersRidingOffset()D from net/minecraft/world/entity/Entity/getPassengersRidingOffset()D: getPassengersRidingOffset -> m_6048_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/setCustomName(Lnet/minecraft/network/chat/Component;)V from net/minecraft/world/entity/Entity/setCustomName(Lnet/minecraft/network/chat/Component;)V: setCustomName -> m_6593_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/canRide(Lnet/minecraft/world/entity/Entity;)Z from net/minecraft/world/entity/Entity/canRide(Lnet/minecraft/world/entity/Entity;)Z: canRide -> m_7341_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/setDeltaMovement(DDD)V from net/minecraft/world/entity/Entity/setDeltaMovement(DDD)V: setDeltaMovement -> m_20334_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/getYRot()F from net/minecraft/world/entity/Entity/getYRot()F: getYRot -> m_146908_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/setRemoved(Lnet/minecraft/world/entity/Entity$RemovalReason;)V from net/minecraft/world/entity/Entity/setRemoved(Lnet/minecraft/world/entity/Entity$RemovalReason;)V: setRemoved -> m_142467_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/spawnAtLocation(Lnet/minecraft/world/item/ItemStack;)Lnet/minecraft/world/entity/item/ItemEntity; from net/minecraft/world/entity/Entity/spawnAtLocation(Lnet/minecraft/world/item/ItemStack;)Lnet/minecraft/world/entity/item/ItemEntity;: spawnAtLocation -> m_19983_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/setHealth(F)V from net/minecraft/world/entity/LivingEntity/setHealth(F)V: setHealth -> m_21153_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/isEyeInFluid(Lnet/minecraft/tags/TagKey;)Z from net/minecraft/world/entity/Entity/isEyeInFluid(Lnet/minecraft/tags/TagKey;)Z: isEyeInFluid -> m_204029_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/tickDeath()V from net/minecraft/world/entity/LivingEntity/tickDeath()V: tickDeath -> m_6153_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/setJumping(Z)V from net/minecraft/world/entity/LivingEntity/setJumping(Z)V: setJumping -> m_6862_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/setPortalCooldown()V from net/minecraft/world/entity/Entity/setPortalCooldown()V: setPortalCooldown -> m_20091_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/getY()D from net/minecraft/world/entity/Entity/getY()D: getY -> m_20186_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/spawnAtLocation(Lnet/minecraft/world/item/ItemStack;F)Lnet/minecraft/world/entity/item/ItemEntity; from net/minecraft/world/entity/Entity/spawnAtLocation(Lnet/minecraft/world/item/ItemStack;F)Lnet/minecraft/world/entity/item/ItemEntity;: spawnAtLocation -> m_5552_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/getMainHandItem()Lnet/minecraft/world/item/ItemStack; from net/minecraft/world/entity/LivingEntity/getMainHandItem()Lnet/minecraft/world/item/ItemStack;: getMainHandItem -> m_21205_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/getRootVehicle()Lnet/minecraft/world/entity/Entity; from net/minecraft/world/entity/Entity/getRootVehicle()Lnet/minecraft/world/entity/Entity;: getRootVehicle -> m_20201_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/positionRider(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/entity/Entity$MoveFunction;)V from net/minecraft/world/entity/Entity/positionRider(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/entity/Entity$MoveFunction;)V: positionRider -> m_19956_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/getXRot()F from net/minecraft/world/entity/Entity/getXRot()F: getXRot -> m_146909_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/isCustomNameVisible()Z from net/minecraft/world/entity/Entity/isCustomNameVisible()Z: isCustomNameVisible -> m_20151_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/getScoreboardName()Ljava/lang/String; from net/minecraft/world/entity/Entity/getScoreboardName()Ljava/lang/String;: getScoreboardName -> m_6302_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/isPushable()Z from net/minecraft/world/entity/LivingEntity/isPushable()Z: isPushable -> m_6094_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/getItemBySlot(Lnet/minecraft/world/entity/EquipmentSlot;)Lnet/minecraft/world/item/ItemStack; from net/minecraft/world/entity/LivingEntity/getItemBySlot(Lnet/minecraft/world/entity/EquipmentSlot;)Lnet/minecraft/world/item/ItemStack;: getItemBySlot -> m_6844_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/getAirSupply()I from net/minecraft/world/entity/Entity/getAirSupply()I: getAirSupply -> m_20146_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/isOnFire()Z from net/minecraft/world/entity/Entity/isOnFire()Z: isOnFire -> m_6060_
+Conflicting propagated mapping for com/lx/loveofszh/entity/LxEntity/removeVehicle()V from net/minecraft/world/entity/Entity/removeVehicle()V: removeVehicle -> m_6038_
+Conflicting propagated mapping for com/lx/loveofszh/item/DeathItem/use(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/InteractionHand;)Lnet/minecraft/world/InteractionResultHolder; from net/minecraft/world/item/Item/use(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/InteractionHand;)Lnet/minecraft/world/InteractionResultHolder;: use -> m_7203_
+Conflicting propagated mapping for com/lx/loveofszh/item/DeathItem1/use(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/InteractionHand;)Lnet/minecraft/world/InteractionResultHolder; from net/minecraft/world/item/Item/use(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/InteractionHand;)Lnet/minecraft/world/InteractionResultHolder;: use -> m_7203_
+Conflicting propagated mapping for com/lx/loveofszh/item/LxSpawnEggItem/useOn(Lnet/minecraft/world/item/context/UseOnContext;)Lnet/minecraft/world/InteractionResult; from net/minecraft/world/item/Item/useOn(Lnet/minecraft/world/item/context/UseOnContext;)Lnet/minecraft/world/InteractionResult;: useOn -> m_6225_
+Conflicting propagated mapping for com/lx/loveofszh/item/EmptyItem/inventoryTick(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/level/Level;Lnet/minecraft/world/entity/Entity;IZ)V from net/minecraft/world/item/Item/inventoryTick(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/level/Level;Lnet/minecraft/world/entity/Entity;IZ)V: inventoryTick -> m_6883_
+Conflicting propagated mapping for com/lx/loveofszh/item/SetHealthItem/use(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/InteractionHand;)Lnet/minecraft/world/InteractionResultHolder; from net/minecraft/world/item/Item/use(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/InteractionHand;)Lnet/minecraft/world/InteractionResultHolder;: use -> m_7203_
+Conflicting propagated mapping for com/lx/loveofszh/item/TestAttackItem/use(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/InteractionHand;)Lnet/minecraft/world/InteractionResultHolder; from net/minecraft/world/item/Item/use(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/InteractionHand;)Lnet/minecraft/world/InteractionResultHolder;: use -> m_7203_
+Conflicting propagated mapping for com/lx/loveofszh/item/LoveOFSzhSword$EntityGetter/getAll()Ljava/lang/Iterable; from net/minecraft/world/level/entity/LevelEntityGetterAdapter/getAll()Ljava/lang/Iterable;: getAll -> m_142273_
+Conflicting propagated mapping for com/lx/loveofszh/item/LoveOFSzhSword$EntityGetter/get(Lnet/minecraft/world/level/entity/EntityTypeTest;Lnet/minecraft/util/AbortableIterationConsumer;)V from net/minecraft/world/level/entity/LevelEntityGetterAdapter/get(Lnet/minecraft/world/level/entity/EntityTypeTest;Lnet/minecraft/util/AbortableIterationConsumer;)V: get -> m_142690_
+Conflicting propagated mapping for com/lx/loveofszh/item/LoveOFSzhSword$EntityGetter/get(Lnet/minecraft/world/level/entity/EntityTypeTest;Lnet/minecraft/world/phys/AABB;Lnet/minecraft/util/AbortableIterationConsumer;)V from net/minecraft/world/level/entity/LevelEntityGetterAdapter/get(Lnet/minecraft/world/level/entity/EntityTypeTest;Lnet/minecraft/world/phys/AABB;Lnet/minecraft/util/AbortableIterationConsumer;)V: get -> m_142137_
+Conflicting propagated mapping for com/lx/loveofszh/item/LoveOFSzhSword$EntityGetter/get(I)Lnet/minecraft/world/level/entity/EntityAccess; from net/minecraft/world/level/entity/LevelEntityGetterAdapter/get(I)Lnet/minecraft/world/level/entity/EntityAccess;: get -> m_142597_
+Conflicting propagated mapping for com/lx/loveofszh/item/LoveOFSzhSword$EntityGetter/get(Ljava/util/UUID;)Lnet/minecraft/world/level/entity/EntityAccess; from net/minecraft/world/level/entity/LevelEntityGetterAdapter/get(Ljava/util/UUID;)Lnet/minecraft/world/level/entity/EntityAccess;: get -> m_142694_
+Conflicting propagated mapping for com/lx/loveofszh/item/LoveOFSzhSword$EntityGetter/get(Lnet/minecraft/world/phys/AABB;Ljava/util/function/Consumer;)V from net/minecraft/world/level/entity/LevelEntityGetterAdapter/get(Lnet/minecraft/world/phys/AABB;Ljava/util/function/Consumer;)V: get -> m_142232_
+Conflicting propagated mapping for com/lx/loveofszh/item/LoveOFSzhSword$PlayerOnlyEntityGetter/getAll()Ljava/lang/Iterable; from net/minecraft/world/level/entity/LevelEntityGetterAdapter/getAll()Ljava/lang/Iterable;: getAll -> m_142273_
+Conflicting propagated mapping for com/lx/loveofszh/item/LoveOFSzhSword$PlayerOnlyEntityGetter/get(Lnet/minecraft/world/level/entity/EntityTypeTest;Lnet/minecraft/util/AbortableIterationConsumer;)V from net/minecraft/world/level/entity/LevelEntityGetterAdapter/get(Lnet/minecraft/world/level/entity/EntityTypeTest;Lnet/minecraft/util/AbortableIterationConsumer;)V: get -> m_142690_
+Conflicting propagated mapping for com/lx/loveofszh/item/LoveOFSzhSword$PlayerOnlyEntityGetter/get(Lnet/minecraft/world/level/entity/EntityTypeTest;Lnet/minecraft/world/phys/AABB;Lnet/minecraft/util/AbortableIterationConsumer;)V from net/minecraft/world/level/entity/LevelEntityGetterAdapter/get(Lnet/minecraft/world/level/entity/EntityTypeTest;Lnet/minecraft/world/phys/AABB;Lnet/minecraft/util/AbortableIterationConsumer;)V: get -> m_142137_
+Conflicting propagated mapping for com/lx/loveofszh/item/LoveOFSzhSword$PlayerOnlyEntityGetter/get(I)Lnet/minecraft/world/level/entity/EntityAccess; from net/minecraft/world/level/entity/LevelEntityGetterAdapter/get(I)Lnet/minecraft/world/level/entity/EntityAccess;: get -> m_142597_
+Conflicting propagated mapping for com/lx/loveofszh/item/LoveOFSzhSword$PlayerOnlyEntityGetter/get(Ljava/util/UUID;)Lnet/minecraft/world/level/entity/EntityAccess; from net/minecraft/world/level/entity/LevelEntityGetterAdapter/get(Ljava/util/UUID;)Lnet/minecraft/world/level/entity/EntityAccess;: get -> m_142694_
+Conflicting propagated mapping for com/lx/loveofszh/item/LoveOFSzhSword$PlayerOnlyEntityGetter/get(Lnet/minecraft/world/phys/AABB;Ljava/util/function/Consumer;)V from net/minecraft/world/level/entity/LevelEntityGetterAdapter/get(Lnet/minecraft/world/phys/AABB;Ljava/util/function/Consumer;)V: get -> m_142232_
+Conflicting propagated mapping for net/minecraftforge/client/model/SimpleModelState/isUvLocked()Z from net/minecraft/client/resources/model/ModelState/isUvLocked()Z: isUvLocked -> m_7538_
+Conflicting propagated mapping for net/minecraftforge/client/model/SimpleModelState/getRotation()Lcom/mojang/math/Transformation; from net/minecraft/client/resources/model/ModelState/getRotation()Lcom/mojang/math/Transformation;: getRotation -> m_6189_
+Conflicting propagated mapping for net/minecraft/world/entity/LivingEntity/lambda$addAdditionalSaveData$3(Lnet/minecraft/nbt/CompoundTag;Lnet/minecraft/nbt/Tag;)V from net/minecraft/world/entity/player/Player/lambda$addAdditionalSaveData$3(Lnet/minecraft/nbt/CompoundTag;Lnet/minecraft/nbt/Tag;)V: lambda$addAdditionalSaveData$3 -> m_219754_
+Conflicting propagated mapping for com/lx/loveofszh/renderer/LxEntityRenderer/getTextureLocation(Lnet/minecraft/world/entity/Entity;)Lnet/minecraft/resources/ResourceLocation; from net/minecraft/client/renderer/entity/EntityRenderer/getTextureLocation(Lnet/minecraft/world/entity/Entity;)Lnet/minecraft/resources/ResourceLocation;: getTextureLocation -> m_5478_
+Conflicting propagated mapping for com/lx/loveofszh/renderer/LxEntityRenderer/render(Lnet/minecraft/world/entity/Entity;FFLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V from net/minecraft/client/renderer/entity/EntityRenderer/render(Lnet/minecraft/world/entity/Entity;FFLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V: render -> m_7392_
+Conflicting propagated mapping for com/lx/loveofszh/mixin/Mixins$ClientLevelMixin$1/getAll()Ljava/lang/Iterable; from net/minecraft/world/level/entity/LevelEntityGetter/getAll()Ljava/lang/Iterable;: getAll -> m_142273_
+Conflicting propagated mapping for com/lx/loveofszh/mixin/Mixins$ClientLevelMixin$1/get(Lnet/minecraft/world/level/entity/EntityTypeTest;Lnet/minecraft/util/AbortableIterationConsumer;)V from net/minecraft/world/level/entity/LevelEntityGetter/get(Lnet/minecraft/world/level/entity/EntityTypeTest;Lnet/minecraft/util/AbortableIterationConsumer;)V: get -> m_142690_
+Conflicting propagated mapping for com/lx/loveofszh/mixin/Mixins$ClientLevelMixin$1/get(Lnet/minecraft/world/level/entity/EntityTypeTest;Lnet/minecraft/world/phys/AABB;Lnet/minecraft/util/AbortableIterationConsumer;)V from net/minecraft/world/level/entity/LevelEntityGetter/get(Lnet/minecraft/world/level/entity/EntityTypeTest;Lnet/minecraft/world/phys/AABB;Lnet/minecraft/util/AbortableIterationConsumer;)V: get -> m_142137_
+Conflicting propagated mapping for com/lx/loveofszh/mixin/Mixins$ClientLevelMixin$1/get(I)Lnet/minecraft/world/level/entity/EntityAccess; from net/minecraft/world/level/entity/LevelEntityGetter/get(I)Lnet/minecraft/world/level/entity/EntityAccess;: get -> m_142597_
+Conflicting propagated mapping for com/lx/loveofszh/mixin/Mixins$ClientLevelMixin$1/get(Ljava/util/UUID;)Lnet/minecraft/world/level/entity/EntityAccess; from net/minecraft/world/level/entity/LevelEntityGetter/get(Ljava/util/UUID;)Lnet/minecraft/world/level/entity/EntityAccess;: get -> m_142694_
+Conflicting propagated mapping for com/lx/loveofszh/mixin/Mixins$ClientLevelMixin$1/get(Lnet/minecraft/world/phys/AABB;Ljava/util/function/Consumer;)V from net/minecraft/world/level/entity/LevelEntityGetter/get(Lnet/minecraft/world/phys/AABB;Ljava/util/function/Consumer;)V: get -> m_142232_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/ClientDeathPlayer/getOffhandItem()Lnet/minecraft/world/item/ItemStack; from net/minecraft/world/entity/LivingEntity/getOffhandItem()Lnet/minecraft/world/item/ItemStack;: getOffhandItem -> m_21206_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/Inventory/removeItem(II)Lnet/minecraft/world/item/ItemStack; from net/minecraft/world/entity/player/Inventory/removeItem(II)Lnet/minecraft/world/item/ItemStack;: removeItem -> m_7407_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/Inventory/getItem(I)Lnet/minecraft/world/item/ItemStack; from net/minecraft/world/entity/player/Inventory/getItem(I)Lnet/minecraft/world/item/ItemStack;: getItem -> m_8020_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/Inventory/isEmpty()Z from net/minecraft/world/entity/player/Inventory/isEmpty()Z: isEmpty -> m_7983_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/Inventory/setChanged()V from net/minecraft/world/entity/player/Inventory/setChanged()V: setChanged -> m_6596_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/Inventory/getName()Lnet/minecraft/network/chat/Component; from net/minecraft/world/entity/player/Inventory/getName()Lnet/minecraft/network/chat/Component;: getName -> m_7755_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/Inventory/stillValid(Lnet/minecraft/world/entity/player/Player;)Z from net/minecraft/world/entity/player/Inventory/stillValid(Lnet/minecraft/world/entity/player/Player;)Z: stillValid -> m_6542_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/ClientDeathPlayer/isAlive()Z from net/minecraft/world/entity/LivingEntity/isAlive()Z: isAlive -> m_6084_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/Inventory/getContainerSize()I from net/minecraft/world/entity/player/Inventory/getContainerSize()I: getContainerSize -> m_6643_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/Inventory/setItem(ILnet/minecraft/world/item/ItemStack;)V from net/minecraft/world/entity/player/Inventory/setItem(ILnet/minecraft/world/item/ItemStack;)V: setItem -> m_6836_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/Inventory/clearContent()V from net/minecraft/world/entity/player/Inventory/clearContent()V: clearContent -> m_6211_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/ClientDeathPlayer/getMainArm()Lnet/minecraft/world/entity/HumanoidArm; from net/minecraft/world/entity/player/Player/getMainArm()Lnet/minecraft/world/entity/HumanoidArm;: getMainArm -> m_5737_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/Inventory/removeItemNoUpdate(I)Lnet/minecraft/world/item/ItemStack; from net/minecraft/world/entity/player/Inventory/removeItemNoUpdate(I)Lnet/minecraft/world/item/ItemStack;: removeItemNoUpdate -> m_8016_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/ClientDeathPlayer/getArmorSlots()Ljava/lang/Iterable; from net/minecraft/world/entity/player/Player/getArmorSlots()Ljava/lang/Iterable;: getArmorSlots -> m_6168_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/ClientDeathPlayer/setItemSlot(Lnet/minecraft/world/entity/EquipmentSlot;Lnet/minecraft/world/item/ItemStack;)V from net/minecraft/world/entity/player/Player/setItemSlot(Lnet/minecraft/world/entity/EquipmentSlot;Lnet/minecraft/world/item/ItemStack;)V: setItemSlot -> m_8061_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/ClientDeathPlayer/getMaxHealth()F from net/minecraft/world/entity/LivingEntity/getMaxHealth()F: getMaxHealth -> m_21233_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/ClientDeathPlayer/getHealth()F from net/minecraft/world/entity/LivingEntity/getHealth()F: getHealth -> m_21223_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/ClientDeathPlayer/getUsedItemHand()Lnet/minecraft/world/InteractionHand; from net/minecraft/client/player/LocalPlayer/getUsedItemHand()Lnet/minecraft/world/InteractionHand;: getUsedItemHand -> m_7655_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/ClientDeathPlayer/getMainHandItem()Lnet/minecraft/world/item/ItemStack; from net/minecraft/world/entity/LivingEntity/getMainHandItem()Lnet/minecraft/world/item/ItemStack;: getMainHandItem -> m_21205_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/ClientDeathPlayer/getItemBySlot(Lnet/minecraft/world/entity/EquipmentSlot;)Lnet/minecraft/world/item/ItemStack; from net/minecraft/world/entity/player/Player/getItemBySlot(Lnet/minecraft/world/entity/EquipmentSlot;)Lnet/minecraft/world/item/ItemStack;: getItemBySlot -> m_6844_
+Conflicting propagated mapping for com/lx/loveofszh/mixin/Mixins$PlayerOnlyEntityGetter/getAll()Ljava/lang/Iterable; from net/minecraft/world/level/entity/LevelEntityGetter/getAll()Ljava/lang/Iterable;: getAll -> m_142273_
+Conflicting propagated mapping for com/lx/loveofszh/mixin/Mixins$PlayerOnlyEntityGetter/get(Lnet/minecraft/world/level/entity/EntityTypeTest;Lnet/minecraft/util/AbortableIterationConsumer;)V from net/minecraft/world/level/entity/LevelEntityGetter/get(Lnet/minecraft/world/level/entity/EntityTypeTest;Lnet/minecraft/util/AbortableIterationConsumer;)V: get -> m_142690_
+Conflicting propagated mapping for com/lx/loveofszh/mixin/Mixins$PlayerOnlyEntityGetter/get(Lnet/minecraft/world/level/entity/EntityTypeTest;Lnet/minecraft/world/phys/AABB;Lnet/minecraft/util/AbortableIterationConsumer;)V from net/minecraft/world/level/entity/LevelEntityGetter/get(Lnet/minecraft/world/level/entity/EntityTypeTest;Lnet/minecraft/world/phys/AABB;Lnet/minecraft/util/AbortableIterationConsumer;)V: get -> m_142137_
+Conflicting propagated mapping for com/lx/loveofszh/mixin/Mixins$PlayerOnlyEntityGetter/get(I)Lnet/minecraft/world/level/entity/EntityAccess; from net/minecraft/world/level/entity/LevelEntityGetter/get(I)Lnet/minecraft/world/level/entity/EntityAccess;: get -> m_142597_
+Conflicting propagated mapping for com/lx/loveofszh/mixin/Mixins$PlayerOnlyEntityGetter/get(Ljava/util/UUID;)Lnet/minecraft/world/level/entity/EntityAccess; from net/minecraft/world/level/entity/LevelEntityGetter/get(Ljava/util/UUID;)Lnet/minecraft/world/level/entity/EntityAccess;: get -> m_142694_
+Conflicting propagated mapping for com/lx/loveofszh/mixin/Mixins$PlayerOnlyEntityGetter/get(Lnet/minecraft/world/phys/AABB;Ljava/util/function/Consumer;)V from net/minecraft/world/level/entity/LevelEntityGetter/get(Lnet/minecraft/world/phys/AABB;Ljava/util/function/Consumer;)V: get -> m_142232_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/DeathScreen/isPauseScreen()Z from net/minecraft/client/gui/screens/Screen/isPauseScreen()Z: isPauseScreen -> m_7043_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/DeathScreen/render(Lnet/minecraft/client/gui/GuiGraphics;IIF)V from net/minecraft/client/gui/screens/Screen/render(Lnet/minecraft/client/gui/GuiGraphics;IIF)V: render -> m_88315_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/ClientDeathLevel/getEntities()Lnet/minecraft/world/level/entity/LevelEntityGetter; from net/minecraft/client/multiplayer/ClientLevel/getEntities()Lnet/minecraft/world/level/entity/LevelEntityGetter;: getEntities -> m_142646_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Server/ServerDeathLevel/getEntities()Lnet/minecraft/world/level/entity/LevelEntityGetter; from net/minecraft/server/level/ServerLevel/getEntities()Lnet/minecraft/world/level/entity/LevelEntityGetter;: getEntities -> m_142646_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/ClientDeathEntity/getOffhandItem()Lnet/minecraft/world/item/ItemStack; from net/minecraft/world/entity/LivingEntity/getOffhandItem()Lnet/minecraft/world/item/ItemStack;: getOffhandItem -> m_21206_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/ClientDeathEntity/isAlive()Z from net/minecraft/world/entity/LivingEntity/isAlive()Z: isAlive -> m_6084_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/ClientDeathEntity/getMainArm()Lnet/minecraft/world/entity/HumanoidArm; from net/minecraft/world/entity/LivingEntity/getMainArm()Lnet/minecraft/world/entity/HumanoidArm;: getMainArm -> m_5737_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/ClientDeathEntity/getArmorSlots()Ljava/lang/Iterable; from net/minecraft/world/entity/LivingEntity/getArmorSlots()Ljava/lang/Iterable;: getArmorSlots -> m_6168_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/ClientDeathEntity/setItemSlot(Lnet/minecraft/world/entity/EquipmentSlot;Lnet/minecraft/world/item/ItemStack;)V from net/minecraft/world/entity/LivingEntity/setItemSlot(Lnet/minecraft/world/entity/EquipmentSlot;Lnet/minecraft/world/item/ItemStack;)V: setItemSlot -> m_8061_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/ClientDeathEntity/getMaxHealth()F from net/minecraft/world/entity/LivingEntity/getMaxHealth()F: getMaxHealth -> m_21233_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/ClientDeathEntity/getHealth()F from net/minecraft/world/entity/LivingEntity/getHealth()F: getHealth -> m_21223_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/ClientGodPlayer/getOffhandItem()Lnet/minecraft/world/item/ItemStack; from net/minecraft/world/entity/LivingEntity/getOffhandItem()Lnet/minecraft/world/item/ItemStack;: getOffhandItem -> m_21206_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/ClientDeathEntity/getUsedItemHand()Lnet/minecraft/world/InteractionHand; from net/minecraft/world/entity/LivingEntity/getUsedItemHand()Lnet/minecraft/world/InteractionHand;: getUsedItemHand -> m_7655_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/ClientDeathEntity/getMainHandItem()Lnet/minecraft/world/item/ItemStack; from net/minecraft/world/entity/LivingEntity/getMainHandItem()Lnet/minecraft/world/item/ItemStack;: getMainHandItem -> m_21205_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/ClientDeathEntity/getItemBySlot(Lnet/minecraft/world/entity/EquipmentSlot;)Lnet/minecraft/world/item/ItemStack; from net/minecraft/world/entity/LivingEntity/getItemBySlot(Lnet/minecraft/world/entity/EquipmentSlot;)Lnet/minecraft/world/item/ItemStack;: getItemBySlot -> m_6844_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/ClientGodPlayer/getMainArm()Lnet/minecraft/world/entity/HumanoidArm; from net/minecraft/world/entity/player/Player/getMainArm()Lnet/minecraft/world/entity/HumanoidArm;: getMainArm -> m_5737_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/EmptyRawEntity/canBeCollidedWith()Z from net/minecraft/world/entity/Entity/canBeCollidedWith()Z: canBeCollidedWith -> m_5829_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/EmptyLevelEntityGetter/getAll()Ljava/lang/Iterable; from net/minecraft/world/level/entity/LevelEntityGetter/getAll()Ljava/lang/Iterable;: getAll -> m_142273_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/EmptyLevelEntityGetter/get(Lnet/minecraft/world/level/entity/EntityTypeTest;Lnet/minecraft/util/AbortableIterationConsumer;)V from net/minecraft/world/level/entity/LevelEntityGetter/get(Lnet/minecraft/world/level/entity/EntityTypeTest;Lnet/minecraft/util/AbortableIterationConsumer;)V: get -> m_142690_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/EmptyLevelEntityGetter/get(Lnet/minecraft/world/level/entity/EntityTypeTest;Lnet/minecraft/world/phys/AABB;Lnet/minecraft/util/AbortableIterationConsumer;)V from net/minecraft/world/level/entity/LevelEntityGetter/get(Lnet/minecraft/world/level/entity/EntityTypeTest;Lnet/minecraft/world/phys/AABB;Lnet/minecraft/util/AbortableIterationConsumer;)V: get -> m_142137_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/EmptyLevelEntityGetter/get(I)Lnet/minecraft/world/level/entity/EntityAccess; from net/minecraft/world/level/entity/LevelEntityGetter/get(I)Lnet/minecraft/world/level/entity/EntityAccess;: get -> m_142597_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/EmptyLevelEntityGetter/get(Ljava/util/UUID;)Lnet/minecraft/world/level/entity/EntityAccess; from net/minecraft/world/level/entity/LevelEntityGetter/get(Ljava/util/UUID;)Lnet/minecraft/world/level/entity/EntityAccess;: get -> m_142694_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/EmptyLevelEntityGetter/get(Lnet/minecraft/world/phys/AABB;Ljava/util/function/Consumer;)V from net/minecraft/world/level/entity/LevelEntityGetter/get(Lnet/minecraft/world/phys/AABB;Ljava/util/function/Consumer;)V: get -> m_142232_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/ClientGodPlayer/setItemSlot(Lnet/minecraft/world/entity/EquipmentSlot;Lnet/minecraft/world/item/ItemStack;)V from net/minecraft/world/entity/player/Player/setItemSlot(Lnet/minecraft/world/entity/EquipmentSlot;Lnet/minecraft/world/item/ItemStack;)V: setItemSlot -> m_8061_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/ClientGodPlayer/getMaxHealth()F from net/minecraft/world/entity/LivingEntity/getMaxHealth()F: getMaxHealth -> m_21233_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/EmptyRawEntity/isAttackable()Z from net/minecraft/world/entity/Entity/isAttackable()Z: isAttackable -> m_6097_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/EmptyLivingEntity/isAttackable()Z from net/minecraft/world/entity/Entity/isAttackable()Z: isAttackable -> m_6097_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/EmptyRawEntity/readAdditionalSaveData(Lnet/minecraft/nbt/CompoundTag;)V from net/minecraft/world/entity/Entity/readAdditionalSaveData(Lnet/minecraft/nbt/CompoundTag;)V: readAdditionalSaveData -> m_7378_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/EmptyEntity/isAttackable()Z from net/minecraft/world/entity/Entity/isAttackable()Z: isAttackable -> m_6097_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/EmptyLivingEntity/readAdditionalSaveData(Lnet/minecraft/nbt/CompoundTag;)V from net/minecraft/world/entity/LivingEntity/readAdditionalSaveData(Lnet/minecraft/nbt/CompoundTag;)V: readAdditionalSaveData -> m_7378_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/ClientGodPlayer/getHealth()F from net/minecraft/world/entity/LivingEntity/getHealth()F: getHealth -> m_21223_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/EmptyEntity/readAdditionalSaveData(Lnet/minecraft/nbt/CompoundTag;)V from net/minecraft/world/entity/Mob/readAdditionalSaveData(Lnet/minecraft/nbt/CompoundTag;)V: readAdditionalSaveData -> m_7378_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/EmptyRawEntity/isPickable()Z from net/minecraft/world/entity/Entity/isPickable()Z: isPickable -> m_6087_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/EmptyLivingEntity/getOffhandItem()Lnet/minecraft/world/item/ItemStack; from net/minecraft/world/entity/LivingEntity/getOffhandItem()Lnet/minecraft/world/item/ItemStack;: getOffhandItem -> m_21206_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/EmptyRawEntity/tick()V from net/minecraft/world/entity/Entity/tick()V: tick -> m_8119_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/EmptyEntity/getOffhandItem()Lnet/minecraft/world/item/ItemStack; from net/minecraft/world/entity/LivingEntity/getOffhandItem()Lnet/minecraft/world/item/ItemStack;: getOffhandItem -> m_21206_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/EmptyLivingEntity/isPickable()Z from net/minecraft/world/entity/LivingEntity/isPickable()Z: isPickable -> m_6087_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/EmptyRawEntity/canCollideWith(Lnet/minecraft/world/entity/Entity;)Z from net/minecraft/world/entity/Entity/canCollideWith(Lnet/minecraft/world/entity/Entity;)Z: canCollideWith -> m_7337_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/EmptyRawEntity/shouldBeSaved()Z from net/minecraft/world/entity/Entity/shouldBeSaved()Z: shouldBeSaved -> m_142391_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/LevelEntityGetter/getAll()Ljava/lang/Iterable; from net/minecraft/world/level/entity/LevelEntityGetter/getAll()Ljava/lang/Iterable;: getAll -> m_142273_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/LevelEntityGetter/get(Lnet/minecraft/world/level/entity/EntityTypeTest;Lnet/minecraft/util/AbortableIterationConsumer;)V from net/minecraft/world/level/entity/LevelEntityGetter/get(Lnet/minecraft/world/level/entity/EntityTypeTest;Lnet/minecraft/util/AbortableIterationConsumer;)V: get -> m_142690_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/LevelEntityGetter/get(Lnet/minecraft/world/level/entity/EntityTypeTest;Lnet/minecraft/world/phys/AABB;Lnet/minecraft/util/AbortableIterationConsumer;)V from net/minecraft/world/level/entity/LevelEntityGetter/get(Lnet/minecraft/world/level/entity/EntityTypeTest;Lnet/minecraft/world/phys/AABB;Lnet/minecraft/util/AbortableIterationConsumer;)V: get -> m_142137_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/LevelEntityGetter/get(I)Lnet/minecraft/world/level/entity/EntityAccess; from net/minecraft/world/level/entity/LevelEntityGetter/get(I)Lnet/minecraft/world/level/entity/EntityAccess;: get -> m_142597_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/LevelEntityGetter/get(Ljava/util/UUID;)Lnet/minecraft/world/level/entity/EntityAccess; from net/minecraft/world/level/entity/LevelEntityGetter/get(Ljava/util/UUID;)Lnet/minecraft/world/level/entity/EntityAccess;: get -> m_142694_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/LevelEntityGetter/get(Lnet/minecraft/world/phys/AABB;Ljava/util/function/Consumer;)V from net/minecraft/world/level/entity/LevelEntityGetter/get(Lnet/minecraft/world/phys/AABB;Ljava/util/function/Consumer;)V: get -> m_142232_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/LevelEntityGetter1/getAll()Ljava/lang/Iterable; from net/minecraft/world/level/entity/LevelEntityGetter/getAll()Ljava/lang/Iterable;: getAll -> m_142273_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/LevelEntityGetter1/get(Lnet/minecraft/world/level/entity/EntityTypeTest;Lnet/minecraft/util/AbortableIterationConsumer;)V from net/minecraft/world/level/entity/LevelEntityGetter/get(Lnet/minecraft/world/level/entity/EntityTypeTest;Lnet/minecraft/util/AbortableIterationConsumer;)V: get -> m_142690_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/LevelEntityGetter1/get(Lnet/minecraft/world/level/entity/EntityTypeTest;Lnet/minecraft/world/phys/AABB;Lnet/minecraft/util/AbortableIterationConsumer;)V from net/minecraft/world/level/entity/LevelEntityGetter/get(Lnet/minecraft/world/level/entity/EntityTypeTest;Lnet/minecraft/world/phys/AABB;Lnet/minecraft/util/AbortableIterationConsumer;)V: get -> m_142137_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/LevelEntityGetter1/get(I)Lnet/minecraft/world/level/entity/EntityAccess; from net/minecraft/world/level/entity/LevelEntityGetter/get(I)Lnet/minecraft/world/level/entity/EntityAccess;: get -> m_142597_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/LevelEntityGetter1/get(Ljava/util/UUID;)Lnet/minecraft/world/level/entity/EntityAccess; from net/minecraft/world/level/entity/LevelEntityGetter/get(Ljava/util/UUID;)Lnet/minecraft/world/level/entity/EntityAccess;: get -> m_142694_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/LevelEntityGetter1/get(Lnet/minecraft/world/phys/AABB;Ljava/util/function/Consumer;)V from net/minecraft/world/level/entity/LevelEntityGetter/get(Lnet/minecraft/world/phys/AABB;Ljava/util/function/Consumer;)V: get -> m_142232_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/EmptyLivingEntity/tick()V from net/minecraft/world/entity/LivingEntity/tick()V: tick -> m_8119_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/EmptyEntity/isPickable()Z from net/minecraft/world/entity/LivingEntity/isPickable()Z: isPickable -> m_6087_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/EmptyLivingEntity/checkDespawn()V from net/minecraft/world/entity/Entity/checkDespawn()V: checkDespawn -> m_6043_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/EmptyEntity/tick()V from net/minecraft/world/entity/Mob/tick()V: tick -> m_8119_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/EmptyLivingEntity/isDeadOrDying()Z from net/minecraft/world/entity/LivingEntity/isDeadOrDying()Z: isDeadOrDying -> m_21224_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/EmptyLivingEntity/isAlive()Z from net/minecraft/world/entity/LivingEntity/isAlive()Z: isAlive -> m_6084_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/EmptyLivingEntity/push(Lnet/minecraft/world/entity/Entity;)V from net/minecraft/world/entity/LivingEntity/push(Lnet/minecraft/world/entity/Entity;)V: push -> m_7334_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/EmptyLivingEntity/addAdditionalSaveData(Lnet/minecraft/nbt/CompoundTag;)V from net/minecraft/world/entity/LivingEntity/addAdditionalSaveData(Lnet/minecraft/nbt/CompoundTag;)V: addAdditionalSaveData -> m_7380_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/EmptyLivingEntity/getMainArm()Lnet/minecraft/world/entity/HumanoidArm; from net/minecraft/world/entity/LivingEntity/getMainArm()Lnet/minecraft/world/entity/HumanoidArm;: getMainArm -> m_5737_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/EmptyEntity/checkDespawn()V from net/minecraft/world/entity/Mob/checkDespawn()V: checkDespawn -> m_6043_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/EmptyRawEntity/isAlive()Z from net/minecraft/world/entity/Entity/isAlive()Z: isAlive -> m_6084_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/EmptyRawEntity/defineSynchedData()V from net/minecraft/world/entity/Entity/defineSynchedData()V: defineSynchedData -> m_8097_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/EmptyRawEntity/push(Lnet/minecraft/world/entity/Entity;)V from net/minecraft/world/entity/Entity/push(Lnet/minecraft/world/entity/Entity;)V: push -> m_7334_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/EmptyRawEntity/baseTick()V from net/minecraft/world/entity/Entity/baseTick()V: baseTick -> m_6075_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/EmptyEntity/isDeadOrDying()Z from net/minecraft/world/entity/LivingEntity/isDeadOrDying()Z: isDeadOrDying -> m_21224_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/EmptyRawEntity/addAdditionalSaveData(Lnet/minecraft/nbt/CompoundTag;)V from net/minecraft/world/entity/Entity/addAdditionalSaveData(Lnet/minecraft/nbt/CompoundTag;)V: addAdditionalSaveData -> m_7380_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/ClientGodPlayer/shouldShowDeathScreen()Z from net/minecraft/client/player/LocalPlayer/shouldShowDeathScreen()Z: shouldShowDeathScreen -> m_108632_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/EmptyEntity/isAlive()Z from net/minecraft/world/entity/LivingEntity/isAlive()Z: isAlive -> m_6084_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/EmptyEntity/push(Lnet/minecraft/world/entity/Entity;)V from net/minecraft/world/entity/LivingEntity/push(Lnet/minecraft/world/entity/Entity;)V: push -> m_7334_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/EmptyMonster/isAttackable()Z from net/minecraft/world/entity/Entity/isAttackable()Z: isAttackable -> m_6097_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/EmptyLivingEntity/canBeCollidedWith()Z from net/minecraft/world/entity/Entity/canBeCollidedWith()Z: canBeCollidedWith -> m_5829_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/EmptyEntity/addAdditionalSaveData(Lnet/minecraft/nbt/CompoundTag;)V from net/minecraft/world/entity/Mob/addAdditionalSaveData(Lnet/minecraft/nbt/CompoundTag;)V: addAdditionalSaveData -> m_7380_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/EmptyRawEntity/isPushable()Z from net/minecraft/world/entity/Entity/isPushable()Z: isPushable -> m_6094_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/EmptyLivingEntity/aiStep()V from net/minecraft/world/entity/LivingEntity/aiStep()V: aiStep -> m_8107_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/ClientGodPlayer/setShowDeathScreen(Z)V from net/minecraft/client/player/LocalPlayer/setShowDeathScreen(Z)V: setShowDeathScreen -> m_108711_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/EmptyLivingEntity/getArmorSlots()Ljava/lang/Iterable; from net/minecraft/world/entity/LivingEntity/getArmorSlots()Ljava/lang/Iterable;: getArmorSlots -> m_6168_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/ClientGodPlayer/getUsedItemHand()Lnet/minecraft/world/InteractionHand; from net/minecraft/client/player/LocalPlayer/getUsedItemHand()Lnet/minecraft/world/InteractionHand;: getUsedItemHand -> m_7655_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/ClientGodPlayer/setRemoved(Lnet/minecraft/world/entity/Entity$RemovalReason;)V from net/minecraft/world/entity/Entity/setRemoved(Lnet/minecraft/world/entity/Entity$RemovalReason;)V: setRemoved -> m_142467_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/ClientGodPlayer/setHealth(F)V from net/minecraft/world/entity/LivingEntity/setHealth(F)V: setHealth -> m_21153_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/EmptyLivingEntity/setItemSlot(Lnet/minecraft/world/entity/EquipmentSlot;Lnet/minecraft/world/item/ItemStack;)V from net/minecraft/world/entity/LivingEntity/setItemSlot(Lnet/minecraft/world/entity/EquipmentSlot;Lnet/minecraft/world/item/ItemStack;)V: setItemSlot -> m_8061_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/EmptyLivingEntity/getMaxHealth()F from net/minecraft/world/entity/LivingEntity/getMaxHealth()F: getMaxHealth -> m_21233_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/EmptyMonster/readAdditionalSaveData(Lnet/minecraft/nbt/CompoundTag;)V from net/minecraft/world/entity/Mob/readAdditionalSaveData(Lnet/minecraft/nbt/CompoundTag;)V: readAdditionalSaveData -> m_7378_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/ClientGodPlayer/onClientRemoval()V from net/minecraft/world/entity/Entity/onClientRemoval()V: onClientRemoval -> m_142036_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/EmptyMonster/getOffhandItem()Lnet/minecraft/world/item/ItemStack; from net/minecraft/world/entity/LivingEntity/getOffhandItem()Lnet/minecraft/world/item/ItemStack;: getOffhandItem -> m_21206_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/EmptyLivingEntity/getHealth()F from net/minecraft/world/entity/LivingEntity/getHealth()F: getHealth -> m_21223_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/EmptyLivingEntity/canCollideWith(Lnet/minecraft/world/entity/Entity;)Z from net/minecraft/world/entity/Entity/canCollideWith(Lnet/minecraft/world/entity/Entity;)Z: canCollideWith -> m_7337_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/EmptyLivingEntity/shouldBeSaved()Z from net/minecraft/world/entity/Entity/shouldBeSaved()Z: shouldBeSaved -> m_142391_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/EmptyLivingEntity/baseTick()V from net/minecraft/world/entity/LivingEntity/baseTick()V: baseTick -> m_6075_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/EmptyLivingEntity/setHealth(F)V from net/minecraft/world/entity/LivingEntity/setHealth(F)V: setHealth -> m_21153_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/EmptyLivingEntity/getMainHandItem()Lnet/minecraft/world/item/ItemStack; from net/minecraft/world/entity/LivingEntity/getMainHandItem()Lnet/minecraft/world/item/ItemStack;: getMainHandItem -> m_21205_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/EmptyMonster/isPickable()Z from net/minecraft/world/entity/LivingEntity/isPickable()Z: isPickable -> m_6087_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/EmptyEntity/getMainArm()Lnet/minecraft/world/entity/HumanoidArm; from net/minecraft/world/entity/Mob/getMainArm()Lnet/minecraft/world/entity/HumanoidArm;: getMainArm -> m_5737_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/EmptyMonster/tick()V from net/minecraft/world/entity/Mob/tick()V: tick -> m_8119_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/EmptyEntity/canBeCollidedWith()Z from net/minecraft/world/entity/Entity/canBeCollidedWith()Z: canBeCollidedWith -> m_5829_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/EmptyEntity/aiStep()V from net/minecraft/world/entity/Mob/aiStep()V: aiStep -> m_8107_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/EmptyEntity/getArmorSlots()Ljava/lang/Iterable; from net/minecraft/world/entity/Mob/getArmorSlots()Ljava/lang/Iterable;: getArmorSlots -> m_6168_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/EmptyMonster/checkDespawn()V from net/minecraft/world/entity/Mob/checkDespawn()V: checkDespawn -> m_6043_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/EmptyLivingEntity/isPushable()Z from net/minecraft/world/entity/LivingEntity/isPushable()Z: isPushable -> m_6094_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/EmptyLivingEntity/getItemBySlot(Lnet/minecraft/world/entity/EquipmentSlot;)Lnet/minecraft/world/item/ItemStack; from net/minecraft/world/entity/LivingEntity/getItemBySlot(Lnet/minecraft/world/entity/EquipmentSlot;)Lnet/minecraft/world/item/ItemStack;: getItemBySlot -> m_6844_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/EmptyMonster/isDeadOrDying()Z from net/minecraft/world/entity/LivingEntity/isDeadOrDying()Z: isDeadOrDying -> m_21224_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/EmptyEntity/setItemSlot(Lnet/minecraft/world/entity/EquipmentSlot;Lnet/minecraft/world/item/ItemStack;)V from net/minecraft/world/entity/Mob/setItemSlot(Lnet/minecraft/world/entity/EquipmentSlot;Lnet/minecraft/world/item/ItemStack;)V: setItemSlot -> m_8061_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/EmptyMonster/isAlive()Z from net/minecraft/world/entity/LivingEntity/isAlive()Z: isAlive -> m_6084_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/EmptyEntity/getMaxHealth()F from net/minecraft/world/entity/LivingEntity/getMaxHealth()F: getMaxHealth -> m_21233_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/EmptyMonster/push(Lnet/minecraft/world/entity/Entity;)V from net/minecraft/world/entity/LivingEntity/push(Lnet/minecraft/world/entity/Entity;)V: push -> m_7334_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/EmptyMonster/addAdditionalSaveData(Lnet/minecraft/nbt/CompoundTag;)V from net/minecraft/world/entity/Mob/addAdditionalSaveData(Lnet/minecraft/nbt/CompoundTag;)V: addAdditionalSaveData -> m_7380_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/EmptyMonster/getMainArm()Lnet/minecraft/world/entity/HumanoidArm; from net/minecraft/world/entity/Mob/getMainArm()Lnet/minecraft/world/entity/HumanoidArm;: getMainArm -> m_5737_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/EmptyEntity/getHealth()F from net/minecraft/world/entity/LivingEntity/getHealth()F: getHealth -> m_21223_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/EmptyEntity/canCollideWith(Lnet/minecraft/world/entity/Entity;)Z from net/minecraft/world/entity/Entity/canCollideWith(Lnet/minecraft/world/entity/Entity;)Z: canCollideWith -> m_7337_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/EmptyEntity/shouldBeSaved()Z from net/minecraft/world/entity/Entity/shouldBeSaved()Z: shouldBeSaved -> m_142391_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/EmptyMonster/canBeCollidedWith()Z from net/minecraft/world/entity/Entity/canBeCollidedWith()Z: canBeCollidedWith -> m_5829_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/EmptyMonster/aiStep()V from net/minecraft/world/entity/monster/Monster/aiStep()V: aiStep -> m_8107_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/EmptyMonster/getArmorSlots()Ljava/lang/Iterable; from net/minecraft/world/entity/Mob/getArmorSlots()Ljava/lang/Iterable;: getArmorSlots -> m_6168_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/EmptyMonster/setItemSlot(Lnet/minecraft/world/entity/EquipmentSlot;Lnet/minecraft/world/item/ItemStack;)V from net/minecraft/world/entity/Mob/setItemSlot(Lnet/minecraft/world/entity/EquipmentSlot;Lnet/minecraft/world/item/ItemStack;)V: setItemSlot -> m_8061_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/EmptyMonster/getMaxHealth()F from net/minecraft/world/entity/LivingEntity/getMaxHealth()F: getMaxHealth -> m_21233_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/EmptyMonster/getHealth()F from net/minecraft/world/entity/LivingEntity/getHealth()F: getHealth -> m_21223_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/EmptyMonster/canCollideWith(Lnet/minecraft/world/entity/Entity;)Z from net/minecraft/world/entity/Entity/canCollideWith(Lnet/minecraft/world/entity/Entity;)Z: canCollideWith -> m_7337_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/EmptyMonster/shouldBeSaved()Z from net/minecraft/world/entity/Entity/shouldBeSaved()Z: shouldBeSaved -> m_142391_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/EmptyEntity/baseTick()V from net/minecraft/world/entity/Mob/baseTick()V: baseTick -> m_6075_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/EmptyEntity/setHealth(F)V from net/minecraft/world/entity/LivingEntity/setHealth(F)V: setHealth -> m_21153_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/EmptyEntity/getMainHandItem()Lnet/minecraft/world/item/ItemStack; from net/minecraft/world/entity/LivingEntity/getMainHandItem()Lnet/minecraft/world/item/ItemStack;: getMainHandItem -> m_21205_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/EmptyEntity/isPushable()Z from net/minecraft/world/entity/LivingEntity/isPushable()Z: isPushable -> m_6094_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/EmptyEntity/getItemBySlot(Lnet/minecraft/world/entity/EquipmentSlot;)Lnet/minecraft/world/item/ItemStack; from net/minecraft/world/entity/Mob/getItemBySlot(Lnet/minecraft/world/entity/EquipmentSlot;)Lnet/minecraft/world/item/ItemStack;: getItemBySlot -> m_6844_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Server/ServerGodPlayer/getOffhandItem()Lnet/minecraft/world/item/ItemStack; from net/minecraft/world/entity/LivingEntity/getOffhandItem()Lnet/minecraft/world/item/ItemStack;: getOffhandItem -> m_21206_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/EmptyMonster/baseTick()V from net/minecraft/world/entity/Mob/baseTick()V: baseTick -> m_6075_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/EmptyMonster/setHealth(F)V from net/minecraft/world/entity/LivingEntity/setHealth(F)V: setHealth -> m_21153_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/EmptyMonster/getMainHandItem()Lnet/minecraft/world/item/ItemStack; from net/minecraft/world/entity/LivingEntity/getMainHandItem()Lnet/minecraft/world/item/ItemStack;: getMainHandItem -> m_21205_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/EmptyMonster/isPushable()Z from net/minecraft/world/entity/LivingEntity/isPushable()Z: isPushable -> m_6094_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Client/EmptyMonster/getItemBySlot(Lnet/minecraft/world/entity/EquipmentSlot;)Lnet/minecraft/world/item/ItemStack; from net/minecraft/world/entity/Mob/getItemBySlot(Lnet/minecraft/world/entity/EquipmentSlot;)Lnet/minecraft/world/item/ItemStack;: getItemBySlot -> m_6844_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Server/ServerGodPlayer/getMainArm()Lnet/minecraft/world/entity/HumanoidArm; from net/minecraft/world/entity/player/Player/getMainArm()Lnet/minecraft/world/entity/HumanoidArm;: getMainArm -> m_5737_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Server/ServerDeathPlayer/getOffhandItem()Lnet/minecraft/world/item/ItemStack; from net/minecraft/world/entity/LivingEntity/getOffhandItem()Lnet/minecraft/world/item/ItemStack;: getOffhandItem -> m_21206_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Server/ServerGodPlayer/setItemSlot(Lnet/minecraft/world/entity/EquipmentSlot;Lnet/minecraft/world/item/ItemStack;)V from net/minecraft/world/entity/player/Player/setItemSlot(Lnet/minecraft/world/entity/EquipmentSlot;Lnet/minecraft/world/item/ItemStack;)V: setItemSlot -> m_8061_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Server/ServerGodPlayer/getMaxHealth()F from net/minecraft/world/entity/LivingEntity/getMaxHealth()F: getMaxHealth -> m_21233_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Server/ServerGodPlayer/getHealth()F from net/minecraft/world/entity/LivingEntity/getHealth()F: getHealth -> m_21223_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Server/ServerDeathPlayer/isAlive()Z from net/minecraft/world/entity/LivingEntity/isAlive()Z: isAlive -> m_6084_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Server/ServerGodPlayer/getUsedItemHand()Lnet/minecraft/world/InteractionHand; from net/minecraft/world/entity/LivingEntity/getUsedItemHand()Lnet/minecraft/world/InteractionHand;: getUsedItemHand -> m_7655_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Server/ServerGodPlayer/setRemoved(Lnet/minecraft/world/entity/Entity$RemovalReason;)V from net/minecraft/world/entity/Entity/setRemoved(Lnet/minecraft/world/entity/Entity$RemovalReason;)V: setRemoved -> m_142467_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Server/ServerDeathPlayer/getMainArm()Lnet/minecraft/world/entity/HumanoidArm; from net/minecraft/world/entity/player/Player/getMainArm()Lnet/minecraft/world/entity/HumanoidArm;: getMainArm -> m_5737_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Server/ServerGodPlayer/setHealth(F)V from net/minecraft/world/entity/LivingEntity/setHealth(F)V: setHealth -> m_21153_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Server/ServerDeathPlayer/getArmorSlots()Ljava/lang/Iterable; from net/minecraft/world/entity/player/Player/getArmorSlots()Ljava/lang/Iterable;: getArmorSlots -> m_6168_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Server/ServerDeathPlayer/setItemSlot(Lnet/minecraft/world/entity/EquipmentSlot;Lnet/minecraft/world/item/ItemStack;)V from net/minecraft/world/entity/player/Player/setItemSlot(Lnet/minecraft/world/entity/EquipmentSlot;Lnet/minecraft/world/item/ItemStack;)V: setItemSlot -> m_8061_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Server/ServerDeathPlayer/getMaxHealth()F from net/minecraft/world/entity/LivingEntity/getMaxHealth()F: getMaxHealth -> m_21233_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Server/ServerDeathPlayer/getHealth()F from net/minecraft/world/entity/LivingEntity/getHealth()F: getHealth -> m_21223_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Server/ServerDeathPlayer/getUsedItemHand()Lnet/minecraft/world/InteractionHand; from net/minecraft/world/entity/LivingEntity/getUsedItemHand()Lnet/minecraft/world/InteractionHand;: getUsedItemHand -> m_7655_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Server/ServerDeathPlayer/getMainHandItem()Lnet/minecraft/world/item/ItemStack; from net/minecraft/world/entity/LivingEntity/getMainHandItem()Lnet/minecraft/world/item/ItemStack;: getMainHandItem -> m_21205_
+Conflicting propagated mapping for com/lx/loveofszh/ReClasses/Server/ServerDeathPlayer/getItemBySlot(Lnet/minecraft/world/entity/EquipmentSlot;)Lnet/minecraft/world/item/ItemStack; from net/minecraft/world/entity/player/Player/getItemBySlot(Lnet/minecraft/world/entity/EquipmentSlot;)Lnet/minecraft/world/item/ItemStack;: getItemBySlot -> m_6844_
+Conflicting propagated mapping for net/minecraft/world/entity/boss/enderdragon/EnderDragon/setId(I)V from net/minecraft/world/entity/Entity/setId(I)V: setId -> m_20234_
+Conflicting propagated mapping for net/minecraftforge/entity/PartEntity/getAddEntityPacket()Lnet/minecraft/network/protocol/Packet; from net/minecraft/world/entity/Entity/getAddEntityPacket()Lnet/minecraft/network/protocol/Packet;: getAddEntityPacket -> m_5654_
+Conflicting propagated mapping for com/lx/loveofszh/util/Util$1/getAll()Ljava/lang/Iterable; from net/minecraft/world/level/entity/LevelEntityGetter/getAll()Ljava/lang/Iterable;: getAll -> m_142273_
+Conflicting propagated mapping for com/lx/loveofszh/util/Util$1/get(Lnet/minecraft/world/level/entity/EntityTypeTest;Lnet/minecraft/util/AbortableIterationConsumer;)V from net/minecraft/world/level/entity/LevelEntityGetter/get(Lnet/minecraft/world/level/entity/EntityTypeTest;Lnet/minecraft/util/AbortableIterationConsumer;)V: get -> m_142690_
+Conflicting propagated mapping for com/lx/loveofszh/util/Util$1/get(Lnet/minecraft/world/level/entity/EntityTypeTest;Lnet/minecraft/world/phys/AABB;Lnet/minecraft/util/AbortableIterationConsumer;)V from net/minecraft/world/level/entity/LevelEntityGetter/get(Lnet/minecraft/world/level/entity/EntityTypeTest;Lnet/minecraft/world/phys/AABB;Lnet/minecraft/util/AbortableIterationConsumer;)V: get -> m_142137_
+Conflicting propagated mapping for com/lx/loveofszh/util/Util$1/get(I)Lnet/minecraft/world/level/entity/EntityAccess; from net/minecraft/world/level/entity/LevelEntityGetter/get(I)Lnet/minecraft/world/level/entity/EntityAccess;: get -> m_142597_
+Conflicting propagated mapping for com/lx/loveofszh/util/Util$1/get(Ljava/util/UUID;)Lnet/minecraft/world/level/entity/EntityAccess; from net/minecraft/world/level/entity/LevelEntityGetter/get(Ljava/util/UUID;)Lnet/minecraft/world/level/entity/EntityAccess;: get -> m_142694_
+Conflicting propagated mapping for com/lx/loveofszh/util/Util$1/get(Lnet/minecraft/world/phys/AABB;Ljava/util/function/Consumer;)V from net/minecraft/world/level/entity/LevelEntityGetter/get(Lnet/minecraft/world/phys/AABB;Ljava/util/function/Consumer;)V: get -> m_142232_
+Conflicting propagated mapping for com/lx/loveofszh/util/Util$PlayerOnlyEntityGetter/getAll()Ljava/lang/Iterable; from net/minecraft/world/level/entity/LevelEntityGetter/getAll()Ljava/lang/Iterable;: getAll -> m_142273_
+Conflicting propagated mapping for com/lx/loveofszh/util/Util$PlayerOnlyEntityGetter/get(Lnet/minecraft/world/level/entity/EntityTypeTest;Lnet/minecraft/util/AbortableIterationConsumer;)V from net/minecraft/world/level/entity/LevelEntityGetter/get(Lnet/minecraft/world/level/entity/EntityTypeTest;Lnet/minecraft/util/AbortableIterationConsumer;)V: get -> m_142690_
+Conflicting propagated mapping for com/lx/loveofszh/util/Util$PlayerOnlyEntityGetter/get(Lnet/minecraft/world/level/entity/EntityTypeTest;Lnet/minecraft/world/phys/AABB;Lnet/minecraft/util/AbortableIterationConsumer;)V from net/minecraft/world/level/entity/LevelEntityGetter/get(Lnet/minecraft/world/level/entity/EntityTypeTest;Lnet/minecraft/world/phys/AABB;Lnet/minecraft/util/AbortableIterationConsumer;)V: get -> m_142137_
+Conflicting propagated mapping for com/lx/loveofszh/util/Util$PlayerOnlyEntityGetter/get(I)Lnet/minecraft/world/level/entity/EntityAccess; from net/minecraft/world/level/entity/LevelEntityGetter/get(I)Lnet/minecraft/world/level/entity/EntityAccess;: get -> m_142597_
+Conflicting propagated mapping for com/lx/loveofszh/util/Util$PlayerOnlyEntityGetter/get(Ljava/util/UUID;)Lnet/minecraft/world/level/entity/EntityAccess; from net/minecraft/world/level/entity/LevelEntityGetter/get(Ljava/util/UUID;)Lnet/minecraft/world/level/entity/EntityAccess;: get -> m_142694_
+Conflicting propagated mapping for com/lx/loveofszh/util/Util$PlayerOnlyEntityGetter/get(Lnet/minecraft/world/phys/AABB;Ljava/util/function/Consumer;)V from net/minecraft/world/level/entity/LevelEntityGetter/get(Lnet/minecraft/world/phys/AABB;Ljava/util/function/Consumer;)V: get -> m_142232_
+Conflicting propagated mapping for net/minecraft/world/entity/animal/Fox/dropEquipment()V from net/minecraft/world/entity/LivingEntity/dropEquipment()V: dropEquipment -> m_5907_
+Adding extras
+Sorting
+Writing Output: D:\LX\Ms\Workspace\LoveOFSzh\build\reobfJar\output.jar
+  META-INF/
+  META-INF/MANIFEST.MF
+  META-INF/accesstransformer.cfg
+  META-INF/mods.toml
+  META-INF/services/
+  META-INF/services/cpw.mods.modlauncher.api.ITransformationService
+  META-INF/services/cpw.mods.modlauncher.serviceapi.ILaunchPluginService
+  META-INF/services/net.minecraftforge.fml.loading.ImmediateWindowProvider
+  META-INF/services/net.minecraftforge.forgespi.locating.IModLocator
+  assets/
+  assets/loveofszh/
+  assets/loveofszh/models/
+  assets/loveofszh/models/item/
+  assets/loveofszh/models/item/loveofszh.json
+  assets/loveofszh/shaders/
+  assets/loveofszh/shaders/core/
+  assets/loveofszh/shaders/core/cosmic.fsh
+  assets/loveofszh/shaders/core/cosmic.json
+  assets/loveofszh/shaders/core/cosmic.vsh
+  assets/loveofszh/sounds.json
+  assets/loveofszh/sounds/
+  assets/loveofszh/sounds/loveofszh/
+  assets/loveofszh/sounds/loveofszh/slashflesh.ogg
+  assets/loveofszh/sounds/loveofszh/titancreation.ogg
+  assets/loveofszh/sounds/loveofszh/titanpunch1.ogg
+  assets/loveofszh/sounds/loveofszh/titanpunch2.ogg
+  assets/loveofszh/sounds/loveofszh/titanswing.ogg
+  assets/loveofszh/sounds/loveofszh/turretshoot.ogg
+  assets/loveofszh/textures/
+  assets/loveofszh/textures/entity/
+  assets/loveofszh/textures/entity/steve.png
+  assets/loveofszh/textures/item/
+  assets/loveofszh/textures/item/loveofszh.png
+  assets/loveofszh/textures/item/loveofszh_mask.png
+  assets/loveofszh/textures/misc/
+  assets/loveofszh/textures/misc/white.png
+  assets/loveofszh/textures/shader/
+  assets/loveofszh/textures/shader/cosmic_0.png
+  assets/loveofszh/textures/shader/cosmic_0.png.mcmeta
+  assets/loveofszh/textures/shader/cosmic_1.png
+  assets/loveofszh/textures/shader/cosmic_1.png.mcmeta
+  assets/loveofszh/textures/shader/cosmic_2.png
+  assets/loveofszh/textures/shader/cosmic_2.png.mcmeta
+  assets/loveofszh/textures/shader/cosmic_3.png
+  assets/loveofszh/textures/shader/cosmic_3.png.mcmeta
+  assets/loveofszh/textures/shader/cosmic_4.png
+  assets/loveofszh/textures/shader/cosmic_4.png.mcmeta
+  assets/loveofszh/textures/shader/cosmic_5.png
+  assets/loveofszh/textures/shader/cosmic_5.png.mcmeta
+  assets/loveofszh/textures/shader/cosmic_6.png
+  assets/loveofszh/textures/shader/cosmic_6.png.mcmeta
+  assets/loveofszh/textures/shader/cosmic_7.png
+  assets/loveofszh/textures/shader/cosmic_7.png.mcmeta
+  assets/loveofszh/textures/shader/cosmic_8.png
+  assets/loveofszh/textures/shader/cosmic_8.png.mcmeta
+  assets/loveofszh/textures/shader/cosmic_9.png
+  assets/loveofszh/textures/shader/cosmic_9.png.mcmeta
+  assets/minecraft/
+  assets/minecraft/atlases/
+  assets/minecraft/atlases/blocks.json
+  com/
+  com/lx/
+  com/lx/loveofszh/
+  com/lx/loveofszh/Loveofszh$ModEvents.class
+  com/lx/loveofszh/Loveofszh.class
+  com/lx/loveofszh/ReClasses/
+  com/lx/loveofszh/ReClasses/Client/
+  com/lx/loveofszh/ReClasses/Client/ClientDeathEntity.class
+  com/lx/loveofszh/ReClasses/Client/ClientDeathLevel.class
+  com/lx/loveofszh/ReClasses/Client/ClientDeathPlayer.class
+  com/lx/loveofszh/ReClasses/Client/ClientGodPlayer.class
+  com/lx/loveofszh/ReClasses/Client/DeathScreen.class
+  com/lx/loveofszh/ReClasses/Client/EmptyEntity.class
+  com/lx/loveofszh/ReClasses/Client/EmptyLivingEntity.class
+  com/lx/loveofszh/ReClasses/Client/EmptyMonster.class
+  com/lx/loveofszh/ReClasses/Client/EmptyRawEntity.class
+  com/lx/loveofszh/ReClasses/Client/Inventory.class
+  com/lx/loveofszh/ReClasses/EmptyLevelEntityGetter.class
+  com/lx/loveofszh/ReClasses/LevelEntityGetter.class
+  com/lx/loveofszh/ReClasses/LevelEntityGetter1.class
+  com/lx/loveofszh/ReClasses/Server/
+  com/lx/loveofszh/ReClasses/Server/ServerDeathLevel.class
+  com/lx/loveofszh/ReClasses/Server/ServerDeathPlayer.class
+  com/lx/loveofszh/ReClasses/Server/ServerGodPlayer.class
+  com/lx/loveofszh/client/
+  com/lx/loveofszh/client/render/
+  com/lx/loveofszh/client/render/LOSDeathGui.class
+  com/lx/loveofszh/client/render/LOSGuiGraphics.class
+  com/lx/loveofszh/client/render/LOSMainTarget.class
+  com/lx/loveofszh/client/render/cosmic/
+  com/lx/loveofszh/client/render/cosmic/LOSBakedModelCosmic.class
+  com/lx/loveofszh/client/render/cosmic/LOSBakedModelRenderer.class
+  com/lx/loveofszh/client/render/cosmic/LOSCosmicUniform.class
+  com/lx/loveofszh/client/render/cosmic/LOSGeometryLoaderCosmic$ModelGeometryCosmic.class
+  com/lx/loveofszh/client/render/cosmic/LOSGeometryLoaderCosmic.class
+  com/lx/loveofszh/client/render/cosmic/LOSIBakedModelRenderer.class
+  com/lx/loveofszh/client/render/cosmic/LOSModels.class
+  com/lx/loveofszh/client/render/cosmic/LOSRenderTypes.class
+  com/lx/loveofszh/client/render/cosmic/LOSRenderUtils.class
+  com/lx/loveofszh/client/render/cosmic/LOSShaderInstance.class
+  com/lx/loveofszh/client/render/cosmic/LOSShaders.class
+  com/lx/loveofszh/client/render/cosmic/LoveOFSzhSwordBGRender.class
+  com/lx/loveofszh/client/render/cosmic/LoveOFSzhSwordHoverRender$Card.class
+  com/lx/loveofszh/client/render/cosmic/LoveOFSzhSwordHoverRender.class
+  com/lx/loveofszh/client/render/entity/
+  com/lx/loveofszh/client/render/entity/RainbowLightningBoltRenderer.class
+  com/lx/loveofszh/entity/
+  com/lx/loveofszh/entity/LxEntity.class
+  com/lx/loveofszh/entity/LxEntityGuard.class
+  com/lx/loveofszh/entity/LxFilterEntityGetter$1.class
+  com/lx/loveofszh/entity/LxFilterEntityGetter.class
+  com/lx/loveofszh/entity/RainbowLightningBolt.class
+  com/lx/loveofszh/init/
+  com/lx/loveofszh/init/CommandInit.class
+  com/lx/loveofszh/init/LOSEntities.class
+  com/lx/loveofszh/init/LOSItems.class
+  com/lx/loveofszh/init/LOSSounds.class
+  com/lx/loveofszh/init/LOSTap.class
+  com/lx/loveofszh/item/
+  com/lx/loveofszh/item/DeathItem.class
+  com/lx/loveofszh/item/DeathItem1.class
+  com/lx/loveofszh/item/EmptyItem.class
+  com/lx/loveofszh/item/LoveOFSzhSword$1.class
+  com/lx/loveofszh/item/LoveOFSzhSword$2.class
+  com/lx/loveofszh/item/LoveOFSzhSword$EntityGetter.class
+  com/lx/loveofszh/item/LoveOFSzhSword$PlayerOnlyEntityGetter.class
+  com/lx/loveofszh/item/LoveOFSzhSword$ReplaceMode.class
+  com/lx/loveofszh/item/LoveOFSzhSword.class
+  com/lx/loveofszh/item/LxSpawnEggItem.class
+  com/lx/loveofszh/item/SetHealthItem.class
+  com/lx/loveofszh/item/TestAttackItem.class
+  com/lx/loveofszh/mixin/
+  com/lx/loveofszh/mixin/Mixins$ActuallyHurtMixin.class
+  com/lx/loveofszh/mixin/Mixins$BossHealthOverlayMixin.class
+  com/lx/loveofszh/mixin/Mixins$ClientLevelMixin$1.class
+  com/lx/loveofszh/mixin/Mixins$ClientLevelMixin.class
+  com/lx/loveofszh/mixin/Mixins$DieMixin.class
+  com/lx/loveofszh/mixin/Mixins$EntityLevelCallbackMixin.class
+  com/lx/loveofszh/mixin/Mixins$EntityLookupMixin.class
+  com/lx/loveofszh/mixin/Mixins$EntityRenderMixin.class
+  com/lx/loveofszh/mixin/Mixins$EntitySectionMixin.class
+  com/lx/loveofszh/mixin/Mixins$EntityTickListMixin.class
+  com/lx/loveofszh/mixin/Mixins$GameRendererOutOfScreenRenderMixin.class
+  com/lx/loveofszh/mixin/Mixins$GuiGraphicsFuckRenderMixin.class
+  com/lx/loveofszh/mixin/Mixins$GuiRenderMixin.class
+  com/lx/loveofszh/mixin/Mixins$HealthMixin.class
+  com/lx/loveofszh/mixin/Mixins$InventoryMixin.class
+  com/lx/loveofszh/mixin/Mixins$KillCommandMixin.class
+  com/lx/loveofszh/mixin/Mixins$LOSEntitySelectorMixin.class
+  com/lx/loveofszh/mixin/Mixins$LOSItemRendererMixin.class
+  com/lx/loveofszh/mixin/Mixins$LOSWindowTitleMixin.class
+  com/lx/loveofszh/mixin/Mixins$LevelEntityRenderingMixin.class
+  com/lx/loveofszh/mixin/Mixins$LevelRendererFuckRenderMixin.class
+  com/lx/loveofszh/mixin/Mixins$PlayerOnlyEntityGetter.class
+  com/lx/loveofszh/mixin/Mixins$ScreenRenderMixin.class
+  com/lx/loveofszh/mixin/Mixins$ServerLevelEntitySpawnMixin.class
+  com/lx/loveofszh/mixin/Mixins$ServerLevelMixin.class
+  com/lx/loveofszh/mixin/Mixins$SetHealthMixin.class
+  com/lx/loveofszh/mixin/Mixins$SetScreenFuckRenderMixin.class
+  com/lx/loveofszh/mixin/Mixins.class
+  com/lx/loveofszh/renderer/
+  com/lx/loveofszh/renderer/LxEntityRenderer$1.class
+  com/lx/loveofszh/renderer/LxEntityRenderer.class
+  com/lx/loveofszh/service/
+  com/lx/loveofszh/service/ClassFixer$1.class
+  com/lx/loveofszh/service/ClassFixer.class
+  com/lx/loveofszh/service/ClassStruct$ClosureMap.class
+  com/lx/loveofszh/service/ClassStruct$SuperMap.class
+  com/lx/loveofszh/service/ClassStruct.class
+  com/lx/loveofszh/service/Helper.class
+  com/lx/loveofszh/service/HiddenClassHelper$1.class
+  com/lx/loveofszh/service/HiddenClassHelper$ClassOption.class
+  com/lx/loveofszh/service/HiddenClassHelper$HiddenService.class
+  com/lx/loveofszh/service/HiddenClassHelper.class
+  com/lx/loveofszh/service/JSNI.class
+  com/lx/loveofszh/service/LOSCore$1.class
+  com/lx/loveofszh/service/LOSCore$Settings.class
+  com/lx/loveofszh/service/LOSCore.class
+  com/lx/loveofszh/service/LOSEarlyWindowProvider$1.class
+  com/lx/loveofszh/service/LOSEarlyWindowProvider$2.class
+  com/lx/loveofszh/service/LOSEarlyWindowProvider.class
+  com/lx/loveofszh/service/LOSModLocator.class
+  com/lx/loveofszh/service/MixinNext$Call.class
+  com/lx/loveofszh/service/MixinNext$HookInfo.class
+  com/lx/loveofszh/service/MixinNext$LxMixinPlus.class
+  com/lx/loveofszh/service/MixinNext$LxMixinPlusImpl.class
+  com/lx/loveofszh/service/MixinNext$Mode.class
+  com/lx/loveofszh/service/MixinNext.class
+  com/lx/loveofszh/service/TransformService$1.class
+  com/lx/loveofszh/service/TransformService$2.class
+  com/lx/loveofszh/service/TransformService$ClassOption.class
+  com/lx/loveofszh/service/TransformService$HiddenService.class
+  com/lx/loveofszh/service/TransformService.class
+  com/lx/loveofszh/service/srg-mappings.tsrg
+  com/lx/loveofszh/util/
+  com/lx/loveofszh/util/Int2ObjectMapUtil.class
+  com/lx/loveofszh/util/LOSThread.class
+  com/lx/loveofszh/util/LOSWindowGuard.class
+  com/lx/loveofszh/util/UseAnimExtension.class
+  com/lx/loveofszh/util/Util$1.class
+  com/lx/loveofszh/util/Util$ClassOption.class
+  com/lx/loveofszh/util/Util$LOSEventBus.class
+  com/lx/loveofszh/util/Util$LOSModDisabler$1.class
+  com/lx/loveofszh/util/Util$LOSModDisabler.class
+  com/lx/loveofszh/util/Util$LambdaPacket.class
+  com/lx/loveofszh/util/Util$PlayerOnlyEntityGetter.class
+  com/lx/loveofszh/util/Util$SynchedBool.class
+  com/lx/loveofszh/util/Util.class
+  los_klass_guard_x64.dll
+  loveofszh.mixins.json
+  loveofszh.refmap.json
+  pack.mcmeta

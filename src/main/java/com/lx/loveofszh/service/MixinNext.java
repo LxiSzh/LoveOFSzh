@@ -1,0 +1,496 @@
+package com.lx.loveofszh.service;
+import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.Type;
+import org.objectweb.asm.tree.*;
+import java.io.BufferedReader;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.lang.annotation.*;
+import java.lang.reflect.Modifier;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+public final class MixinNext {
+    public enum Mode { OVERRIDE, INSERT, APPEND, CLEAR }
+    @Target(ElementType.METHOD)
+    @Retention(RetentionPolicy.RUNTIME)
+    public @interface LxMixinPlus {
+        String clazz();
+        String method();
+        Mode mode() default Mode.OVERRIDE;
+        boolean extra() default true;
+    }
+    public static final class Call<T> {
+        private boolean canceled = false;
+        private T result = null;
+        public Call(T result) { this.result = result; }
+        public void cancel() { this.canceled = true; }
+        public void cancel(T result) { this.canceled = true; this.result = result; }
+        public boolean canceled() { return this.canceled; }
+        public T result() { return this.result; }
+    }
+    private static final class HookInfo {
+        final String name, desc;
+        HookInfo(String n, String d) { name = n; desc = d; }
+    }
+    private final Map<LxMixinPlus, HookInfo> methods = new ConcurrentHashMap<>();
+    private final String hosterOwner;
+    public java.util.Set<String> getTargetClassNames() {
+        java.util.Set<String> names = new java.util.HashSet<>();
+        for (LxMixinPlus anno : methods.keySet()) {
+            if (!anno.clazz().equals("*")) {
+                names.add(anno.clazz());
+            }
+        }
+        return names;
+    }
+    private static volatile Map<String, String> srgToMcpMethod;
+    private static volatile boolean tsrgLoaded;
+    private static volatile ClassLoader workingClassLoader;
+    private static synchronized void loadTSRG() {
+        if (tsrgLoaded) return;
+        tsrgLoaded = true;
+        srgToMcpMethod = new ConcurrentHashMap<>();
+        String tsrgPath = "com/lx/loveofszh/service/srg-mappings.tsrg";
+        InputStream is = null;
+        if (workingClassLoader != null) {
+            is = workingClassLoader.getResourceAsStream(tsrgPath);
+        }
+        if (is == null) {
+            is = Thread.currentThread().getContextClassLoader().getResourceAsStream(tsrgPath);
+        }
+        if (is == null) {
+            is = ClassLoader.getSystemClassLoader().getResourceAsStream(tsrgPath);
+        }
+        if (is == null) {
+            System.out.println("[LOS] mapping file not found");
+            return;
+        }
+        try (BufferedReader br = new BufferedReader(new InputStreamReader(is))) {
+            String line;
+            boolean headerSkipped = false;
+            int methodCount = 0;
+            while ((line = br.readLine()) != null) {
+                if (!headerSkipped) { headerSkipped = true; continue; }
+                if (line.isEmpty()) continue;
+                int tabCount = 0;
+                int i = 0;
+                while (i < line.length() && line.charAt(i) == '\t') { tabCount++; i++; }
+                if (tabCount != 1) continue;
+                String rest = line.substring(1);
+                int parenIdx = rest.indexOf('(');
+                if (parenIdx < 0) continue;
+                int spaceBeforeParen = rest.lastIndexOf(' ', parenIdx);
+                if (spaceBeforeParen < 0) continue;
+                String mcpName = rest.substring(0, spaceBeforeParen);
+                int closeParen = rest.indexOf(')', parenIdx);
+                if (closeParen < 0) continue;
+                int spaceAfterParen = rest.indexOf(' ', closeParen);
+                if (spaceAfterParen < 0) continue;
+                String srgName = rest.substring(spaceAfterParen + 1);
+                if (!srgName.isEmpty() && !mcpName.isEmpty()) {
+                    srgToMcpMethod.put(srgName, mcpName);
+                    methodCount++;
+                }
+            }
+        } catch (Throwable t) {
+            System.out.println("[LOS] mapping parse failed");
+        }
+    }
+    private static String fixInnerClasses(String desc) {
+        StringBuilder sb = new StringBuilder();
+        int i = 0;
+        while (i < desc.length()) {
+            char c = desc.charAt(i);
+            if (c == 'L') {
+                int end = desc.indexOf(';', i);
+                if (end < 0) { sb.append(desc.substring(i)); break; }
+                String cls = desc.substring(i + 1, end);
+                StringBuilder fixed = new StringBuilder(cls);
+                for (int j = fixed.length() - 1; j > 0; j--) {
+                    if (fixed.charAt(j) == '/' && j + 1 < fixed.length()
+                            && fixed.charAt(j + 1) >= 'A' && fixed.charAt(j + 1) <= 'Z') {
+                        fixed.setCharAt(j, '$');
+                    }
+                }
+                sb.append('L').append(fixed).append(';');
+                i = end + 1;
+            } else {
+                sb.append(c);
+                i++;
+            }
+        }
+        return sb.toString();
+    }
+    private static MethodNode findTargetMethod(List<MethodNode> methods,
+                                                String mcpName, String desc) {
+        for (MethodNode mn : methods) {
+            if (mn.name.equals(mcpName) && mn.desc.equals(desc)) return mn;
+        }
+        loadTSRG();
+        if (srgToMcpMethod.isEmpty()) return null;
+        for (MethodNode mn : methods) {
+            if (mn.desc.equals(desc) && mcpName.equals(srgToMcpMethod.get(mn.name))) {
+                return mn;
+            }
+        }
+        String altDesc = fixInnerClasses(desc);
+        if (!altDesc.equals(desc)) {
+            for (MethodNode mn : methods) {
+                if (mn.desc.equals(altDesc) && mcpName.equals(srgToMcpMethod.get(mn.name))) {
+                    return mn;
+                }
+            }
+        }
+        return null;
+    }
+    public MixinNext(Class<?> hoster) {
+        hosterOwner = Type.getInternalName(hoster);
+        String resource = hosterOwner + ".class";
+        ClassLoader cl = hoster.getClassLoader();
+        InputStream is = cl != null ? cl.getResourceAsStream(resource) : null;
+        if (is == null) {
+            cl = Thread.currentThread().getContextClassLoader();
+            if (cl != null) is = cl.getResourceAsStream(resource);
+        }
+        if (is == null) {
+            cl = ClassLoader.getSystemClassLoader();
+            if (cl != null) is = cl.getResourceAsStream(resource);
+        }
+        if (is == null) return;
+        workingClassLoader = cl; 
+        try (InputStream isToClose = is) {
+            byte[] bytes = isToClose.readAllBytes();
+            ClassReader reader = new ClassReader(bytes);
+            ClassNode cn = new ClassNode();
+            reader.accept(cn, ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+            for (MethodNode mn : cn.methods) {
+                LxMixinPlus anno = parseLxMixinPlus(mn);
+                if (anno == null) continue;
+                if (!Modifier.isStatic(mn.access)) continue;
+                if (!Modifier.isPublic(mn.access)) continue;
+                methods.put(anno, new HookInfo(mn.name, mn.desc));
+            }
+        } catch (Throwable t) {
+            System.out.println("[LOS] mixin parse failed");
+        }
+    }
+    private static LxMixinPlus parseLxMixinPlus(MethodNode mn) {
+        if (mn.visibleAnnotations == null) return null;
+        for (AnnotationNode an : mn.visibleAnnotations) {
+            if (!an.desc.equals("Lcom/lx/loveofszh/service/MixinNext$LxMixinPlus;"))
+                continue;
+            String clazz = null;
+            String method = null;
+            Mode mode = Mode.OVERRIDE;
+            boolean extra = true;
+            if (an.values != null) {
+                for (int i = 0; i + 1 < an.values.size(); i += 2) {
+                    String key = (String) an.values.get(i);
+                    Object value = an.values.get(i + 1);
+                    if ("clazz".equals(key)) {
+                        clazz = (String) value;
+                    } else if ("method".equals(key)) {
+                        method = (String) value;
+                    } else if ("mode".equals(key)) {
+                        if (value instanceof String[] arr && arr.length >= 2) {
+                            try { mode = Mode.valueOf(arr[1]); }
+                            catch (Throwable ignored) { }
+                        }
+                    } else if ("extra".equals(key)) {
+                        extra = (Boolean) value;
+                    }
+                }
+            }
+            if (clazz == null || method == null) return null;
+            return new LxMixinPlusImpl(clazz, method, mode, extra);
+        }
+        return null;
+    }
+    private static final class LxMixinPlusImpl implements LxMixinPlus {
+        private final String clazz, method;
+        private final Mode mode;
+        private final boolean extra;
+        LxMixinPlusImpl(String c, String m, Mode mode, boolean e) {
+            clazz = c; method = m; this.mode = mode; extra = e;
+        }
+        @Override public String clazz() { return clazz; }
+        @Override public String method() { return method; }
+        @Override public Mode mode() { return mode; }
+        @Override public boolean extra() { return extra; }
+        @Override public Class<? extends Annotation> annotationType() { return LxMixinPlus.class; }
+    }
+    private static String stripHiddenSuffix(String className) {
+        int idx = className.indexOf("/0x");
+        if (idx > 0) {
+            return className.substring(0, idx);
+        }
+        return className;
+    }
+    public int accept(ClassNode cn) {
+        ClassStruct cs = new ClassStruct(cn);
+        int applied = 0;
+        for (Map.Entry<LxMixinPlus, HookInfo> e : methods.entrySet()) {
+            LxMixinPlus anno = e.getKey();
+            String cnName = stripHiddenSuffix(cn.name);
+            String targetName = anno.clazz().replace(".", "/");
+            boolean matches = anno.clazz().equals("*")
+                    || cnName.equals(targetName)
+                    || (anno.extra() && cs.extendsTo(targetName));
+            if (!matches) continue;
+            org.objectweb.asm.commons.Method target =
+                    org.objectweb.asm.commons.Method.getMethod(anno.method());
+            MethodNode mn = findTargetMethod(cn.methods, target.getName(), target.getDescriptor());
+            if (mn == null) continue;
+            applied++;
+            boolean isStatic = (mn.access & Modifier.STATIC) != 0;
+            int local = isStatic ? 0 : 1;
+            for (Type t : Type.getArgumentTypes(mn.desc)) local += t.getSize();
+            Type returnType = Type.getReturnType(mn.desc);
+            boolean isVoid = returnType == Type.VOID_TYPE;
+            int returnOpcode = isVoid ? 177 : returnType.getOpcode(172);
+            String hookName = e.getValue().name;
+            String hookDesc = e.getValue().desc;
+            Mode mode = anno.mode();
+            if (mode == Mode.OVERRIDE) {
+                applyOverride(mn, isStatic, returnOpcode, hookName, hookDesc);
+            } else if (mode == Mode.INSERT) {
+                applyInsert(mn, isStatic, local, returnType, returnOpcode, hookName, hookDesc);
+            } else if (mode == Mode.APPEND) {
+                applyAppend(mn, isStatic, local, returnType, returnOpcode, hookName, hookDesc);
+            } else if (mode == Mode.CLEAR) {
+                applyClear(mn, returnType);
+            }
+        }
+        if (applied > 0) {
+            System.out.println("[LOS] Mixin applied: " + cn.name + " (" + applied + " hooks)");
+        }
+        return applied;
+    }
+    private void applyOverride(MethodNode mn, boolean isStatic, int returnOpcode,
+                                String hookName, String hookDesc) {
+        mn.instructions.clear();
+        mn.tryCatchBlocks.clear();
+        mn.localVariables.clear();
+        InsnList il = new InsnList();
+        if (!isStatic) il.add(new VarInsnNode(25, 0));
+        int a = isStatic ? 0 : 1;
+        for (Type t : Type.getArgumentTypes(mn.desc)) {
+            il.add(new VarInsnNode(t.getOpcode(21), a));
+            a += t.getSize();
+        }
+        il.add(new MethodInsnNode(184, hosterOwner, hookName, hookDesc, false));
+        il.add(new InsnNode(returnOpcode));
+        mn.instructions.add(il);
+    }
+    private void applyInsert(MethodNode mn, boolean isStatic, int local,
+                              Type returnType, int returnOpcode,
+                              String hookName, String hookDesc) {
+        InsnList il = new InsnList();
+        il.add(new TypeInsnNode(187, Type.getInternalName(Call.class)));
+        il.add(new InsnNode(89));
+        il.add(new InsnNode(1));
+        il.add(new MethodInsnNode(183, Type.getInternalName(Call.class),
+                "<init>", "(Ljava/lang/Object;)V", false));
+        int callVar = local++;
+        il.add(new VarInsnNode(58, callVar));
+        if (!isStatic) il.add(new VarInsnNode(25, 0));
+        int argIdx = isStatic ? 0 : 1;
+        for (Type argType : Type.getArgumentTypes(mn.desc)) {
+            il.add(new VarInsnNode(argType.getOpcode(21), argIdx));
+            argIdx += argType.getSize();
+        }
+        il.add(new VarInsnNode(25, callVar));
+        il.add(new MethodInsnNode(184, hosterOwner, hookName, hookDesc, false));
+        LabelNode cont = new LabelNode();
+        il.add(new VarInsnNode(25, callVar));
+        il.add(new MethodInsnNode(182, Type.getInternalName(Call.class),
+                "canceled", "()Z", false));
+        il.add(new JumpInsnNode(153, cont));
+        il.add(new VarInsnNode(25, callVar));
+        il.add(new MethodInsnNode(182, Type.getInternalName(Call.class),
+                "result", "()Ljava/lang/Object;", false));
+        if (returnType.getSort() != Type.VOID) {
+            if (returnType.getSort() != Type.OBJECT && returnType.getSort() != Type.ARRAY) {
+                String wrapper = getWrapperClass(returnType);
+                if (wrapper == null) {
+                    throw new IllegalStateException(
+                            "MixinNext.applyInsert: primitive return type without wrapper: " + returnType);
+                }
+                il.add(new TypeInsnNode(192, wrapper));
+                unbox(il, returnType, wrapper);
+            } else {
+                il.add(new TypeInsnNode(192, returnType.getInternalName()));
+            }
+        }
+        il.add(new InsnNode(returnOpcode));
+        il.add(new FrameNode(2, 1, new Object[]{Type.getInternalName(Call.class)}, 0, null));
+        il.add(cont);
+        mn.instructions.insert(il);
+    }
+    private void applyAppend(MethodNode mn, boolean isStatic, int local,
+                              Type returnType, int returnOpcode,
+                              String hookName, String hookDesc) {
+        int origRetVar = -1;
+        if (returnType.getSort() != Type.VOID) {
+            origRetVar = local++;
+        }
+        int callVar = local++;
+        AbstractInsnNode insn = mn.instructions.getFirst();
+        while (insn != null) {
+            AbstractInsnNode next = insn.getNext();
+            if (insn.getOpcode() == returnOpcode) {
+                InsnList pil = new InsnList();
+                if (returnType.getSort() != Type.VOID) {
+                    pil.add(new VarInsnNode(returnType.getOpcode(54), origRetVar));
+                }
+                pil.add(new TypeInsnNode(187, Type.getInternalName(Call.class)));
+                pil.add(new InsnNode(89));
+                if (returnType.getSort() != Type.VOID) {
+                    box(pil, returnType, origRetVar);
+                } else {
+                    pil.add(new InsnNode(1));
+                }
+                pil.add(new MethodInsnNode(183, Type.getInternalName(Call.class),
+                        "<init>", "(Ljava/lang/Object;)V", false));
+                pil.add(new VarInsnNode(58, callVar));
+                if (!isStatic) pil.add(new VarInsnNode(25, 0));
+                int argIdx = isStatic ? 0 : 1;
+                for (Type argType : Type.getArgumentTypes(mn.desc)) {
+                    pil.add(new VarInsnNode(argType.getOpcode(21), argIdx));
+                    argIdx += argType.getSize();
+                }
+                pil.add(new VarInsnNode(25, callVar));
+                pil.add(new MethodInsnNode(184, hosterOwner, hookName, hookDesc, false));
+                LabelNode useOrig = new LabelNode();
+                pil.add(new VarInsnNode(25, callVar));
+                pil.add(new MethodInsnNode(182, Type.getInternalName(Call.class),
+                        "canceled", "()Z", false));
+                pil.add(new JumpInsnNode(153, useOrig));
+                pil.add(new VarInsnNode(25, callVar));
+                pil.add(new MethodInsnNode(182, Type.getInternalName(Call.class),
+                        "result", "()Ljava/lang/Object;", false));
+                if (returnType.getSort() != Type.VOID) {
+                    unboxAndCast(pil, returnType);
+                }
+                pil.add(new InsnNode(returnOpcode));
+                pil.add(buildAppendFrame(returnType));
+                pil.add(useOrig);
+                if (returnType.getSort() != Type.VOID) {
+                    pil.add(new VarInsnNode(returnType.getOpcode(21), origRetVar));
+                }
+                mn.instructions.insertBefore(insn, pil);
+            }
+            insn = next;
+        }
+    }
+    private FrameNode buildAppendFrame(Type returnType) {
+        String callInternal = Type.getInternalName(Call.class);
+        int sort = returnType.getSort();
+        if (sort == Type.VOID) {
+            return new FrameNode(2, 1, new Object[]{callInternal}, 0, null);
+        }
+        if (sort == Type.OBJECT || sort == Type.ARRAY) {
+            return new FrameNode(2, 2, new Object[]{returnType.getInternalName(), callInternal}, 0, null);
+        }
+        if (sort == Type.LONG || sort == Type.DOUBLE) {
+            return new FrameNode(2, 3, new Object[]{0, 0, callInternal}, 0, null);
+        }
+        return new FrameNode(2, 2, new Object[]{0, callInternal}, 0, null);
+    }
+    private void applyClear(MethodNode mn, Type returnType) {
+        mn.instructions.clear();
+        mn.tryCatchBlocks.clear();
+        mn.localVariables.clear();
+        InsnList il = new InsnList();
+        if (returnType == Type.VOID_TYPE) {
+            il.add(new InsnNode(177));
+        } else if (returnType.getSort() >= Type.BOOLEAN && returnType.getSort() <= Type.DOUBLE) {
+            int sort = returnType.getSort();
+            if (sort == Type.BOOLEAN || sort == Type.CHAR || sort == Type.BYTE
+                    || sort == Type.SHORT || sort == Type.INT) {
+                il.add(new InsnNode(3));
+                il.add(new InsnNode(172));
+            } else if (sort == Type.FLOAT) {
+                il.add(new InsnNode(11));
+                il.add(new InsnNode(174));
+            } else if (sort == Type.LONG) {
+                il.add(new InsnNode(9));
+                il.add(new InsnNode(173));
+            } else if (sort == Type.DOUBLE) {
+                il.add(new InsnNode(14));
+                il.add(new InsnNode(175));
+            }
+        } else {
+            il.add(new InsnNode(1));
+            il.add(new InsnNode(176));
+        }
+        mn.instructions.add(il);
+    }
+    private static String getWrapperClass(Type type) {
+        switch (type.getSort()) {
+            case Type.BOOLEAN: return "java/lang/Boolean";
+            case Type.CHAR:    return "java/lang/Character";
+            case Type.BYTE:    return "java/lang/Byte";
+            case Type.SHORT:   return "java/lang/Short";
+            case Type.INT:     return "java/lang/Integer";
+            case Type.FLOAT:   return "java/lang/Float";
+            case Type.LONG:    return "java/lang/Long";
+            case Type.DOUBLE:  return "java/lang/Double";
+            default:           return null;
+        }
+    }
+    private static void box(InsnList il, Type type, int varIndex) {
+        String wrapper = getWrapperClass(type);
+        if (wrapper != null) {
+            il.add(new VarInsnNode(type.getOpcode(21), varIndex));
+            il.add(new MethodInsnNode(184, wrapper, "valueOf",
+                    "(" + type.getDescriptor() + ")L" + wrapper + ";", false));
+        } else if (type.getSort() == Type.VOID) {
+            il.add(new InsnNode(1));
+        } else {
+            il.add(new VarInsnNode(25, varIndex));
+        }
+    }
+    private static void unbox(InsnList il, Type type, String wrapper) {
+        if (wrapper == null) return;
+        String methodName;
+        switch (type.getSort()) {
+            case Type.BOOLEAN: methodName = "booleanValue"; break;
+            case Type.CHAR:    methodName = "charValue";    break;
+            case Type.BYTE:    methodName = "byteValue";    break;
+            case Type.SHORT:   methodName = "shortValue";   break;
+            case Type.INT:     methodName = "intValue";     break;
+            case Type.FLOAT:   methodName = "floatValue";   break;
+            case Type.LONG:    methodName = "longValue";    break;
+            case Type.DOUBLE:  methodName = "doubleValue";  break;
+            default:           methodName = null;           break;
+        }
+        String desc;
+        switch (type.getSort()) {
+            case Type.BOOLEAN: desc = "()Z"; break;
+            case Type.CHAR:    desc = "()C"; break;
+            case Type.BYTE:    desc = "()B"; break;
+            case Type.SHORT:   desc = "()S"; break;
+            case Type.INT:     desc = "()I"; break;
+            case Type.FLOAT:   desc = "()F"; break;
+            case Type.LONG:    desc = "()J"; break;
+            case Type.DOUBLE:  desc = "()D"; break;
+            default:           desc = null;  break;
+        }
+        if (methodName != null && desc != null) {
+            il.add(new TypeInsnNode(192, wrapper));
+            il.add(new MethodInsnNode(182, wrapper, methodName, desc, false));
+        }
+    }
+    private static void unboxAndCast(InsnList il, Type returnType) {
+        if (returnType.getSort() == Type.OBJECT || returnType.getSort() == Type.ARRAY) {
+            il.add(new TypeInsnNode(192, returnType.getInternalName()));
+        } else if (returnType.getSort() != Type.VOID) {
+            String wrapper = getWrapperClass(returnType);
+            if (wrapper != null) {
+                unbox(il, returnType, wrapper);
+            }
+        }
+    }
+}

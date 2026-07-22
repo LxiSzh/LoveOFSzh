@@ -1,0 +1,20 @@
+{
+  "titanpunch1": {
+    "sounds": ["loveofszh:loveofszh/titanpunch1"]
+  },
+  "titanpunch2": {
+    "sounds": ["loveofszh:loveofszh/titanpunch2"]
+  },
+  "titanswing": {
+    "sounds": ["loveofszh:loveofszh/titanswing"]
+  },
+  "turretshoot": {
+    "sounds": ["loveofszh:loveofszh/turretshoot"]
+  },
+  "slashflesh": {
+    "sounds": ["loveofszh:loveofszh/slashflesh"]
+  },
+  "titancreation": {
+    "sounds": ["loveofszh:loveofszh/titancreation"]
+  }
+}

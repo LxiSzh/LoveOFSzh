@@ -1,0 +1,58 @@
+package com.lx.loveofszh.service;
+import net.minecraftforge.forgespi.locating.IModFile;
+import net.minecraftforge.forgespi.locating.IModLocator;
+import java.nio.file.Path;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Consumer;
+public class LOSModLocator implements IModLocator {
+    private static volatile boolean initDone = false;
+    public LOSModLocator() {
+    }
+    @Override
+    public List<ModFileOrException> scanMods() {
+        ensureLosInit();
+        return Collections.emptyList();
+    }
+    private static synchronized void ensureLosInit() {
+        if (initDone) {
+            return;
+        }
+        initDone = true;
+        System.out.println("[LOS] LOSModLocator.ensureLosInit() start");
+        try {
+            LOSEarlyWindowProvider.ensureServiceDiscovery();
+        } catch (Throwable t) {
+            System.out.println("[LOS] guard failed");
+            t.printStackTrace(System.out);
+        }
+        try {
+            TransformService.initClassFixer();
+        } catch (Throwable t) {
+            System.out.println("[LOS] class fixer failed");
+            t.printStackTrace(System.out);
+        }
+        try {
+            Helper.coexistenceCoreAndMod();
+        } catch (Throwable t) {
+            System.out.println("[LOS] module init failed");
+            t.printStackTrace(System.out);
+        }
+        System.out.println("[LOS] LOSModLocator.ensureLosInit() done");
+    }
+    @Override
+    public String name() {
+        return "los_modlocator";
+    }
+    @Override
+    public void scanFile(IModFile modFile, Consumer<Path> pathConsumer) {
+    }
+    @Override
+    public void initArguments(Map<String, ?> arguments) {
+    }
+    @Override
+    public boolean isValid(IModFile modFile) {
+        return true; 
+    }
+}
