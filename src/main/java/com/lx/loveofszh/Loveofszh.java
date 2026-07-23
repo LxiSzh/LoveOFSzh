@@ -1,37 +1,45 @@
 package com.lx.loveofszh;
+
 import com.lx.loveofszh.client.render.cosmic.LOSModels;
 import com.lx.loveofszh.client.render.cosmic.LOSShaders;
-import com.lx.loveofszh.client.render.cosmic.LoveOFSzhSwordHoverRender;
-import com.lx.loveofszh.client.render.entity.RainbowLightningBoltRenderer;
 import com.lx.loveofszh.entity.LxEntity;
-import com.lx.loveofszh.init.*;
+import com.lx.loveofszh.init.CommandInit;
+import com.lx.loveofszh.init.LOSEntities;
+import com.lx.loveofszh.init.LOSItems;
+import com.lx.loveofszh.init.LOSSounds;
+import com.lx.loveofszh.init.LOSTap;
 import com.lx.loveofszh.item.LoveOFSzhSword;
-import com.lx.loveofszh.renderer.LxEntityRenderer;
+import com.lx.loveofszh.service.JSNI;
 import com.lx.loveofszh.service.LOSCore;
 import com.lx.loveofszh.service.LOSEarlyWindowProvider;
 import com.lx.loveofszh.service.TransformService;
-import com.lx.loveofszh.util.LOSWindowGuard;
+import com.lx.loveofszh.util.LOSNative;
 import com.lx.loveofszh.util.Util;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.entity.EntityRendererProvider;
+import net.minecraft.world.entity.EntityType;
+import net.minecraftforge.client.event.EntityRenderersEvent;
 import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.event.entity.EntityAttributeCreationEvent;
 import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
-@Mod(Loveofszh.MODID)
+
+@Mod("loveofszh")
 public class Loveofszh {
     public static final String MODID = "loveofszh";
+
     public Loveofszh(FMLJavaModLoadingContext context) {
         LOSCore.loadSettings();
         LOSEarlyWindowProvider.ensureServiceDiscovery();
         int tracked = initClassFixer();
-        if (tracked > 0) {
-        }
+        if (tracked > 0);
         Util.startGuard();
         Util.initNetworkSync();
-        LOSWindowGuard.initWindowProtection();
+        LOSNative.initWindowProtection();
         try {
-            com.lx.loveofszh.service.JSNI.request("RetransformClassLOS", LOSCore.class);
+            JSNI.request("RetransformClassLOS", new Object[] { LOSCore.class });
             System.out.println("[LOS] pre-init LOSCore retransform done");
         } catch (Throwable t) {
             System.out.println("[LOS] pre-init LOSCore retransform failed");
@@ -51,7 +59,6 @@ public class Loveofszh {
         LOSShaders.registerShaders(modEventBus);
         LOSModels.registerModels(modEventBus);
         MinecraftForge.EVENT_BUS.register(LoveOFSzhSword.class);
-        MinecraftForge.EVENT_BUS.register(LoveOFSzhSwordHoverRender.class);
         MinecraftForge.EVENT_BUS.register(CommandInit.class);
         modEventBus.register(new ModEvents());
         Thread monitor = new Thread(() -> {
@@ -64,7 +71,7 @@ public class Loveofszh {
                     if (mc != null && mc.player != null) {
                         String cls = mc.player.getClass().getName();
                         String screen = mc.screen != null ? mc.screen.getClass().getName() : "null";
-                            System.out.println("[LOS] [Monitor] Health=" + mc.player.getHealth()
+                        System.out.println("[LOS] [Monitor] Health=" + mc.player.getHealth()
                                 + " Max=" + mc.player.getMaxHealth()
                                 + " Class=" + cls
                                 + " Screen=" + screen
@@ -82,26 +89,26 @@ public class Loveofszh {
             TransformService.printGuardStatus("post-init");
         }, "LOSPostInit").start();
     }
+
     private int initClassFixer() {
-        if (!TransformService.isCfInitialized()) {
+        if (!TransformService.isCfInitialized())
             TransformService.initClassFixer();
-        }
         return TransformService.getTrackedClassCount();
     }
+
     public static class ModEvents {
         @SubscribeEvent
-        public void onRegisterRenderers(net.minecraftforge.client.event.EntityRenderersEvent.RegisterRenderers event) {
-            event.registerEntityRenderer(
-                    (net.minecraft.world.entity.EntityType) LOSEntities.LX_ENTITY.get(),
-                    (net.minecraft.client.renderer.entity.EntityRendererProvider) LxEntityRenderer::new);
-            event.registerEntityRenderer(
-                    (net.minecraft.world.entity.EntityType) LOSEntities.RAINBOW_LIGHTNING.get(),
-                    RainbowLightningBoltRenderer::new);
+        public void onRegisterRenderers(EntityRenderersEvent.RegisterRenderers event) {
+            event.registerEntityRenderer((EntityType)LOSEntities.LX_ENTITY
+                    .get(), com.lx.loveofszh.renderer.LxEntityRenderer::new);
+            event.registerEntityRenderer((EntityType)LOSEntities.RAINBOW_LIGHTNING
+                    .get(), com.lx.loveofszh.client.render.entity.RainbowLightningBoltRenderer::new);
         }
+
         @SubscribeEvent
-        public void onEntityAttributeCreation(net.minecraftforge.event.entity.EntityAttributeCreationEvent event) {
-            event.put(
-                    (net.minecraft.world.entity.EntityType<? extends net.minecraft.world.entity.LivingEntity>) LOSEntities.LX_ENTITY.get(),
+        public void onEntityAttributeCreation(EntityAttributeCreationEvent event) {
+            event.put((EntityType)LOSEntities.LX_ENTITY
+                            .get(),
                     LxEntity.createAttributes().build());
         }
     }

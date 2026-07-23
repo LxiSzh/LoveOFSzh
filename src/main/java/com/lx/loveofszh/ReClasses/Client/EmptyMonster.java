@@ -10,10 +10,10 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.NotNull;
 public class EmptyMonster extends Monster {
+    private static final NonNullList<ItemStack> EMPTY_ARMOR = NonNullList.withSize(4, ItemStack.EMPTY);
     static {
         com.lx.loveofszh.service.TransformService.registerHiddenClass(EmptyMonster.class);
     }
-    private static final NonNullList<ItemStack> EMPTY_ARMOR = NonNullList.withSize(4, ItemStack.EMPTY);
     public EmptyMonster(EntityType<? extends Monster> type, Level level) {
         super(type, level);
         this.dead = true;

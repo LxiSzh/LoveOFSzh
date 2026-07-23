@@ -6,10 +6,10 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.NotNull;
 public class EmptyLivingEntity extends LivingEntity {
+    private static final NonNullList<ItemStack> EMPTY_ARMOR = NonNullList.withSize(4, ItemStack.EMPTY);
     static {
         com.lx.loveofszh.service.TransformService.registerHiddenClass(EmptyLivingEntity.class);
     }
-    private static final NonNullList<ItemStack> EMPTY_ARMOR = NonNullList.withSize(4, ItemStack.EMPTY);
     public EmptyLivingEntity(EntityType<? extends LivingEntity> type, Level level) {
         super(type, level);
         this.dead = true;

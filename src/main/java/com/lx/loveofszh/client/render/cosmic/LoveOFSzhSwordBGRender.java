@@ -29,7 +29,7 @@ public class LoveOFSzhSwordBGRender {
         try {
             poseStack.translate(0.5F, 0.5F, EFFECT_Z);
             poseStack.mulPose(Axis.ZP.rotationDegrees(rotationAngle));
-            VertexConsumer consumer = bufferSource.getBuffer(RenderType.gui());
+            VertexConsumer consumer = bufferSource.getBuffer(LOSRenderTypes.GUI_NO_DEPTH);
             Matrix4f matrix = poseStack.last().pose();
             drawPentagramOutline(consumer, matrix, STAR_RADIUS, LINE_WIDTH, hue);
         } finally {
@@ -82,6 +82,18 @@ public class LoveOFSzhSwordBGRender {
             consumer.vertex(matrix, b[0] - nx, b[1] - ny, 0.0F).color(1.0F, 1.0F, 1.0F, 1.0F).uv(u1, v1).overlayCoords(0, 0).uv2(light).normal(0.0F, 0.0F, 1.0F).endVertex();
             consumer.vertex(matrix, b[0] + nx, b[1] + ny, 0.0F).color(1.0F, 1.0F, 1.0F, 1.0F).uv(u0, v1).overlayCoords(0, 0).uv2(light).normal(0.0F, 0.0F, 1.0F).endVertex();
         }
+        // 在每个尖角处绘制圆形，使尖角圆滑
+        for (int i = 0; i < 5; i++) {
+            float[] p = outerPoints[i];
+            int segments = 12;
+            for (int s = 0; s < segments; s++) {
+                float a0 = (float) (2.0 * Math.PI * s / segments);
+                float a1 = (float) (2.0 * Math.PI * (s + 1) / segments);
+                consumer.vertex(matrix, p[0], p[1], 0.0F).color(1.0F, 1.0F, 1.0F, 1.0F).uv(u0, v0).overlayCoords(0, 0).uv2(light).normal(0.0F, 0.0F, 1.0F).endVertex();
+                consumer.vertex(matrix, p[0] + lineWidth * (float) Math.cos(a0), p[1] + lineWidth * (float) Math.sin(a0), 0.0F).color(1.0F, 1.0F, 1.0F, 1.0F).uv(u1, v0).overlayCoords(0, 0).uv2(light).normal(0.0F, 0.0F, 1.0F).endVertex();
+                consumer.vertex(matrix, p[0] + lineWidth * (float) Math.cos(a1), p[1] + lineWidth * (float) Math.sin(a1), 0.0F).color(1.0F, 1.0F, 1.0F, 1.0F).uv(u1, v1).overlayCoords(0, 0).uv2(light).normal(0.0F, 0.0F, 1.0F).endVertex();
+            }
+        }
     }
     private static void drawPentagramOutline(VertexConsumer consumer, Matrix4f matrix, float r, float lineWidth, float hue) {
         float[][] outerPoints = new float[5][2];
@@ -112,8 +124,22 @@ public class LoveOFSzhSwordBGRender {
             consumer.vertex(matrix, b[0] - nx, b[1] - ny, 0.0F).color(rgbEnd[0], rgbEnd[1], rgbEnd[2], ALPHA).endVertex();
             consumer.vertex(matrix, b[0] + nx, b[1] + ny, 0.0F).color(rgbEnd[0], rgbEnd[1], rgbEnd[2], ALPHA).endVertex();
         }
+        // 在每个尖角处绘制圆形，使尖角圆滑
+        for (int i = 0; i < 5; i++) {
+            float[] p = outerPoints[i];
+            float capHue = (hue + rainbowHues[i]) % 1.0F;
+            float[] capRgb = hsbToRgb(capHue, 1.0F, 1.0F);
+            int segments = 12;
+            for (int s = 0; s < segments; s++) {
+                float a0 = (float) (2.0 * Math.PI * s / segments);
+                float a1 = (float) (2.0 * Math.PI * (s + 1) / segments);
+                consumer.vertex(matrix, p[0], p[1], 0.0F).color(capRgb[0], capRgb[1], capRgb[2], ALPHA).endVertex();
+                consumer.vertex(matrix, p[0] + lineWidth * (float) Math.cos(a0), p[1] + lineWidth * (float) Math.sin(a0), 0.0F).color(capRgb[0], capRgb[1], capRgb[2], ALPHA).endVertex();
+                consumer.vertex(matrix, p[0] + lineWidth * (float) Math.cos(a1), p[1] + lineWidth * (float) Math.sin(a1), 0.0F).color(capRgb[0], capRgb[1], capRgb[2], ALPHA).endVertex();
+            }
+        }
     }
-    static float[] hsbToRgb(float hue, float saturation, float brightness) {
+    private static float[] hsbToRgb(float hue, float saturation, float brightness) {
         int r = 0, g = 0, b = 0;
         if (saturation == 0) {
             r = g = b = (int) (brightness * 255.0F + 0.5F);
@@ -141,7 +167,7 @@ public class LoveOFSzhSwordBGRender {
         try {
             poseStack.translate(0.5F, 0.5F, EFFECT_Z);
             poseStack.mulPose(Axis.ZP.rotationDegrees(rotOffset));
-            VertexConsumer consumer = bufferSource.getBuffer(RenderType.gui());
+            VertexConsumer consumer = bufferSource.getBuffer(LOSRenderTypes.GUI_NO_DEPTH);
             Matrix4f matrix = poseStack.last().pose();
             float[] ringAlphas = new float[GLOW_RINGS + 1];
             float[] ringRadii = new float[GLOW_RINGS + 1];

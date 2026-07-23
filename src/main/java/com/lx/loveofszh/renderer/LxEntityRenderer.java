@@ -1,4 +1,5 @@
 package com.lx.loveofszh.renderer;
+
 import com.lx.loveofszh.Loveofszh;
 import com.lx.loveofszh.entity.LxEntity;
 import com.mojang.blaze3d.platform.Window;
@@ -9,6 +10,7 @@ import com.mojang.blaze3d.vertex.VertexSorting;
 import com.mojang.math.Axis;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.model.geom.ModelLayers;
 import net.minecraft.client.model.geom.ModelPart;
@@ -27,24 +29,30 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.api.distmarker.OnlyIn;
 import org.joml.Matrix4f;
-@OnlyIn(Dist.CLIENT)
+
+import java.util.List;
+
 public class LxEntityRenderer extends EntityRenderer<LxEntity> {
+
     private static final ResourceLocation STEVE_TEXTURE =
             ResourceLocation.fromNamespaceAndPath(Loveofszh.MODID, "textures/entity/steve.png");
+
     private final HumanoidModel<LxEntity> model;
+
     public LxEntityRenderer(EntityRendererProvider.Context context) {
         super(context);
         ModelPart root = context.bakeLayer(ModelLayers.PLAYER);
         this.model = new HumanoidModel<>(root);
         this.shadowRadius = 0.5F;
     }
+
     @Override
     public ResourceLocation getTextureLocation(LxEntity entity) {
         return STEVE_TEXTURE;
     }
+
+    // ===== 自定义 render —— 不调用 super.render()，绕过 EntityRenderer.render 上的 Mixin =====
     @Override
     public void render(LxEntity entity, float entityYaw, float partialTicks, PoseStack poseStack,
                        MultiBufferSource bufferSource, int packedLight) {
@@ -74,11 +82,13 @@ public class LxEntityRenderer extends EntityRenderer<LxEntity> {
             }
             f2 = f1 - f;
         }
+
         float f6 = Mth.lerp(partialTicks, entity.xRotO, entity.getXRot());
         if (isEntityUpsideDown(entity)) {
             f6 *= -1.0F;
             f2 *= -1.0F;
         }
+
         if (entity.hasPose(Pose.SLEEPING)) {
             Direction direction = entity.getBedOrientation();
             if (direction != null) {
@@ -86,6 +96,7 @@ public class LxEntityRenderer extends EntityRenderer<LxEntity> {
                 poseStack.translate(-direction.getStepX() * f8, 0.0F, -direction.getStepZ() * f8);
             }
         }
+
         float f7 = this.getBob(entity, partialTicks);
         this.setupRotations(entity, poseStack, f7, f, partialTicks);
         poseStack.scale(-1.0F, -1.0F, 1.0F);
@@ -103,6 +114,7 @@ public class LxEntityRenderer extends EntityRenderer<LxEntity> {
                 f8 = 1.0F;
             }
         }
+
         this.model.prepareMobModel(entity, f5, f8, partialTicks);
         this.model.setupAnim(entity, f5, f8, f7, f2, f6);
         Minecraft minecraft = Minecraft.getInstance();
@@ -115,16 +127,21 @@ public class LxEntityRenderer extends EntityRenderer<LxEntity> {
             int i = OverlayTexture.pack(OverlayTexture.u(this.getWhiteOverlayProgress(entity, partialTicks)), OverlayTexture.v(false));
             this.model.renderToBuffer(poseStack, vertexconsumer, packedLight, i, 1.0F, 1.0F, 1.0F, flag1 ? 0.15F : 1.0F);
         }
+
         poseStack.popPose();
         this.renderNameTag(entity, entity.getName(), poseStack, bufferSource, packedLight);
     }
+
+    // ===== setupRotations —— 复制自 SteveRenderer =====
     public void setupRotations(LxEntity entity, PoseStack pose, float bob, float yBodyRot, float partialTicks) {
         if (this.isShaking(entity)) {
             yBodyRot += (float) (Math.cos(entity.tickCount * 3.25) * Math.PI * 0.4F);
         }
+
         if (!entity.hasPose(Pose.SLEEPING)) {
             pose.mulPose(Axis.YP.rotationDegrees(180.0F - yBodyRot));
         }
+
         if (entity.isAutoSpinAttack()) {
             pose.mulPose(Axis.XP.rotationDegrees(-90.0F - entity.getXRot()));
             pose.mulPose(Axis.YP.rotationDegrees((entity.tickCount + partialTicks) * -75.0F));
@@ -139,17 +156,24 @@ public class LxEntityRenderer extends EntityRenderer<LxEntity> {
             pose.mulPose(Axis.ZP.rotationDegrees(180.0F));
         }
     }
+
+    // ===== LivingEntityRenderer 辅助方法（因直接继承 EntityRenderer 而手动实现）=====
+
     protected float getAttackAnim(LxEntity entity, float partialTicks) {
         return (float) entity.getAttackAnim(partialTicks);
     }
+
     protected float getBob(LxEntity entity, float partialTicks) {
         return (float) entity.deathTime / 20.0F;
     }
+
     protected void scale(LxEntity entity, PoseStack pose, float partialTicks) {
     }
+
     protected boolean isBodyVisible(LxEntity entity) {
         return !entity.isInvisible();
     }
+
     protected RenderType getRenderType(LxEntity entity, boolean bodyVisible, boolean translucent, boolean glowing) {
         if (translucent) {
             return RenderType.itemEntityTranslucentCull(this.getTextureLocation(entity));
@@ -159,15 +183,19 @@ public class LxEntityRenderer extends EntityRenderer<LxEntity> {
             return RenderType.itemEntityTranslucentCull(this.getTextureLocation(entity));
         }
     }
+
     protected float getWhiteOverlayProgress(LxEntity entity, float partialTicks) {
         return 0.0F;
     }
+
     protected boolean isShaking(LxEntity entity) {
         return false;
     }
+
     protected float getFlipDegrees(LxEntity entity) {
         return 0.0F;
     }
+
     protected static float sleepDirectionToRotation(Direction direction) {
         switch (direction) {
             case SOUTH: return 90.0F;
@@ -177,22 +205,32 @@ public class LxEntityRenderer extends EntityRenderer<LxEntity> {
             default: return 0.0F;
         }
     }
+
     public static boolean isEntityUpsideDown(LivingEntity entity) {
         if (entity instanceof Player) {
             return ((Player) entity).getMainArm() == HumanoidArm.LEFT;
         }
         return false;
     }
+
+    public static void renderOutOfScreen(LxEntity entity, GuiGraphics guiGraphics, float partialTick) {
+        renderOutOfScreen(entity, partialTick);
+    }
+
     public static void renderOutOfScreen(LxEntity entity, float partialTick) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || mc.level == null) return;
+
         mc.getMainRenderTarget().bindWrite(true);
+
         RenderSystem.clear(256, Minecraft.ON_OSX);
         RenderSystem.disableDepthTest();
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
+
         Matrix4f prevProjection = RenderSystem.getProjectionMatrix();
         VertexSorting prevSorting = RenderSystem.getVertexSorting();
+
         Window window = mc.getWindow();
         Camera camera = mc.gameRenderer.getMainCamera();
         float aspectRatio = (float) window.getWidth() / (float) window.getHeight();
@@ -201,26 +239,26 @@ public class LxEntityRenderer extends EntityRenderer<LxEntity> {
                 (float) Math.toRadians(fov), aspectRatio, 0.05F, (float) mc.gameRenderer.getDepthFar()
         );
         RenderSystem.setProjectionMatrix(projectionMatrix, VertexSorting.DISTANCE_TO_ORIGIN);
+
         PoseStack poseStack = new PoseStack();
         Vec3 camPos = camera.getPosition();
         poseStack.mulPose(Axis.XP.rotationDegrees(camera.getXRot()));
         poseStack.mulPose(Axis.YP.rotationDegrees(camera.getYRot() + 180.0F));
         poseStack.translate(-camPos.x, -camPos.y, -camPos.z);
+
         EntityRenderDispatcher dispatcher = mc.getEntityRenderDispatcher();
         EntityRenderer<? super LxEntity> renderer = dispatcher.getRenderer(entity);
         Vec3 offset = renderer.getRenderOffset(entity, partialTick);
         poseStack.pushPose();
-        try {
-            poseStack.translate(entity.getX() + offset.x, entity.getY() + offset.y, entity.getZ() + offset.z);
-            MultiBufferSource.BufferSource bufferSource = mc.renderBuffers().bufferSource();
-            int packedLight = LightTexture.FULL_BRIGHT;
-            renderer.render(entity, entity.getViewYRot(partialTick), partialTick, poseStack, bufferSource, packedLight);
-            bufferSource.endBatch();
-        } finally {
-            poseStack.popPose();
-            RenderSystem.setProjectionMatrix(prevProjection, prevSorting);
-            RenderSystem.disableBlend();
-            RenderSystem.enableDepthTest();
-        }
+        poseStack.translate(entity.getX() + offset.x, entity.getY() + offset.y, entity.getZ() + offset.z);
+
+        MultiBufferSource.BufferSource bufferSource = mc.renderBuffers().bufferSource();
+        int packedLight = LightTexture.FULL_BRIGHT;
+        renderer.render(entity, entity.getViewYRot(partialTick), partialTick, poseStack, bufferSource, packedLight);
+        poseStack.popPose();
+        bufferSource.endBatch();
+
+        RenderSystem.setProjectionMatrix(prevProjection, prevSorting);
+        RenderSystem.enableDepthTest();
     }
 }

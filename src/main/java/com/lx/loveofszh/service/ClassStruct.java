@@ -1,49 +1,42 @@
 package com.lx.loveofszh.service;
+
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.MethodNode;
+
 import java.io.InputStream;
 import java.util.*;
+
 public final class ClassStruct {
-    private static final int SUPER_CACHE_MAX = 4096;
-    private static final class SuperMap extends java.util.LinkedHashMap<String, String> {
-        SuperMap() { super(256, 0.75f, true); }
-        @Override
-        protected boolean removeEldestEntry(Map.Entry<String, String> eldest) {
-            return size() > SUPER_CACHE_MAX;
-        }
-    }
-    private static final class ClosureMap extends java.util.LinkedHashMap<String, Set<String>> {
-        ClosureMap() { super(256, 0.75f, true); }
-        @Override
-        protected boolean removeEldestEntry(Map.Entry<String, Set<String>> eldest) {
-            return size() > SUPER_CACHE_MAX;
-        }
-    }
-    private static final Map<String, String> DIRECT_SUPER = java.util.Collections.synchronizedMap(new SuperMap());
-    private static final Map<String, Set<String>> SUPER_CLOSURE = java.util.Collections.synchronizedMap(new ClosureMap());
+
+    private static final Map<String, String> DIRECT_SUPER = new HashMap<>();
+    private static final Map<String, Set<String>> SUPER_CLOSURE = new HashMap<>();
+
     private final Map<String, MethodNode> methods = new HashMap<>();
     private final String zhis;
     private final String supr;
     private final List<String> impls;
+
     public ClassStruct(ClassNode cn) {
         this.zhis = cn.name;
         this.supr = cn.superName;
-        this.impls = cn.interfaces != null ? new ArrayList<>(cn.interfaces) : new ArrayList<>();
+        this.impls = cn.interfaces;
         for (MethodNode mn : cn.methods) {
             methods.put(mn.name + mn.desc, mn);
         }
     }
+
     public ClassStruct(byte[] buf) {
         ClassNode cn = new ClassNode();
         new ClassReader(buf).accept(cn, ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
         this.zhis = cn.name;
         this.supr = cn.superName;
-        this.impls = cn.interfaces != null ? new ArrayList<>(cn.interfaces) : new ArrayList<>();
+        this.impls = cn.interfaces;
         for (MethodNode mn : cn.methods) {
             methods.put(mn.name + mn.desc, mn);
         }
     }
+
     private ClassStruct(ClassStruct father) {
         byte[] buf = getClassBytes(father.supr,
                 ClassLoader.getSystemClassLoader(),
@@ -63,21 +56,37 @@ public final class ClassStruct {
             }
         }
     }
+
+    // -- accessors --
+
     public String name() { return zhis; }
+
     public String superName() { return supr; }
+
     public List<String> impls() { return impls; }
+
     public ClassStruct down() {
         return supr == null ? null : new ClassStruct(this);
     }
+
     public MethodNode getMethod(String name, String desc) {
         return methods.get(name + desc);
     }
+
     public MethodNode getMethod(String sign) {
         return methods.get(sign);
     }
+
     public java.util.Collection<MethodNode> getMethods() {
         return methods.values();
     }
+
+    // -- super-closure helpers --
+
+    public boolean extendsTo(String other) {
+        return getSuperClosure(zhis).contains(other.replace(".", "/"));
+    }
+
     private static synchronized String getDirectSuper(String name) {
         if (DIRECT_SUPER.containsKey(name)) return DIRECT_SUPER.get(name);
         try {
@@ -94,6 +103,7 @@ public final class ClassStruct {
             return null;
         }
     }
+
     private static synchronized Set<String> getSuperClosure(String name) {
         if (SUPER_CLOSURE.containsKey(name)) return SUPER_CLOSURE.get(name);
         Set<String> supers = new HashSet<>();
@@ -101,15 +111,13 @@ public final class ClassStruct {
             supers.add(cur);
             if ("java/lang/Object".equals(cur)) break;
         }
-        Set<String> unmodifiable = Collections.unmodifiableSet(supers);
-        SUPER_CLOSURE.put(name, unmodifiable);
-        return unmodifiable;
+        SUPER_CLOSURE.put(name, supers);
+        return supers;
     }
-    public boolean extendsTo(String other) {
-        return getSuperClosure(zhis).contains(other.replace(".", "/"));
-    }
+
+    // -- utility --
+
     private static byte[] getClassBytes(String name, ClassLoader... loaders) {
-        if (name == null) return null;
         for (ClassLoader cl : loaders) {
             if (cl == null) continue;
             try (InputStream is = cl.getResourceAsStream(name + ".class")) {

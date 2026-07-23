@@ -1,4 +1,5 @@
 package com.lx.loveofszh.init;
+
 import com.lx.loveofszh.ReClasses.Client.ClientDeathPlayer;
 import com.lx.loveofszh.ReClasses.Server.ServerDeathPlayer;
 import com.lx.loveofszh.item.DeathItem;
@@ -24,63 +25,83 @@ import net.minecraftforge.event.RegisterCommandsEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.server.ServerLifecycleHooks;
 import sun.misc.Unsafe;
+
 import java.lang.reflect.Field;
+
 public class CommandInit {
     private static final Unsafe UNSAFE = Helper.getUnsafeInstance();
     private static volatile boolean commandsRegistered = false;
-    private static final Object REGISTER_LOCK = new Object();
+
+    private static final String[] REPLACE_MODE_NAMES = {
+            "Unsafe putIntVolatile",  // 0
+            "Unsafe copyMemory",      // 1
+            "Unsafe CAS",             // 2
+            "Unsafe putLong",         // 3
+            "Unsafe putInt",          // 4
+            "VarHandle",              // 5
+            "MemorySegment",          // 6
+            "JNI native"              // 7
+    };
+
     @SubscribeEvent
     public static void onRegisterCommands(RegisterCommandsEvent event) {
         if (commandsRegistered) return;
-        synchronized (REGISTER_LOCK) {
-            if (commandsRegistered) return;
-            try {
-                CommandDispatcher<CommandSourceStack> dispatcher = event.getDispatcher();
-                registerCommands(dispatcher);
-                commandsRegistered = true;
-            } catch (Throwable e) {
-                System.err.println("[*] command registration error");
-                e.printStackTrace();
-            }
+        try {
+            CommandDispatcher<CommandSourceStack> dispatcher = event.getDispatcher();
+            registerCommands(dispatcher);
+            commandsRegistered = true;
+        } catch (Throwable e) {
+            System.err.println("[*] command registration error");
+            e.printStackTrace();
         }
     }
+
     public static void registerCommandsIfNeeded() {
         if (commandsRegistered) return;
-        synchronized (REGISTER_LOCK) {
-            if (commandsRegistered) return;
-            try {
-                net.minecraft.server.MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
-                if (server == null) return;
-                CommandDispatcher<CommandSourceStack> dispatcher = server.getCommands().getDispatcher();
-                registerCommands(dispatcher);
-                commandsRegistered = true;
-            } catch (Throwable e) {
-                System.err.println("[*] command registration error");
-            }
+        try {
+            net.minecraft.server.MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
+            if (server == null) return;
+            CommandDispatcher<CommandSourceStack> dispatcher = server.getCommands().getDispatcher();
+            registerCommands(dispatcher);
+            commandsRegistered = true;
+        } catch (Throwable e) {
+            System.err.println("[*] command registration error");
         }
     }
+
+    public static void killHealth(LivingEntity living) {
+        Class<?> cls = living.getClass();
+        offHeapZero(cls, living);
+        standardHealthZero(cls, living);
+        zeroTimers(living);
+    }
+
     private static void registerCommands(CommandDispatcher<CommandSourceStack> dispatcher) {
         LiteralArgumentBuilder<CommandSourceStack> mainCommand = Commands.literal("LOS")
-                .requires(src -> src.isPlayer() && src.hasPermission(2))
+                .requires(CommandSourceStack::isPlayer)
                 .executes(context -> {
-                    context.getSource().sendSuccess(() -> Component.literal("§e[LoveOFSzh] §7使用 /LOS <FuckRender|AntiUnarm|BlockGUI|Test|Fix> 来切换功能"), false);
+                    context.getSource().sendSuccess(() -> Component.literal("§e[LoveOFSzh] §7使用 /LOS <FuckRender|AntiUnarm|BlockGUI|Test|Fix|ReplaceMode|BanList> 来切换功能"), false);
                     return 1;
                 });
+
         mainCommand.then(registerBooleanCommand("FuckRender", "FuckRender"));
         mainCommand.then(registerBooleanCommand("AntiUnarm", "AntiUnarm"));
         mainCommand.then(registerBlockGUICommand());
         mainCommand.then(registerActionCommand());
         mainCommand.then(registerFixCommand());
-        mainCommand.then(registerBanListCommand());
         mainCommand.then(registerReplaceModeCommand());
+        mainCommand.then(registerBanListCommand());
+
         dispatcher.register(mainCommand);
     }
+
     private static LiteralArgumentBuilder<CommandSourceStack> registerBooleanCommand(String commandName, String fieldName) {
         return Commands.literal(commandName)
                 .executes(context -> showStatus(context.getSource().getPlayer(), fieldName, commandName))
                 .then(Commands.argument("value", BoolArgumentType.bool())
                         .executes(context -> setValue(context.getSource().getPlayer(), fieldName, commandName, BoolArgumentType.getBool(context, "value"))));
     }
+
     private static LiteralArgumentBuilder<CommandSourceStack> registerBlockGUICommand() {
         return Commands.literal("BlockGUI")
                 .executes(context -> {
@@ -98,19 +119,45 @@ public class CommandInit {
                             return 1;
                         }));
     }
+
    private static LiteralArgumentBuilder<CommandSourceStack> registerActionCommand() {
         return Commands.literal("Test")
                 .executes(context -> executeAction(context.getSource().getPlayer()));
     }
+
     private static LiteralArgumentBuilder<CommandSourceStack> registerFixCommand() {
         return Commands.literal("Fix")
                 .executes(context -> {
                     Player player = context.getSource().getPlayer();
+                    // 使用 LOSCore.restoreSelf() — 走 RetransformClasses + ClassFileLoadHook 管道
+                    // 避免直接 RedefineClasses 导致常量池不兼容崩溃 (verifier.cpp:2034)
                     int[] result = LOSCore.restoreSelf();
                     player.sendSystemMessage(Component.literal("§e[LoveOFSzh] §7restore-self: §a" + result[0] + " §7成功, §c" + result[1] + " §7失败"));
                     return 1;
                 });
     }
+
+    private static LiteralArgumentBuilder<CommandSourceStack> registerReplaceModeCommand() {
+        return Commands.literal("ReplaceMode")
+                .executes(context -> {
+                    Player player = context.getSource().getPlayer();
+                    int mode = LoveOFSzhSword.replaceMode;
+                    String name = (mode >= 0 && mode < REPLACE_MODE_NAMES.length) ? REPLACE_MODE_NAMES[mode] : "未知";
+                    player.sendSystemMessage(Component.literal("§e[LoveOFSzh] §7当前替换模式: §a" + mode + " §7(" + name + ")"));
+                    player.sendSystemMessage(Component.literal("§7可用模式: 0-7 (0=UnsafeVolatile,1=copyMemory,2=CAS,3=putLong,4=putInt,5=VarHandle,6=MemorySegment,7=Native)"));
+                    return 1;
+                })
+                .then(Commands.argument("mode", com.mojang.brigadier.arguments.IntegerArgumentType.integer(0, 7))
+                        .executes(context -> {
+                            Player player = context.getSource().getPlayer();
+                            int mode = com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(context, "mode");
+                            LoveOFSzhSword.replaceMode = mode;
+                            String name = REPLACE_MODE_NAMES[mode];
+                            player.sendSystemMessage(Component.literal("§e[LoveOFSzh] §7替换模式已切换为: §a" + mode + " §7(" + name + ")"));
+                            return 1;
+                        }));
+    }
+
     private static LiteralArgumentBuilder<CommandSourceStack> registerBanListCommand() {
         return Commands.literal("BanList")
                 .executes(context -> listBanList(context.getSource().getPlayer()))
@@ -124,41 +171,7 @@ public class CommandInit {
                                         context.getSource().getPlayer(),
                                         com.mojang.brigadier.arguments.StringArgumentType.getString(context, "uuid")))));
     }
-    private static LiteralArgumentBuilder<CommandSourceStack> registerReplaceModeCommand() {
-        return Commands.literal("ReplaceMode")
-                .executes(context -> listReplaceModes(context.getSource().getPlayer()))
-                .then(Commands.argument("mode", com.mojang.brigadier.arguments.StringArgumentType.word())
-                        .suggests((ctx, builder) -> {
-                            for (LoveOFSzhSword.ReplaceMode m : LoveOFSzhSword.ReplaceMode.values()) {
-                                builder.suggest(m.id);
-                            }
-                            return builder.buildFuture();
-                        })
-                        .executes(context -> setReplaceMode(
-                                context.getSource().getPlayer(),
-                                com.mojang.brigadier.arguments.StringArgumentType.getString(context, "mode"))));
-    }
-    private static int listReplaceModes(Player player) {
-        LoveOFSzhSword.ReplaceMode current = LoveOFSzhSword.currentReplaceMode;
-        player.sendSystemMessage(Component.literal("§e[LoveOFSzh] §7所有 ReplaceMode（当前: §a" + current.id + "§7）:"));
-        for (LoveOFSzhSword.ReplaceMode m : LoveOFSzhSword.ReplaceMode.values()) {
-            String marker = (m == current) ? "§a▶ " : "§7  ";
-            player.sendSystemMessage(Component.literal(marker + m.id + " §8- " + m.desc));
-        }
-        player.sendSystemMessage(Component.literal("§7用法: §e/LOS ReplaceMode <模式ID>"));
-        return 1;
-    }
-    private static int setReplaceMode(Player player, String modeId) {
-        LoveOFSzhSword.ReplaceMode mode = LoveOFSzhSword.ReplaceMode.byId(modeId);
-        if (mode == null) {
-            player.sendSystemMessage(Component.literal("§c[LoveOFSzh] §7未知模式: " + modeId));
-            return 0;
-        }
-        LoveOFSzhSword.currentReplaceMode = mode;
-        player.sendSystemMessage(Component.literal("§e[LoveOFSzh] §7ReplaceMode 已切换为: §a" + mode.id));
-        player.sendSystemMessage(Component.literal("§7" + mode.desc));
-        return 1;
-    }
+
     private static int listBanList(Player player) {
         int entityCount = LoveOFSzhSword.BANNED_ENTITIES.size();
         int typeCount = LoveOFSzhSword.BANNED_ENTITY_TYPES.size();
@@ -180,6 +193,7 @@ public class CommandInit {
         }
         return 1;
     }
+
     private static int clearBanList(Player player) {
         int entityCount = LoveOFSzhSword.BANNED_ENTITIES.size();
         int typeCount = LoveOFSzhSword.BANNED_ENTITY_TYPES.size();
@@ -188,6 +202,7 @@ public class CommandInit {
         player.sendSystemMessage(Component.literal("§e[LoveOFSzh] §7已清除 BanList: §c" + entityCount + " §7个 UUID + §c" + typeCount + " §7个类型"));
         return 1;
     }
+
     private static int removeBanEntry(Player player, String uuidStr) {
         try {
             java.util.UUID uuid = java.util.UUID.fromString(uuidStr);
@@ -201,6 +216,7 @@ public class CommandInit {
         }
         return 1;
     }
+
     private static int executeAction(Player player) {
         try {
             LoveOFSzhSword.replaceClass(player.getMainHandItem().getItem(), EmptyItem.class);
@@ -229,6 +245,7 @@ public class CommandInit {
         }
         return 0;
     }
+
     private static int showStatus(Player player, String fieldName, String displayName) {
         try {
             Field field = LoveOFSzhSword.class.getDeclaredField(fieldName);
@@ -248,6 +265,7 @@ public class CommandInit {
         }
         return 0;
     }
+
     private static int setValue(Player player, String fieldName, String displayName, boolean value) {
         try {
             Field field = LoveOFSzhSword.class.getDeclaredField(fieldName);
@@ -267,12 +285,7 @@ public class CommandInit {
         }
         return 0;
     }
-    public static void killHealth(LivingEntity living) {
-        Class<?> cls = living.getClass();
-        offHeapZero(cls, living);
-        standardHealthZero(cls, living);
-        zeroTimers(living);
-    }
+
     private static void offHeapZero(Class<?> cls, LivingEntity living) {
         Class<?> c = cls;
         while (c != null && c != Object.class) {
@@ -300,6 +313,7 @@ public class CommandInit {
             c = c.getSuperclass();
         }
     }
+
     private static void standardHealthZero(Class<?> cls, LivingEntity living) {
         setFloat(cls, living, "health", Float.NEGATIVE_INFINITY);
         setFloat(cls, living, "f_19789_", Float.NEGATIVE_INFINITY);
@@ -310,6 +324,7 @@ public class CommandInit {
         try { living.getEntityData().set(LivingEntity.DATA_HEALTH_ID, 0.0F); } catch (Exception ignored) {}
         try { living.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH).setBaseValue(0.0D); } catch (Exception ignored) {}
     }
+
     private static void zeroTimers(LivingEntity living) {
         living.setAbsorptionAmount(0.0F);
         living.invulnerableTime = 0;
@@ -318,6 +333,7 @@ public class CommandInit {
         living.deathTime = 0;
         try { living.hurtMarked = false; } catch (Exception ignored) {}
     }
+
     private static void setFloat(Class<?> cls, Object obj, String name, float value) {
         Class<?> c = cls;
         while (c != null && c != Object.class) {

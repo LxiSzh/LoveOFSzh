@@ -1,4 +1,5 @@
 package com.lx.loveofszh.service;
+
 import com.lx.loveofszh.client.render.LOSDeathGui;
 import com.lx.loveofszh.client.render.LOSGuiGraphics;
 import com.lx.loveofszh.client.render.LOSMainTarget;
@@ -30,30 +31,77 @@ import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.MethodNode;
+
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.security.ProtectionDomain;
 import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * LOS 核心 — 对标 EOP 的完整运行时控制。
+ *
+ * <p>关键能力:
+ * <ul>
+ *   <li>ClassLoadHook — JVM 级类加载回调</li>
+ *   <li>BindSwapBuffers — swapBuffers 帧缓冲接管</li>
+ *   <li>GDI 禁用 — 阻止 Windows API 截图</li>
+ *   <li>运行时类重定义 — 绕过 Instrumentation 封锁</li>
+ *   <li>loadClass — 类加载时的字节码修复</li>
+ * </ul>
+ */
 public class LOSCore {
-    public static final Map<String, byte[]> CLASS_FILE_CACHE = java.util.Collections.synchronizedMap(
-            new java.util.LinkedHashMap<String, byte[]>(256, 0.75f, true) {
-                private static final int MAX_ENTRIES = 8192;
-                @Override
-                protected boolean removeEldestEntry(Map.Entry<String, byte[]> eldest) {
-                    return size() > MAX_ENTRIES;
-                }
-            });
+
+    // ==================== 静态字段/常量 ====================
+
+    public static final Map<String, byte[]> CLASS_FILE_CACHE = new HashMap<>();
     public static volatile boolean EOPEX_MODE = false;
     public static volatile boolean BAD_TRANSFORMER = false;
     public static final boolean[] LOS_DEATH = new boolean[2];
     public static volatile boolean REAPPLYING_MIXINPRO = false;
-    private static volatile Method cachedGuiRenderHotbarMethod;
+
+    /** 缓存的 LOS 自身类列表（IMODCLASSES），供 restoreSelf() 复用 */
+    private static volatile Set<String> CACHED_IMODCLASSES;
+
+    public static final Settings SETTINGS = new Settings();
+
+    /** 配置项元数据：key -> {默认值, 注释}。顺序即 los.ini 中的书写顺序。 */
+    private static final Map<String, String[]> CONFIG_META = new LinkedHashMap<>();
+
+    private static final Set<String> RELOADED_CLASSES = new HashSet<>();
+    private static final Map<String, byte[]> SOURCE = new HashMap<>();
+
+    // ==================== Forge 核心变换器引用 ====================
+
+    private static final net.minecraftforge.fml.loading.moddiscovery.ModFile[] EOP_APPLY_CORES = new net.minecraftforge.fml.loading.moddiscovery.ModFile[0]; // 占位，实际由 loadClass 利用
+    private static final net.minecraftforge.fml.loading.moddiscovery.ModFile SpongePoweredMixin = null; // 占位
+
+    // ==================== 静态初始化块 ====================
+
+    static {
+        CONFIG_META.put("restore-self",     new String[]{"true",  "修复 LOS 类"});
+        CONFIG_META.put("restore-all",      new String[]{"false", "修复所有类"});
+        CONFIG_META.put("retransform-mods", new String[]{"false", "人话就是针对"});
+        CONFIG_META.put("klassPtr-guard",   new String[]{"true",  "Klass指针保护"});
+        CONFIG_META.put("bind-swap-buffers",new String[]{"true",  "接管游戏画面渲染"});
+        CONFIG_META.put("disable-gdi",      new String[]{"true",  "禁止GDI渲染"});
+        CONFIG_META.put("disable-window",   new String[]{"true",  "不知道有什么用"});
+        CONFIG_META.put("reapply-mixinpro", new String[]{"true",  "重新应用Mixin"});
+        CONFIG_META.put("clean-service",    new String[]{"true",  "清除敌方Service"});
+    }
+
+    // ==================== 初始化与配置 ====================
+
     public static void init() throws Throwable {
         System.out.println("[LOS] init() start");
+
+        // mod 加载阶段再次清除敌方 Service（敌方 mod 在 mod 加载时会重新注册 Transformer）
+        // 由 clean-service 开关控制
         try {
             LOSEarlyWindowProvider.fullGuardCleanup();
         } catch (Throwable ignored) {}
+
+        // 检测 EOP 是否存在 — 通过检查 EOP 的核心类是否已加载
+        // 比 native 端 g_eop_jvmti_env 检测更可靠（后者依赖 GetEnv hook 捕获）
         boolean eopPresent = false;
         try {
             Class.forName("plz.lizi.endofplz.EndOfPLZMod", false, LOSCore.class.getClassLoader());
@@ -63,22 +111,29 @@ public class LOSCore {
         try {
             JSNI.request("SetEOPPresent", eopPresent);
         } catch (Throwable ignored) {}
+
         System.out.println("[LOS] registering ClassLoadHook...");
         if (!LOSEarlyWindowProvider.classLoadGuardInstalled) {
             JSNI.request("ClassLoadHook", LOSCore.class, "loadClass");
         } else {
             System.out.println("[LOS] ClassLoadHook already installed by early guard");
         }
+        // BAD_TRANSFORMER 标记 RetransformClass 是否可用。
+        // 不再用 getBytes(System.class) 检测 — retransform 核心类会导致 JVM 崩溃
+        // (verifier.cpp:2034)。改用 LOS 自身类检测（走 RetransformClassLOS 绕过 hook）。
         BAD_TRANSFORMER = getBytes(LOSCore.class) == null;
         System.out.println("[LOS] BAD_TRANSFORMER=" + BAD_TRANSFORMER);
+
         System.out.println("[LOS] applyToLoadedClasses...");
         applyToLoadedClasses();
+
         if (!TransformService.isConfigHandled("disable-gdi") && TransformService.getConfig("disable-gdi")) {
             System.out.println("[LOS] disabling GDI functions (JSNI fallback)...");
             JSNI.request("ReturnLibAll", "Msimg32.dll");
             JSNI.request("Return", "Gdi32.dll", "StretchBlt");
             JSNI.request("Return", "Gdi32.dll", "SetPixel");
         }
+
         if (!TransformService.isConfigHandled("disable-window") && TransformService.getConfig("disable-window")) {
             System.out.println("[LOS] disabling Window functions (JSNI fallback)...");
             JSNI.request("Return", "User32.dll", "EnableWindow");
@@ -86,12 +141,15 @@ public class LOSCore {
             JSNI.request("Return", "User32.dll", "SetWindowLongPtrW");
             JSNI.request("Return", "User32.dll", "SetWindowLongPtrA");
         }
+
         LOSThread.start("LOSThread");
         System.out.println("[LOS] LOSThread started");
+
         if (TransformService.getConfig("bind-swap-buffers")) {
             System.out.println("[LOS] binding swapBuffers...");
             JSNI.request("BindSwapBuffers", LOSCore.class, "swapBuffers");
         }
+
         if (SETTINGS.isEnabled("reapply-mixinpro")) {
             System.out.println("[LOS] reapplying MixinPro...");
             try {
@@ -104,16 +162,778 @@ public class LOSCore {
                 REAPPLYING_MIXINPRO = false;
             }
         }
+
         System.out.println("[LOS] init() done");
     }
+
+    // ==================== SETTINGS ====================
+
+    /**
+     * 加载 los.ini 配置（位于游戏根目录）。
+     * 若文件不存在，则按 CONFIG_META 中的默认值与注释创建一份。
+     * 必须在 LOSCore.init() 之前调用，否则所有 SETTINGS 驱动的开关均取默认值。
+     */
+    public static void loadSettings() {
+        java.io.File configFile = new java.io.File(FMLPaths.GAMEDIR.get().toFile(), "los.ini");
+        System.out.println("[LOS] loading config: " + configFile.getAbsolutePath());
+
+        Map<String, String> defaults = new LinkedHashMap<>();
+        for (Map.Entry<String, String[]> e : CONFIG_META.entrySet()) {
+            defaults.put(e.getKey(), e.getValue()[0]);
+        }
+
+        // 先填默认值，再用文件覆盖（Settings.load 内部逻辑）
+        SETTINGS.load(configFile, "LOS config", defaults);
+
+        // 文件不存在则按模板创建
+        if (!configFile.exists()) {
+            System.out.println("[LOS] config not found, creating with defaults...");
+            try (java.io.FileOutputStream fos = new java.io.FileOutputStream(configFile)) {
+                StringBuilder sb = new StringBuilder();
+                sb.append("# LOS (LoveOFSzh) 配置文件\r\n");
+                sb.append("# 修改后需重启游戏生效\r\n\r\n");
+                for (Map.Entry<String, String[]> e : CONFIG_META.entrySet()) {
+                    sb.append("# ").append(e.getValue()[1]).append("\r\n");
+                    sb.append(e.getKey()).append(" = ").append(e.getValue()[0]).append("\r\n\r\n");
+                }
+                fos.write(sb.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            } catch (Throwable ignored) {}
+        }
+
+        // 打印最终生效的配置值
+        for (String key : CONFIG_META.keySet()) {
+            System.out.println("[LOS] config " + key + " = " + SETTINGS.getValue(key));
+        }
+
+        LOSEarlyWindowProvider.cleanServiceEnabled = SETTINGS.isEnabled("clean-service");
+    }
+
+    // ==================== ClassLoadHook 回调 ====================
+
+    /**
+     * 由 JSNI ClassLoadHook 调用，在 JVM 加载每个类时执行。
+     * 对应 EOPCore.loadClass()
+     */
+    public static byte[] loadClass(ClassLoader loader, String vmName, Class<?> classBeingRedefined,
+                                    ProtectionDomain protectionDomain, byte[] classfileBuffer) {
+        String className = vmName.replace("/", ".").replace("+", "/");
+
+        Set<String> hostile = LOSEarlyWindowProvider.HOSTILE_SERVICE_CLASSES;
+        if (LOSEarlyWindowProvider.cleanServiceEnabled && !hostile.isEmpty() && hostile.contains(vmName)) {
+            System.out.println("[LOS] ClassLoadHook: BLOCKING hostile service class: " + vmName);
+            return LOSEarlyWindowProvider.loadClassGuard(loader, vmName, classBeingRedefined, protectionDomain, classfileBuffer);
+        }
+
+        if (className.startsWith("com.lx.loveofszh.")) {
+            if (!SOURCE.containsKey(vmName)) {
+                try {
+                    byte[] jarBytes = getClassBytes(getJarPath(), className);
+                    if (jarBytes != null && jarBytes.length > 0) {
+                        SOURCE.put(vmName, jarBytes);
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+
+        // 缓存原始字节码
+        if (CLASS_FILE_CACHE.containsKey(className) && CLASS_FILE_CACHE.get(className) == null) {
+            CLASS_FILE_CACHE.put(className, classfileBuffer);
+            return classfileBuffer;
+        }
+
+        // 跳过内部类/Lambda/ASM/核心类
+        // 注意：不跳过隐藏类（/0x 后缀），它们需要通过 MixinPro 注入
+        if (className.contains("..Lambda.")
+                || className.startsWith("org.objectweb.asm")
+                || className.startsWith("java.lang.ClassCircularityError")
+                || className.startsWith("java.lang.Throwable")) {
+            return classfileBuffer;
+        }
+
+        // 检测是否为隐藏类（Java 15+ Lookup.defineHiddenClass 创建的类）
+        // 隐藏类不可 retransform/redefine，但可在初始加载时通过 classFileLoadHook 修改
+        boolean isHiddenClass = vmName.contains("/0x");
+
+        try {
+            byte[] sourceBytes = SOURCE.get(vmName);
+            if (sourceBytes != null && sourceBytes.length > 0 && classBeingRedefined != null) {
+                if (className.startsWith("com.lx.loveofszh.") && !java.util.Arrays.equals(classfileBuffer, sourceBytes)) {
+                    System.out.println("[LOS] ClassLoadHook: LOS class " + vmName + " retransform — restoring original bytes (tampered by hostile transformer)");
+                    return sourceBytes;
+                }
+            }
+
+            ClassReader cr = new ClassReader(classfileBuffer);
+            ClassNode cn = new ClassNode(Opcodes.ASM9);
+            cr.accept(cn, ClassReader.SKIP_DEBUG);
+
+            // 跳过接口
+            if ((cn.access & Opcodes.ACC_INTERFACE) != 0) {
+                return classfileBuffer;
+            }
+
+            // restore-all 差异修复
+            // 只在 restore-all 开启时才执行 diff 计算 — 避免每个类加载都触发解析
+            // ReapplyMixinPro 阶段跳过（只需重注入 MixinPro）
+            // 隐藏类跳过（不可 retransform，getClassBytes 也找不到）
+            Map<String, MethodNode> modifyCache = new HashMap<>();
+            if (SETTINGS.isEnabled("restore-all")
+                    && !REAPPLYING_MIXINPRO
+                    && !isHiddenClass
+                    && Objects.equals(loader, TransformService.getModLoader())) {
+                byte[] source = getClassBytes(className, loader);
+                if (source != null && source.length > 0) {
+                    byte[] core = coreTransform(source, EOP_APPLY_CORES);
+                    // restore-all=true 用 modloaderTransform / restore-all=mixin 用 MixinNext
+                    byte[] now = SETTINGS.getValue("restore-all").equals("true")
+                            ? modloaderTransform(core)
+                            : coreTransform(core, SpongePoweredMixin);
+                    // 优化: 如果 core 和 now 是同一个引用（no-op 变换），跳过 diff 检查
+                    if (core != now) {
+                        modifyCache.putAll(restoreDiffMethod(new ClassStruct(core), new ClassStruct(now)));
+                    }
+                }
+            }
+
+            // 应用 restore-class 修复
+            // 关键修复：只有当 cmn 有实际的指令（instructions 非 null 且非空）时才替换方法体，
+            // 否则跳过 — 避免用空/无效的 instructions 覆盖原方法导致 ClassFormatError
+            if (!modifyCache.isEmpty()) {
+                boolean appliedAny = false;
+                for (MethodNode mn : cn.methods) {
+                    MethodNode cmn = modifyCache.get(mn.name + mn.desc);
+                    if (cmn == null) continue;
+                    // cmn 必须有实际的指令才能替换
+                    if (cmn.instructions == null || cmn.instructions.size() == 0) continue;
+                    mn.instructions.clear();
+                    mn.instructions.insert(cmn.instructions);
+                    if (cmn.tryCatchBlocks != null) {
+                        mn.tryCatchBlocks = new ArrayList<>(cmn.tryCatchBlocks);
+                    }
+                    if (cmn.localVariables != null) {
+                        mn.localVariables = new ArrayList<>(cmn.localVariables);
+                    }
+                    appliedAny = true;
+                }
+                // 如果没有任何方法被实际替换，清空 modifyCache 以便后续返回原始字节码
+                if (!appliedAny) {
+                    modifyCache.clear();
+                }
+            }
+
+            // 在 ReapplyMixinPro 阶段重新应用 LOS MixinPro（反制 EOP ClassLoadHook）
+            // 普通的 RedefineClass/RetransformClass 不触发（避免双重注入）
+            // 隐藏类在初始加载时也需要应用 MixinPro（它们不可 retransform，只有一次注入机会）
+            boolean mixinProApplied = false;
+            if ((classBeingRedefined != null && REAPPLYING_MIXINPRO) || isHiddenClass) {
+                MixinNext mixin = TransformService.getMixin();
+                if (mixin != null && mixin.accept(cn) > 0) {
+                    mixinProApplied = true;
+                    ClassWriter cw2 = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+                    cn.accept(cw2);
+                    return cw2.toByteArray();
+                }
+            }
+
+            // 如果没有修改（modifyCache 为空且未应用 MixinPro），直接返回原始字节码
+            // 避免 ClassWriter.COMPUTE_MAXS 不必要地重建字节码导致 RedefineClasses 崩溃
+            if (modifyCache.isEmpty() && !mixinProApplied) {
+                return classfileBuffer;
+            }
+
+            ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+            cn.accept(cw);
+            return cw.toByteArray();
+        } catch (Throwable e) {
+            System.out.println("[LOS] class load error");
+            e.printStackTrace(System.out);
+            return classfileBuffer;
+        }
+    }
+
+    // ==================== swapBuffers 帧缓冲接管 ====================
+
+    /**
+     * 由 JSNI BindSwapBuffers 调用，在每次 swapBuffers 前执行。
+     * 对应 EOPCore.swapBuffers()
+     */
+    public static void swapBuffers() {
+        try {
+            Minecraft mc = Minecraft.getInstance();
+            if (mc.isRunning() && LOS_DEATH[0]) {
+                Window window = mc.getWindow();
+                // === 释放鼠标并禁用输入 ===
+                MouseHandler mh = mc.mouseHandler;
+                mh.mouseGrabbed = false;
+                mh.xpos = mh.minecraft.getWindow().getScreenWidth() / 2;
+                mh.ypos = mh.minecraft.getWindow().getScreenHeight() / 2;
+                GLFW.glfwSetCursorPos(mh.minecraft.getWindow().getWindow(), mh.xpos, mh.ypos);
+                GLFW.glfwSetInputMode(mh.minecraft.getWindow().getWindow(), 208897, 212993);
+                GLFW.glfwSetKeyCallback(window.getWindow(), (p_90939_, p_90940_, p_90941_, p_90942_, p_90943_) -> {});
+                GLFW.glfwSetCharModsCallback(window.getWindow(), (p_90935_, p_90936_, p_90937_) -> {});
+                KeyMapping.releaseAll();
+                if (!LOS_DEATH[1]) {
+                    LOS_DEATH[1] = true;
+                    JSNI.request("Return", GLFW.getLibrary().getPath(), "glfwSetCursorPos");
+                    JSNI.request("Return", GLFW.getLibrary().getPath(), "glfwSetInputMode");
+                    JSNI.request("Return", GLFW.getLibrary().getPath(), "glfwSetKeyCallback");
+                    JSNI.request("Return", GLFW.getLibrary().getPath(), "glfwSetCharModsCallback");
+                    JSNI.request("DisableWindow");
+                }
+
+                GL11C.glDrawBuffer(1028);
+                RenderSystem.clear(16640, Minecraft.ON_OSX);
+                RenderTarget renderTarget = new LOSMainTarget(mc.getWindow().getWidth(), mc.getWindow().getHeight());
+                renderTarget.bindWrite(true);
+                net.minecraft.client.renderer.FogRenderer.setupNoFog();
+                RenderSystem.enableCull();
+                RenderSystem.viewport(0, 0, mc.getWindow().getWidth(), mc.getWindow().getHeight());
+                mc.gameRenderer.renderLevel(1.0F, 0L, new PoseStack());
+                renderTarget.bindWrite(true);
+                RenderSystem.clear(256, Minecraft.ON_OSX);
+                Matrix4f matrix4f = new Matrix4f()
+                        .setOrtho(
+                                0.0F,
+                                (float) (window.getWidth() / window.getGuiScale()),
+                                (float) (window.getHeight() / window.getGuiScale()),
+                                0.0F,
+                                1000.0F,
+                                ForgeHooksClient.getGuiFarPlane()
+                        );
+                RenderSystem.setProjectionMatrix(matrix4f, VertexSorting.ORTHOGRAPHIC_Z);
+                PoseStack posestack = RenderSystem.getModelViewStack();
+                posestack.pushPose();
+                posestack.setIdentity();
+                posestack.translate(0.0, 0.0, 1000.0F - ForgeHooksClient.getGuiFarPlane());
+                RenderSystem.applyModelViewMatrix();
+                Lighting.setupFor3DItems();
+                GuiGraphics graphics = new LOSGuiGraphics(mc, mc.renderBuffers.bufferSource());
+                graphics.pose().pushPose();
+                RenderSystem.clear(256, Minecraft.ON_OSX);
+                graphics.pose().popPose();
+                int width = mc.window.getGuiScaledWidth();
+                int height = mc.window.getGuiScaledHeight();
+                Method m = Gui.class.getDeclaredMethod("m_93066_");
+                if (System.currentTimeMillis() - LOSDeathGui.lastTickTime > 50L) {
+                    LOSDeathGui.lastTickTime = System.currentTimeMillis();
+                    m.setAccessible(true);
+                    m.invoke(mc.gui);
+                }
+
+                LOSDeathGui gui = new LOSDeathGui(mc.gui);
+                gui.renderHotbar(mc.getFrameTime(), graphics);
+                gui.tick(false);
+                gui.renderHealth(width, height, graphics);
+                graphics.pose().pushPose();
+                graphics.fillGradient(0, 0, width, height, new Random().nextInt() * 10, new Random().nextInt() * 10);
+                graphics.pose().popPose();
+                graphics.pose().pushPose();
+                graphics.pose().scale(3.0F, 3.0F, 3.0F);
+                int omiga = 300;
+                double x = Math.cos((double) System.currentTimeMillis() / omiga) * 7.0;
+                double y = Math.sin((double) System.currentTimeMillis() / omiga) * 5.0;
+                graphics.drawCenteredString(mc.font, Component.literal("- THE END OF YOU -"), (int) (width / 2 / 3 + x), (int) (18.0 + y), new Random().nextInt() * 10);
+                graphics.pose().popPose();
+                graphics.pose().pushPose();
+                Button button = Button.builder(Component.literal(""), p_280796_ -> {}).bounds(width / 2 - 100, height / 4 + 72, 200, 20).build();
+                graphics.setColor(new Random().nextFloat(), new Random().nextFloat(), new Random().nextFloat(), new Random().nextFloat());
+                graphics.blit(AbstractWidget.WIDGETS_LOCATION, button.getX(), button.getY(), 0, 66, 200, 20);
+                graphics.setColor(1.0F, 1.0F, 1.0F, 1.0F);
+                button = Button.builder(Component.literal(""), p_280796_ -> {}).bounds(width / 2 - 100, height / 4 + 96, 200, 20).build();
+                graphics.setColor(new Random().nextFloat(), new Random().nextFloat(), new Random().nextFloat(), new Random().nextFloat());
+                graphics.blit(AbstractWidget.WIDGETS_LOCATION, button.getX(), button.getY(), 0, 66, 200, 20);
+                graphics.setColor(1.0F, 1.0F, 1.0F, 1.0F);
+                graphics.pose().popPose();
+                graphics.flush();
+                graphics.flush();
+                posestack.popPose();
+                RenderSystem.applyModelViewMatrix();
+                renderTarget.unbindWrite();
+                GL11C.glDrawBuffer(1029);
+                GL11C.glDrawBuffer(1028);
+                renderTarget.blitToScreen(mc.getWindow().getWidth(), mc.getWindow().getHeight());
+                GL30C.glBindFramebuffer(36008, renderTarget.frameBufferId);
+                GL30C.glBindFramebuffer(36009, 0);
+                GL30C.glBlitFramebuffer(0, 0, mc.getMainRenderTarget().viewWidth, mc.getMainRenderTarget().viewHeight, 0, 0, mc.getMainRenderTarget().viewWidth, mc.getMainRenderTarget().viewHeight, 16640, 9728);
+                GL11C.glFinish();
+                renderTarget.destroyBuffers();
+            }
+
+            // procAll + procGui (EOP 后台逻辑)
+            Util.procAll();
+            Util.procGui(mc);
+
+            // EOPEX 模式：自定义渲染
+            if (mc.isRunning() && Util.checkLOSOwner(Minecraft.getInstance().player) && EOPEX_MODE) {
+                GL11C.glDrawBuffer(1028);
+                RenderSystem.clear(16640, Minecraft.ON_OSX);
+                MainTarget renderTarget = new LOSMainTarget(mc.getMainRenderTarget());
+                renderTarget.bindWrite(true);
+                net.minecraft.client.renderer.FogRenderer.setupNoFog();
+                RenderSystem.enableCull();
+                RenderSystem.viewport(0, 0, mc.getWindow().getWidth(), mc.getWindow().getHeight());
+                if (mc.level != null) {
+                    mc.gameRenderer.renderLevel(mc.getFrameTime(), 0L, new PoseStack());
+                } else {
+                    EOPEX_MODE = false;
+                }
+
+                renderTarget.bindWrite(true);
+                Window window = mc.getWindow();
+                RenderSystem.clear(256, Minecraft.ON_OSX);
+                Matrix4f matrix4f = new Matrix4f()
+                        .setOrtho(
+                                0.0F,
+                                (float) (window.getWidth() / window.getGuiScale()),
+                                (float) (window.getHeight() / window.getGuiScale()),
+                                0.0F,
+                                1000.0F,
+                                ForgeHooksClient.getGuiFarPlane()
+                        );
+                RenderSystem.setProjectionMatrix(matrix4f, VertexSorting.ORTHOGRAPHIC_Z);
+                PoseStack posestack = RenderSystem.getModelViewStack();
+                posestack.pushPose();
+                posestack.setIdentity();
+                posestack.translate(0.0, 0.0, 1000.0F - ForgeHooksClient.getGuiFarPlane());
+                RenderSystem.applyModelViewMatrix();
+                Lighting.setupFor3DItems();
+                GuiGraphics guigraphics = new GuiGraphics(mc, mc.renderBuffers().bufferSource());
+                guigraphics.pose().pushPose();
+                RenderSystem.clear(256, Minecraft.ON_OSX);
+                guigraphics.pose().popPose();
+                if (mc.screen != null) {
+                    String screenName = mc.screen.getClass().getName();
+                    if (Util.isAllowScreen(mc.screen)) {
+                        int i = (int) (mc.mouseHandler.xpos() * mc.getWindow().getGuiScaledWidth() / mc.getWindow().getScreenWidth());
+                        int j = (int) (mc.mouseHandler.ypos() * mc.getWindow().getGuiScaledHeight() / mc.getWindow().getScreenHeight());
+                        mc.screen.renderWithTooltip(guigraphics, i, j, mc.getDeltaFrameTime());
+                    }
+                }
+
+                guigraphics.flush();
+                posestack.popPose();
+                RenderSystem.applyModelViewMatrix();
+                renderTarget.unbindWrite();
+                GL11C.glDrawBuffer(1029);
+                renderTarget.blitToScreen(mc.getWindow().getWidth(), mc.getWindow().getHeight());
+                GL11C.glDrawBuffer(1028);
+                GL30C.glBindFramebuffer(36008, renderTarget.frameBufferId);
+                GL30C.glBindFramebuffer(36009, 0);
+                GL30C.glBlitFramebuffer(0, 0, mc.getMainRenderTarget().viewWidth, mc.getMainRenderTarget().viewHeight, 0, 0, mc.getMainRenderTarget().viewWidth, mc.getMainRenderTarget().viewHeight, 16640, 9728);
+                GL11C.glFinish();
+                renderTarget.destroyBuffers();
+            }
+        } catch (Throwable e) {
+            System.out.println("[LOS] render error");
+            e.printStackTrace(System.out);
+        }
+    }
+
+    // ==================== 辅助方法 ====================
+
+    /**
+     * 在 Java 端对指定字节码应用 MixinPro，返回修改后的字节码。
+     * 不依赖 ClassFileLoadHook — 直接在传入的字节码上应用 MixinPro。
+     * 用于 RetransformEOP（修改 EOP 的 SOURCE 后用 RetransformClass 触发重载）。
+     *
+     * @param bytes 原始字节码
+     * @param vmName 类的内部名（如 "plz/lizi/endofplz/util/EOPUtil"）
+     * @return 修改后的字节码，如果不需要修改则返回 null
+     */
+    public static byte[] reapplyMixinPro(byte[] bytes, String vmName) {
+        if (bytes == null || bytes.length == 0) return null;
+        try {
+            ClassReader cr = new ClassReader(bytes);
+            ClassNode cn = new ClassNode(Opcodes.ASM9);
+            cr.accept(cn, 0);
+
+            // 跳过接口
+            if ((cn.access & Opcodes.ACC_INTERFACE) != 0) return null;
+
+            // 应用 MixinPro
+            MixinNext mixin = TransformService.getMixin();
+            if (mixin == null) return null;
+            int applied = mixin.accept(cn);
+            if (applied <= 0) return null;
+
+            // 序列化
+            ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+            cn.accept(cw);
+            return cw.toByteArray();
+        } catch (Throwable t) {
+            System.out.println("[LOS] mixin reapply error");
+            return null;
+        }
+    }
+
+    public static byte[] reapplyMixinPro(Class<?> cls) {
+        if (cls == null) return null;
+        try {
+            byte[] bytes = getClassBytes(cls, false);
+            if (bytes == null || bytes.length == 0) return null;
+            return reapplyMixinPro(bytes, cls.getName().replace(".", "/"));
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    public static byte[] getBytes(Class<?> cls) {
+        if (cls == null || cls.isArray() || cls.isPrimitive()
+                || cls.getName().contains("..Lambda.")
+                || cls.getName().startsWith("java.lang.invoke.LambdaForm")) {
+            return null;
+        }
+        String name = cls.getName();
+        // 安全检查：跳过核心 JDK 类 — retransform 这些类会导致 JVM 崩溃
+        // (verifier.cpp:2034 guarantee(cp->cache() == NULL) failed: not rewritten yet)
+        if (name.startsWith("java.")
+                || name.startsWith("sun.")
+                || name.startsWith("jdk.")
+                || name.startsWith("com.sun.")
+                || name.startsWith("javax.")) {
+            return null;
+        }
+        CLASS_FILE_CACHE.putIfAbsent(name, null);
+        try {
+            // LOS 自身类走 RetransformClassLOS 绕过 vtable hook
+            if (name.startsWith("com.lx.")) {
+                JSNI.request("RetransformClassLOS", cls);
+            } else {
+                JSNI.request("RetransformClass", cls);
+            }
+        } catch (Throwable ignored) {}
+        return CLASS_FILE_CACHE.remove(name);
+    }
+
+    public static Throwable reloadClass(Class<?> cls, boolean onlyOnce) {
+        if (cls == null || cls.isPrimitive() || cls.isArray()) return null;
+        if (onlyOnce && RELOADED_CLASSES.contains(cls.getName())) return null;
+        if (cls.getName().contains("..Lambda.")) return null;
+
+        try {
+            if (BAD_TRANSFORMER) {
+                byte[] buf = getClassBytes(cls, false);
+                if (buf == null || buf.length <= 0) {
+                    return new NullPointerException("NO_SOURCE");
+                }
+                buf = loadClass(cls.getClassLoader(), cls.getName(), cls, cls.getProtectionDomain(), buf);
+                JSNI.request("RedefineClass", cls, buf);
+            } else if (cls.getName().startsWith("com.lx.")) {
+                // LOS 自身类：vtable hook 会拦截 RetransformClasses 保护其不被外部篡改
+                // LOS 自己需要 retransform 重新应用 Mixin，所以走 RetransformClassLOS 绕过 hook
+                JSNI.request("RetransformClassLOS", cls);
+            } else {
+                JSNI.request("RetransformClass", cls);
+            }
+        } catch (Throwable e) {
+            return new RuntimeException(e.getMessage());
+        }
+
+        if (onlyOnce) {
+            RELOADED_CLASSES.add(cls.getName());
+        }
+        return null;
+    }
+
+    /** 获取 LOS 自身的类列表（从 JAR 扫描），结果缓存 */
+    public static Set<String> getImodClasses() {
+        if (CACHED_IMODCLASSES != null) return CACHED_IMODCLASSES;
+        Set<String> imod = new HashSet<>();
+        String jarPath = getJarPath();
+        for (String className : getResNamesFromJar(jarPath, ".class", true)) {
+            imod.add(className.replace("/", "."));
+        }
+        CACHED_IMODCLASSES = imod;
+        return imod;
+    }
+
+    /**
+     * 手动触发 restore-self：对所有 LOS 自身的已加载类执行 retransform。
+     * 供 Fix 指令调用 — 使用 RetransformClasses（而非 RedefineClasses），
+     * 确保走 ClassFileLoadHook 管道重新应用 Mixin，避免常量池不兼容崩溃。
+     *
+     * @return {成功数, 失败数}
+     */
+    public static int[] restoreSelf() {
+        System.out.println("[LOS] restoreSelf() manual trigger");
+        Class<?>[] allClasses;
+        try {
+            allClasses = (Class<?>[]) JSNI.request("GetClassInstances", Class.class);
+        } catch (Throwable t) {
+            System.out.println("[LOS] restoreSelf: GetClassInstances failed");
+            t.printStackTrace(System.out);
+            return new int[]{0, 0};
+        }
+
+        Set<String> imod = getImodClasses();
+        int success = 0, error = 0;
+        long start = System.currentTimeMillis();
+        for (Class<?> clazz : allClasses) {
+            String cname = clazz.getName();
+            if (!imod.contains(cname)) continue;
+            // 跳过 Mixin 类 — 它们是 Mixin 处理器，retransform 会导致失败
+            if (cname.contains(".mixin.") || cname.endsWith("Mixin")) continue;
+            // 跳过核心类（虽然 LOS 类不会匹配这些前缀，但防御性检查）
+            if (cname.startsWith("java.") || cname.startsWith("sun.") || cname.startsWith("jdk.")) continue;
+            // 跳过渲染类 — 持有 native 内存/OpenGL 资源/shader 引用，retransform 会导致验证失败或资源泄漏
+            if (cname.contains(".client.render.")) continue;
+            Throwable t = reloadClass(clazz, false); // onlyOnce=false 允许重复执行
+            if (t == null) {
+                success++;
+            } else {
+                error++;
+                System.out.println("[LOS] restoreSelf failed: " + cname + " - " + t.getMessage());
+            }
+        }
+        long time = System.currentTimeMillis() - start;
+        System.out.println("[LOS] restoreSelf done: " + success + " success, " + error + " errors (" + time + "ms)");
+        return new int[]{success, error};
+    }
+
+    // ==================== restoreDiffMethod ====================
+
+    /**
+     * 对比 core（仅 Forge 核心变换）和 now（完整管道变换）的差异，提取被其他 mod 修改的方法。
+     * 返回的 Map 中是未受其他 mod 污染的"纯净"方法字节码。
+     * — — 改造为 LOS 的 ClassFixer 用途：检测篡改并提取原始方法。
+     */
+    public static Map<String, MethodNode> restoreDiffMethod(ClassStruct core, ClassStruct now) {
+        Map<String, MethodNode> diff = new HashMap<>();
+        if (core == null || now == null) return diff;
+
+        for (MethodNode coreMn : core.getMethods()) {
+            MethodNode nowMn = now.getMethod(coreMn.name, coreMn.desc);
+            if (nowMn == null) continue;
+
+            // 关键修复：如果任一方的 instructions 为 null/空（如 ClassStruct 用 SKIP_CODE 读取），
+            // 无法比较方法体，跳过 — 否则会误判为 diff，导致 modifyCache 非空，
+            // 进而触发 ClassWriter.COMPUTE_MAXS 重新序列化，破坏字节码
+            int coreSize = (coreMn.instructions != null) ? coreMn.instructions.size() : 0;
+            int nowSize = (nowMn.instructions != null) ? nowMn.instructions.size() : 0;
+            if (coreSize == 0 || nowSize == 0) {
+                continue;
+            }
+
+            // 如果 core 和 now 的方法不一样，说明被其他 mod 篡改了
+            // 保留 core 版本（未受污染的版本）
+            if (!methodsEqual(coreMn, nowMn)) {
+                diff.put(coreMn.name + coreMn.desc, coreMn);
+            }
+        }
+        return diff;
+    }
+
+    private static boolean methodsEqual(MethodNode a, MethodNode b) {
+        // 快速比较：指令数量不同则一定不同
+        int aSize = (a.instructions != null) ? a.instructions.size() : 0;
+        int bSize = (b.instructions != null) ? b.instructions.size() : 0;
+        if (aSize != bSize) return false;
+        if (aSize == 0) return true; // 两者都空 → 视为相等
+        // 精确比较：指令列表的字符串表示
+        try {
+            String aStr = a.instructions.toString();
+            String bStr = b.instructions.toString();
+            return aStr.equals(bStr);
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    // ==================== 字节码变换管道 ====================
+
+    public static byte[] coreTransform(byte[] classBytes, net.minecraftforge.fml.loading.moddiscovery.ModFile... modFiles) {
+        try {
+            ClassReader cr = new ClassReader(classBytes);
+            ClassNode cn = new ClassNode(Opcodes.ASM9);
+            cr.accept(cn, ClassReader.SKIP_DEBUG);
+
+            Field instField = Class.forName("cpw.mods.modlauncher.Launcher").getDeclaredField("INSTANCE");
+            instField.setAccessible(true);
+            Object launcher = instField.get(null);
+            if (launcher != null) {
+                Method getTransformStore = launcher.getClass().getMethod("getTransformStore");
+                Object transformStore = getTransformStore.invoke(launcher);
+                if (transformStore != null) {
+                    org.objectweb.asm.Type classType = org.objectweb.asm.Type.getObjectType(cn.name);
+                    Method transform = transformStore.getClass().getMethod("transform", ClassNode.class, org.objectweb.asm.Type.class);
+                    transform.invoke(transformStore, cn, classType);
+                }
+            }
+
+            if (modFiles != null && modFiles.length == 1 && modFiles[0] == null) {
+                MixinNext mixin = TransformService.getMixin();
+                if (mixin != null) {
+                    mixin.accept(cn);
+                }
+            }
+
+            ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+            cn.accept(cw);
+            return cw.toByteArray();
+        } catch (Throwable t) {
+            return classBytes;
+        }
+    }
+
+    public static byte[] modloaderTransform(byte[] classBytes) {
+        return coreTransform(classBytes, SpongePoweredMixin);
+    }
+
+    // ==================== 工具方法 ====================
+
+    public static String getJarPath() {
+        try {
+            String decoded = java.net.URLDecoder.decode(
+                    LOSCore.class.getProtectionDomain().getCodeSource().getLocation().getPath(),
+                    java.nio.charset.StandardCharsets.UTF_8
+            );
+            int jarIdx = decoded.lastIndexOf(".jar");
+            if (jarIdx < 0) {
+                // dev 环境：codeSource 是目录而非 jar，直接返回目录路径
+                return new java.io.File(decoded).getAbsolutePath();
+            }
+            return new java.io.File(decoded.substring(0, jarIdx + 4)).getAbsolutePath();
+        } catch (Throwable t) {
+            return "";
+        }
+    }
+
+    public static List<String> getResNamesFromJar(String jarPath, String suffix, boolean noSuffix) {
+        List<String> names = new ArrayList<>();
+        try (java.util.jar.JarFile jar = new java.util.jar.JarFile(jarPath)) {
+            java.util.Enumeration<java.util.jar.JarEntry> entries = jar.entries();
+            while (entries.hasMoreElements()) {
+                String entryName = entries.nextElement().getName();
+                if (noSuffix && entryName.endsWith(suffix)) {
+                    names.add(entryName.substring(0, entryName.length() - suffix.length()));
+                }
+            }
+        } catch (Throwable t) {
+            t.printStackTrace(System.out);
+        }
+        return names;
+    }
+
+    public static Map<String, byte[]> getResBytesFromJar(String jarPath, String suffix) {
+        Map<String, byte[]> result = new HashMap<>();
+        try (java.util.jar.JarFile jar = new java.util.jar.JarFile(jarPath)) {
+            jar.stream()
+                    .filter(ex -> ex.getName().endsWith(suffix) && !ex.isDirectory())
+                    .forEach(ex -> {
+                        try (java.io.InputStream is = jar.getInputStream(jar.getEntry(ex.getName()))) {
+                            result.put(
+                                    ex.getName().replace(suffix, ""),
+                                    is.readAllBytes()
+                            );
+                        } catch (java.io.IOException ignored) {}
+                    });
+        } catch (Throwable t) {
+            t.printStackTrace(System.out);
+        }
+        return result;
+    }
+
+    public static List<String> getFilesInDir(String folderPath, String extension, int deep) {
+        List<String> filePaths = new ArrayList<>();
+        java.io.File folder = new java.io.File(folderPath);
+        if (folder.exists() && folder.isDirectory()) {
+            String suffix = extension.startsWith(".") ? extension : "." + extension;
+            suffix = suffix.toLowerCase();
+            java.io.File[] files = folder.listFiles();
+            if (files != null) {
+                deep = deep == -1 ? -1 : Math.max(0, deep - 1);
+                for (java.io.File file : files) {
+                    if (file.isDirectory() && (deep == -1 || deep > 0)) {
+                        filePaths.addAll(getFilesInDir(file.getAbsolutePath(), extension, deep));
+                    } else if (file.getName().toLowerCase().endsWith(suffix)) {
+                        filePaths.add(file.getAbsolutePath());
+                    }
+                }
+            }
+        }
+        return filePaths;
+    }
+
+    public static String simpleClassName(String name) {
+        int lastDot = name.lastIndexOf('.');
+        return lastDot >= 0 ? name.substring(lastDot + 1) : name;
+    }
+
+    public static byte[] getClassBytes(Class<?> clazz, boolean fromSource) {
+        if (clazz == null) return null;
+        try {
+            if (fromSource) {
+                return getClassBytes(getJarPath(), clazz.getName());
+            } else {
+                return getClassBytes(clazz.getName(), clazz.getClassLoader());
+            }
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    public static byte[] getClassBytes(String className, ClassLoader loader) {
+        if (loader == null) return null;
+        String path = className.replace(".", "/") + ".class";
+        try (java.io.InputStream is = loader.getResourceAsStream(path)) {
+            if (is == null) return null;
+            java.io.ByteArrayOutputStream baos = new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[4096];
+            int len;
+            while ((len = is.read(buf)) != -1) {
+                baos.write(buf, 0, len);
+            }
+            return baos.toByteArray();
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    public static byte[] getClassBytes(String jarPath, String className) throws Exception {
+        if (jarPath.isEmpty()) return null;
+        try (java.util.jar.JarFile jar = new java.util.jar.JarFile(jarPath)) {
+            String classPath = className.replace('.', '/') + ".class";
+            java.util.jar.JarEntry entry = jar.getJarEntry(classPath);
+            if (entry == null) return null;
+            try (java.io.InputStream is = jar.getInputStream(entry)) {
+                return is.readAllBytes();
+            }
+        }
+    }
+
+    // ==================== 表格输出辅助 ====================
+
+    private static String padRight(String s, int n) {
+        if (s.length() >= n) return s;
+        StringBuilder sb = new StringBuilder(s);
+        while (sb.length() < n) sb.append(' ');
+        return sb.toString();
+    }
+
+    private static String repeat(char c, int n) {
+        StringBuilder sb = new StringBuilder(n);
+        for (int i = 0; i < n; i++) sb.append(c);
+        return sb.toString();
+    }
+
+    // ==================== 私有辅助方法 ====================
+
+    /**
+     * 选择性重新应用 MixinPro — 只 retransform 匹配 MixinPro 目标的类，而不是所有 net/minecraft/ 类。
+     * 通过 Class.isAssignableFrom 预筛选，把 6041 个类减少到几百个。
+     */
     private static void reapplyMixinProSelective() {
         MixinNext mixin = TransformService.getMixin();
         if (mixin == null) {
             System.out.println("[LOS] MixinPro: MixinNext not initialized, skip");
             return;
         }
+
         Set<String> targetClassNames = mixin.getTargetClassNames();
         System.out.println("[LOS] MixinPro targets: " + targetClassNames.size() + " unique classes");
+
+        // 加载目标类（Class.forName），用于后续 isAssignableFrom 检查
         Set<Class<?>> targetClasses = new HashSet<>();
         for (String name : targetClassNames) {
             try {
@@ -121,6 +941,8 @@ public class LOSCore {
             } catch (Throwable ignored) {}
         }
         System.out.println("[LOS] MixinPro targets loaded: " + targetClasses.size() + " classes");
+
+        // 获取所有已加载类
         Class<?>[] allClasses;
         try {
             allClasses = (Class<?>[]) JSNI.request("GetClassInstances", Class.class);
@@ -129,6 +951,8 @@ public class LOSCore {
             t.printStackTrace(System.out);
             return;
         }
+
+        // 预筛选：找出继承自任何目标类的已加载类
         Set<Class<?>> matched = new HashSet<>();
         for (Class<?> cls : allClasses) {
             String cname = cls.getName();
@@ -141,6 +965,8 @@ public class LOSCore {
             }
         }
         System.out.println("[LOS] MixinPro: " + matched.size() + " classes matched (from " + allClasses.length + " loaded)");
+
+        // 逐个 retransform 匹配的类
         int success = 0, error = 0;
         long start = System.currentTimeMillis();
         for (Class<?> cls : matched) {
@@ -158,51 +984,11 @@ public class LOSCore {
         long time = System.currentTimeMillis() - start;
         System.out.println("[LOS] MixinPro done: " + success + " success, " + error + " errors (" + time + "ms)");
     }
-    private static volatile Set<String> CACHED_IMODCLASSES;
-    public static Set<String> getImodClasses() {
-        if (CACHED_IMODCLASSES != null) return CACHED_IMODCLASSES;
-        Set<String> imod = new HashSet<>();
-        String jarPath = getJarPath();
-        for (String className : getResNamesFromJar(jarPath, ".class", true)) {
-            imod.add(className.replace("/", "."));
-        }
-        CACHED_IMODCLASSES = imod;
-        return imod;
-    }
-    public static int[] restoreSelf() {
-        System.out.println("[LOS] restoreSelf() manual trigger");
-        Class<?>[] allClasses;
-        try {
-            allClasses = (Class<?>[]) JSNI.request("GetClassInstances", Class.class);
-        } catch (Throwable t) {
-            System.out.println("[LOS] restoreSelf: GetClassInstances failed");
-            t.printStackTrace(System.out);
-            return new int[]{0, 0};
-        }
-        Set<String> imod = getImodClasses();
-        int success = 0, error = 0;
-        long start = System.currentTimeMillis();
-        for (Class<?> clazz : allClasses) {
-            String cname = clazz.getName();
-            if (!imod.contains(cname)) continue;
-            if (cname.contains(".mixin.") || cname.endsWith("Mixin")) continue;
-            if (cname.startsWith("java.") || cname.startsWith("sun.") || cname.startsWith("jdk.")) continue;
-            if (cname.contains(".client.render.")) continue;
-            Throwable t = reloadClass(clazz, false); 
-            if (t == null) {
-                success++;
-            } else {
-                error++;
-                System.out.println("[LOS] restoreSelf failed: " + cname + " - " + t.getMessage());
-            }
-        }
-        long time = System.currentTimeMillis() - start;
-        System.out.println("[LOS] restoreSelf done: " + success + " success, " + error + " errors (" + time + "ms)");
-        return new int[]{success, error};
-    }
+
     private static void applyToLoadedClasses() {
         Set<String> SUCCESSES = new HashSet<>();
         Map<String, Throwable> ERRORS = new HashMap<>();
+
         Class<?>[] ALL_CLASSES;
         try {
             ALL_CLASSES = (Class<?>[]) JSNI.request("GetClassInstances", Class.class);
@@ -216,10 +1002,13 @@ public class LOSCore {
             return;
         }
         System.out.println("[LOS] GetClassInstances returned " + ALL_CLASSES.length + " classes");
+
+        // 收集 LOS 自己的类
         Set<String> IMODCLASSES = getImodClasses();
         Set<String> OMODCLASSES = new HashSet<>();
         String jarPath = getJarPath();
         System.out.println("[LOS] IMODCLASSES: " + IMODCLASSES.size() + " classes from " + jarPath);
+        // 也扫描 mods 目录下其他 mod
         try {
             Set<String> modFiles = new HashSet<>(getFilesInDir(FMLPaths.MODSDIR.get().toString(), ".jar", 1));
             for (String modJar : modFiles) {
@@ -231,6 +1020,9 @@ public class LOSCore {
             }
             System.out.println("[LOS] OMODCLASSES: " + OMODCLASSES.size() + " classes from " + modFiles.size() + " mod jars");
         } catch (Throwable ignored) {}
+
+        // 收集需要 restore-all 修复的类
+        // 只在 restore-all 开启时才执行 diff 计算 — 避免不必要的扫描开销
         Set<String> MODIFY_CLASSES = new HashSet<>();
         boolean restoreAllReloadAll = SETTINGS.getValue("restore-all").equals("true");
         if (SETTINGS.isEnabled("restore-all")) {
@@ -292,15 +1084,27 @@ public class LOSCore {
         } else {
             System.out.println("[LOS] MODIFY_CLASSES: skipped (restore-all=false)");
         }
+
+        // 遍历已加载类，对需要重定义的类执行 reload
+        // 分开关控制：
+        //   restore-self   = retransform LOS 自己的类 (IMODCLASSES)
+        //   restore-all    = retransform 被篡改的类 (MODIFY_CLASSES)
+        //   retransform-mods = 扫描并 retransform 其他 mod 的类 (OMODCLASSES)
         boolean restoreSelf = SETTINGS.isEnabled("restore-self");
         boolean restoreAll = SETTINGS.isEnabled("restore-all");
         boolean scanMods = SETTINGS.isEnabled("retransform-mods");
         System.out.println("[LOS] reload flags: restore-self=" + restoreSelf
                 + " restore-all=" + restoreAll + " retransform-mods=" + scanMods);
+
         long reloadStart = System.currentTimeMillis();
+
+        // 批量收集 LOS 自身类（restore-self），稍后一次性 retransform
+        // 这样可以把 71 次自旋等待 + JVMTI 调用合并为 1 次，大幅减少开销
         List<Class<?>> losBatch = new ArrayList<>();
+        // 非 LOS 类（restore-all / retransform-mods）仍逐个处理
         for (Class<?> clazz : ALL_CLASSES) {
             String cname = clazz.getName();
+            // 跳过核心 JDK/ASM 类 — retransform 这些类会失败或破坏 JVM
             if (cname.startsWith("java.")
                     || cname.startsWith("sun.")
                     || cname.startsWith("jdk.")
@@ -311,14 +1115,19 @@ public class LOSCore {
                     || cname.startsWith("com.mojang.")) {
                 continue;
             }
+            // 跳过 Mixin 类 — 它们是 Mixin 处理器，retransform 会导致失败
             if (cname.contains(".mixin.") || cname.endsWith("Mixin")) {
                 continue;
             }
+            // 跳过渲染类 — 持有 native 内存/OpenGL 资源/shader 引用，retransform 会导致验证失败或资源泄漏
             if (cname.contains(".client.render.")) {
                 continue;
             }
             boolean shouldReload = false;
             if (restoreSelf && IMODCLASSES.contains(cname)) {
+                // 跳过 LOSCore 自身 — 正在执行的 init() 栈帧用的字节码若被替换，
+                // 后续代码（ReapplyMixinPro 等）会按篡改版本执行（可能直接 return）。
+                // LOSCore 自身会在 init() 完成后单独 retransform。
                 if (cname.equals(LOSCore.class.getName())) {
                     shouldReload = false;
                 } else {
@@ -339,6 +1148,8 @@ public class LOSCore {
                 }
             }
         }
+
+        // 批量 retransform LOS 自身类 — 一次 JVMTI 调用处理所有类
         if (!losBatch.isEmpty()) {
             long batchStart = System.currentTimeMillis();
             Class<?>[] batchArray = losBatch.toArray(new Class<?>[0]);
@@ -350,6 +1161,7 @@ public class LOSCore {
                         SUCCESSES.add(cls.getName());
                     }
                 } else {
+                    // 批量失败 — 回退到逐个 retransform
                     System.out.println("[LOS] batch retransform failed (err=" + errCode + "), fallback to individual");
                     for (Class<?> cls : losBatch) {
                         Throwable t = reloadClass(cls, true);
@@ -374,8 +1186,10 @@ public class LOSCore {
             long batchTime = System.currentTimeMillis() - batchStart;
             System.out.println("[LOS] LOS batch retransform: " + losBatch.size() + " classes (" + batchTime + "ms)");
         }
+
         long reloadTime = System.currentTimeMillis() - reloadStart;
         System.out.println("[LOS] applyToLoadedClasses done: " + SUCCESSES.size() + " success, " + ERRORS.size() + " errors (" + reloadTime + "ms)");
+        // 只打印前 20 个失败的类，避免日志过长
         int errPrinted = 0;
         for (String name : ERRORS.keySet()) {
             if (errPrinted++ >= 20) {
@@ -385,469 +1199,12 @@ public class LOSCore {
             System.out.println("[LOS] reload failed: " + name);
         }
     }
-    public static byte[] loadClass(ClassLoader loader, String vmName, Class<?> classBeingRedefined,
-                                    ProtectionDomain protectionDomain, byte[] classfileBuffer) {
-        String className = vmName.replace("/", ".").replace("+", "/");
-        Set<String> hostile = LOSEarlyWindowProvider.HOSTILE_SERVICE_CLASSES;
-        if (LOSEarlyWindowProvider.cleanServiceEnabled && !hostile.isEmpty() && hostile.contains(vmName)) {
-            System.out.println("[LOS] ClassLoadHook: BLOCKING hostile service class: " + vmName);
-            return LOSEarlyWindowProvider.loadClassGuard(loader, vmName, classBeingRedefined, protectionDomain, classfileBuffer);
-        }
-        if (className.startsWith("com.lx.loveofszh.")) {
-            if (!SOURCE.containsKey(vmName)) {
-                try {
-                    byte[] jarBytes = getClassBytes(getJarPath(), className);
-                    if (jarBytes != null && jarBytes.length > 0) {
-                        SOURCE.put(vmName, jarBytes);
-                    }
-                } catch (Throwable t) {
-                    System.out.println("[LOS] loadClass: failed to cache source bytes for " + vmName + " — " + t);
-                }
-            }
-        }
-        if (CLASS_FILE_CACHE.containsKey(className) && CLASS_FILE_CACHE.get(className) == null) {
-            CLASS_FILE_CACHE.put(className, classfileBuffer);
-            return classfileBuffer;
-        }
-        if (className.contains("..Lambda.")
-                || className.startsWith("org.objectweb.asm")
-                || className.startsWith("java.lang.ClassCircularityError")
-                || className.startsWith("java.lang.Throwable")) {
-            return classfileBuffer;
-        }
-        boolean isHiddenClass = vmName.contains("/0x");
-        try {
-            byte[] sourceBytes = SOURCE.get(vmName);
-            if (sourceBytes != null && sourceBytes.length > 0 && classBeingRedefined != null) {
-                if (className.startsWith("com.lx.loveofszh.") && !java.util.Arrays.equals(classfileBuffer, sourceBytes)) {
-                    System.out.println("[LOS] ClassLoadHook: LOS class " + vmName + " retransform — restoring original bytes (tampered by hostile transformer)");
-                    return sourceBytes;
-                }
-            }
-            ClassReader cr = new ClassReader(classfileBuffer);
-            ClassNode cn = new ClassNode(Opcodes.ASM9);
-            cr.accept(cn, ClassReader.SKIP_DEBUG);
-            if ((cn.access & Opcodes.ACC_INTERFACE) != 0) {
-                return classfileBuffer;
-            }
-            Map<String, MethodNode> modifyCache = new HashMap<>();
-            if (SETTINGS.isEnabled("restore-all")
-                    && !REAPPLYING_MIXINPRO
-                    && !isHiddenClass
-                    && Objects.equals(loader, TransformService.getModLoader())) {
-                byte[] source = getClassBytes(className, loader);
-                if (source != null && source.length > 0) {
-                    byte[] core = coreTransform(source, EOP_APPLY_CORES);
-                    byte[] now = SETTINGS.getValue("restore-all").equals("true")
-                            ? modloaderTransform(core)
-                            : coreTransform(core, SpongePoweredMixin);
-                    if (core != now) {
-                        modifyCache.putAll(restoreDiffMethod(new ClassStruct(core), new ClassStruct(now)));
-                    }
-                }
-            }
-            if (!modifyCache.isEmpty()) {
-                boolean appliedAny = false;
-                for (MethodNode mn : cn.methods) {
-                    MethodNode cmn = modifyCache.get(mn.name + mn.desc);
-                    if (cmn == null) continue;
-                    if (cmn.instructions == null || cmn.instructions.size() == 0) continue;
-                    mn.instructions.clear();
-                    mn.instructions.insert(cmn.instructions);
-                    if (cmn.tryCatchBlocks != null) {
-                        mn.tryCatchBlocks = new ArrayList<>(cmn.tryCatchBlocks);
-                    }
-                    if (cmn.localVariables != null) {
-                        mn.localVariables = new ArrayList<>(cmn.localVariables);
-                    }
-                    appliedAny = true;
-                }
-                if (!appliedAny) {
-                    modifyCache.clear();
-                }
-            }
-            boolean mixinProApplied = false;
-            if ((classBeingRedefined != null && REAPPLYING_MIXINPRO) || isHiddenClass) {
-                MixinNext mixin = TransformService.getMixin();
-                if (mixin != null && mixin.accept(cn) > 0) {
-                    mixinProApplied = true;
-                    ClassWriter cw2 = new ClassWriter(ClassWriter.COMPUTE_MAXS);
-                    cn.accept(cw2);
-                    return cw2.toByteArray();
-                }
-            }
-            if (modifyCache.isEmpty() && !mixinProApplied) {
-                return classfileBuffer;
-            }
-            ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
-            cn.accept(cw);
-            return cw.toByteArray();
-        } catch (Throwable e) {
-            System.out.println("[LOS] class load error");
-            e.printStackTrace(System.out);
-            return classfileBuffer;
-        }
-    }
-    public static void swapBuffers() {
-        try {
-            Minecraft mc = Minecraft.getInstance();
-            if (mc.isRunning() && LOS_DEATH[0]) {
-                Window window = mc.getWindow();
-                MouseHandler mh = mc.mouseHandler;
-                if (mh == null || mh.minecraft == null || mh.minecraft.getWindow() == null) {
-                    return;
-                }
-                mh.mouseGrabbed = false;
-                mh.xpos = mh.minecraft.getWindow().getScreenWidth() / 2;
-                mh.ypos = mh.minecraft.getWindow().getScreenHeight() / 2;
-                GLFW.glfwSetCursorPos(mh.minecraft.getWindow().getWindow(), mh.xpos, mh.ypos);
-                GLFW.glfwSetInputMode(mh.minecraft.getWindow().getWindow(), 208897, 212993);
-                GLFW.glfwSetKeyCallback(window.getWindow(), (p_90939_, p_90940_, p_90941_, p_90942_, p_90943_) -> {});
-                GLFW.glfwSetCharModsCallback(window.getWindow(), (p_90935_, p_90936_, p_90937_) -> {});
-                KeyMapping.releaseAll();
-                if (!LOS_DEATH[1]) {
-                    LOS_DEATH[1] = true;
-                    JSNI.request("Return", GLFW.getLibrary().getPath(), "glfwSetCursorPos");
-                    JSNI.request("Return", GLFW.getLibrary().getPath(), "glfwSetInputMode");
-                    JSNI.request("Return", GLFW.getLibrary().getPath(), "glfwSetKeyCallback");
-                    JSNI.request("Return", GLFW.getLibrary().getPath(), "glfwSetCharModsCallback");
-                    JSNI.request("DisableWindow");
-                }
-                GL11C.glDrawBuffer(1028);
-                RenderSystem.clear(16640, Minecraft.ON_OSX);
-                RenderTarget renderTarget = new LOSMainTarget(mc.getWindow().getWidth(), mc.getWindow().getHeight());
-                renderTarget.bindWrite(true);
-                net.minecraft.client.renderer.FogRenderer.setupNoFog();
-                RenderSystem.enableCull();
-                RenderSystem.viewport(0, 0, mc.getWindow().getWidth(), mc.getWindow().getHeight());
-                mc.gameRenderer.renderLevel(1.0F, 0L, new PoseStack());
-                renderTarget.bindWrite(true);
-                RenderSystem.clear(256, Minecraft.ON_OSX);
-                Matrix4f matrix4f = new Matrix4f()
-                        .setOrtho(
-                                0.0F,
-                                (float) (window.getWidth() / window.getGuiScale()),
-                                (float) (window.getHeight() / window.getGuiScale()),
-                                0.0F,
-                                1000.0F,
-                                ForgeHooksClient.getGuiFarPlane()
-                        );
-                RenderSystem.setProjectionMatrix(matrix4f, VertexSorting.ORTHOGRAPHIC_Z);
-                PoseStack posestack = RenderSystem.getModelViewStack();
-                posestack.pushPose();
-                posestack.setIdentity();
-                posestack.translate(0.0, 0.0, 1000.0F - ForgeHooksClient.getGuiFarPlane());
-                RenderSystem.applyModelViewMatrix();
-                Lighting.setupFor3DItems();
-                GuiGraphics graphics = new LOSGuiGraphics(mc, mc.renderBuffers.bufferSource());
-                graphics.pose().pushPose();
-                RenderSystem.clear(256, Minecraft.ON_OSX);
-                graphics.pose().popPose();
-                int width = mc.window.getGuiScaledWidth();
-                int height = mc.window.getGuiScaledHeight();
-                Method m = cachedGuiRenderHotbarMethod;
-                if (m == null) {
-                    try {
-                        m = TransformService.nativeGetDeclaredMethod(Gui.class, "m_93066_", null);
-                    } catch (Throwable fallback) {
-                        m = Gui.class.getDeclaredMethod("m_93066_");
-                        m.setAccessible(true);
-                    }
-                    cachedGuiRenderHotbarMethod = m;
-                }
-                if (System.currentTimeMillis() - LOSDeathGui.lastTickTime > 50L) {
-                    LOSDeathGui.lastTickTime = System.currentTimeMillis();
-                    try {
-                        TransformService.nativeInvokeMethod(m, mc.gui, null);
-                    } catch (Throwable fallback) {
-                        m.invoke(mc.gui);
-                    }
-                }
-                LOSDeathGui gui = new LOSDeathGui(mc.gui);
-                gui.renderHotbar(mc.getFrameTime(), graphics);
-                gui.tick(false);
-                gui.renderHealth(width, height, graphics);
-                graphics.pose().pushPose();
-                graphics.fillGradient(0, 0, width, height, new Random().nextInt() * 10, new Random().nextInt() * 10);
-                graphics.pose().popPose();
-                graphics.pose().pushPose();
-                graphics.pose().scale(3.0F, 3.0F, 3.0F);
-                int omiga = 300;
-                double x = Math.cos((double) System.currentTimeMillis() / omiga) * 7.0;
-                double y = Math.sin((double) System.currentTimeMillis() / omiga) * 5.0;
-                graphics.drawCenteredString(mc.font, Component.literal("- THE END OF YOU -"), (int) (width / 2 / 3 + x), (int) (18.0 + y), new Random().nextInt() * 10);
-                graphics.pose().popPose();
-                graphics.pose().pushPose();
-                Button button = Button.builder(Component.literal(""), p_280796_ -> {}).bounds(width / 2 - 100, height / 4 + 72, 200, 20).build();
-                graphics.setColor(new Random().nextFloat(), new Random().nextFloat(), new Random().nextFloat(), new Random().nextFloat());
-                graphics.blit(AbstractWidget.WIDGETS_LOCATION, button.getX(), button.getY(), 0, 66, 200, 20);
-                graphics.setColor(1.0F, 1.0F, 1.0F, 1.0F);
-                button = Button.builder(Component.literal(""), p_280796_ -> {}).bounds(width / 2 - 100, height / 4 + 96, 200, 20).build();
-                graphics.setColor(new Random().nextFloat(), new Random().nextFloat(), new Random().nextFloat(), new Random().nextFloat());
-                graphics.blit(AbstractWidget.WIDGETS_LOCATION, button.getX(), button.getY(), 0, 66, 200, 20);
-                graphics.setColor(1.0F, 1.0F, 1.0F, 1.0F);
-                graphics.pose().popPose();
-                graphics.flush();
-                graphics.flush();
-                posestack.popPose();
-                RenderSystem.applyModelViewMatrix();
-                renderTarget.unbindWrite();
-                GL11C.glDrawBuffer(1029);
-                GL11C.glDrawBuffer(1028);
-                renderTarget.blitToScreen(mc.getWindow().getWidth(), mc.getWindow().getHeight());
-                GL30C.glBindFramebuffer(36008, renderTarget.frameBufferId);
-                GL30C.glBindFramebuffer(36009, 0);
-                GL30C.glBlitFramebuffer(0, 0, mc.getMainRenderTarget().viewWidth, mc.getMainRenderTarget().viewHeight, 0, 0, mc.getMainRenderTarget().viewWidth, mc.getMainRenderTarget().viewHeight, 16640, 9728);
-                GL11C.glFinish();
-                renderTarget.destroyBuffers();
-            }
-            Util.procAll();
-            Util.procGui(mc);
-            if (mc.isRunning() && Util.checkLOSOwner(Minecraft.getInstance().player) && EOPEX_MODE) {
-                GL11C.glDrawBuffer(1028);
-                RenderSystem.clear(16640, Minecraft.ON_OSX);
-                MainTarget renderTarget = new LOSMainTarget(mc.getMainRenderTarget());
-                renderTarget.bindWrite(true);
-                net.minecraft.client.renderer.FogRenderer.setupNoFog();
-                RenderSystem.enableCull();
-                RenderSystem.viewport(0, 0, mc.getWindow().getWidth(), mc.getWindow().getHeight());
-                if (mc.level != null) {
-                    mc.gameRenderer.renderLevel(mc.getFrameTime(), 0L, new PoseStack());
-                } else {
-                    EOPEX_MODE = false;
-                }
-                renderTarget.bindWrite(true);
-                Window window = mc.getWindow();
-                RenderSystem.clear(256, Minecraft.ON_OSX);
-                Matrix4f matrix4f = new Matrix4f()
-                        .setOrtho(
-                                0.0F,
-                                (float) (window.getWidth() / window.getGuiScale()),
-                                (float) (window.getHeight() / window.getGuiScale()),
-                                0.0F,
-                                1000.0F,
-                                ForgeHooksClient.getGuiFarPlane()
-                        );
-                RenderSystem.setProjectionMatrix(matrix4f, VertexSorting.ORTHOGRAPHIC_Z);
-                PoseStack posestack = RenderSystem.getModelViewStack();
-                posestack.pushPose();
-                posestack.setIdentity();
-                posestack.translate(0.0, 0.0, 1000.0F - ForgeHooksClient.getGuiFarPlane());
-                RenderSystem.applyModelViewMatrix();
-                Lighting.setupFor3DItems();
-                GuiGraphics guigraphics = new GuiGraphics(mc, mc.renderBuffers().bufferSource());
-                guigraphics.pose().pushPose();
-                RenderSystem.clear(256, Minecraft.ON_OSX);
-                guigraphics.pose().popPose();
-                if (mc.screen != null) {
-                    String screenName = mc.screen.getClass().getName();
-                    if (Util.isAllowScreen(mc.screen)) {
-                        int i = (int) (mc.mouseHandler.xpos() * mc.getWindow().getGuiScaledWidth() / mc.getWindow().getScreenWidth());
-                        int j = (int) (mc.mouseHandler.ypos() * mc.getWindow().getGuiScaledHeight() / mc.getWindow().getScreenHeight());
-                        mc.screen.renderWithTooltip(guigraphics, i, j, mc.getDeltaFrameTime());
-                    }
-                }
-                guigraphics.flush();
-                posestack.popPose();
-                RenderSystem.applyModelViewMatrix();
-                renderTarget.unbindWrite();
-                GL11C.glDrawBuffer(1029);
-                renderTarget.blitToScreen(mc.getWindow().getWidth(), mc.getWindow().getHeight());
-                GL11C.glDrawBuffer(1028);
-                GL30C.glBindFramebuffer(36008, renderTarget.frameBufferId);
-                GL30C.glBindFramebuffer(36009, 0);
-                GL30C.glBlitFramebuffer(0, 0, mc.getMainRenderTarget().viewWidth, mc.getMainRenderTarget().viewHeight, 0, 0, mc.getMainRenderTarget().viewWidth, mc.getMainRenderTarget().viewHeight, 16640, 9728);
-                GL11C.glFinish();
-                renderTarget.destroyBuffers();
-            }
-        } catch (Throwable e) {
-            System.out.println("[LOS] render error");
-            e.printStackTrace(System.out);
-        }
-    }
-    private static String padRight(String s, int n) {
-        if (s.length() >= n) return s;
-        StringBuilder sb = new StringBuilder(s);
-        while (sb.length() < n) sb.append(' ');
-        return sb.toString();
-    }
-    private static String repeat(char c, int n) {
-        StringBuilder sb = new StringBuilder(n);
-        for (int i = 0; i < n; i++) sb.append(c);
-        return sb.toString();
-    }
-    public static byte[] reapplyMixinPro(byte[] bytes, String vmName) {
-        if (bytes == null || bytes.length == 0) return null;
-        try {
-            ClassReader cr = new ClassReader(bytes);
-            ClassNode cn = new ClassNode(Opcodes.ASM9);
-            cr.accept(cn, 0);
-            if ((cn.access & Opcodes.ACC_INTERFACE) != 0) return null;
-            MixinNext mixin = TransformService.getMixin();
-            if (mixin == null) return null;
-            int applied = mixin.accept(cn);
-            if (applied <= 0) return null;
-            ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
-            cn.accept(cw);
-            return cw.toByteArray();
-        } catch (Throwable t) {
-            System.out.println("[LOS] mixin reapply error");
-            return null;
-        }
-    }
-    public static byte[] reapplyMixinPro(Class<?> cls) {
-        if (cls == null) return null;
-        try {
-            byte[] bytes = getClassBytes(cls, false);
-            if (bytes == null || bytes.length == 0) return null;
-            return reapplyMixinPro(bytes, cls.getName().replace(".", "/"));
-        } catch (Throwable t) {
-            return null;
-        }
-    }
-    public static byte[] getBytes(Class<?> cls) {
-        if (cls == null || cls.isArray() || cls.isPrimitive()
-                || cls.getName().contains("..Lambda.")
-                || cls.getName().startsWith("java.lang.invoke.LambdaForm")) {
-            return null;
-        }
-        String name = cls.getName();
-        if (name.startsWith("java.")
-                || name.startsWith("sun.")
-                || name.startsWith("jdk.")
-                || name.startsWith("com.sun.")
-                || name.startsWith("javax.")) {
-            return null;
-        }
-        CLASS_FILE_CACHE.putIfAbsent(name, null);
-        try {
-            if (name.startsWith("com.lx.")) {
-                JSNI.request("RetransformClassLOS", cls);
-            } else {
-                JSNI.request("RetransformClass", cls);
-            }
-        } catch (Throwable ignored) {}
-        return CLASS_FILE_CACHE.remove(name);
-    }
-    public static Throwable reloadClass(Class<?> cls, boolean onlyOnce) {
-        if (cls == null || cls.isPrimitive() || cls.isArray()) return null;
-        if (onlyOnce && RELOADED_CLASSES.contains(cls.getName())) return null;
-        if (cls.getName().contains("..Lambda.")) return null;
-        try {
-            if (BAD_TRANSFORMER) {
-                byte[] buf = getClassBytes(cls, false);
-                if (buf == null || buf.length <= 0) {
-                    return new NullPointerException("NO_SOURCE");
-                }
-                buf = loadClass(cls.getClassLoader(), cls.getName(), cls, cls.getProtectionDomain(), buf);
-                JSNI.request("RedefineClass", cls, buf);
-            } else if (cls.getName().startsWith("com.lx.")) {
-                JSNI.request("RetransformClassLOS", cls);
-            } else {
-                JSNI.request("RetransformClass", cls);
-            }
-        } catch (Throwable e) {
-            return new RuntimeException(e.getMessage());
-        }
-        if (onlyOnce) {
-            RELOADED_CLASSES.add(cls.getName());
-        }
-        return null;
-    }
-    public static Map<String, MethodNode> restoreDiffMethod(ClassStruct core, ClassStruct now) {
-        Map<String, MethodNode> diff = new HashMap<>();
-        if (core == null || now == null) return diff;
-        for (MethodNode coreMn : core.getMethods()) {
-            MethodNode nowMn = now.getMethod(coreMn.name, coreMn.desc);
-            if (nowMn == null) continue;
-            int coreSize = (coreMn.instructions != null) ? coreMn.instructions.size() : 0;
-            int nowSize = (nowMn.instructions != null) ? nowMn.instructions.size() : 0;
-            if (coreSize == 0 || nowSize == 0) {
-                continue;
-            }
-            if (!methodsEqual(coreMn, nowMn)) {
-                diff.put(coreMn.name + coreMn.desc, coreMn);
-            }
-        }
-        return diff;
-    }
-    private static boolean methodsEqual(MethodNode a, MethodNode b) {
-        int aSize = (a.instructions != null) ? a.instructions.size() : 0;
-        int bSize = (b.instructions != null) ? b.instructions.size() : 0;
-        if (aSize != bSize) return false;
-        if (aSize == 0) return true; 
-        try {
-            String aStr = a.instructions.toString();
-            String bStr = b.instructions.toString();
-            return aStr.equals(bStr);
-        } catch (Throwable t) {
-            return false;
-        }
-    }
-    public static byte[] coreTransform(byte[] classBytes, net.minecraftforge.fml.loading.moddiscovery.ModFile... modFiles) {
-        try {
-            ClassReader cr = new ClassReader(classBytes);
-            ClassNode cn = new ClassNode(Opcodes.ASM9);
-            cr.accept(cn, ClassReader.SKIP_DEBUG);
-            TransformService.nativeInvokeLauncherTransform(cn, cn.name);
-            if (modFiles != null && modFiles.length == 1 && modFiles[0] == null) {
-                MixinNext mixin = TransformService.getMixin();
-                if (mixin != null) {
-                    mixin.accept(cn);
-                }
-            }
-            ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
-            cn.accept(cw);
-            return cw.toByteArray();
-        } catch (Throwable t) {
-            return classBytes;
-        }
-    }
-    public static byte[] modloaderTransform(byte[] classBytes) {
-        return coreTransform(classBytes, SpongePoweredMixin);
-    }
-    public static final Settings SETTINGS = new Settings();
-    private static final Map<String, String[]> CONFIG_META = new LinkedHashMap<>();
-    static {
-        CONFIG_META.put("restore-self",     new String[]{"true",  "修复 LOS 类"});
-        CONFIG_META.put("restore-all",      new String[]{"false", "修复所有类"});
-        CONFIG_META.put("retransform-mods", new String[]{"false", "人话就是针对"});
-        CONFIG_META.put("bind-swap-buffers",new String[]{"true",  "接管游戏画面渲染"});
-        CONFIG_META.put("disable-gdi",      new String[]{"true",  "禁止GDI渲染"});
-        CONFIG_META.put("disable-window",   new String[]{"true",  "不知道有什么用"});
-        CONFIG_META.put("reapply-mixinpro", new String[]{"true",  "重新应用Mixin"});
-        CONFIG_META.put("clean-service",    new String[]{"true",  "清除敌方Service"});
-        CONFIG_META.put("anti-attach",      new String[]{"false", "拦截Java Attach注入"});
-    }
-    public static void loadSettings() {
-        java.io.File configFile = new java.io.File(FMLPaths.GAMEDIR.get().toFile(), "los.ini");
-        System.out.println("[LOS] loading config: " + configFile.getAbsolutePath());
-        Map<String, String> defaults = new LinkedHashMap<>();
-        for (Map.Entry<String, String[]> e : CONFIG_META.entrySet()) {
-            defaults.put(e.getKey(), e.getValue()[0]);
-        }
-        SETTINGS.load(configFile, "LOS config", defaults);
-        if (!configFile.exists()) {
-            System.out.println("[LOS] config not found, creating with defaults...");
-            try (java.io.FileOutputStream fos = new java.io.FileOutputStream(configFile)) {
-                StringBuilder sb = new StringBuilder();
-                sb.append("# LOS (LoveOFSzh) 配置文件\r\n");
-                sb.append("# 修改后需重启游戏生效\r\n\r\n");
-                for (Map.Entry<String, String[]> e : CONFIG_META.entrySet()) {
-                    sb.append("# ").append(e.getValue()[1]).append("\r\n");
-                    sb.append(e.getKey()).append(" = ").append(e.getValue()[0]).append("\r\n\r\n");
-                }
-                fos.write(sb.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
-            } catch (Throwable ignored) {}
-        }
-        for (String key : CONFIG_META.keySet()) {
-            System.out.println("[LOS] config " + key + " = " + SETTINGS.getValue(key));
-        }
-        LOSEarlyWindowProvider.cleanServiceEnabled = SETTINGS.isEnabled("clean-service");
-        LOSEarlyWindowProvider.antiAttachEnabled = SETTINGS.isEnabled("anti-attach");
-    }
+
+    // ==================== 内部类 ====================
+
     public static class Settings {
-        private final Map<String, String> values = new ConcurrentHashMap<>();
+        private final Map<String, String> values = new HashMap<>();
+
         public void load(java.io.File file, String comment, Map<String, String> defaults) {
             values.putAll(defaults);
             try {
@@ -858,6 +1215,7 @@ public class LOSCore {
                     }
                     for (String key : props.stringPropertyNames()) {
                         String val = props.getProperty(key);
+                        // 大小写不敏感覆盖：如果已有大小写不同的 key，覆盖它而不是新增
                         String existingKey = null;
                         String lower = key.toLowerCase(java.util.Locale.ROOT);
                         for (String k : values.keySet()) {
@@ -867,7 +1225,7 @@ public class LOSCore {
                             }
                         }
                         if (existingKey != null) {
-                            values.put(existingKey, val); 
+                            values.put(existingKey, val); // 覆盖已有的（大小写不同的）key
                         } else {
                             values.put(key, val);
                         }
@@ -875,6 +1233,8 @@ public class LOSCore {
                 }
             } catch (Throwable ignored) {}
         }
+
+        // 大小写不敏感的 key 查找，避免 los.ini 里 "klassptr-guard" 与代码里 "klassPtr-guard" 不匹配。
         private String findCI(String key) {
             String exact = values.get(key);
             if (exact != null) return exact;
@@ -886,130 +1246,15 @@ public class LOSCore {
             }
             return null;
         }
+
         public boolean isEnabled(String key) {
             String v = findCI(key);
-            return v != null && ("true".equalsIgnoreCase(v) || "mixin".equalsIgnoreCase(v));
+            return v != null && (v.equals("true") || v.equals("mixin"));
         }
+
         public String getValue(String key) {
             String v = findCI(key);
             return v != null ? v : "";
         }
     }
-    private static final Set<String> RELOADED_CLASSES = ConcurrentHashMap.newKeySet();
-    private static final Map<String, byte[]> SOURCE = new ConcurrentHashMap<>();
-    public static String getJarPath() {
-        try {
-            String decoded = java.net.URLDecoder.decode(
-                    LOSCore.class.getProtectionDomain().getCodeSource().getLocation().getPath(),
-                    java.nio.charset.StandardCharsets.UTF_8
-            );
-            int jarIdx = decoded.lastIndexOf(".jar");
-            if (jarIdx < 0) {
-                return new java.io.File(decoded).getAbsolutePath();
-            }
-            return new java.io.File(decoded.substring(0, jarIdx + 4)).getAbsolutePath();
-        } catch (Throwable t) {
-            return "";
-        }
-    }
-    public static List<String> getResNamesFromJar(String jarPath, String suffix, boolean noSuffix) {
-        List<String> names = new ArrayList<>();
-        try (java.util.jar.JarFile jar = new java.util.jar.JarFile(jarPath)) {
-            java.util.Enumeration<java.util.jar.JarEntry> entries = jar.entries();
-            while (entries.hasMoreElements()) {
-                String entryName = entries.nextElement().getName();
-                if (entryName.endsWith(suffix)) {
-                    names.add(noSuffix
-                            ? entryName.substring(0, entryName.length() - suffix.length())
-                            : entryName);
-                }
-            }
-        } catch (Throwable t) {
-            t.printStackTrace(System.out);
-        }
-        return names;
-    }
-    public static Map<String, byte[]> getResBytesFromJar(String jarPath, String suffix) {
-        Map<String, byte[]> result = new HashMap<>();
-        try (java.util.jar.JarFile jar = new java.util.jar.JarFile(jarPath)) {
-            jar.stream()
-                    .filter(ex -> ex.getName().endsWith(suffix) && !ex.isDirectory())
-                    .forEach(ex -> {
-                        try {
-                            result.put(
-                                    ex.getName().replace(suffix, ""),
-                                    jar.getInputStream(jar.getEntry(ex.getName())).readAllBytes()
-                            );
-                        } catch (java.io.IOException ignored) {}
-                    });
-        } catch (Throwable t) {
-            t.printStackTrace(System.out);
-        }
-        return result;
-    }
-    public static List<String> getFilesInDir(String folderPath, String extension, int deep) {
-        List<String> filePaths = new ArrayList<>();
-        java.io.File folder = new java.io.File(folderPath);
-        if (folder.exists() && folder.isDirectory()) {
-            String suffix = extension.startsWith(".") ? extension : "." + extension;
-            suffix = suffix.toLowerCase();
-            java.io.File[] files = folder.listFiles();
-            if (files != null) {
-                deep = deep == -1 ? -1 : Math.max(0, deep - 1);
-                for (java.io.File file : files) {
-                    if (file.isDirectory() && (deep == -1 || deep > 0)) {
-                        filePaths.addAll(getFilesInDir(file.getAbsolutePath(), extension, deep));
-                    } else if (file.getName().toLowerCase().endsWith(suffix)) {
-                        filePaths.add(file.getAbsolutePath());
-                    }
-                }
-            }
-        }
-        return filePaths;
-    }
-    public static String simpleClassName(String name) {
-        int lastDot = name.lastIndexOf('.');
-        return lastDot >= 0 ? name.substring(lastDot + 1) : name;
-    }
-    public static byte[] getClassBytes(Class<?> clazz, boolean fromSource) {
-        if (clazz == null) return null;
-        try {
-            if (fromSource) {
-                return getClassBytes(getJarPath(), clazz.getName());
-            } else {
-                return getClassBytes(clazz.getName(), clazz.getClassLoader());
-            }
-        } catch (Throwable t) {
-            return null;
-        }
-    }
-    public static byte[] getClassBytes(String className, ClassLoader loader) {
-        if (loader == null) return null;
-        String path = className.replace(".", "/") + ".class";
-        try (java.io.InputStream is = loader.getResourceAsStream(path)) {
-            if (is == null) return null;
-            java.io.ByteArrayOutputStream baos = new java.io.ByteArrayOutputStream();
-            byte[] buf = new byte[4096];
-            int len;
-            while ((len = is.read(buf)) != -1) {
-                baos.write(buf, 0, len);
-            }
-            return baos.toByteArray();
-        } catch (Throwable t) {
-            return null;
-        }
-    }
-    public static byte[] getClassBytes(String jarPath, String className) throws Exception {
-        if (jarPath.isEmpty()) return null;
-        try (java.util.jar.JarFile jar = new java.util.jar.JarFile(jarPath)) {
-            String classPath = className.replace('.', '/') + ".class";
-            java.util.jar.JarEntry entry = jar.getJarEntry(classPath);
-            if (entry == null) return null;
-            try (java.io.InputStream is = jar.getInputStream(entry)) {
-                return is.readAllBytes();
-            }
-        }
-    }
-    private static final net.minecraftforge.fml.loading.moddiscovery.ModFile[] EOP_APPLY_CORES = new net.minecraftforge.fml.loading.moddiscovery.ModFile[0]; 
-    private static final net.minecraftforge.fml.loading.moddiscovery.ModFile SpongePoweredMixin = null; 
 }

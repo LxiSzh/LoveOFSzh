@@ -41,7 +41,7 @@ graphicsMode:0
 ao:false
 prioritizeChunkUpdates:0
 biomeBlendRadius:2
-renderClouds:"fast"
+renderClouds:"true"
 resourcePacks:[]
 incompatibleResourcePacks:[]
 lastServer:

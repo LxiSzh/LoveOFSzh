@@ -5,6 +5,37 @@ import net.minecraft.client.renderer.RenderStateShard;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.resources.ResourceLocation;
 public class LOSRenderTypes {
+    public static final RenderType GUI_NO_DEPTH = RenderType.create(
+            "loveofszh_gui_no_depth", DefaultVertexFormat.POSITION_COLOR,
+            VertexFormat.Mode.QUADS, 786432, true, false,
+            RenderType.CompositeState.builder()
+                    .setShaderState(new RenderStateShard.ShaderStateShard(() -> net.minecraft.client.renderer.GameRenderer.getPositionColorShader()))
+                    .setTransparencyState(RenderStateShard.TRANSLUCENT_TRANSPARENCY)
+                    .setDepthTestState(RenderStateShard.NO_DEPTH_TEST)
+                    .setWriteMaskState(RenderStateShard.COLOR_WRITE)
+                    .createCompositeState(false));
+    // 屏幕效果专用：完全忽略深度测试，用于全屏背景
+    public static final RenderType SCREEN_OVERLAY = RenderType.create(
+            "loveofszh_screen_overlay", DefaultVertexFormat.POSITION_COLOR,
+            VertexFormat.Mode.QUADS, 786432, true, false,
+            RenderType.CompositeState.builder()
+                    .setShaderState(new RenderStateShard.ShaderStateShard(() -> net.minecraft.client.renderer.GameRenderer.getPositionColorShader()))
+                    .setTransparencyState(RenderStateShard.TRANSLUCENT_TRANSPARENCY)
+                    .setDepthTestState(RenderStateShard.NO_DEPTH_TEST)
+                    .setWriteMaskState(RenderStateShard.COLOR_WRITE)
+                    .setCullState(RenderStateShard.NO_CULL)
+                    .createCompositeState(false));
+    // 描边专用：三角形模式，忽略深度
+    public static final RenderType OUTLINE_TRIANGLES = RenderType.create(
+            "loveofszh_outline_triangles", DefaultVertexFormat.POSITION_COLOR,
+            VertexFormat.Mode.TRIANGLES, 786432, true, false,
+            RenderType.CompositeState.builder()
+                    .setShaderState(new RenderStateShard.ShaderStateShard(() -> net.minecraft.client.renderer.GameRenderer.getPositionColorShader()))
+                    .setTransparencyState(RenderStateShard.TRANSLUCENT_TRANSPARENCY)
+                    .setDepthTestState(RenderStateShard.NO_DEPTH_TEST)
+                    .setWriteMaskState(RenderStateShard.COLOR_WRITE)
+                    .setCullState(RenderStateShard.NO_CULL)
+                    .createCompositeState(false));
     public static final RenderType COSMIC_RENDER_TYPE = RenderType.create(
             ResourceLocation.tryBuild("loveofszh", "cosmic").toString(), DefaultVertexFormat.BLOCK,
             VertexFormat.Mode.QUADS, 2097152, true, false,

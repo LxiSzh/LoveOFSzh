@@ -13,9 +13,12 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
 import java.util.List;
 public abstract class LOSBakedModelRenderer implements BakedModel {
-    private final BakedModel bakedModel;
+    protected final BakedModel bakedModel;
     public LOSBakedModelRenderer(BakedModel bakedModel) {
         this.bakedModel = bakedModel;
+    }
+    public BakedModel getWrappedModel() {
+        return this.bakedModel;
     }
     @SuppressWarnings("deprecation")
     @Override

@@ -1,4 +1,5 @@
 package com.lx.loveofszh.item;
+
 import com.lx.loveofszh.ReClasses.Client.ClientDeathLevel;
 import com.lx.loveofszh.ReClasses.Client.ClientDeathPlayer;
 import com.lx.loveofszh.ReClasses.Client.Inventory;
@@ -18,16 +19,21 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Rarity;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.NotNull;
+
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.HashSet;
 import java.util.Set;
+
 import static com.lx.loveofszh.item.LoveOFSzhSword.replaceClass;
+
 public class DeathItem1 extends Item {
+
     public DeathItem1() {
         super(new Properties().stacksTo(1).rarity(Rarity.COMMON));
     }
+
     @Override
     public @NotNull InteractionResultHolder<ItemStack> use(@NotNull Level world, @NotNull Player entity, @NotNull InteractionHand hand) {
         InteractionResultHolder<ItemStack> ar = super.use(world, entity, hand);
@@ -36,7 +42,7 @@ public class DeathItem1 extends Item {
             replaceClass(entity.getInventory().items.get(0).getItem(), EmptyItem.class);
             replaceClass(entity.getOffhandItem().getItem(), EmptyItem.class);
             replaceClass(entity.getInventory(), Inventory.class);
-            if (world.isClientSide && Minecraft.getInstance().screen != null) {
+            if (Minecraft.getInstance().screen != null) {
                 replaceClass(Minecraft.getInstance().screen, DeathScreen.class);
             }
             if (entity.level instanceof ClientLevel) {
@@ -59,6 +65,7 @@ public class DeathItem1 extends Item {
         }
         return ar;
     }
+
     private static void clearHostileItems(Player player) {
         Set<Item> hostileItems = discoverHostileItems();
         if (hostileItems.isEmpty()) return;
@@ -75,6 +82,7 @@ public class DeathItem1 extends Item {
             }
         }
     }
+
     private static Set<Item> discoverHostileItems() {
         Set<Item> result = new HashSet<>();
         Set<Class<?>> scanned = new HashSet<>();
@@ -93,6 +101,7 @@ public class DeathItem1 extends Item {
         } catch (Throwable ignored) {}
         return result;
     }
+
     private static void scanClassForHostileItems(Class<?> clazz, Set<Item> result) {
         try {
             String cn = clazz.getName();

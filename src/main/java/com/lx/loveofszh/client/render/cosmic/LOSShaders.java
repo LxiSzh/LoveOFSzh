@@ -1,4 +1,5 @@
 package com.lx.loveofszh.client.render.cosmic;
+
 import com.mojang.blaze3d.shaders.Uniform;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import net.minecraft.client.renderer.ShaderInstance;
@@ -9,33 +10,34 @@ import net.minecraftforge.client.event.RegisterShadersEvent;
 import net.minecraftforge.client.event.TextureStitchEvent;
 import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
+
 import java.io.IOException;
+
 public class LOSShaders {
+
     public static ShaderInstance cosmicShader;
+
     public static Uniform timeUniform;
     public static Uniform yawUniform;
     public static Uniform pitchUniform;
     public static Uniform externalScaleUniform;
     public static Uniform opacityUniform;
     public static Uniform cosmicuvsUniform;
+
     public static boolean cosmicInventoryRender;
+
     public static float[] COSMIC_UVS = new float[40];
     public static TextureAtlasSprite[] COSMIC_SPRITES = new TextureAtlasSprite[10];
     public static TextureAtlasSprite WHITE_SPRITE;
+
     public static void registerShaders(IEventBus modEventBus) {
         modEventBus.addListener(LOSShaders::onRegisterShaders);
         modEventBus.addListener(LOSShaders::onTextureStitchPost);
     }
+
     @SubscribeEvent
     public static void onRegisterShaders(RegisterShadersEvent event) {
         try {
-            if (cosmicShader != null) {
-                try {
-                    cosmicShader.close();
-                } catch (Throwable ignored) {
-                }
-                cosmicShader = null;
-            }
             event.registerShader(new LOSShaderInstance(event.getResourceProvider(), ResourceLocation.tryBuild("loveofszh", "cosmic"), DefaultVertexFormat.BLOCK), shader -> {
                 cosmicShader = shader;
                 timeUniform = cosmicShader.getUniform("time");
@@ -44,6 +46,7 @@ public class LOSShaders {
                 externalScaleUniform = cosmicShader.getUniform("externalScale");
                 opacityUniform = cosmicShader.getUniform("opacity");
                 cosmicuvsUniform = cosmicShader.getUniform("cosmicuvs");
+                cosmicShader.apply();
                 System.out.println("[LOS] Cosmic shader registered successfully, uniforms: time=" + (timeUniform != null) + " yaw=" + (yawUniform != null) + " cosmicuvs=" + (cosmicuvsUniform != null));
             });
         } catch (IOException e) {
@@ -54,6 +57,7 @@ public class LOSShaders {
             e.printStackTrace();
         }
     }
+
     @SubscribeEvent
     public static void onTextureStitchPost(TextureStitchEvent.Post event) {
         if (event.getAtlas().location().equals(InventoryMenu.BLOCK_ATLAS)) {

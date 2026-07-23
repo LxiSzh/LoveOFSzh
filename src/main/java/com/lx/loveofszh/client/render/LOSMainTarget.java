@@ -1,4 +1,5 @@
 package com.lx.loveofszh.client.render;
+
 import com.mojang.blaze3d.pipeline.MainTarget;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.platform.GlStateManager;
@@ -10,22 +11,22 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraftforge.common.ForgeConfig;
 import org.joml.Matrix4f;
+
 import java.nio.IntBuffer;
+
+/**
+ * LOS 自定义主渲染目标 — 替换 MC 默认的 MainTarget。
+ */
 public class LOSMainTarget extends MainTarget {
+
     public LOSMainTarget(RenderTarget old) {
         this(old.viewWidth, old.viewHeight);
-        this.useDepth = old.useDepth;
-        this.stencilEnabled = old.stencilEnabled;
-        this.filterMode = old.filterMode;
-        this.clearChannels[0] = old.clearChannels[0];
-        this.clearChannels[1] = old.clearChannels[1];
-        this.clearChannels[2] = old.clearChannels[2];
-        this.clearChannels[3] = old.clearChannels[3];
-        old.destroyBuffers();
     }
+
     public LOSMainTarget(int width, int height) {
         super(width, height);
     }
+
     @Override
     public void resize(int w, int h, boolean onMac) {
         if (!RenderSystem.isOnRenderThread()) {
@@ -34,6 +35,7 @@ public class LOSMainTarget extends MainTarget {
             this._resize(w, h, onMac);
         }
     }
+
     public void _resize(int w, int h, boolean onMac) {
         RenderSystem.assertOnRenderThreadOrInit();
         GlStateManager._enableDepthTest();
@@ -43,6 +45,7 @@ public class LOSMainTarget extends MainTarget {
         this.createBuffers(w, h, onMac);
         GlStateManager._glBindFramebuffer(36160, 0);
     }
+
     @Override
     public void destroyBuffers() {
         RenderSystem.assertOnRenderThreadOrInit();
@@ -62,6 +65,7 @@ public class LOSMainTarget extends MainTarget {
             this.frameBufferId = -1;
         }
     }
+
     @Override
     public void copyDepthFrom(RenderTarget other) {
         RenderSystem.assertOnRenderThreadOrInit();
@@ -70,6 +74,7 @@ public class LOSMainTarget extends MainTarget {
         GlStateManager._glBlitFrameBuffer(0, 0, other.width, other.height, 0, 0, this.width, this.height, 256, 9728);
         GlStateManager._glBindFramebuffer(36160, 0);
     }
+
     @Override
     public void createBuffers(int w, int h, boolean onMac) {
         RenderSystem.assertOnRenderThreadOrInit();
@@ -119,6 +124,7 @@ public class LOSMainTarget extends MainTarget {
             throw new IllegalArgumentException("Window " + w + "x" + h + " size out of bounds (max: " + max + ")");
         }
     }
+
     @Override
     public void setFilterMode(int mode) {
         RenderSystem.assertOnRenderThreadOrInit();
@@ -128,6 +134,7 @@ public class LOSMainTarget extends MainTarget {
         GlStateManager._texParameter(3553, 10240, mode);
         GlStateManager._bindTexture(0);
     }
+
     @Override
     public void checkStatus() {
         RenderSystem.assertOnRenderThreadOrInit();
@@ -142,16 +149,19 @@ public class LOSMainTarget extends MainTarget {
             else throw new RuntimeException("glCheckFramebufferStatus returned unknown status:" + status);
         }
     }
+
     @Override
     public void bindRead() {
         RenderSystem.assertOnRenderThread();
         GlStateManager._bindTexture(this.colorTextureId);
     }
+
     @Override
     public void unbindRead() {
         RenderSystem.assertOnRenderThreadOrInit();
         GlStateManager._bindTexture(0);
     }
+
     @Override
     public void bindWrite(boolean updateViewport) {
         if (!RenderSystem.isOnRenderThread()) {
@@ -160,6 +170,7 @@ public class LOSMainTarget extends MainTarget {
             this._bindWrite(updateViewport);
         }
     }
+
     public void _bindWrite(boolean updateViewport) {
         RenderSystem.assertOnRenderThreadOrInit();
         GlStateManager._glBindFramebuffer(36160, this.frameBufferId);
@@ -167,6 +178,7 @@ public class LOSMainTarget extends MainTarget {
             GlStateManager._viewport(0, 0, this.viewWidth, this.viewHeight);
         }
     }
+
     @Override
     public void unbindWrite() {
         if (!RenderSystem.isOnRenderThread()) {
@@ -175,6 +187,7 @@ public class LOSMainTarget extends MainTarget {
             GlStateManager._glBindFramebuffer(36160, 0);
         }
     }
+
     @Override
     public void setClearColor(float r, float g, float b, float a) {
         this.clearChannels[0] = r;
@@ -182,10 +195,12 @@ public class LOSMainTarget extends MainTarget {
         this.clearChannels[2] = b;
         this.clearChannels[3] = a;
     }
+
     @Override
     public void blitToScreen(int w, int h) {
         this.blitToScreen(w, h, true);
     }
+
     @Override
     public void blitToScreen(int w, int h, boolean disableBlend) {
         RenderSystem.assertOnGameThreadOrInit();
@@ -195,6 +210,7 @@ public class LOSMainTarget extends MainTarget {
             this._blitToScreen(w, h, disableBlend);
         }
     }
+
     public void _blitToScreen(int w, int h, boolean disableBlend) {
         RenderSystem.assertOnRenderThread();
         GlStateManager._colorMask(true, true, true, false);
@@ -232,29 +248,26 @@ public class LOSMainTarget extends MainTarget {
         GlStateManager._depthMask(true);
         GlStateManager._colorMask(true, true, true, true);
     }
+
     @Override
     public void clear(boolean onMac) {
         RenderSystem.assertOnRenderThreadOrInit();
-        int[] prevViewport = new int[4];
-        org.lwjgl.opengl.GL11.glGetIntegerv(org.lwjgl.opengl.GL11.GL_VIEWPORT, prevViewport);
-        try {
-            this.bindWrite(true);
-            GlStateManager._clearColor(this.clearChannels[0], this.clearChannels[1], this.clearChannels[2], this.clearChannels[3]);
-            int mask = 16384;
-            if (this.useDepth) {
-                GlStateManager._clearDepth(1.0);
-                mask |= 256;
-            }
-            GlStateManager._clear(mask, onMac);
-            this.unbindWrite();
-        } finally {
-            GlStateManager._viewport(prevViewport[0], prevViewport[1], prevViewport[2], prevViewport[3]);
+        this.bindWrite(true);
+        GlStateManager._clearColor(this.clearChannels[0], this.clearChannels[1], this.clearChannels[2], this.clearChannels[3]);
+        int mask = 16384;
+        if (this.useDepth) {
+            GlStateManager._clearDepth(1.0);
+            mask |= 256;
         }
+        GlStateManager._clear(mask, onMac);
+        this.unbindWrite();
     }
+
     @Override
     public int getColorTextureId() {
         return this.colorTextureId;
     }
+
     @Override
     public int getDepthTextureId() {
         return this.depthBufferId;

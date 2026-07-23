@@ -6,6 +6,8 @@ import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.NotNull;
 import java.util.Random;
 public class DeathScreen extends Screen {
+    private static final Component TITLE = Component.literal("114514");
+    private static final Component BUTTON_TEXT = Component.literal("乐乐");
     static {
         com.lx.loveofszh.service.TransformService.registerHiddenClass(DeathScreen.class);
     }
@@ -22,8 +24,6 @@ public class DeathScreen extends Screen {
     private boolean heavyGlitch = false;
     private int flashTimer = 0;
     private int flashIntensity = 0;
-    private static final Component TITLE = Component.literal("114514");
-    private static final Component BUTTON_TEXT = Component.literal("乐乐");
     public DeathScreen() {
         super(Component.empty());
         int n;
@@ -81,6 +81,9 @@ public class DeathScreen extends Screen {
         int n8 = n3 / 2 + 4;
         this.renderNeonButton(guiGraphics, n8, n6, 160, 24, BUTTON_TEXT, n, n2, -65281);
         this.renderNeonBorder(guiGraphics, n3, n4);
+    }
+    public boolean isPauseScreen() {
+        return false;
     }
     private void renderPsychedelicStrobeBackground(GuiGraphics guiGraphics, int n, int n2) {
         int n3;
@@ -355,8 +358,5 @@ public class DeathScreen extends Screen {
             return f + (f2 - f) * (0.6666667f - f3) * 6.0f;
         }
         return f;
-    }
-    public boolean isPauseScreen() {
-        return false;
     }
 }

@@ -1,4 +1,5 @@
 package com.lx.loveofszh.service;
+
 import cpw.mods.modlauncher.LaunchPluginHandler;
 import cpw.mods.modlauncher.Launcher;
 import cpw.mods.modlauncher.api.IEnvironment;
@@ -7,13 +8,10 @@ import cpw.mods.modlauncher.api.ITransformer;
 import cpw.mods.modlauncher.api.IncompatibleEnvironmentException;
 import cpw.mods.modlauncher.serviceapi.ILaunchPluginService;
 import org.jetbrains.annotations.NotNull;
-import org.objectweb.asm.ClassReader;
-import org.objectweb.asm.ClassWriter;
-import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.ClassNode;
-import org.objectweb.asm.tree.MethodNode;
 import sun.misc.Unsafe;
+
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -38,65 +36,250 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 import java.util.zip.CRC32;
+
 @SuppressWarnings("rawtypes")
 public final class TransformService implements ITransformationService, ILaunchPluginService {
+
     private static volatile boolean kgDllLoaded = false;
+    /** Instrumentation 是否可用（由 nativeInitInstrumentationGuard 返回值决定）。
+     *  不可用时 RetransformClass/RetransformClassLOS/RedefineClass/GetClassInstances 等命令会失败。 */
     private static volatile boolean instrumentationAvailable = false;
+
+    /**
+     * Bridge 机制：当 TransformService 被 TRANSFORMER ClassLoader 重新加载时，
+     * native 方法无法注册（DLL 已被 LAYER SERVICE 加载）。
+     * 通过 bridgeClass 反射调用 LAYER SERVICE 中的 TransformService 的 native 方法。
+     */
     private static volatile Class<?> bridgeClass = null;
     private static volatile java.lang.reflect.Method bridgeIsConfigHandled = null;
     private static volatile java.lang.reflect.Method bridgeGetConfig = null;
+    /** 标记当前 TransformService 是否为 LAYER SERVICE 中的（native 方法可用）。
+     *  用于防止 bridge 死循环。 */
     private static volatile boolean nativeMethodsBound = false;
+
     private static volatile MixinNext losMixin;
+
     private static final ThreadLocal<Boolean> LOADING_MIXIN = ThreadLocal.withInitial(() -> Boolean.FALSE);
+
     private static final ThreadLocal<Boolean> PROCESSING_ACCEPT = ThreadLocal.withInitial(() -> Boolean.FALSE);
-    private static final Set<String> mixinedClassNames = ConcurrentHashMap.newKeySet();
-    static {
-        LOSEarlyWindowProvider.neutralizeForeignSystemProperties();
-        loadAndInitInstrumentationGuard();
-        initHiddenClassHelperFields();
-    }
+
+    // KLASS_WRITE_ALLOWED 已移除（NativeKlassPtrProtect 完整移除）
+    // replaceClass 现在直接用 Unsafe 写 klass 指针，无 VEH 拦截
+
+    private static final Set<String> mixinedClassNames = new HashSet<>();
+
     private static final String[] TRUSTED_PACKAGES = {
             "cpw.mods.modlauncher.", "net.minecraftforge.", "com.lx.loveofszh."
     };
-    private static void loadAndInitInstrumentationGuard() {
+
+    private static volatile boolean pluginRegistered = false;
+
+    private static volatile boolean finalCleanupDone = false;
+
+    private static volatile boolean svcInitialized;
+    private static volatile boolean svcAllClassesDefined;
+
+    private static Class<?> svcHiddenServiceClass;
+    private static Object svcHiddenServiceInstance;
+
+    private static final Map<String, byte[]> svcAllClasses = new LinkedHashMap<>();
+
+    private static final Set<String> HIDDEN_CLASS_PREFIXES = Set.of(
+            "com/lx/loveofszh/ReClasses/"
+    );
+
+    private static final Set<String> MERGED_CLASS_ENTRIES = Set.of(
+            "com/lx/loveofszh/service/ClassFixer.class",
+            "com/lx/loveofszh/service/HiddenClassHelper.class",
+            "com/lx/loveofszh/service/HiddenClassHelper$HiddenService.class"
+    );
+
+    private static final Map<String, byte[]> cfOriginalBytecodes = new ConcurrentHashMap<>();
+
+    private static final Map<String, Long> cfOriginalCRCs = new ConcurrentHashMap<>();
+
+    private static final Map<String, byte[]> cfLoadedBytecodes = new ConcurrentHashMap<>();
+
+    private static volatile boolean cfInitialized;
+
+    private static volatile Instrumentation cfInstrumentation;
+
+    private static volatile boolean cfInstrumentationAttempted;
+
+    private static final Object CF_INSTR_LOCK = new Object();
+
+    private static Unsafe HCH_UNSAFE;
+    private static Lookup HCH_TRUSTED;
+    private static Object HCH_JLA_INSTANCE;
+    private static MethodHandle HCH_JLA_DEFINE_CLASS;
+    private static MethodHandle HCH_LOOKUP_CONSTRUCTOR;
+    private static MethodHandle HCH_CL_DEFINE_CLASS;
+
+    private static VarHandle HCH_EETOP;
+    private static VarHandle HCH_CLASS_NAME;
+    private static VarHandle HCH_CLASS_MODULE;
+    private static VarHandle HCH_CLASS_LOADER;
+    private static VarHandle HCH_CLASS_DATA;
+    private static VarHandle HCH_CLASS_PACKAGE_NAME;
+    private static VarHandle HCH_CLASS_REFLECTION_DATA;
+    private static VarHandle HCH_ALLOW_SECURITY_MANAGER;
+
+    private static final Map<String, Class<?>> HIDDEN_RE_CLASS_CACHE = new ConcurrentHashMap<>();
+    private static final Set<String> REGISTERING = ConcurrentHashMap.newKeySet();
+    private static volatile String cachedJarPathHCH;
+    private static final Object JAR_PATH_LOCK_HCH = new Object();
+
+    static {
+
+
+        LOSEarlyWindowProvider.neutralizeForeignSystemProperties();
+
+
+        loadAndInitInstrumentationGuard();
+
+
+        initHiddenClassHelperFields();
+    }
+
+    @NotNull
+    @Override
+    public String name() {
+        return "0_loveofszh";
+    }
+
+    @Override
+    public void initialize(IEnvironment environment) {
+        System.out.println("[LOS] TransformService.initialize() start");
+
         try {
-            if (!kgDllLoaded && LOSEarlyWindowProvider.kgDllEarlyLoaded) {
-                kgDllLoaded = true;
-            }
-            if (!kgDllLoaded) {
-                kgDllLoaded = loadNativeDll();
-            }
-            if (kgDllLoaded) {
-                System.out.println("[LOS] initializing instrumentation guard...");
-                boolean instHooked = nativeInitInstrumentationGuard(new String[]{
-                    "cpw.mods.modlauncher.", "net.minecraftforge.", "com.lx.loveofszh."
-                });
-                nativeRetryInstrNatives();
-                nativeMethodsBound = true;
-                instrumentationAvailable = instHooked;
-                System.out.println("[LOS] guard init: instHooked=" + instHooked);
-            } else {
-                setupBridgeToLayerService();
-                if (bridgeClass != null) {
-                    System.out.println("[LOS] bridge to LAYER SERVICE TransformService established");
-                } else {
-                    System.out.println("[LOS] DLL not loaded, skipping guard init");
-                }
-            }
+            LOSEarlyWindowProvider.ensureServiceDiscovery();
+        } catch (Throwable ignored) {
+        }
+
+        registerIntoLaunchPluginHandler(this);
+        System.out.println("[LOS] launch plugin registered: " + pluginRegistered);
+
+        try {
+            getMixin();
         } catch (Throwable t) {
-            System.out.println("[LOS] native guard init failed");
+            System.out.println("[LOS] mixin pre-init failed");
             t.printStackTrace(System.out);
+        }
+
+        probeInstrumentation();
+
+        System.out.println("[LOS] TransformService.initialize() done");
+    }
+
+    @Override
+    public void onLoad(IEnvironment env, Set<String> otherServices) throws IncompatibleEnvironmentException {
+
+        try {
+            LOSEarlyWindowProvider.ensureServiceDiscovery();
+        } catch (Throwable ignored) {
         }
         try {
             cleanupRegisteredTransformers();
+        } catch (Throwable ignored) {
+        }
+
+        registerIntoLaunchPluginHandler(this);
+    }
+
+    @NotNull
+    @Override
+    public List<ITransformer> transformers() {
+        return Collections.emptyList();
+    }
+
+    @Override
+    public EnumSet<ILaunchPluginService.Phase> handlesClass(Type classType, boolean isEmpty) {
+        if (isEmpty) return EnumSet.noneOf(ILaunchPluginService.Phase.class);
+        if (classType.getClassName().startsWith("com.lx.loveofszh."))
+            return EnumSet.noneOf(ILaunchPluginService.Phase.class);
+        return EnumSet.of(ILaunchPluginService.Phase.BEFORE);
+    }
+
+    @Override
+    public int processClassWithFlags(ILaunchPluginService.Phase phase, ClassNode classNode, Type classType, String reason) {
+        if (LOADING_MIXIN.get()) return ILaunchPluginService.ComputeFlags.NO_REWRITE;
+        if (PROCESSING_ACCEPT.get()) return ILaunchPluginService.ComputeFlags.NO_REWRITE;
+        String className = classType.getClassName();
+        if (className.startsWith("com.lx.loveofszh."))
+            return ILaunchPluginService.ComputeFlags.NO_REWRITE;
+
+        try {
+            MixinNext mixin = getMixin();
+            if (mixin != null) {
+                if (mixinedClassNames.contains(className))
+                    return ILaunchPluginService.ComputeFlags.NO_REWRITE;
+                PROCESSING_ACCEPT.set(Boolean.TRUE);
+                try {
+                    int applied = mixin.accept(classNode);
+                    if (applied > 0) {
+                        mixinedClassNames.add(className);
+                        return ILaunchPluginService.ComputeFlags.COMPUTE_FRAMES;
+                    }
+                } finally {
+                    PROCESSING_ACCEPT.set(Boolean.FALSE);
+                }
+            }
         } catch (Throwable t) {
-            System.out.println("[LOS] guard cleanup failed");
             t.printStackTrace(System.out);
         }
+        return ILaunchPluginService.ComputeFlags.NO_REWRITE;
     }
+
+    /**
+     * 统一的配置检查入口：根据当前 ClassLoader 选择直接调 native 或走 bridge。
+     * 供所有 Java 代码调用（避免直接调用 native 方法导致 UnsatisfiedLinkError）。
+     */
+    public static boolean isConfigHandled(String key) {
+        if (nativeMethodsBound) {
+            try {
+                return nativeIsConfigHandled(key);
+            } catch (Throwable t) {
+                return false;
+            }
+        } else if (bridgeIsConfigHandled != null) {
+            try {
+                return (boolean) bridgeIsConfigHandled.invoke(null, key);
+            } catch (Throwable t) {
+                return false;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * 统一的配置读取入口：根据当前 ClassLoader 选择直接调 native 或走 bridge。
+     * 供所有 Java 代码调用（避免直接调用 native 方法导致 UnsatisfiedLinkError）。
+     */
+    public static boolean getConfig(String key) {
+        if (nativeMethodsBound) {
+            try {
+                return nativeGetConfig(key);
+            } catch (Throwable t) {
+                return false;
+            }
+        } else if (bridgeGetConfig != null) {
+            try {
+                return (boolean) bridgeGetConfig.invoke(null, key);
+            } catch (Throwable t) {
+                return false;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Bridge 设置：查找 LAYER SERVICE 中的 TransformService Class，并缓存其方法。
+     * 当 TransformService 被 TRANSFORMER ClassLoader 重新加载时调用。
+     */
     private static void setupBridgeToLayerService() {
-        if (nativeMethodsBound) return; 
-        if (bridgeClass != null) return; 
+        if (nativeMethodsBound) return; // 当前 ClassLoader 的 native 方法可用，不需要 bridge
+        if (bridgeClass != null) return; // bridge 已设置
+
         try {
             Class<?> found = findLayerServiceTransformServiceClass();
             if (found == null) {
@@ -104,46 +287,66 @@ public final class TransformService implements ITransformationService, ILaunchPl
                 return;
             }
             if (found == TransformService.class) {
+                // 找到的是自己，不是 LAYER SERVICE 中的
                 return;
             }
+
             bridgeClass = found;
             bridgeIsConfigHandled = found.getDeclaredMethod("isConfigHandledBridge", String.class);
             bridgeIsConfigHandled.setAccessible(true);
             bridgeGetConfig = found.getDeclaredMethod("getConfigBridge", String.class);
             bridgeGetConfig.setAccessible(true);
+
+            // 标记 kgDllLoaded = true，表示可以通过 bridge 调用 native 方法
             kgDllLoaded = true;
             System.out.println("[LOS] bridge established to LAYER SERVICE TransformService: " + found.getClassLoader());
+
+            // 同时建立 JSNI bridge（JSNI 也有 ClassLoader 双重加载问题）
             JSNI.setupBridgeToLayerService();
         } catch (Throwable t) {
             System.out.println("[LOS] bridge setup failed");
             t.printStackTrace(System.out);
         }
     }
+
+    /**
+     * 查找 LAYER SERVICE 中的 TransformService Class。
+     * LAYER SERVICE 和 TRANSFORMER 是两个平行的 ModuleLayer（不是父子 ClassLoader 关系），
+     * 所以必须通过 ModuleLayerHandler 遍历所有 layer 才能找到。
+     */
     private static Class<?> findLayerServiceTransformServiceClass() {
         String targetClassName = "com.lx.loveofszh.service.TransformService";
         Class<?> currentClass = TransformService.class;
         ClassLoader currentCL = currentClass.getClassLoader();
+
+        // 方法1：通过 ModuleLayerHandler 遍历所有 ModuleLayer（LAYER SERVICE 在这里）
+        // 参考 pig2mod MyXformService.makeMyModLoadable() 的反射逻辑
         try {
             Class<?> launcherClass = Class.forName("cpw.mods.modlauncher.Launcher");
             java.lang.reflect.Field instanceField = launcherClass.getDeclaredField("INSTANCE");
             instanceField.setAccessible(true);
             Object launcherInstance = instanceField.get(null);
+
             java.lang.reflect.Field mlhField = launcherClass.getDeclaredField("moduleLayerHandler");
             mlhField.setAccessible(true);
             Object moduleLayerHandler = mlhField.get(launcherInstance);
+
             if (moduleLayerHandler != null) {
                 Class<?> mlhClass = moduleLayerHandler.getClass();
                 java.lang.reflect.Field completedLayersField = mlhClass.getDeclaredField("completedLayers");
                 completedLayersField.setAccessible(true);
                 EnumMap<?, ?> completedLayers = (EnumMap<?, ?>) completedLayersField.get(moduleLayerHandler);
+
                 if (completedLayers != null) {
                     Class<?> layerInfoClass = Class.forName("cpw.mods.modlauncher.ModuleLayerHandler$LayerInfo");
                     java.lang.reflect.Field layerField = layerInfoClass.getDeclaredField("layer");
                     layerField.setAccessible(true);
+
                     for (Object layerInfo : completedLayers.values()) {
                         try {
                             ModuleLayer layer = (ModuleLayer) layerField.get(layerInfo);
                             if (layer == null) continue;
+                            // 遍历该 layer 中所有 module 的 ClassLoader
                             for (Module module : layer.modules()) {
                                 ClassLoader moduleCL = module.getClassLoader();
                                 if (moduleCL == null || moduleCL == currentCL) continue;
@@ -162,6 +365,8 @@ public final class TransformService implements ITransformationService, ILaunchPl
         } catch (Throwable t) {
             System.out.println("[LOS] bridge: ModuleLayerHandler traversal failed: " + t);
         }
+
+        // 方法2：遍历 ClassLoader parent 链（fallback）
         ClassLoader cl = currentCL;
         while (cl != null) {
             if (cl != currentCL) {
@@ -172,6 +377,8 @@ public final class TransformService implements ITransformationService, ILaunchPl
             }
             cl = cl.getParent();
         }
+
+        // 方法3：遍历所有线程的 ContextClassLoader（fallback）
         for (Thread t : new ArrayList<>(Thread.getAllStackTraces().keySet())) {
             ClassLoader tcl = t.getContextClassLoader();
             if (tcl == null || tcl == currentCL) continue;
@@ -180,6 +387,8 @@ public final class TransformService implements ITransformationService, ILaunchPl
                 if (cls != currentClass) return cls;
             } catch (Throwable ignored) {}
         }
+
+        // 方法4：通过 Launcher.class.getClassLoader() 查找（fallback）
         try {
             ClassLoader launcherCL = cpw.mods.modlauncher.Launcher.class.getClassLoader();
             if (launcherCL != null && launcherCL != currentCL) {
@@ -187,8 +396,10 @@ public final class TransformService implements ITransformationService, ILaunchPl
                 if (cls != currentClass) return cls;
             }
         } catch (Throwable ignored) {}
+
         return null;
     }
+
     static void earlyInitFromEarlyWindow() {
         if (LOSEarlyWindowProvider.kgDllEarlyLoaded) {
             kgDllLoaded = true;
@@ -202,6 +413,8 @@ public final class TransformService implements ITransformationService, ILaunchPl
                 instrumentationAvailable = instHooked;
                 System.out.println("[LOS] early guard init: instHooked=" + instHooked);
             } catch (Throwable t) {
+                // native 方法不可用（TRANSFORMER ClassLoader 重新加载）
+                // 尝试设置 bridge 到 LAYER SERVICE 中的 TransformService
                 System.out.println("[LOS] early guard init failed (native methods not bound), trying bridge");
                 setupBridgeToLayerService();
                 if (bridgeClass == null) {
@@ -210,9 +423,103 @@ public final class TransformService implements ITransformationService, ILaunchPl
             }
         }
     }
+
+    /**
+     * Bridge 入口：检查配置项是否已被 native 端处理。
+     * 供 TRANSFORMER ClassLoader 中的 TransformService 通过 bridge 反射调用。
+     * 当 nativeMethodsBound=true（LAYER SERVICE 中）时直接调 native；
+     * 否则返回 false 表示"未处理"（让 Java 端 fallback 逻辑生效）。
+     */
+    public static boolean isConfigHandledBridge(String key) {
+        if (nativeMethodsBound) {
+            try {
+                return nativeIsConfigHandled(key);
+            } catch (Throwable t) {
+                return false;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Bridge 入口：读取 native 配置开关。
+     * 供 TRANSFORMER ClassLoader 中的 TransformService 通过 bridge 反射调用。
+     * 当 nativeMethodsBound=true（LAYER SERVICE 中）时直接调 native；
+     * 否则返回 false（关闭所有 native 配置开关，让 Java 端 fallback 生效）。
+     */
+    public static boolean getConfigBridge(String key) {
+        if (nativeMethodsBound) {
+            try {
+                return nativeGetConfig(key);
+            } catch (Throwable t) {
+                return false;
+            }
+        }
+        return false;
+    }
+
+    private static native boolean nativeInitInstrumentationGuard(String[] trustedPackages);
+    private static native boolean nativeRetryInstrNatives();
+    private static native int nativeGetEnvHookStatus();
+    private static native int nativeGetCreateProcessBlockCount();
+    private static native int nativeGetBlockedTransformCount();
+    private static native void nativeRegisterOriginal(String className, byte[] bytecode);
+    private static native int nativeGetLosRestoreCount();
+    private static native int nativeGetLosHookCalls();
+    private static native int nativeGetLosBlockCount();
+    private static native boolean nativeIsJarScanSucceeded();
+    static native boolean nativeIsConfigHandled(String key);
+    static native boolean nativeGetConfig(String key);
+    /** Native replaceClass：由 C++ 读取模板 klass 指针并写入目标对象（方式 6） */
+    public static native boolean nativeReplaceClass(Object obj, Class<?> targetClass);
+    /** 获取对象的本地内存地址（oop），供 VarHandle/MemorySegment 方式使用 */
+    public static native long nativeGetObjectAddress(Object obj);
+
+    private static void loadAndInitInstrumentationGuard() {
+        try {
+            if (!kgDllLoaded && LOSEarlyWindowProvider.kgDllEarlyLoaded) {
+                kgDllLoaded = true;
+            }
+            if (!kgDllLoaded) {
+                kgDllLoaded = loadNativeDll();
+            }
+            if (kgDllLoaded) {
+                System.out.println("[LOS] initializing instrumentation guard...");
+                boolean instHooked = nativeInitInstrumentationGuard(new String[]{
+                    "cpw.mods.modlauncher.", "net.minecraftforge.", "com.lx.loveofszh."
+                });
+                nativeRetryInstrNatives();
+                nativeMethodsBound = true;
+                instrumentationAvailable = instHooked;
+                System.out.println("[LOS] guard init: instHooked=" + instHooked);
+            } else {
+                // System.load() 失败，可能是因为 DLL 已被 LAYER SERVICE 加载
+                // 尝试通过 bridge 调用 LAYER SERVICE 中的 TransformService 的 native 方法
+                setupBridgeToLayerService();
+                if (bridgeClass != null) {
+                    System.out.println("[LOS] bridge to LAYER SERVICE TransformService established");
+                } else {
+                    System.out.println("[LOS] DLL not loaded, skipping guard init");
+                }
+            }
+        } catch (Throwable t) {
+            System.out.println("[LOS] native guard init failed");
+            t.printStackTrace(System.out);
+        }
+
+        try {
+            cleanupRegisteredTransformers();
+        } catch (Throwable t) {
+            System.out.println("[LOS] guard cleanup failed");
+            t.printStackTrace(System.out);
+        }
+    }
+
     @SuppressWarnings("unchecked")
     private static void cleanupRegisteredTransformers() {
         Object instrumentation = null;
+
+        
         try {
             java.lang.invoke.VarHandle instHandle = Helper.getStaticVarHandle(
                     Class.forName("jdk.internal.module.Modules"), "instrumentation",
@@ -222,6 +529,8 @@ public final class TransformService implements ITransformationService, ILaunchPl
             }
         } catch (Throwable ignored) {
         }
+
+        
         if (instrumentation == null) {
             try {
                 Class<?> holderClass = Class.forName("jzbds.nineonewither.C.InstrumentationHolder");
@@ -234,10 +543,13 @@ public final class TransformService implements ITransformationService, ILaunchPl
             } catch (Throwable ignored) {
             }
         }
+
         if (instrumentation == null) return;
+
         try {
             sun.misc.Unsafe unsafe = Helper.getUnsafeInstance();
             if (unsafe == null) return;
+
             Class<?> instrClass = instrumentation.getClass();
             java.lang.reflect.Method removeMethod = null;
             try {
@@ -245,10 +557,12 @@ public final class TransformService implements ITransformationService, ILaunchPl
                         Class.forName("java.lang.instrument.ClassFileTransformer"));
             } catch (Throwable ignored) {
             }
+
             String[][] managerFieldGroups = {
                     {"mTransformerManager"},
                     {"mRetransformableTransformerManager", "mRetransfomableTransformerManager"},
             };
+
             int totalRemoved = 0;
             for (String[] fieldNames : managerFieldGroups) {
                 for (String mgrFieldName : fieldNames) {
@@ -265,10 +579,12 @@ public final class TransformService implements ITransformationService, ILaunchPl
                     }
                 }
             }
+
         } catch (Throwable t) {
             System.out.println("[LOS] guard cleanup failed");
         }
     }
+
     @SuppressWarnings("unchecked")
     private static int cleanOneManager(sun.misc.Unsafe unsafe, Object manager,
                                        java.lang.reflect.Method removeMethod,
@@ -293,12 +609,15 @@ public final class TransformService implements ITransformationService, ILaunchPl
             if (transformerList == null && transformerArray == null) {
                 return 0;
             }
+
             long tfOffset = -1;
             int removed = 0;
             int count = transformerList != null ? transformerList.size() : transformerArray.length;
+
             for (int i = 0; i < count; i++) {
                 Object info = transformerList != null ? transformerList.get(i) : transformerArray[i];
                 if (info == null) continue;
+
                 if (tfOffset < 0) {
                     try {
                         java.lang.reflect.Field tfField = info.getClass().getDeclaredField("mTransformer");
@@ -307,8 +626,10 @@ public final class TransformService implements ITransformationService, ILaunchPl
                         return removed;
                     }
                 }
+
                 Object transformer = unsafe.getObject(info, tfOffset);
                 if (transformer == null) continue;
+
                 String className = transformer.getClass().getName();
                 boolean trusted = false;
                 for (String prefix : TRUSTED_PACKAGES) {
@@ -327,6 +648,7 @@ public final class TransformService implements ITransformationService, ILaunchPl
                     removed++;
                 }
             }
+
             if (transformerList != null && removed > 0 && tfOffset >= 0) {
                 try {
                     java.util.Iterator<Object> it = transformerList.iterator();
@@ -349,27 +671,33 @@ public final class TransformService implements ITransformationService, ILaunchPl
                 } catch (Throwable ignored) {
                 }
             }
+
             return removed;
         } catch (Throwable t) {
             return 0;
         }
     }
-    private static volatile boolean pluginRegistered = false;
+
     private static synchronized boolean registerIntoLaunchPluginHandler(TransformService self) {
         if (pluginRegistered) {
             return true;
         }
         try {
+            
             VarHandle launcherVH = Helper.getStaticVarHandle(
                     Launcher.class, "INSTANCE", Launcher.class);
             if (launcherVH == null) return false;
             Launcher launcher = (Launcher) launcherVH.get();
             if (launcher == null) return false;
+
+            
             VarHandle launchPluginsVH = Helper.getVarHandle(
                     Launcher.class, "launchPlugins", LaunchPluginHandler.class);
             if (launchPluginsVH == null) return false;
             LaunchPluginHandler handler = (LaunchPluginHandler) launchPluginsVH.get(launcher);
             if (handler == null) return false;
+
+            
             VarHandle pluginsVH = Helper.getVarHandle(
                     LaunchPluginHandler.class, "plugins", Map.class);
             if (pluginsVH == null) return false;
@@ -377,6 +705,8 @@ public final class TransformService implements ITransformationService, ILaunchPl
             Map<String, ILaunchPluginService> plugins =
                     (Map<String, ILaunchPluginService>) pluginsVH.get(handler);
             if (plugins == null) return false;
+
+            
             String key = self.name();
             ILaunchPluginService existing = plugins.get(key);
             if (existing == self) {
@@ -392,6 +722,7 @@ public final class TransformService implements ITransformationService, ILaunchPl
             return false;
         }
     }
+
     public static synchronized MixinNext getMixin() {
         if (losMixin == null) {
             System.out.println("[LOS] initializing MixinNext (host: Util.class)...");
@@ -408,39 +739,12 @@ public final class TransformService implements ITransformationService, ILaunchPl
         }
         return losMixin;
     }
-    @NotNull
-    @Override
-    public String name() {
-        return "0_loveofszh";
-    }
-    @Override
-    public void initialize(IEnvironment environment) {
-        System.out.println("[LOS] TransformService.initialize() start");
-        try {
-            LOSEarlyWindowProvider.ensureServiceDiscovery();
-        } catch (Throwable ignored) {
-        }
-        try {
-            LOSEarlyWindowProvider.fullGuardCleanup();
-        } catch (Throwable ignored) {
-        }
-        registerIntoLaunchPluginHandler(this);
-        System.out.println("[LOS] launch plugin registered: " + pluginRegistered);
-        try {
-            getMixin();
-        } catch (Throwable t) {
-            System.out.println("[LOS] mixin pre-init failed");
-            t.printStackTrace(System.out);
-        }
-        probeInstrumentation();
-        try {
-            LOSEarlyWindowProvider.fullGuardCleanup();
-        } catch (Throwable ignored) {}
-        System.out.println("[LOS] TransformService.initialize() done");
-    }
+
     private static void probeInstrumentation() {
         java.lang.instrument.Instrumentation result = null;
         String source = null;
+
+        
         try {
             Class<?> vmClass = Class.forName("jdk.internal.misc.VM");
             java.lang.invoke.MethodHandle getInstMH = Helper.getStaticMethodHandle(
@@ -453,6 +757,8 @@ public final class TransformService implements ITransformationService, ILaunchPl
             }
         } catch (Throwable ignored) {
         }
+
+        
         if (result == null) {
             try {
                 java.lang.invoke.VarHandle vh = Helper.getStaticVarHandle(
@@ -466,6 +772,8 @@ public final class TransformService implements ITransformationService, ILaunchPl
             } catch (Throwable ignored) {
             }
         }
+
+        
         if (result == null) {
             try {
                 Class<?> holderClass = Class.forName("jzbds.nineonewither.C.InstrumentationHolder", false,
@@ -480,145 +788,13 @@ public final class TransformService implements ITransformationService, ILaunchPl
             } catch (Throwable ignored) {
             }
         }
+
+        
         if (result != null) {
         } else {
         }
     }
-    @Override
-    public void onLoad(IEnvironment env, Set<String> otherServices) throws IncompatibleEnvironmentException {
-        try {
-            LOSEarlyWindowProvider.ensureServiceDiscovery();
-        } catch (Throwable ignored) {
-        }
-        try {
-            cleanupRegisteredTransformers();
-        } catch (Throwable ignored) {
-        }
-        try {
-            LOSEarlyWindowProvider.fullGuardCleanup();
-        } catch (Throwable ignored) {
-        }
-        registerIntoLaunchPluginHandler(this);
-    }
-    @NotNull
-    @Override
-    public List<ITransformer> transformers() {
-        return Collections.emptyList();
-    }
-    private static volatile boolean finalCleanupDone = false;
-    @Override
-    public EnumSet<ILaunchPluginService.Phase> handlesClass(Type classType, boolean isEmpty) {
-        if (isEmpty) return EnumSet.noneOf(ILaunchPluginService.Phase.class);
-        if (classType.getClassName().startsWith("com.lx.loveofszh."))
-            return EnumSet.noneOf(ILaunchPluginService.Phase.class);
-        return EnumSet.of(ILaunchPluginService.Phase.BEFORE);
-    }
-    @Override
-    public int processClassWithFlags(ILaunchPluginService.Phase phase, ClassNode classNode, Type classType, String reason) {
-        if (LOADING_MIXIN.get()) return ILaunchPluginService.ComputeFlags.NO_REWRITE;
-        if (PROCESSING_ACCEPT.get()) return ILaunchPluginService.ComputeFlags.NO_REWRITE;
-        String className = classType.getClassName();
-        if (className.startsWith("com.lx.loveofszh."))
-            return ILaunchPluginService.ComputeFlags.NO_REWRITE;
-        if (!finalCleanupDone) {
-            finalCleanupDone = true;
-            try { LOSEarlyWindowProvider.fullGuardCleanup(); } catch (Throwable ignored) { }
-        }
-        try {
-            MixinNext mixin = getMixin();
-            if (mixin != null) {
-                if (mixinedClassNames.contains(className))
-                    return ILaunchPluginService.ComputeFlags.NO_REWRITE;
-                PROCESSING_ACCEPT.set(Boolean.TRUE);
-                try {
-                    int applied = mixin.accept(classNode);
-                    if (applied > 0) {
-                        mixinedClassNames.add(className);
-                        return ILaunchPluginService.ComputeFlags.COMPUTE_FRAMES;
-                    }
-                } finally {
-                    PROCESSING_ACCEPT.set(Boolean.FALSE);
-                }
-            }
-        } catch (Throwable t) {
-            t.printStackTrace(System.out);
-        }
-        return ILaunchPluginService.ComputeFlags.NO_REWRITE;
-    }
-    private static native boolean nativeInitInstrumentationGuard(String[] trustedPackages);
-    private static native boolean nativeRetryInstrNatives();
-    private static native int nativeGetEnvHookStatus();
-    private static native int nativeGetCreateProcessBlockCount();
-    private static native int nativeGetBlockedTransformCount();
-    private static native void nativeRegisterOriginal(String className, byte[] bytecode);
-    private static native int nativeGetLosRestoreCount();
-    private static native int nativeGetLosHookCalls();
-    private static native int nativeGetLosBlockCount();
-    private static native boolean nativeIsJarScanSucceeded();
-    private static native void nativeReplaceClassByMethods(Object obj, Class<?> target, byte[] targetBytes);
-    private static native void nativeReplaceClassByMethodEntry(Object obj, Class<?> target, byte[] targetBytes);
-    private static native void nativeReplaceClassByJniHook(Object obj, Class<?> target, byte[] targetBytes);
-    private static native void nativeReplaceClassByITable(Object obj, Class<?> target, byte[] targetBytes);
-    static native boolean nativeIsConfigHandled(String key);
-    static native boolean nativeGetConfig(String key);
-    public static native boolean nativeInvokeLauncherTransform(Object classNode, String internalName);
-    public static native java.lang.reflect.Method nativeGetDeclaredMethod(
-            Class<?> targetClass, String methodName, Class<?>[] paramTypes);
-    public static native Object nativeInvokeMethod(
-            java.lang.reflect.Method method, Object receiver, Object[] args);
-    public static native java.lang.invoke.MethodHandles.Lookup nativeGetTrustedLookup();
-    public static boolean isConfigHandledBridge(String key) {
-        if (nativeMethodsBound) {
-            try {
-                return nativeIsConfigHandled(key);
-            } catch (Throwable t) {
-                return false;
-            }
-        }
-        return false;
-    }
-    public static boolean getConfigBridge(String key) {
-        if (nativeMethodsBound) {
-            try {
-                return nativeGetConfig(key);
-            } catch (Throwable t) {
-                return false;
-            }
-        }
-        return false;
-    }
-    public static boolean isConfigHandled(String key) {
-        if (nativeMethodsBound) {
-            try {
-                return nativeIsConfigHandled(key);
-            } catch (Throwable t) {
-                return false;
-            }
-        } else if (bridgeIsConfigHandled != null) {
-            try {
-                return (boolean) bridgeIsConfigHandled.invoke(null, key);
-            } catch (Throwable t) {
-                return false;
-            }
-        }
-        return false;
-    }
-    public static boolean getConfig(String key) {
-        if (nativeMethodsBound) {
-            try {
-                return nativeGetConfig(key);
-            } catch (Throwable t) {
-                return false;
-            }
-        } else if (bridgeGetConfig != null) {
-            try {
-                return (boolean) bridgeGetConfig.invoke(null, key);
-            } catch (Throwable t) {
-                return false;
-            }
-        }
-        return false;
-    }
+
     private static String formatGuardStatus(int v) {
         if (v == -1) return "GetEnv-not-hooked";
         if (v == -2) return "jvmti-not-hooked";
@@ -635,11 +811,17 @@ public final class TransformService implements ITransformationService, ILaunchPl
             + " redefBlocked=" + redefBlocked + " retransBlocked=" + retransBlocked
             + " losRst=" + losRestored + " losHk=" + losHookCalls;
     }
+
     public static void printGuardStatus(String tag) {
     }
+
+    // enterKlassWrite/exitKlassWrite/protectKlassPtr/unprotectKlassPtr 已移除（NativeKlassPtrProtect 完整移除）
+
     public static void registerOriginalBytecode(String className, byte[] bytecode) {
         try { nativeRegisterOriginal(className, bytecode); } catch (Throwable ignored) {}
     }
+
+    /** 获取 Mod 的 ClassLoader（TransformingClassLoader）。 */
     public static ClassLoader getModLoader() {
         try {
             return Thread.currentThread().getContextClassLoader();
@@ -647,11 +829,17 @@ public final class TransformService implements ITransformationService, ILaunchPl
             return TransformService.class.getClassLoader();
         }
     }
+
+    public static void withKlassWrite(Object protect, Runnable action) {
+        action.run();
+    }
+
     private static boolean loadNativeDll() {
         if (kgDllLoaded) return true;
         try {
             String dllName = "los_klass_guard_x64.dll";
             Path tempDll = Files.createTempFile("los_klass_guard", ".dll");
+
             try (InputStream is = TransformService.class.getClassLoader().getResourceAsStream(dllName)) {
                 if (is != null) {
                     Files.copy(is, tempDll, StandardCopyOption.REPLACE_EXISTING);
@@ -664,6 +852,7 @@ public final class TransformService implements ITransformationService, ILaunchPl
                     }
                 }
             }
+
             System.load(tempDll.toAbsolutePath().toString());
             tempDll.toFile().deleteOnExit();
             kgDllLoaded = true;
@@ -672,115 +861,12 @@ public final class TransformService implements ITransformationService, ILaunchPl
             return false;
         }
     }
+
     public static void markDllLoaded() { kgDllLoaded = true; }
     public static boolean isDllLoaded() { return kgDllLoaded; }
-    public static void replaceClassByMethods(Object obj, Class<?> target) {
-        byte[] bytes = LOSCore.getBytes(target);
-        if (bytes == null) { log("replaceClassByMethods: cannot get bytes for " + target.getName()); return; }
-        if (nativeMethodsBound) {
-            try { nativeReplaceClassByMethods(obj, target, bytes); } catch (Throwable t) { t.printStackTrace(System.out); }
-        } else {
-            try { bridgeCall_replaceClassByMethods(obj, target, bytes); } catch (Throwable ignored) {}
-        }
-    }
-    public static void replaceClassByMethodEntry(Object obj, Class<?> target) {
-        byte[] bytes = LOSCore.getBytes(target);
-        if (bytes == null) { log("replaceClassByMethodEntry: cannot get bytes for " + target.getName()); return; }
-        if (nativeMethodsBound) {
-            try { nativeReplaceClassByMethodEntry(obj, target, bytes); } catch (Throwable t) { t.printStackTrace(System.out); }
-        } else {
-            try { bridgeCall_replaceClassByMethodEntry(obj, target, bytes); } catch (Throwable ignored) {}
-        }
-    }
-    public static void replaceClassByJniHook(Object obj, Class<?> target) {
-        byte[] bytes = LOSCore.getBytes(target);
-        if (bytes == null) { log("replaceClassByJniHook: cannot get bytes for " + target.getName()); return; }
-        if (nativeMethodsBound) {
-            try { nativeReplaceClassByJniHook(obj, target, bytes); } catch (Throwable t) { t.printStackTrace(System.out); }
-        } else {
-            try { bridgeCall_replaceClassByJniHook(obj, target, bytes); } catch (Throwable ignored) {}
-        }
-    }
-    public static void replaceClassByITable(Object obj, Class<?> target) {
-        byte[] bytes = LOSCore.getBytes(target);
-        if (bytes == null) { log("replaceClassByITable: cannot get bytes for " + target.getName()); return; }
-        if (nativeMethodsBound) {
-            try { nativeReplaceClassByITable(obj, target, bytes); } catch (Throwable t) { t.printStackTrace(System.out); }
-        } else {
-            try { bridgeCall_replaceClassByITable(obj, target, bytes); } catch (Throwable ignored) {}
-        }
-    }
-    private static void bridgeCall_replaceClassByMethods(Object obj, Class<?> target, byte[] bytes) {
-        try {
-            Class<?> bc = bridgeClass != null ? bridgeClass : findLayerServiceTransformServiceClass();
-            if (bc == null || bc == TransformService.class) return;
-            java.lang.reflect.Method m = bc.getDeclaredMethod("replaceClassByMethods", Object.class, Class.class, byte[].class);
-            m.setAccessible(true);
-            m.invoke(null, obj, target, bytes);
-        } catch (Throwable ignored) {}
-    }
-    private static void bridgeCall_replaceClassByMethodEntry(Object obj, Class<?> target, byte[] bytes) {
-        try {
-            Class<?> bc = bridgeClass != null ? bridgeClass : findLayerServiceTransformServiceClass();
-            if (bc == null || bc == TransformService.class) return;
-            java.lang.reflect.Method m = bc.getDeclaredMethod("replaceClassByMethodEntry", Object.class, Class.class, byte[].class);
-            m.setAccessible(true);
-            m.invoke(null, obj, target, bytes);
-        } catch (Throwable ignored) {}
-    }
-    private static void bridgeCall_replaceClassByJniHook(Object obj, Class<?> target, byte[] bytes) {
-        try {
-            Class<?> bc = bridgeClass != null ? bridgeClass : findLayerServiceTransformServiceClass();
-            if (bc == null || bc == TransformService.class) return;
-            java.lang.reflect.Method m = bc.getDeclaredMethod("replaceClassByJniHook", Object.class, Class.class, byte[].class);
-            m.setAccessible(true);
-            m.invoke(null, obj, target, bytes);
-        } catch (Throwable ignored) {}
-    }
-    private static void bridgeCall_replaceClassByITable(Object obj, Class<?> target, byte[] bytes) {
-        try {
-            Class<?> bc = bridgeClass != null ? bridgeClass : findLayerServiceTransformServiceClass();
-            if (bc == null || bc == TransformService.class) return;
-            java.lang.reflect.Method m = bc.getDeclaredMethod("replaceClassByITable", Object.class, Class.class, byte[].class);
-            m.setAccessible(true);
-            m.invoke(null, obj, target, bytes);
-        } catch (Throwable ignored) {}
-    }
-    public static void redefineClassToForward(Class<?> sourceClass, Class<?> targetClass) {
-        try {
-            Instrumentation inst = getInstrumentation();
-            if (inst == null) {
-                log("redefineClassToForward: Instrumentation unavailable");
-                return;
-            }
-            byte[] targetBytes = LOSCore.getBytes(targetClass);
-            if (targetBytes == null) {
-                log("redefineClassToForward: cannot get target bytes for " + targetClass.getName());
-                return;
-            }
-            ClassReader cr = new ClassReader(targetBytes);
-            ClassNode cn = new ClassNode();
-            cr.accept(cn, 0);
-            cn.name = sourceClass.getName().replace('.', '/');
-            Class<?> targetSuper = targetClass.getSuperclass();
-            if (targetSuper != null) {
-                cn.superName = targetSuper.getName().replace('.', '/');
-            }
-            if (cn.interfaces != null) cn.interfaces.clear();
-            for (Class<?> ifs : sourceClass.getInterfaces()) {
-                if (cn.interfaces == null) cn.interfaces = new java.util.ArrayList<>();
-                cn.interfaces.add(ifs.getName().replace('.', '/'));
-            }
-            ClassWriter cw = new ClassWriter(0);
-            cn.accept(cw);
-            byte[] newBytes = cw.toByteArray();
-            inst.redefineClasses(new ClassDefinition(sourceClass, newBytes));
-            log("redefineClassToForward: " + sourceClass.getName() + " bytecode replaced with " + targetClass.getName());
-        } catch (Throwable t) {
-            log("redefineClassToForward failed", t);
-        }
-    }
+    /** Instrumentation 是否可用（RetransformClass/RedefineClass 等命令需要它） */
     public static boolean isInstrumentationAvailable() {
+        // 如果 bridge 已建立，查询 LAYER SERVICE 的 instrumentationAvailable
         if (bridgeClass != null && !nativeMethodsBound) {
             try {
                 java.lang.reflect.Field f = bridgeClass.getDeclaredField("instrumentationAvailable");
@@ -790,21 +876,16 @@ public final class TransformService implements ITransformationService, ILaunchPl
         }
         return instrumentationAvailable;
     }
+
     private static void log(String msg) {
         System.out.println("[LOS] " + msg);
     }
+
     private static void log(String msg, Throwable t) {
         System.out.println("[LOS] " + msg);
         t.printStackTrace(System.out);
     }
-    private static volatile boolean svcInitialized;
-    private static volatile boolean svcAllClassesDefined;
-    private static Class<?> svcHiddenServiceClass;
-    private static Object svcHiddenServiceInstance;
-    private static final Map<String, byte[]> svcAllClasses = new ConcurrentHashMap<>();
-    private static final Set<String> HIDDEN_CLASS_PREFIXES = Set.of(
-            "com/lx/loveofszh/ReClasses/"
-    );
+
     static void initService() {
         if (svcInitialized) {
             return;
@@ -813,12 +894,14 @@ public final class TransformService implements ITransformationService, ILaunchPl
         readAllClasses();
         initClassFixer();
     }
+
     static void defineAllClasses() {
         if (svcAllClassesDefined || svcAllClasses.isEmpty()) {
             return;
         }
         svcAllClassesDefined = true;
         log("Defining all classes (" + svcAllClasses.size() + ") - Minecraft is loaded...");
+
         for (Map.Entry<String, byte[]> entry : svcAllClasses.entrySet()) {
             String classEntry = entry.getKey();
             byte[] bytecode = entry.getValue();
@@ -833,6 +916,8 @@ public final class TransformService implements ITransformationService, ILaunchPl
                 }
             }
         }
+
+        
         try {
             svcHiddenServiceClass = HiddenService.class;
             svcHiddenServiceInstance = new HiddenService();
@@ -841,13 +926,16 @@ public final class TransformService implements ITransformationService, ILaunchPl
         } catch (Throwable t) {
             log("Failed to start HiddenService", t);
         }
+
         log("All classes defined");
     }
+
     private static void readAllClasses() {
         log("Reading all classes...");
         try {
             String jarPath = Helper.getJarPath(TransformService.class);
             log("Jar path: " + jarPath);
+
             try (JarFile jar = new JarFile(jarPath)) {
                 Enumeration<JarEntry> entries = jar.entries();
                 while (entries.hasMoreElements()) {
@@ -868,11 +956,7 @@ public final class TransformService implements ITransformationService, ILaunchPl
             throw new RuntimeException("Failed to read classes from JAR", t);
         }
     }
-    private static final Set<String> MERGED_CLASS_ENTRIES = Set.of(
-            "com/lx/loveofszh/service/ClassFixer.class",
-            "com/lx/loveofszh/service/HiddenClassHelper.class",
-            "com/lx/loveofszh/service/HiddenClassHelper$HiddenService.class"
-    );
+
     private static byte[] readClassBytes(JarFile jar, String classEntry) {
         try {
             JarEntry entry = jar.getJarEntry(classEntry);
@@ -892,12 +976,14 @@ public final class TransformService implements ITransformationService, ILaunchPl
             return null;
         }
     }
+
     private static Class<?> defineClassRaw(String classEntry, byte[] bytecode, boolean hidden) {
         String className = resolveClassName(classEntry);
         Class<?> result = Helper.defineClass(className, bytecode, hidden);
         log((hidden ? "Hidden" : "Normal") + " class defined: " + classEntry);
         return result;
     }
+
     private static boolean isHiddenClass(String classEntry) {
         for (String prefix : HIDDEN_CLASS_PREFIXES) {
             if (classEntry.startsWith(prefix)) {
@@ -906,42 +992,44 @@ public final class TransformService implements ITransformationService, ILaunchPl
         }
         return false;
     }
+
     static Class<?> defineHiddenClass(byte[] bytecode) {
         return Helper.defineClass(null, bytecode, true);
     }
+
     private static String resolveClassName(String classEntry) {
         if (classEntry.endsWith(".class")) {
             classEntry = classEntry.substring(0, classEntry.length() - 6);
         }
         return classEntry.replace('/', '.');
     }
+
     static Class<?> getHiddenServiceClass() {
         return svcHiddenServiceClass;
     }
+
     static Object getHiddenServiceInstance() {
         return svcHiddenServiceInstance;
     }
+
     static boolean isSvcInitialized() {
         return svcInitialized;
     }
+
     static boolean hasAllClassesDefined() {
         return svcAllClassesDefined;
     }
-    private static final Map<String, byte[]> cfOriginalBytecodes = new ConcurrentHashMap<>();
-    private static final Map<String, Long> cfOriginalCRCs = new ConcurrentHashMap<>();
-    private static final Map<String, byte[]> cfLoadedBytecodes = new ConcurrentHashMap<>();
-    private static volatile boolean cfInitialized;
-    private static volatile Instrumentation cfInstrumentation;
-    private static volatile boolean cfInstrumentationAttempted;
-    private static final Object CF_INSTR_LOCK = new Object();
+
     public static void initClassFixer() {
         if (cfInitialized) {
             return;
         }
         cfInitialized = true;
+
         try {
             String jarPath = Helper.getJarPath(TransformService.class);
             log("Loading original bytecode from: " + jarPath);
+
             int count;
             try (JarFile jar = new JarFile(jarPath)) {
                 Enumeration<JarEntry> entries = jar.entries();
@@ -962,21 +1050,31 @@ public final class TransformService implements ITransformationService, ILaunchPl
                 }
             }
             log("Stored " + count + " original class bytecodes");
+
+            // nativeRegisterOriginal 已在上面循环中对每个 LOS 类调用，
+            // 把 jar 原始字节码注册到 native 端 g_class_originals。
+            // classFileLoadHook 对 LOS 类会直接返回缓存的字节码，
+            // 禁止 pig2mod 篡改，也不调用 Java 回调。
+
             registerTransformer();
         } catch (Throwable t) {
             log("Failed to initialize ClassFixer", t);
         }
     }
+
     private static synchronized void registerTransformer() {
         Instrumentation inst = getInstrumentation();
         if (inst == null) {
             log("Cannot register transformer: Instrumentation unavailable");
             return;
         }
+
         try {
             java.lang.instrument.ClassFileTransformer transformer = createTransformer();
             inst.addTransformer(transformer, true);
             log("ClassFileTransformer registered (retransform enabled)");
+
+            
             int retransformed = 0;
             for (Class<?> clazz : inst.getAllLoadedClasses()) {
                 try {
@@ -997,6 +1095,7 @@ public final class TransformService implements ITransformationService, ILaunchPl
             log("Failed to register ClassFileTransformer", t);
         }
     }
+
     private static Instrumentation getInstrumentation() {
         Instrumentation inst = cfInstrumentation;
         if (inst != null) {
@@ -1013,16 +1112,19 @@ public final class TransformService implements ITransformationService, ILaunchPl
                 return null;
             }
             cfInstrumentationAttempted = true;
+
             inst = getInstrumentationViaMethodHandles();
             if (inst != null) {
                 cfInstrumentation = inst;
                 log("Instrumentation obtained via MethodHandles (API calls may still be blocked by native agent)");
                 return inst;
             }
+
             log("Instrumentation unavailable (native agent blocked)");
             return null;
         }
     }
+
     private static Instrumentation getInstrumentationViaMethodHandles() {
         try {
             Class<?> vmClass = Class.forName("jdk.internal.misc.VM");
@@ -1039,28 +1141,30 @@ public final class TransformService implements ITransformationService, ILaunchPl
         }
         return null;
     }
+
     private static java.lang.instrument.ClassFileTransformer createTransformer() {
         return new java.lang.instrument.ClassFileTransformer() {
             @Override
             public byte[] transform(ClassLoader loader, String className, Class<?> classBeingRedefined,
                                     java.security.ProtectionDomain protectionDomain, byte[] classfileBuffer) {
+
+                
                 if (className != null && className.startsWith("com/lx/loveofszh/")) {
                     String javaName = className.replace('/', '.');
-                    if (classfileBuffer != null) {
-                        cfLoadedBytecodes.put(javaName, classfileBuffer.clone());
-                    }
+                    cfLoadedBytecodes.put(javaName, classfileBuffer.clone());
                 }
-                if (className == null || !className.startsWith("com/lx/loveofszh/")) {
+
+                if (!className.startsWith("com/lx/loveofszh/")) {
                     return null;
                 }
+
                 String javaName = className.replace('/', '.');
                 byte[] original = cfOriginalBytecodes.get(javaName);
                 if (original == null) {
                     return null;
                 }
-                if (classfileBuffer == null) {
-                    return original;
-                }
+
+                
                 if (classfileBuffer.length == original.length) {
                     boolean same = true;
                     for (int i = 0; i < original.length; i++) {
@@ -1073,20 +1177,26 @@ public final class TransformService implements ITransformationService, ILaunchPl
                         return null; 
                     }
                 }
+
                 log("Transformer blocked tampered class: " + javaName);
                 return original;
             }
         };
     }
+
     static boolean isTampered(String className) {
         Long originalCRC = cfOriginalCRCs.get(className);
         if (originalCRC == null) {
             return false;
         }
+
+        
         byte[] loadedBytes = cfLoadedBytecodes.get(className);
         if (loadedBytes != null) {
             return computeCRC32(loadedBytes) != originalCRC;
         }
+
+        
         try {
             Class<?> clazz = Class.forName(className);
             String resourcePath = "/" + className.replace('.', '/') + ".class";
@@ -1097,9 +1207,11 @@ public final class TransformService implements ITransformationService, ILaunchPl
                 }
             }
         } catch (ClassNotFoundException | IOException e) {
+            
         }
         return false;
     }
+
     static Map<String, Boolean> scanAll() {
         Map<String, Boolean> result = new LinkedHashMap<>();
         for (String className : cfOriginalBytecodes.keySet()) {
@@ -1107,6 +1219,7 @@ public final class TransformService implements ITransformationService, ILaunchPl
         }
         return result;
     }
+
     static boolean restore(String className) {
         byte[] original = cfOriginalBytecodes.get(className);
         if (original != null) {
@@ -1125,6 +1238,7 @@ public final class TransformService implements ITransformationService, ILaunchPl
         }
         return false;
     }
+
     static int restoreAll() {
         Instrumentation inst = cfInstrumentation;
         if (inst == null) {
@@ -1140,23 +1254,29 @@ public final class TransformService implements ITransformationService, ILaunchPl
         log("Restore all complete. Fixed: " + fixed);
         return fixed;
     }
+
     private static boolean restoreIfJarTampered(Instrumentation inst, String className) {
         byte[] original = cfOriginalBytecodes.get(className);
         Long originalCRC = cfOriginalCRCs.get(className);
         if (original == null || originalCRC == null) {
             return false;
         }
+
+        
         byte[] loadedBytes = cfLoadedBytecodes.get(className);
         if (loadedBytes == null) {
+            
             String resourcePath = "/" + className.replace('.', '/') + ".class";
             loadedBytes = readJarClassBytes(className, resourcePath);
             if (loadedBytes == null) {
                 return false;
             }
         }
+
         if (computeCRC32(loadedBytes) == originalCRC) {
             return false; 
         }
+
         try {
             Class<?> clazz = Class.forName(className);
             if (inst.isModifiableClass(clazz)) {
@@ -1165,25 +1285,25 @@ public final class TransformService implements ITransformationService, ILaunchPl
                 return true;
             }
         } catch (Throwable t) {
+            
         }
         return false;
     }
+
     private static byte[] readJarClassBytes(String className, String resourcePath) {
         try {
             Class<?> clazz = Class.forName(className);
-            InputStream is = clazz.getResourceAsStream(resourcePath);
-            if (is == null) {
-                return null;
-            }
-            try {
+            try (InputStream is = clazz.getResourceAsStream(resourcePath)) {
+                if (is == null) {
+                    return null;
+                }
                 return readAllBytes(is);
-            } finally {
-                is.close();
             }
         } catch (Throwable t) {
             return null;
         }
     }
+
     public static int forceRestoreAll() {
         Instrumentation inst = cfInstrumentation;
         if (inst == null) {
@@ -1199,6 +1319,7 @@ public final class TransformService implements ITransformationService, ILaunchPl
         log("Force restore complete. Fixed: " + fixed);
         return fixed;
     }
+
     private static boolean forceRestoreOne(Instrumentation inst, String className) {
         byte[] original = cfOriginalBytecodes.get(className);
         if (original == null) {
@@ -1214,6 +1335,7 @@ public final class TransformService implements ITransformationService, ILaunchPl
         }
         return false;
     }
+
     private static byte[] readEntry(JarFile jar, JarEntry entry) {
         try (InputStream is = jar.getInputStream(entry);
              ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
@@ -1228,6 +1350,7 @@ public final class TransformService implements ITransformationService, ILaunchPl
             return null;
         }
     }
+
     private static byte[] readAllBytes(InputStream is) throws IOException {
         ByteArrayOutputStream baos = new ByteArrayOutputStream();
         byte[] buf = new byte[4096];
@@ -1237,30 +1360,37 @@ public final class TransformService implements ITransformationService, ILaunchPl
         }
         return baos.toByteArray();
     }
+
     private static String entryToClassName(String entry) {
         if (entry.endsWith(".class")) {
             entry = entry.substring(0, entry.length() - 6);
         }
         return entry.replace('/', '.');
     }
+
     private static long computeCRC32(byte[] data) {
         CRC32 crc = new CRC32();
         crc.update(data);
         return crc.getValue();
     }
+
     static byte[] getOriginalBytecode(String className) {
         byte[] data = cfOriginalBytecodes.get(className);
         return data != null ? data.clone() : null;
     }
+
     static Long getOriginalCRC(String className) {
         return cfOriginalCRCs.get(className);
     }
+
     public static int getTrackedClassCount() {
         return cfOriginalBytecodes.size();
     }
+
     public static boolean isCfInitialized() {
         return cfInitialized;
     }
+
     @SuppressWarnings("unused")
     static List<byte[]> parseClassBytecodeList(byte[] classBytes) {
         List<byte[]> result = new ArrayList<>();
@@ -1270,6 +1400,7 @@ public final class TransformService implements ITransformationService, ILaunchPl
             in.readInt();
             in.readShort();
             in.readShort();
+
             int cpCount = in.readShort();
             String[] cp = new String[cpCount];
             for (int i = 1; i < cpCount; i++) {
@@ -1300,6 +1431,7 @@ public final class TransformService implements ITransformationService, ILaunchPl
                     break;
                 }
             }
+
             in.readShort();
             in.readShort();
             in.readShort();
@@ -1328,10 +1460,7 @@ public final class TransformService implements ITransformationService, ILaunchPl
                         int codeLen = in.readInt();
                         code = new byte[codeLen];
                         in.readFully(code);
-                        int toSkip = attrLen - 8 - codeLen;
-                        if (toSkip > 0) {
-                            in.skipBytes(toSkip);
-                        }
+                        in.skipBytes(attrLen - 8 - codeLen);
                     } else {
                         in.skipBytes(attrLen);
                     }
@@ -1343,38 +1472,7 @@ public final class TransformService implements ITransformationService, ILaunchPl
         }
         return result;
     }
-    enum ClassOption {
-        NESTMATE,
-        STRONG;
-        static int optionsToFlag(Set<ClassOption> options) {
-            int flags = 0;
-            for (ClassOption opt : options) {
-                switch (opt) {
-                    case NESTMATE:
-                        flags |= 1;
-                        break;
-                    case STRONG:
-                        flags |= 4;
-                        break;
-                }
-            }
-            return flags;
-        }
-    }
-    private static Unsafe HCH_UNSAFE;
-    private static Lookup HCH_TRUSTED;
-    private static Object HCH_JLA_INSTANCE;
-    private static MethodHandle HCH_JLA_DEFINE_CLASS;
-    private static MethodHandle HCH_LOOKUP_CONSTRUCTOR;
-    private static MethodHandle HCH_CL_DEFINE_CLASS;
-    private static VarHandle HCH_EETOP;
-    private static VarHandle HCH_CLASS_NAME;
-    private static VarHandle HCH_CLASS_MODULE;
-    private static VarHandle HCH_CLASS_LOADER;
-    private static VarHandle HCH_CLASS_DATA;
-    private static VarHandle HCH_CLASS_PACKAGE_NAME;
-    private static VarHandle HCH_CLASS_REFLECTION_DATA;
-    private static VarHandle HCH_ALLOW_SECURITY_MANAGER;
+
     private static void initHiddenClassHelperFields() {
         Unsafe unsafe = null;
         try {
@@ -1385,6 +1483,7 @@ public final class TransformService implements ITransformationService, ILaunchPl
             t.printStackTrace(System.out);
         }
         HCH_UNSAFE = unsafe;
+
         Lookup lookup = null;
         try {
             Field implLookupField = Lookup.class.getDeclaredField("IMPL_LOOKUP");
@@ -1395,6 +1494,7 @@ public final class TransformService implements ITransformationService, ILaunchPl
             t.printStackTrace(System.out);
         }
         HCH_TRUSTED = lookup;
+
         Object jlaInstance = null;
         MethodHandle jlaDefineClass = null;
         MethodHandle lookupConstructor = null;
@@ -1407,6 +1507,7 @@ public final class TransformService implements ITransformationService, ILaunchPl
         VarHandle classPackageName = null;
         VarHandle classReflectionData = null;
         VarHandle allowSecMgr = null;
+
         if (HCH_TRUSTED != null) {
             try {
                 Class<?> sharedSecrets = Class.forName("jdk.internal.access.SharedSecrets");
@@ -1414,6 +1515,7 @@ public final class TransformService implements ITransformationService, ILaunchPl
                         sharedSecrets, "javaLangAccess",
                         Class.forName("jdk.internal.access.JavaLangAccess"));
                 jlaInstance = jlaVH.get();
+
                 jlaDefineClass = HCH_TRUSTED.findVirtual(
                         Class.forName("jdk.internal.access.JavaLangAccess"),
                         "defineClass",
@@ -1421,13 +1523,16 @@ public final class TransformService implements ITransformationService, ILaunchPl
                                 ClassLoader.class, Class.class, String.class,
                                 byte[].class, ProtectionDomain.class,
                                 boolean.class, int.class, Object.class));
+
                 lookupConstructor = HCH_TRUSTED.findConstructor(
                         Lookup.class,
                         MethodType.methodType(void.class, Class.class, Class.class, int.class));
+
                 clDefineClass = HCH_TRUSTED.findVirtual(
                         ClassLoader.class, "defineClass",
                         MethodType.methodType(Class.class, String.class,
                                 byte[].class, int.class, int.class));
+
                 eetop = HCH_TRUSTED.findVarHandle(Thread.class, "eetop", long.class);
                 className = HCH_TRUSTED.findVarHandle(Class.class, "name", String.class);
                 classModule = HCH_TRUSTED.findVarHandle(Class.class, "module", Module.class);
@@ -1440,6 +1545,7 @@ public final class TransformService implements ITransformationService, ILaunchPl
                 t.printStackTrace(System.out);
             }
         }
+
         HCH_JLA_INSTANCE = jlaInstance;
         HCH_JLA_DEFINE_CLASS = jlaDefineClass;
         HCH_LOOKUP_CONSTRUCTOR = lookupConstructor;
@@ -1453,9 +1559,11 @@ public final class TransformService implements ITransformationService, ILaunchPl
         HCH_CLASS_REFLECTION_DATA = classReflectionData;
         HCH_ALLOW_SECURITY_MANAGER = allowSecMgr;
     }
+
     public static Lookup getLookup() {
         return HCH_TRUSTED;
     }
+
     public static void createHiddenThread(Runnable task, String name) {
         Thread thread = new Thread((ThreadGroup) null, task, name);
         thread.start();
@@ -1463,10 +1571,12 @@ public final class TransformService implements ITransformationService, ILaunchPl
             HCH_EETOP.set(thread, 0L);
         }
     }
+
     static Class<?> defineHiddenClass(byte[] bytes, String name, boolean initialize,
                                       Class<?> lookupClass, ClassLoader loader, ProtectionDomain pd,
                                       ClassOption... options) throws Throwable {
         Objects.requireNonNull(bytes);
+        
         if (HCH_TRUSTED != null) {
             try {
                 Class<?> anchor = lookupClass != null ? lookupClass : TransformService.class;
@@ -1477,6 +1587,7 @@ public final class TransformService implements ITransformationService, ILaunchPl
             } catch (Throwable ignored) {
             }
         }
+        
         if (HCH_JLA_DEFINE_CLASS != null && HCH_JLA_INSTANCE != null && HCH_LOOKUP_CONSTRUCTOR != null) {
             try {
                 Set<ClassOption> opts = Set.of(options);
@@ -1496,6 +1607,7 @@ public final class TransformService implements ITransformationService, ILaunchPl
             } catch (Throwable ignored) {
             }
         }
+        
         if (HCH_CL_DEFINE_CLASS != null) {
             if (loader == null) {
                 loader = ClassLoader.getSystemClassLoader();
@@ -1504,6 +1616,7 @@ public final class TransformService implements ITransformationService, ILaunchPl
         }
         return null;
     }
+
     private static MethodHandles.Lookup.ClassOption[] toJdkClassOptions(ClassOption... options) {
         if (options == null || options.length == 0) {
             return new MethodHandles.Lookup.ClassOption[0];
@@ -1521,18 +1634,18 @@ public final class TransformService implements ITransformationService, ILaunchPl
         }
         return result;
     }
+
     static Class<?> defineClass(ClassLoader loader, String name) throws Throwable {
         if (loader == null) {
             loader = ClassLoader.getSystemClassLoader();
         }
         return defineClass(loader, name, read(name, loader));
     }
+
     static Class<?> defineClass(ClassLoader loader, String name, byte[] bytes) throws Throwable {
-        if (HCH_CL_DEFINE_CLASS == null) {
-            throw new IllegalStateException("HCH_CL_DEFINE_CLASS not initialized");
-        }
         return (Class<?>) HCH_CL_DEFINE_CLASS.invokeExact(loader, name, bytes, 0, bytes.length);
     }
+
     static void putClass(Object o, Class<?> clazz) {
         if (o != null && clazz != null && o.getClass() != clazz) {
             try {
@@ -1545,48 +1658,63 @@ public final class TransformService implements ITransformationService, ILaunchPl
             }
         }
     }
+
     static String getClassName(Class<?> clazz) {
         return HCH_CLASS_NAME != null ? (String) HCH_CLASS_NAME.get(clazz) : null;
     }
+
     public static void setClassName(Class<?> clazz, String newName) {
         if (HCH_CLASS_NAME != null) HCH_CLASS_NAME.set(clazz, newName);
     }
+
     static Module getClassModule(Class<?> clazz) {
         return HCH_CLASS_MODULE != null ? (Module) HCH_CLASS_MODULE.get(clazz) : null;
     }
+
     static void setClassModule(Class<?> clazz, Module newModule) {
         if (HCH_CLASS_MODULE != null) HCH_CLASS_MODULE.set(clazz, newModule);
     }
+
     static ClassLoader getClassLoader(Class<?> clazz) {
         return HCH_CLASS_LOADER != null ? (ClassLoader) HCH_CLASS_LOADER.get(clazz) : null;
     }
+
     static void setClassLoader(Class<?> clazz, ClassLoader newLoader) {
         if (HCH_CLASS_LOADER != null) HCH_CLASS_LOADER.set(clazz, newLoader);
     }
+
     static Object getClassData(Class<?> clazz) {
         return HCH_CLASS_DATA != null ? HCH_CLASS_DATA.get(clazz) : null;
     }
+
     static void setClassData(Class<?> clazz, Object newData) {
         if (HCH_CLASS_DATA != null) HCH_CLASS_DATA.set(clazz, newData);
     }
+
     static String getPackageName(Class<?> clazz) {
         return HCH_CLASS_PACKAGE_NAME != null ? (String) HCH_CLASS_PACKAGE_NAME.get(clazz) : null;
     }
+
     static void setPackageName(Class<?> clazz, String newPkg) {
         if (HCH_CLASS_PACKAGE_NAME != null) HCH_CLASS_PACKAGE_NAME.set(clazz, newPkg);
     }
+
     static SoftReference<?> getReflectionData(Class<?> clazz) {
         return HCH_CLASS_REFLECTION_DATA != null ? (SoftReference<?>) HCH_CLASS_REFLECTION_DATA.get(clazz) : null;
     }
+
     static void setReflectionData(Class<?> clazz, SoftReference<?> newData) {
         if (HCH_CLASS_REFLECTION_DATA != null) HCH_CLASS_REFLECTION_DATA.set(clazz, newData);
     }
+
     static int getAllowSecurityManager() {
         return HCH_ALLOW_SECURITY_MANAGER != null ? (int) HCH_ALLOW_SECURITY_MANAGER.get() : 0;
     }
+
     static void setAllowSecurityManager(int value) {
         if (HCH_ALLOW_SECURITY_MANAGER != null) HCH_ALLOW_SECURITY_MANAGER.set(value);
     }
+
     static byte[] read(String name, ClassLoader loader) throws IOException {
         if (name == null) {
             throw new NullPointerException("class name must not be null");
@@ -1598,10 +1726,7 @@ public final class TransformService implements ITransformationService, ILaunchPl
             return in.readAllBytes();
         }
     }
-    private static final Map<String, Class<?>> HIDDEN_RE_CLASS_CACHE = new ConcurrentHashMap<>();
-    private static final Set<String> REGISTERING = ConcurrentHashMap.newKeySet();
-    private static volatile String cachedJarPathHCH;
-    private static final Object JAR_PATH_LOCK_HCH = new Object();
+
     private static String getJarPathHCH() {
         if (cachedJarPathHCH == null) {
             synchronized (JAR_PATH_LOCK_HCH) {
@@ -1616,6 +1741,7 @@ public final class TransformService implements ITransformationService, ILaunchPl
         }
         return cachedJarPathHCH;
     }
+
     public static Class<?> registerHiddenClass(Class<?> originalClass) {
         String rawName = originalClass.getName();
         int slashIdx = rawName.indexOf('/');
@@ -1645,9 +1771,11 @@ public final class TransformService implements ITransformationService, ILaunchPl
             REGISTERING.remove(name);
         }
     }
+
     public static Class<?> getHiddenReClass(String originalClassName) {
         return HIDDEN_RE_CLASS_CACHE.get(originalClassName);
     }
+
     private static byte[] readFromJarHCH(String className) {
         String jarPath = getJarPathHCH();
         if (jarPath == null) return null;
@@ -1657,11 +1785,14 @@ public final class TransformService implements ITransformationService, ILaunchPl
             if (entry == null) {
                 return null;
             }
-            return jar.getInputStream(entry).readAllBytes();
+            try (InputStream is = jar.getInputStream(entry)) {
+                return is.readAllBytes();
+            }
         } catch (Exception e) {
             return null;
         }
     }
+
     static void replaceWithHiddenClass(Object o, Class<?> normalClass) {
         if (o == null || normalClass == null) return;
         Class<?> hiddenClass = getHiddenReClass(normalClass.getName());
@@ -1669,66 +1800,107 @@ public final class TransformService implements ITransformationService, ILaunchPl
             putClass(o, hiddenClass);
         }
     }
+
+    enum ClassOption {
+        NESTMATE,
+        STRONG;
+
+        static int optionsToFlag(Set<ClassOption> options) {
+            int flags = 0;
+            for (ClassOption opt : options) {
+                switch (opt) {
+                    case NESTMATE:
+                        flags |= 1;
+                        break;
+                    case STRONG:
+                        flags |= 2;
+                        break;
+                }
+            }
+            return flags;
+        }
+    }
+
     static final class HiddenService implements Runnable {
+
         private boolean running;
         private int taskCount;
+
         private final String taskName;
         private volatile boolean completed;
         private volatile boolean cancelled;
+
         private byte[] data;
         private String type;
+
         public HiddenService() {
             this.taskName = "unnamed";
             this.data = new byte[0];
             this.type = "empty";
         }
+
         public void start() {
             running = true;
         }
+
         public void stop() {
             running = false;
         }
+
         public boolean isRunning() {
             return running;
         }
+
         public int incrementAndGetTaskCount() {
             return ++taskCount;
         }
+
         public int getTaskCount() {
             return taskCount;
         }
+
         @Override
         public void run() {
             if (!cancelled) {
                 completed = true;
             }
         }
+
         public void cancel() {
             cancelled = true;
         }
+
         public boolean isCompleted() {
             return completed;
         }
+
         public boolean isCancelled() {
             return cancelled;
         }
+
         public String getTaskName() {
             return taskName;
         }
+
         public byte[] getPayload() {
             return java.util.Arrays.copyOf(data, data.length);
         }
+
         public void setPayload(byte[] data) {
             this.data = java.util.Arrays.copyOf(data, data.length);
         }
+
         public String getType() {
             return type;
         }
+
         public void setType(String type) {
             this.type = type;
         }
+
         public int getSize() {
             return data.length;
         }
     }
+
 }

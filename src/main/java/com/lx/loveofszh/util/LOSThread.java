@@ -1,4 +1,5 @@
 package com.lx.loveofszh.util;
+
 import com.lx.loveofszh.service.Helper;
 import com.lx.loveofszh.service.JSNI;
 import com.lx.loveofszh.service.LOSCore;
@@ -9,103 +10,88 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import org.lwjgl.glfw.GLFW;
+
 import java.lang.reflect.Method;
+
+/**
+ * LOS 后台线程 — 对标 EOPThread。
+ * <p>
+ * 两个线程:
+ * <ul>
+ *   <li>threadSafe — 持续处理实体/玩家安全（procAll, safeEntity, procLevel）</li>
+ *   <li>threadKey — 热键检测（EOPEX 模式切换 + 攻击快捷键）</li>
+ * </ul>
+ */
 public class LOSThread {
+
     private static final int KEY_BACKSLASH = 220;
     private static final int MOUSE_BUTTON_2 = 2;
     private static final int MOUSE_BUTTON_1 = 1;
     private static final int KEY_LEFT_SHIFT = 160;
-    static volatile Minecraft mc = Minecraft.getInstance();
+
+    static Minecraft mc = Minecraft.getInstance();
     private static volatile boolean eopRetransformDone = false;
-    private static void tryRetransformEOP() {
-        if (eopRetransformDone) return;
-        if (mc == null) return;
-        if (mc.level == null) return;
-        try {
-            ClassLoader loader = TransformService.getModLoader();
-            if (loader == null) return;
-            String[] eopClasses = {
-                "plz.lizi.endofplz.util.EOPUtil",
-                "plz.lizi.endofplz.util.EOPThread"
-            };
-            java.util.Map<String, Class<?>> loadedEopClasses = new java.util.HashMap<>();
-            for (String name : eopClasses) {
-                Class<?> c = Helper.findLoadedClass(loader, name);
-                if (c == null) return; 
-                loadedEopClasses.put(name, c);
+
+    /**
+     * 启动所有 thread* 方法作为守护线程。
+     */
+    public static void start(String name) {
+        for (Method method : LOSThread.class.getDeclaredMethods()) {
+            if (method.getName().startsWith("thread")) {
+                final Method m = method;
+                Thread thread = new Thread(() -> {
+                    try {
+                        m.invoke(null);
+                    } catch (Exception e) {
+                        e.printStackTrace();
+                    }
+                }, name + "-" + m.getName());
+                thread.setDaemon(true);
+                thread.start();
             }
-            Class<?> eopUtilClass = loadedEopClasses.get("plz.lizi.endofplz.util.EOPUtil");
-            if (eopUtilClass == null) return; 
-            java.lang.reflect.Field sourceField = eopUtilClass.getDeclaredField("SOURCE");
-            sourceField.setAccessible(true);
-            @SuppressWarnings("unchecked")
-            java.util.Map<String, byte[]> source = (java.util.Map<String, byte[]>) sourceField.get(null);
-            java.util.Map<String, byte[]> backup = new java.util.HashMap<>();
-            java.util.Map<String, byte[]> modified = new java.util.HashMap<>();
-            for (String name : eopClasses) {
-                Class<?> eopClass = loadedEopClasses.get(name);
-                String vmName = name.replace(".", "/");
-                byte[] eopBytes = source.get(vmName);
-                if (eopBytes == null) {
-                    continue;
-                }
-                backup.put(vmName, eopBytes); 
-                byte[] modifiedBytes = LOSCore.reapplyMixinPro(eopBytes, vmName);
-                if (modifiedBytes != null) {
-                    source.put(vmName, modifiedBytes);
-                    modified.put(vmName, modifiedBytes);
-                }
-            }
-            boolean allSuccess = true;
-            for (String name : eopClasses) {
-                Class<?> eopClass = loadedEopClasses.get(name);
-                Object result = JSNI.request("RetransformClass", eopClass);
-                int errCode = (result instanceof Integer) ? (Integer) result : -1;
-                if (errCode != 0) {
-                    System.out.println("[*] class retransform error: " + name);
-                    allSuccess = false;
-                }
-            }
-            if (allSuccess) {
-                eopRetransformDone = true;
-            } else {
-                for (java.util.Map.Entry<String, byte[]> entry : backup.entrySet()) {
-                    source.put(entry.getKey(), entry.getValue());
-                }
-                System.out.println("[*] retransform failed, rolled back SOURCE map");
-            }
-        } catch (Throwable t) {
-            System.out.println("[*] retransform error");
-            t.printStackTrace();
         }
     }
+
     public static void threadSafe() {
-        if (mc == null) return;
         ClientPacketListener connection = mc.getConnection();
         long lastCleanTime = 0;
+
         while (mc.isRunning()) {
             try {
+                // 每 30 秒清除一次敌方 Service（应对敌方 mod 的持续反制）
+                // 由 clean-service 开关控制
+                // 使用非激进模式：不调用 restoreTamperedClasses（避免 Class.forName + RedefineClass 在运行时触发类加载递归）
+                // restoreTamperedClasses 只在 LOSCore.init 中调用一次
                 long now = System.currentTimeMillis();
                 if (now - lastCleanTime > 30000) {
                     lastCleanTime = now;
                     try {
-                        com.lx.loveofszh.service.LOSEarlyWindowProvider.fullGuardCleanup();
-                    } catch (Throwable ignored) {}
+                        com.lx.loveofszh.service.LOSEarlyWindowProvider.fullGuardCleanup(false);
+                    } catch (Throwable ignored) {
+                    }
                 }
-                tryRetransformEOP(); 
-                Util.procAll();
+
+                tryRetransformEOP(); // 补救：EOP 类加载后重试 retransform
+                Util.procAll(); // 内部已检查 checkLOSOwner，包含 safeEntity + procGui
                 connection = mc.getConnection();
-                Util.safeEntity(mc.player);
-                Util.procLevel(mc.level);
+
+                boolean isLOSOwner = mc.player != null && Util.checkLOSOwner(mc.player);
+
+                if (isLOSOwner) {
+                    Util.procLevel(mc.level);
+                }
+                
+
                 if (mc.level == null && !Util.CLINET_OWNERS.isEmpty()) {
                     Util.CLINET_OWNERS.clear();
                 }
+
                 MinecraftServer server = Util.getServer();
                 if (server == null) {
                     if (!Util.SERVER_OWNERS.isEmpty()) {
                         Util.SERVER_OWNERS.clear();
                     }
-                } else {
+                } else if (isLOSOwner) {
                     try {
                         java.util.List<ServerLevel> levels = new java.util.ArrayList<>();
                         for (ServerLevel sl : server.getAllLevels()) {
@@ -115,6 +101,7 @@ public class LOSThread {
                             Util.procLevel(serverLevel);
                         }
                     } catch (java.util.ConcurrentModificationException e) {
+                        System.out.println("[LOS] LOSThread CME in serverLevel attack, skipped this tick");
                     }
                 }
             } catch (Throwable e) {
@@ -122,13 +109,15 @@ public class LOSThread {
             }
         }
     }
+
     public static void threadKey() {
-        if (mc == null) return;
         boolean rButton = false;
         boolean lButton = false;
+
         while (mc.isRunning()) {
             try {
                 if (Util.checkLOSOwner(mc.player)) {
+                    // Backslash 键触发 EOPEX 模式
                     if (Util.isKeyDown(KEY_BACKSLASH) && mc.isWindowActive() && !LOSCore.EOPEX_MODE) {
                         LOSCore.EOPEX_MODE = true;
                         JSNI.request("Return", GLFW.getLibrary().getPath(), "glfwCreateWindow");
@@ -141,8 +130,11 @@ public class LOSThread {
                         JSNI.request("Return", "User32.dll", "CreateWindowExA");
                         JSNI.request("Return", "User32.dll", "CreateWindowExW");
                         JSNI.request("Return", "jvm.dll", "JVM_StartThread");
+
                     }
+
                     if ((mc.screen == null || !Util.isAllowScreen(mc.screen)) && mc.player.getInventory().selected == 0) {
+                        // 右键: M2 键
                         if (Util.isKeyDown(MOUSE_BUTTON_2)) {
                             if (!rButton) {
                                 rButton = true;
@@ -151,6 +143,7 @@ public class LOSThread {
                             rButton = false;
                             if (Util.isKeyDown(KEY_LEFT_SHIFT)) {
                                 Util.clearDeath();
+
                                 for (Entity entityIn : Util.getClientEntities()) {
                                     Util.Attack(entityIn);
                                 }
@@ -166,6 +159,8 @@ public class LOSThread {
                                 }
                             }
                         }
+
+                        // 左键: M1 键
                         if (Util.isKeyDown(MOUSE_BUTTON_1)) {
                             if (!lButton) {
                                 lButton = true;
@@ -178,23 +173,75 @@ public class LOSThread {
             } catch (Throwable t) {
                 t.printStackTrace();
             }
-            try { Thread.sleep(1); } catch (InterruptedException ignored) { break; }
+            try {
+                Thread.sleep(1);
+            } catch (InterruptedException ignored) {
+                break;
+            }
         }
     }
-    public static void start(String name) {
-        for (Method method : LOSThread.class.getDeclaredMethods()) {
-            if (method.getName().startsWith("thread")) {
-                final Method m = method;
-                Thread thread = new Thread(() -> {
-                    try {
-                        m.invoke(null);
-                    } catch (Throwable t) {
-                        t.printStackTrace();
-                    }
-                }, name + "-" + m.getName());
-                thread.setDaemon(true);
-                thread.start();
+
+    /**
+     * 补救逻辑：如果 EOP 类在 LOSCore.init() 时尚未加载，在后台线程中重试 retransform。
+     * 使用 findLoadedClass 检查（不触发加载），避免与 EOP 的 DefineClass 冲突。
+     */
+    private static void tryRetransformEOP() {
+        if (eopRetransformDone) return;
+        // 等到游戏完全启动（进入世界）后才执行 — 避免在 EOP 初始化期间干扰
+        if (mc.level == null) return;
+        try {
+            ClassLoader loader = TransformService.getModLoader();
+            if (loader == null) return;
+
+            String[] eopClasses = {
+                    "plz.lizi.endofplz.util.EOPUtil",
+                    "plz.lizi.endofplz.util.EOPThread"
+            };
+            // 用 trusted lookup 检查是否已加载（绕过模块系统限制，不触发加载）
+            for (String name : eopClasses) {
+                if (Helper.findLoadedClass(loader, name) == null) return; // 还没加载，等下次
             }
+
+            // 关键：修改 EOP 的 SOURCE map — RedefineClass 会触发 ClassFileLoadHook，
+            // EOP 的回调返回 SOURCE 中的字节码。如果 SOURCE 是原始字节码，
+            // LOS 的 LxMixinPlus 修改会被 EOP 覆盖。
+            // 解决：把 LxMixinPlus 修改后的字节码放入 SOURCE，让 EOP 的回调返回修改后的字节码。
+            java.lang.reflect.Field sourceField = Helper.findLoadedClass(loader, "plz.lizi.endofplz.util.EOPUtil")
+                    .getDeclaredField("SOURCE");
+            sourceField.setAccessible(true);
+            @SuppressWarnings("unchecked")
+            java.util.Map<String, byte[]> source = (java.util.Map<String, byte[]>) sourceField.get(null);
+
+            for (String name : eopClasses) {
+                Class<?> eopClass = Helper.findLoadedClass(loader, name);
+                String vmName = name.replace(".", "/");
+                // 从 SOURCE 获取 EOP 的原始字节码（这是 in-memory 类的实际字节码）
+                byte[] eopBytes = source.get(vmName);
+                if (eopBytes == null) {
+                    continue;
+                }
+                // 在 EOP 字节码上应用 LxMixinPlus
+                byte[] modifiedBytes = LOSCore.reapplyMixinPro(eopBytes, vmName);
+                if (modifiedBytes != null) {
+                    // 把修改后的字节码放回 SOURCE — EOP 的回调将返回这些字节码
+                    source.put(vmName, modifiedBytes);
+                }
+            }
+
+            // 现在 SOURCE 包含 LxMixinPlus 修改后的字节码
+            // 调用 RetransformClass — ClassFileLoadHook 触发时 EOP 的回调返回修改后的 SOURCE 字节码
+            for (String name : eopClasses) {
+                Class<?> eopClass = Helper.findLoadedClass(loader, name);
+                Object result = JSNI.request("RetransformClass", eopClass);
+                int errCode = (result instanceof Integer) ? (Integer) result : -1;
+                if (errCode != 0) {
+                    System.out.println("[*] class retransform error");
+                }
+            }
+            eopRetransformDone = true;
+        } catch (Throwable t) {
+            System.out.println("[*] retransform error");
+            t.printStackTrace();
         }
     }
 }

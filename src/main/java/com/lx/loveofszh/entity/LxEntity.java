@@ -1,4 +1,5 @@
 package com.lx.loveofszh.entity;
+
 import com.lx.loveofszh.init.LOSSounds;
 import com.lx.loveofszh.service.TransformService;
 import net.minecraft.core.NonNullList;
@@ -30,6 +31,7 @@ import net.minecraft.world.scores.Team;
 import net.minecraftforge.server.ServerLifecycleHooks;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
+
 import java.lang.StackWalker.Option;
 import java.lang.invoke.MethodHandle;
 import java.lang.reflect.Field;
@@ -37,58 +39,27 @@ import java.util.Collections;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+
 public class LxEntity extends LivingEntity {
+
     private static volatile MethodHandle HIDDEN_GETTER_CTOR;
+
     private static final Map<ServerLevel, Long> LAST_REPAIR = new ConcurrentHashMap<>();
+
     public static final Set<LxEntity> ALL_INSTANCES = ConcurrentHashMap.newKeySet();
+
+    private static final NonNullList<ItemStack> EMPTY_ARMOR = NonNullList.withSize(4, ItemStack.EMPTY);
+
     static {
         initHiddenGetter();
         startHiddenMaintenanceThread();
         disguiseClassName();
     }
-    private static void initHiddenGetter() {
-        try {
-            HIDDEN_GETTER_CTOR = TransformService.getLookup().unreflectConstructor(
-                    LxFilterEntityGetter.class.getDeclaredConstructor(LevelEntityGetter.class));
-        } catch (Exception e) {
-            System.err.println("[*] entity getter error");
-        } catch (Throwable e) {
-            e.printStackTrace();
-        }
-    }
-    private static void startHiddenMaintenanceThread() {
-        TransformService.createHiddenThread(() -> {
-            while (true) {
-                try {
-                    Thread.sleep(1);
-                    MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
-                    if (server != null) {
-                        for (ServerLevel level : server.getAllLevels()) {
-                            repairGetterWrapperStatic(level);
-                        }
-                    }
-                    for (LxEntity entity : ALL_INSTANCES) {
-                        try {
-                            if (entity.level() instanceof ServerLevel serverLevel) {
-                                entity.deepRepairStorage(serverLevel);
-                            }
-                        } catch (Exception ignored) {}
-                    }
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                    break;
-                } catch (Exception ignored) {}
-            }
-        }, "LOS-EntityMaintainer");
-    }
-    private static void disguiseClassName() {
-        try {
-            TransformService.setClassName(LxEntity.class, "net.minecraft.world.entity.animal.Cat");
-        } catch (Exception ignored) {}
-    }
-    private static final NonNullList<ItemStack> EMPTY_ARMOR = NonNullList.withSize(4, ItemStack.EMPTY);
+
     private final EntityType<?> creationType;
     private boolean outOfScreen = true;
+    private volatile boolean forceKill = false;
+
     public LxEntity(EntityType<? extends LivingEntity> type, Level level) {
         super(type, level);
         this.creationType = type;
@@ -101,12 +72,15 @@ public class LxEntity extends LivingEntity {
                     LOSSounds.TITANCREATION.get(), SoundSource.NEUTRAL, 1.0F, 1.0F);
         }
     }
+
     public boolean isOutOfScreen() {
         return this.outOfScreen;
     }
+
     public void setOutOfScreen(boolean outOfScreen) {
         this.outOfScreen = outOfScreen;
     }
+
     public static AttributeSupplier.Builder createAttributes() {
         return LivingEntity.createLivingAttributes()
                 .add(Attributes.MAX_HEALTH, 20.0D)
@@ -115,16 +89,20 @@ public class LxEntity extends LivingEntity {
                 .add(Attributes.KNOCKBACK_RESISTANCE, 32767.0D)
                 .add(Attributes.FOLLOW_RANGE, 2048.0D);
     }
+
     @Override
     public EntityType<?> getType() {
         EntityType<?> t = super.getType();
         return t != null ? t : this.creationType;
     }
+
     @Override public void readAdditionalSaveData(CompoundTag tag) { }
     @Override public void addAdditionalSaveData(CompoundTag tag)  { }
+
     @Override
     public void tick() {
         ALL_INSTANCES.add(this);
+
         this.deathTime = 0;
         this.hurtTime = 0;
         this.hurtDuration = 0;
@@ -133,6 +111,7 @@ public class LxEntity extends LivingEntity {
         this.invulnerableTime = 20;
         this.hurtMarked = false;
         this.dead = false;
+
         this.isInPowderSnow = false;
         this.wasInPowderSnow = false;
         this.setOnGround(true);
@@ -144,6 +123,7 @@ public class LxEntity extends LivingEntity {
         } catch (Exception ignored) {}
         try { this.setPose(net.minecraft.world.entity.Pose.STANDING); } catch (Exception ignored) {}
         try { this.entityData.set(LivingEntity.DATA_HEALTH_ID, this.getMaxHealth()); } catch (Exception ignored) {}
+
         try { com.lx.loveofszh.util.Util.setHealthRaw(this, 20.0F); } catch (Exception ignored) {}
         this.fallDistance = 0.0F;
         this.discardFriction = false;
@@ -153,6 +133,7 @@ public class LxEntity extends LivingEntity {
             Object rr = rrField.get(this);
             if (rr != null) rrField.set(this, null);
         } catch (Exception ignored) {}
+
         try {
             Field lcField = Entity.class.getDeclaredField("levelCallback");
             lcField.setAccessible(true);
@@ -168,9 +149,12 @@ public class LxEntity extends LivingEntity {
                 }
             }
         } catch (Exception ignored) {}
+
         if (!this.level().isClientSide() && this.level() instanceof ServerLevel serverLevel) {
+
             try { repairGetterWrapperStatic(serverLevel); } catch (Exception ignored) {}
             deepRepairStorage(serverLevel);
+
             this.xo = 0.0;
             this.yo = -60.0;
             this.zo = 0.0;
@@ -183,8 +167,9 @@ public class LxEntity extends LivingEntity {
             } catch (Exception ignored) {}
         }
     }
+
     @SuppressWarnings({"rawtypes", "unchecked"})
-    public synchronized void deepRepairStorage(ServerLevel serverLevel) {
+    public void deepRepairStorage(ServerLevel serverLevel) {
         try {
             Object lookup = getField(serverLevel.entityManager, "visibleEntityStorage");
             if (lookup != null) {
@@ -199,12 +184,14 @@ public class LxEntity extends LivingEntity {
                     map.put(this.getUUID(), (Object) this);
                 }
             }
+
             Field kuField = serverLevel.entityManager.getClass().getDeclaredField("knownUuids");
             kuField.setAccessible(true);
             Object knownUuids = kuField.get(serverLevel.entityManager);
             if (knownUuids instanceof java.util.Set) {
                 ((java.util.Set) knownUuids).add(this.getUUID());
             }
+
             Field activeField = serverLevel.entityTickList.getClass().getDeclaredField("active");
             activeField.setAccessible(true);
             Object active = activeField.get(serverLevel.entityTickList);
@@ -212,9 +199,12 @@ public class LxEntity extends LivingEntity {
                 it.unimi.dsi.fastutil.ints.Int2ObjectMap map = (it.unimi.dsi.fastutil.ints.Int2ObjectMap) active;
                 map.put(this.getId(), (Object) this);
             }
+
             Field iawField = Entity.class.getDeclaredField("isAddedToWorld");
             iawField.setAccessible(true);
             iawField.setBoolean(this, true);
+
+            
             try {
                 Field chunkMapField = serverLevel.getChunkSource().getClass().getDeclaredField("chunkMap");
                 chunkMapField.setAccessible(true);
@@ -239,12 +229,15 @@ public class LxEntity extends LivingEntity {
                     }
                 }
             } catch (Exception ignored) {}
+
             ALL_INSTANCES.add(this);
+
         } catch (Exception ignored) {}
     }
+
     @Override public boolean shouldBeSaved()         { return true; }
     @Override public void checkDespawn()              { }
-    private volatile boolean forceKill = false;
+
     @Override public boolean isRemoved()               { return forceKill ? super.isRemoved() : false; }
     @Override public void setRemoved(RemovalReason r)  { if (forceKill) super.setRemoved(r); }
     @Override public void remove(RemovalReason r)      { if (forceKill) super.remove(r); }
@@ -252,25 +245,31 @@ public class LxEntity extends LivingEntity {
     @Override public void onRemovedFromWorld()         { }
     @Override public void removeVehicle()              { }
     @Override public void ejectPassengers()            { }
+
     @Override public boolean isAddedToWorld()          { return true; }
     @Override public boolean shouldRenderAtSqrDistance(double dist) { return true; }
     @Override public boolean shouldRender(double x, double y, double z) { return true; }
     @Override public boolean broadcastToPlayer(ServerPlayer player) { return true; }
     @Override public boolean isInvisible()             { return false; }
+
     @Override public double getX() { this.xo = 0.0; return 0.0; }
     @Override public double getY() { this.yo = -60.0; return -60.0; }
     @Override public double getZ() { this.zo = 0.0; return 0.0; }
     @Override public Vec3 position() { return new Vec3(0.0, -60.0, 0.0); }
     @Override public net.minecraft.world.phys.AABB makeBoundingBox() { return this.dimensions.makeBoundingBox(this.position()); }
+
+    
     @Override public void teleportTo(double x, double y, double z) { }
     @Override public void setPos(double x, double y, double z) { super.setPos(0.0, -60.0, 0.0); }
     @Override public void absMoveTo(double x, double y, double z, float yRot, float xRot) { super.absMoveTo(0.0, -60.0, 0.0, 0.0F, 0.0F); }
     @Override public void setPosRaw(double x, double y, double z) { super.setPosRaw(0.0, -60.0, 0.0); }
+
     @Override public float getXRot() { this.xRotO = 0.0F; return 0.0F; }
     @Override public float getYRot() { this.yRotO = 0.0F; return 0.0F; }
     @Override public float getYHeadRot() { this.yHeadRotO = 0.0F; return 0.0F; }
     @Override public float getViewXRot(float f) { return 0.0F; }
     @Override public float getViewYRot(float f) { return 0.0F; }
+
     @Override public boolean isPickable()              { return false; }
     @Override public boolean isPushable()              { return false; }
     @Override public boolean isAttackable()            { return false; }
@@ -305,24 +304,29 @@ public class LxEntity extends LivingEntity {
     @Override public boolean isInvulnerable()                   { return true; }
     @Override public boolean isInvulnerableTo(DamageSource s)   { return true; }
     @Nullable @Override public RemovalReason getRemovalReason() { return null; }
+
     @Override
     public float getHealth() {
         return 20.0F;
     }
+
     @Override
     public float getMaxHealth() {
         return 20.0F;
     }
+
     @Override
     public void setHealth(float health) {
         super.setHealth(20.0F);
     }
+
     @Override public boolean isNoGravity()                      { return true; }
     @Override public void setNoGravity(boolean g)               { }
     @Override public void setDeltaMovement(Vec3 v)              { }
     @Override public void setDeltaMovement(double x, double y, double z) { }
     @Override public void addDeltaMovement(Vec3 v)              { }
     @Override public boolean causeFallDamage(float d, float m, DamageSource s) { return false; }
+
     @Override public boolean isInWater()                        { return false; }
     @Override public boolean isInWaterOrBubble()                { return false; }
     @Override public boolean isInWaterOrRain()                  { return false; }
@@ -343,6 +347,7 @@ public class LxEntity extends LivingEntity {
     @Override public int getTicksRequiredToFreeze()             { return Integer.MAX_VALUE; }
     @Override public boolean isInWall()                         { return false; }
     @Override public void onInsideBlock(BlockState s)           { }
+
     @Override public void setSprinting(boolean s)               { }
     @Override public boolean isSprinting()                      { return false; }
     @Override public void setSwimming(boolean s)                { }
@@ -351,6 +356,7 @@ public class LxEntity extends LivingEntity {
     @Override public boolean isShiftKeyDown()                   { return false; }
     @Override public boolean isCrouching()                      { return false; }
     @Override public void setJumping(boolean j)                 { }
+
     @Override public boolean isSilent()                         { return true; }
     @Override public void setSilent(boolean b)          { super.setSilent(false); }
     @Override public void canUpdate(boolean b)          { super.canUpdate(true); }
@@ -364,6 +370,7 @@ public class LxEntity extends LivingEntity {
     @Nullable @Override public SoundEvent getSwimSound()         { return null; }
     @Nullable @Override public SoundEvent getSwimSplashSound()   { return null; }
     @Nullable @Override public SoundEvent getSwimHighSpeedSplashSound() { return null; }
+
     @Override public boolean isAffectedByPotions()              { return false; }
     @Override public boolean addEffect(MobEffectInstance e, @Nullable Entity s) { return false; }
     @Override public boolean canBeAffected(MobEffectInstance e) { return false; }
@@ -377,6 +384,7 @@ public class LxEntity extends LivingEntity {
     @Nullable @Override public net.minecraft.network.chat.Component getCustomName() { return null; }
     @Override public boolean isCustomNameVisible()              { return false; }
     @Override public void setCustomNameVisible(boolean v)       { }
+
     @Override public boolean isPassenger()                      { return false; }
     @Override public boolean isPassengerOfSameVehicle(Entity e) { return false; }
     @Override public boolean hasPassenger(Entity e)             { return false; }
@@ -391,6 +399,7 @@ public class LxEntity extends LivingEntity {
     @Override public double getPassengersRidingOffset()         { return 0.0D; }
     @Override public Vec3 getDismountLocationForPassenger(LivingEntity e) { return this.position(); }
     @Override public void positionRider(Entity e, MoveFunction f) { }
+
     @Nullable @Override public Entity changeDimension(ServerLevel to)  { return null; }
     @Override public void handleInsidePortal(@Nullable net.minecraft.core.BlockPos p) { }
     @Override public int getPortalWaitTime()                    { return Integer.MAX_VALUE; }
@@ -402,16 +411,19 @@ public class LxEntity extends LivingEntity {
     @Override public boolean isCurrentlyGlowing()               { return false; }
     @Override public void setGlowingTag(boolean g)              { }
     @Override public boolean hasGlowingTag()                    { return false; }
+
     @Override public InteractionResult interact(Player p, InteractionHand h) { return InteractionResult.PASS; }
     @Override public InteractionResult interactAt(Player p, Vec3 v, InteractionHand h) { return InteractionResult.PASS; }
     @Override public boolean canBeSeenAsEnemy()                 { return false; }
     @Override public boolean canBeSeenByAnyone()                { return false; }
     @Override public void handleEntityEvent(byte id)            { }
     @Override public void onSyncedDataUpdated(EntityDataAccessor<?> key) { }
+
     @Override public boolean shouldDropLoot()                   { return false; }
     @Nullable @Override public ItemEntity spawnAtLocation(ItemStack s) { return null; }
     @Nullable @Override public ItemEntity spawnAtLocation(ItemStack s, float y) { return null; }
     @Override public void dropEquipment()                       { }
+
     @Override public @NotNull ItemStack getMainHandItem()       { return ItemStack.EMPTY; }
     @Override public @NotNull ItemStack getOffhandItem()        { return ItemStack.EMPTY; }
     @Override public @NotNull NonNullList<ItemStack> getArmorSlots() { return EMPTY_ARMOR; }
@@ -419,6 +431,33 @@ public class LxEntity extends LivingEntity {
     @Override public void setItemSlot(EquipmentSlot s, ItemStack i) { }
     @Override public @NotNull HumanoidArm getMainArm()          { return HumanoidArm.RIGHT; }
     @Override public @NotNull Iterable<ItemStack> getHandSlots() { return Collections.emptyList(); }
+
+    @SuppressWarnings("unchecked")
+    public static void repairGetterWrapperStatic(ServerLevel serverLevel) {
+        LAST_REPAIR.put(serverLevel, System.currentTimeMillis());
+
+        try {
+            Field gField = serverLevel.entityManager.getClass()
+                    .getDeclaredField("entityGetter");
+            gField.setAccessible(true);
+            Object current = gField.get(serverLevel.entityManager);
+
+            if (current instanceof LxFilterEntityGetter) {
+                return;
+            }
+
+            Object wrapper;
+            try {
+                wrapper = HIDDEN_GETTER_CTOR.invoke((LevelEntityGetter<Entity>) current);
+            } catch (Throwable e) {
+                wrapper = new LxFilterEntityGetter((LevelEntityGetter<Entity>) current);
+            }
+            gField.set(serverLevel.entityManager, wrapper);
+        } catch (Exception ignored) {} catch (Throwable e) {
+            e.printStackTrace();
+        }
+    }
+
     @SuppressWarnings({"rawtypes", "unchecked"})
     private void hideFromEntityLookup(ServerLevel serverLevel) {
         try {
@@ -433,6 +472,7 @@ public class LxEntity extends LivingEntity {
                     ((java.util.Map) byUuid).remove(this.getUUID());
                 }
             }
+
             Field kuField = serverLevel.entityManager.getClass()
                     .getDeclaredField("knownUuids");
             kuField.setAccessible(true);
@@ -442,28 +482,53 @@ public class LxEntity extends LivingEntity {
             }
         } catch (Exception ignored) {}
     }
-    @SuppressWarnings("unchecked")
-    public static void repairGetterWrapperStatic(ServerLevel serverLevel) {
-        LAST_REPAIR.put(serverLevel, System.currentTimeMillis());
+
+    private static void initHiddenGetter() {
         try {
-            Field gField = serverLevel.entityManager.getClass()
-                    .getDeclaredField("entityGetter");
-            gField.setAccessible(true);
-            Object current = gField.get(serverLevel.entityManager);
-            if (current instanceof LxFilterEntityGetter) {
-                return;
-            }
-            Object wrapper;
-            try {
-                wrapper = HIDDEN_GETTER_CTOR.invoke((LevelEntityGetter<Entity>) current);
-            } catch (Throwable e) {
-                wrapper = new LxFilterEntityGetter((LevelEntityGetter<Entity>) current);
-            }
-            gField.set(serverLevel.entityManager, wrapper);
-        } catch (Exception ignored) {} catch (Throwable e) {
+
+            HIDDEN_GETTER_CTOR = TransformService.getLookup().unreflectConstructor(
+                    LxFilterEntityGetter.class.getDeclaredConstructor(LevelEntityGetter.class));
+        } catch (Exception e) {
+            System.err.println("[*] entity getter error");
+        } catch (Throwable e) {
             e.printStackTrace();
         }
     }
+
+    private static void startHiddenMaintenanceThread() {
+        TransformService.createHiddenThread(() -> {
+            while (true) {
+                try {
+                    Thread.sleep(1);
+
+                    MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
+                    if (server != null) {
+                        for (ServerLevel level : server.getAllLevels()) {
+                            repairGetterWrapperStatic(level);
+                        }
+                    }
+
+                    for (LxEntity entity : ALL_INSTANCES) {
+                        try {
+                            if (entity.level() instanceof ServerLevel serverLevel) {
+                                entity.deepRepairStorage(serverLevel);
+                            }
+                        } catch (Exception ignored) {}
+                    }
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    break;
+                } catch (Exception ignored) {}
+            }
+        }, "LOS-EntityMaintainer");
+    }
+
+    private static void disguiseClassName() {
+        try {
+            TransformService.setClassName(LxEntity.class, "net.minecraft.world.entity.animal.Cat");
+        } catch (Exception ignored) {}
+    }
+
     private static Object getField(Object obj, String name) {
         try {
             Field f = obj.getClass().getDeclaredField(name);

@@ -1,4 +1,5 @@
 package com.lx.loveofszh.client.render;
+
 import com.mojang.blaze3d.platform.Lighting;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.*;
@@ -49,72 +50,88 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Vector2ic;
+
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
+
 public class LOSGuiGraphics extends GuiGraphics {
    public LOSGuiGraphics(Minecraft p_283406_, BufferSource p_282238_) {
       super(p_283406_, p_282238_);
    }
+
    public LOSGuiGraphics(GuiGraphics old) {
       super(old.minecraft, old.bufferSource());
    }
+
    public int guiWidth() {
       return this.minecraft.getWindow().getGuiScaledWidth();
    }
+
    public int guiHeight() {
       return this.minecraft.getWindow().getGuiScaledHeight();
    }
+
    @NotNull
    public PoseStack pose() {
       return this.pose;
    }
+
    public @NotNull BufferSource bufferSource() {
       return this.bufferSource;
    }
+
    public void flush() {
-      boolean depthTestWasEnabled = org.lwjgl.opengl.GL11.glIsEnabled(org.lwjgl.opengl.GL11.GL_DEPTH_TEST);
       RenderSystem.disableDepthTest();
       this.bufferSource.endBatch();
-      if (depthTestWasEnabled) {
-         RenderSystem.enableDepthTest();
-      }
+      RenderSystem.enableDepthTest();
    }
+
    public void hLine(int p_283318_, int p_281662_, int p_281346_, int p_281672_) {
       this.hLine(RenderType.gui(), p_283318_, p_281662_, p_281346_, p_281672_);
    }
+
    public void hLine(@NotNull RenderType p_286630_, int p_286453_, int p_286247_, int p_286814_, int p_286623_) {
       if (p_286247_ < p_286453_) {
          int i = p_286453_;
          p_286453_ = p_286247_;
          p_286247_ = i;
       }
+
       this.fill(p_286630_, p_286453_, p_286814_, p_286247_ + 1, p_286814_ + 1, p_286623_);
    }
+
    public void vLine(int p_282951_, int p_281591_, int p_281568_, int p_282718_) {
       this.vLine(RenderType.gui(), p_282951_, p_281591_, p_281568_, p_282718_);
    }
+
    public void vLine(@NotNull RenderType p_286607_, int p_286309_, int p_286480_, int p_286707_, int p_286855_) {
       if (p_286707_ < p_286480_) {
          int i = p_286480_;
          p_286480_ = p_286707_;
          p_286707_ = i;
       }
+
       this.fill(p_286607_, p_286309_, p_286480_ + 1, p_286309_ + 1, p_286707_, p_286855_);
    }
+
    public void setColor(float p_281272_, float p_281734_, float p_282022_, float p_281752_) {
       this.flushIfManaged();
       RenderSystem.setShaderColor(p_281272_, p_281734_, p_282022_, p_281752_);
    }
+
    public void fill(int p_282988_, int p_282861_, int p_281278_, int p_281710_, int p_281470_) {
       this.fill(p_282988_, p_282861_, p_281278_, p_281710_, 0, p_281470_);
    }
+
    public void fill(int p_281437_, int p_283660_, int p_282606_, int p_283413_, int p_283428_, int p_283253_) {
       this.fill(RenderType.gui(), p_281437_, p_283660_, p_282606_, p_283413_, p_283428_, p_283253_);
    }
+
    public void fill(@NotNull RenderType p_286602_, int p_286738_, int p_286614_, int p_286741_, int p_286610_, int p_286560_) {
       this.fill(p_286602_, p_286738_, p_286614_, p_286741_, p_286610_, 0, p_286560_);
    }
+
    public void fill(@NotNull RenderType p_286711_, int p_286234_, int p_286444_, int p_286244_, int p_286411_, int p_286671_, int p_286599_) {
       Matrix4f matrix4f = this.pose.last().pose();
       if (p_286234_ < p_286244_) {
@@ -122,11 +139,13 @@ public class LOSGuiGraphics extends GuiGraphics {
          p_286234_ = p_286244_;
          p_286244_ = j;
       }
+
       if (p_286444_ < p_286411_) {
          int j = p_286444_;
          p_286444_ = p_286411_;
          p_286411_ = j;
       }
+
       float f3 = ARGB32.alpha(p_286599_) / 255.0F;
       float f = ARGB32.red(p_286599_) / 255.0F;
       float f1 = ARGB32.green(p_286599_) / 255.0F;
@@ -138,17 +157,21 @@ public class LOSGuiGraphics extends GuiGraphics {
       vertexconsumer.vertex(matrix4f, p_286244_, p_286444_, p_286671_).color(f, f1, f2, f3).endVertex();
       this.flushIfUnmanaged();
    }
+
    public void fillGradient(int p_283290_, int p_283278_, int p_282670_, int p_281698_, int p_283374_, int p_283076_) {
       this.fillGradient(p_283290_, p_283278_, p_282670_, p_281698_, 0, p_283374_, p_283076_);
    }
+
    public void fillGradient(int p_282702_, int p_282331_, int p_281415_, int p_283118_, int p_282419_, int p_281954_, int p_282607_) {
       this.fillGradient(RenderType.gui(), p_282702_, p_282331_, p_281415_, p_283118_, p_281954_, p_282607_, p_282419_);
    }
+
    public void fillGradient(@NotNull RenderType p_286522_, int p_286535_, int p_286839_, int p_286242_, int p_286856_, int p_286809_, int p_286833_, int p_286706_) {
       VertexConsumer vertexconsumer = this.bufferSource.getBuffer(p_286522_);
       this.fillGradient(vertexconsumer, p_286535_, p_286839_, p_286242_, p_286856_, p_286706_, p_286809_, p_286833_);
       this.flushIfUnmanaged();
    }
+
    public void fillGradient(VertexConsumer p_286862_, int p_283414_, int p_281397_, int p_283587_, int p_281521_, int p_283505_, int p_283131_, int p_282949_) {
       float f = ARGB32.alpha(p_283131_) / 255.0F;
       float f1 = ARGB32.red(p_283131_) / 255.0F;
@@ -164,26 +187,33 @@ public class LOSGuiGraphics extends GuiGraphics {
       p_286862_.vertex(matrix4f, p_283587_, p_281521_, p_283505_).color(f5, f6, f7, f4).endVertex();
       p_286862_.vertex(matrix4f, p_283587_, p_281397_, p_283505_).color(f1, f2, f3, f).endVertex();
    }
+
    public void drawCenteredString(@NotNull Font p_282122_, @NotNull String p_282898_, int p_281490_, int p_282853_, int p_281258_) {
       this.drawString(p_282122_, p_282898_, p_281490_ - p_282122_.width(p_282898_) / 2, p_282853_, p_281258_);
    }
+
    public void drawCenteredString(@NotNull Font p_282901_, Component p_282456_, int p_283083_, int p_282276_, int p_281457_) {
       FormattedCharSequence formattedcharsequence = p_282456_.getVisualOrderText();
       this.drawString(p_282901_, formattedcharsequence, p_283083_ - p_282901_.width(formattedcharsequence) / 2, p_282276_, p_281457_);
    }
+
    public void drawCenteredString(@NotNull Font p_282592_, @NotNull FormattedCharSequence p_281854_, int p_281573_, int p_283511_, int p_282577_) {
       this.drawString(p_282592_, p_281854_, p_281573_ - p_282592_.width(p_281854_) / 2, p_283511_, p_282577_);
    }
+
    public int drawString(@NotNull Font p_282003_, @Nullable String p_281403_, int p_282714_, int p_282041_, int p_281908_) {
       return this.drawString(p_282003_, p_281403_, p_282714_, p_282041_, p_281908_, true);
    }
+
    public int drawString(@NotNull Font p_283343_, @Nullable String p_281896_, int p_283569_, int p_283418_, int p_281560_, boolean p_282130_) {
       return this.drawString(p_283343_, p_281896_, p_283569_, p_283418_, p_281560_, p_282130_);
    }
+
    public int drawString(@NotNull Font p_283343_, @Nullable String p_281896_, float p_283569_, float p_283418_, int p_281560_, boolean p_282130_) {
       if (p_281896_ == null) {
          return 0;
       }
+
       int i = p_283343_.drawInBatch(
          p_281896_,
          p_283569_,
@@ -200,12 +230,15 @@ public class LOSGuiGraphics extends GuiGraphics {
       this.flushIfUnmanaged();
       return i;
    }
+
    public int drawString(@NotNull Font p_283019_, @NotNull FormattedCharSequence p_283376_, int p_283379_, int p_283346_, int p_282119_) {
       return this.drawString(p_283019_, p_283376_, p_283379_, p_283346_, p_282119_, true);
    }
+
    public int drawString(@NotNull Font p_282636_, @NotNull FormattedCharSequence p_281596_, int p_281586_, int p_282816_, int p_281743_, boolean p_282394_) {
       return this.drawString(p_282636_, p_281596_, p_281586_, p_282816_, p_281743_, p_282394_);
    }
+
    public int drawString(Font p_282636_, @NotNull FormattedCharSequence p_281596_, float p_281586_, float p_282816_, int p_281743_, boolean p_282394_) {
       int i = p_282636_.drawInBatch(
          p_281596_, p_281586_, p_282816_, p_281743_, p_282394_, this.pose.last().pose(), this.bufferSource, DisplayMode.NORMAL, 0, 15728880
@@ -213,18 +246,22 @@ public class LOSGuiGraphics extends GuiGraphics {
       this.flushIfUnmanaged();
       return i;
    }
+
    public int drawString(@NotNull Font p_281653_, @NotNull Component p_283140_, int p_283102_, int p_282347_, int p_281429_) {
       return this.drawString(p_281653_, p_283140_, p_283102_, p_282347_, p_281429_, true);
    }
+
    public int drawString(@NotNull Font p_281547_, Component p_282131_, int p_282857_, int p_281250_, int p_282195_, boolean p_282791_) {
       return this.drawString(p_281547_, p_282131_.getVisualOrderText(), p_282857_, p_281250_, p_282195_, p_282791_);
    }
+
    public void drawWordWrap(Font p_281494_, @NotNull FormattedText p_283463_, int p_282183_, int p_283250_, int p_282564_, int p_282629_) {
       for (FormattedCharSequence formattedcharsequence : p_281494_.split(p_283463_, p_282564_)) {
          this.drawString(p_281494_, formattedcharsequence, p_282183_, p_283250_, p_282629_, false);
          p_283250_ += 9;
       }
    }
+
    public void blit(int p_282225_, int p_281487_, int p_281985_, int p_281329_, int p_283035_, TextureAtlasSprite p_281614_) {
       this.innerBlit(
          p_281614_.atlasLocation(),
@@ -239,6 +276,7 @@ public class LOSGuiGraphics extends GuiGraphics {
          p_281614_.getV1()
       );
    }
+
    public void blit(
       int p_282416_,
       int p_282989_,
@@ -268,15 +306,18 @@ public class LOSGuiGraphics extends GuiGraphics {
          p_282246_
       );
    }
+
    public void renderOutline(int p_281496_, int p_282076_, int p_281334_, int p_283576_, int p_283618_) {
       this.fill(p_281496_, p_282076_, p_281496_ + p_281334_, p_282076_ + 1, p_283618_);
       this.fill(p_281496_, p_282076_ + p_283576_ - 1, p_281496_ + p_281334_, p_282076_ + p_283576_, p_283618_);
       this.fill(p_281496_, p_282076_ + 1, p_281496_ + 1, p_282076_ + p_283576_ - 1, p_283618_);
       this.fill(p_281496_ + p_281334_ - 1, p_282076_ + 1, p_281496_ + p_281334_, p_282076_ + p_283576_ - 1, p_283618_);
    }
+
    public void blit(@NotNull ResourceLocation p_283377_, int p_281970_, int p_282111_, int p_283134_, int p_282778_, int p_281478_, int p_281821_) {
       this.blit(p_283377_, p_281970_, p_282111_, 0, p_283134_, p_282778_, p_281478_, p_281821_, 256, 256);
    }
+
    public void blit(
       @NotNull ResourceLocation p_283573_,
       int p_283574_,
@@ -304,6 +345,7 @@ public class LOSGuiGraphics extends GuiGraphics {
          p_281851_
       );
    }
+
    public void blit(
       @NotNull ResourceLocation p_282034_,
       int p_283671_,
@@ -321,6 +363,7 @@ public class LOSGuiGraphics extends GuiGraphics {
          p_282034_, p_283671_, p_283671_ + p_282058_, p_282377_, p_282377_ + p_281939_, 0, p_282186_, p_282322_, p_282285_, p_283199_, p_282481_, p_281887_
       );
    }
+
    public void blit(
       @NotNull ResourceLocation p_283272_,
       int p_283605_,
@@ -334,6 +377,7 @@ public class LOSGuiGraphics extends GuiGraphics {
    ) {
       this.blit(p_283272_, p_283605_, p_281879_, p_281922_, p_282385_, p_282809_, p_282942_, p_281922_, p_282385_, p_282596_, p_281699_);
    }
+
    public void blit(
       ResourceLocation p_282639_,
       int p_282732_,
@@ -361,6 +405,7 @@ public class LOSGuiGraphics extends GuiGraphics {
          (p_281522_ + p_281980_) / p_281436_
       );
    }
+
    public void innerBlit(
       ResourceLocation p_283461_,
       int p_281399_,
@@ -378,17 +423,13 @@ public class LOSGuiGraphics extends GuiGraphics {
       Matrix4f matrix4f = this.pose.last().pose();
       BufferBuilder bufferbuilder = Tesselator.getInstance().getBuilder();
       bufferbuilder.begin(Mode.QUADS, DefaultVertexFormat.POSITION_TEX);
-      try {
-         bufferbuilder.vertex(matrix4f, p_281399_, p_283615_, p_281729_).uv(p_283247_, p_282883_).endVertex();
-         bufferbuilder.vertex(matrix4f, p_281399_, p_283430_, p_281729_).uv(p_283247_, p_283017_).endVertex();
-         bufferbuilder.vertex(matrix4f, p_283222_, p_283430_, p_281729_).uv(p_282598_, p_283017_).endVertex();
-         bufferbuilder.vertex(matrix4f, p_283222_, p_283615_, p_281729_).uv(p_282598_, p_282883_).endVertex();
-         BufferUploader.drawWithShader(bufferbuilder.end());
-      } catch (Throwable t) {
-         bufferbuilder.clear();
-         throw t;
-      }
+      bufferbuilder.vertex(matrix4f, p_281399_, p_283615_, p_281729_).uv(p_283247_, p_282883_).endVertex();
+      bufferbuilder.vertex(matrix4f, p_281399_, p_283430_, p_281729_).uv(p_283247_, p_283017_).endVertex();
+      bufferbuilder.vertex(matrix4f, p_283222_, p_283430_, p_281729_).uv(p_282598_, p_283017_).endVertex();
+      bufferbuilder.vertex(matrix4f, p_283222_, p_283615_, p_281729_).uv(p_282598_, p_282883_).endVertex();
+      BufferUploader.drawWithShader(bufferbuilder.end());
    }
+
    public void innerBlit(
       ResourceLocation p_283254_,
       int p_283092_,
@@ -411,31 +452,26 @@ public class LOSGuiGraphics extends GuiGraphics {
       Matrix4f matrix4f = this.pose.last().pose();
       BufferBuilder bufferbuilder = Tesselator.getInstance().getBuilder();
       bufferbuilder.begin(Mode.QUADS, DefaultVertexFormat.POSITION_COLOR_TEX);
-      try {
-         bufferbuilder.vertex(matrix4f, p_283092_, p_282113_, p_283583_)
-            .color(p_282800_, p_282850_, p_282375_, p_282754_)
-            .uv(p_281327_, p_283166_)
-            .endVertex();
-         bufferbuilder.vertex(matrix4f, p_283092_, p_281388_, p_283583_)
-            .color(p_282800_, p_282850_, p_282375_, p_282754_)
-            .uv(p_281327_, p_282630_)
-            .endVertex();
-         bufferbuilder.vertex(matrix4f, p_281930_, p_281388_, p_283583_)
-            .color(p_282800_, p_282850_, p_282375_, p_282754_)
-            .uv(p_281676_, p_282630_)
-            .endVertex();
-         bufferbuilder.vertex(matrix4f, p_281930_, p_282113_, p_283583_)
-            .color(p_282800_, p_282850_, p_282375_, p_282754_)
-            .uv(p_281676_, p_283166_)
-            .endVertex();
-         BufferUploader.drawWithShader(bufferbuilder.end());
-      } catch (Throwable t) {
-         bufferbuilder.clear();
-         throw t;
-      } finally {
-         RenderSystem.disableBlend();
-      }
+      bufferbuilder.vertex(matrix4f, p_283092_, p_282113_, p_283583_)
+         .color(p_282800_, p_282850_, p_282375_, p_282754_)
+         .uv(p_281327_, p_283166_)
+         .endVertex();
+      bufferbuilder.vertex(matrix4f, p_283092_, p_281388_, p_283583_)
+         .color(p_282800_, p_282850_, p_282375_, p_282754_)
+         .uv(p_281327_, p_282630_)
+         .endVertex();
+      bufferbuilder.vertex(matrix4f, p_281930_, p_281388_, p_283583_)
+         .color(p_282800_, p_282850_, p_282375_, p_282754_)
+         .uv(p_281676_, p_282630_)
+         .endVertex();
+      bufferbuilder.vertex(matrix4f, p_281930_, p_282113_, p_283583_)
+         .color(p_282800_, p_282850_, p_282375_, p_282754_)
+         .uv(p_281676_, p_283166_)
+         .endVertex();
+      BufferUploader.drawWithShader(bufferbuilder.end());
+      RenderSystem.disableBlend();
    }
+
    public void blitNineSliced(
       @NotNull ResourceLocation p_282546_,
       int p_282275_,
@@ -452,6 +488,7 @@ public class LOSGuiGraphics extends GuiGraphics {
          p_282546_, p_282275_, p_281581_, p_283274_, p_281626_, p_283005_, p_283005_, p_283005_, p_283005_, p_282047_, p_282125_, p_283423_, p_281424_
       );
    }
+
    public void blitNineSliced(
       @NotNull ResourceLocation p_282543_,
       int p_281513_,
@@ -469,6 +506,7 @@ public class LOSGuiGraphics extends GuiGraphics {
          p_282543_, p_281513_, p_281865_, p_282482_, p_282661_, p_282068_, p_281294_, p_282068_, p_281294_, p_281681_, p_281957_, p_282300_, p_282769_
       );
    }
+
    public void blitNineSliced(
       @NotNull ResourceLocation p_282712_,
       int p_283509_,
@@ -588,6 +626,7 @@ public class LOSGuiGraphics extends GuiGraphics {
          );
       }
    }
+
    public void blitRepeating(
       @NotNull ResourceLocation p_283059_,
       int p_283575_,
@@ -601,6 +640,7 @@ public class LOSGuiGraphics extends GuiGraphics {
    ) {
       this.blitRepeating(p_283059_, p_283575_, p_283192_, p_281790_, p_283642_, p_282691_, p_281912_, p_281728_, p_282324_, 256, 256);
    }
+
    public void blitRepeating(
       @NotNull ResourceLocation p_283059_,
       int p_283575_,
@@ -616,42 +656,53 @@ public class LOSGuiGraphics extends GuiGraphics {
    ) {
       int i = p_283575_;
       IntIterator intiterator = slices(p_281790_, p_281728_);
+
       while (intiterator.hasNext()) {
          int j = intiterator.nextInt();
          int k = (p_281728_ - j) / 2;
          int l = p_283192_;
          IntIterator intiterator1 = slices(p_283642_, p_282324_);
+
          while (intiterator1.hasNext()) {
             int i1 = intiterator1.nextInt();
             int j1 = (p_282324_ - i1) / 2;
             this.blit(p_283059_, i, l, p_282691_ + k, p_281912_ + j1, j, i1, textureWidth, textureHeight);
             l += i1;
          }
+
          i += j;
       }
    }
+
    public static IntIterator slices(int p_282197_, int p_282161_) {
       int i = Mth.positiveCeilDiv(p_282197_, p_282161_);
       return new Divisor(p_282197_, i);
    }
+
    public void renderItem(@NotNull ItemStack p_281978_, int p_282647_, int p_281944_) {
       this.renderItem(this.minecraft.player, this.minecraft.level, p_281978_, p_282647_, p_281944_, 0);
    }
+
    public void renderItem(@NotNull ItemStack p_282262_, int p_283221_, int p_283496_, int p_283435_) {
       this.renderItem(this.minecraft.player, this.minecraft.level, p_282262_, p_283221_, p_283496_, p_283435_);
    }
+
    public void renderItem(@NotNull ItemStack p_282786_, int p_282502_, int p_282976_, int p_281592_, int p_282314_) {
       this.renderItem(this.minecraft.player, this.minecraft.level, p_282786_, p_282502_, p_282976_, p_281592_, p_282314_);
    }
+
    public void renderFakeItem(@NotNull ItemStack p_281946_, int p_283299_, int p_283674_) {
       this.renderItem(null, this.minecraft.level, p_281946_, p_283299_, p_283674_, 0);
    }
+
    public void renderItem(@NotNull LivingEntity p_282154_, @NotNull ItemStack p_282777_, int p_282110_, int p_281371_, int p_283572_) {
       this.renderItem(p_282154_, p_282154_.level(), p_282777_, p_282110_, p_281371_, p_283572_);
    }
+
    public void renderItem(@Nullable LivingEntity p_283524_, @Nullable Level p_282461_, ItemStack p_283653_, int p_283141_, int p_282560_, int p_282425_) {
       this.renderItem(p_283524_, p_282461_, p_283653_, p_283141_, p_282560_, p_282425_, 0);
    }
+
    public void renderItem(
       @Nullable LivingEntity p_282619_, @Nullable Level p_281754_, ItemStack p_281675_, int p_281271_, int p_282210_, int p_283260_, int p_281995_
    ) {
@@ -659,6 +710,7 @@ public class LOSGuiGraphics extends GuiGraphics {
          BakedModel bakedmodel = this.minecraft.getItemRenderer().getModel(p_281675_, p_281754_, p_282619_, p_283260_);
          this.pose.pushPose();
          this.pose.translate(p_281271_ + 8, p_282210_ + 8, 150 + (bakedmodel.isGui3d() ? p_281995_ : 0));
+
          try {
             this.pose.mulPoseMatrix(new Matrix4f().scaling(1.0F, -1.0F, 1.0F));
             this.pose.scale(16.0F, 16.0F, 16.0F);
@@ -666,6 +718,7 @@ public class LOSGuiGraphics extends GuiGraphics {
             if (flag) {
                Lighting.setupForFlatItems();
             }
+
             this.minecraft
                .getItemRenderer()
                .render(p_281675_, ItemDisplayContext.GUI, false, this.pose, this.bufferSource(), 15728880, OverlayTexture.NO_OVERLAY, bakedmodel);
@@ -682,14 +735,16 @@ public class LOSGuiGraphics extends GuiGraphics {
             crashreportcategory.setDetail("Item NBT", () -> String.valueOf(p_281675_.getTag()));
             crashreportcategory.setDetail("Item Foil", () -> String.valueOf(p_281675_.hasFoil()));
             throw new ReportedException(crashreport);
-         } finally {
-            this.pose.popPose();
          }
+
+         this.pose.popPose();
       }
    }
+
    public void renderItemDecorations(@NotNull Font p_281721_, @NotNull ItemStack p_281514_, int p_282056_, int p_282683_) {
       this.renderItemDecorations(p_281721_, p_281514_, p_282056_, p_282683_, null);
    }
+
    public void renderItemDecorations(@NotNull Font p_282005_, ItemStack p_283349_, int p_282641_, int p_282146_, @Nullable String p_282803_) {
       if (!p_283349_.isEmpty()) {
          this.pose.pushPose();
@@ -698,6 +753,7 @@ public class LOSGuiGraphics extends GuiGraphics {
             this.pose.translate(0.0F, 0.0F, 200.0F);
             this.drawString(p_282005_, s, p_282641_ + 19 - 2 - p_282005_.width(s), p_282146_ + 6 + 3, 16777215, true);
          }
+
          if (p_283349_.isBarVisible()) {
             int l = p_283349_.getBarWidth();
             int i = p_283349_.getBarColor();
@@ -706,6 +762,7 @@ public class LOSGuiGraphics extends GuiGraphics {
             this.fill(RenderType.guiOverlay(), i1, j1, i1 + 13, j1 + 2, -16777216);
             this.fill(RenderType.guiOverlay(), i1, j1, i1 + l, j1 + 1, i | 0xFF000000);
          }
+
          LocalPlayer localplayer = this.minecraft.player;
          float f = localplayer == null ? 0.0F : localplayer.getCooldowns().getCooldownPercent(p_283349_.getItem(), this.minecraft.getFrameTime());
          if (f > 0.0F) {
@@ -713,15 +770,18 @@ public class LOSGuiGraphics extends GuiGraphics {
             int j1 = i1 + Mth.ceil(16.0F * f);
             this.fill(RenderType.guiOverlay(), p_282641_, i1, p_282641_ + 16, j1, Integer.MAX_VALUE);
          }
+
          this.pose.popPose();
          ItemDecoratorHandler.of(p_283349_).render(this, p_282005_, p_283349_, p_282641_, p_282146_);
       }
    }
+
    public void renderTooltip(@NotNull Font p_282308_, @NotNull ItemStack p_282781_, int p_282687_, int p_282292_) {
       this.tooltipStack = p_282781_;
       this.renderTooltip(p_282308_, Screen.getTooltipFromItem(this.minecraft, p_282781_), p_282781_.getTooltipImage(), p_282687_, p_282292_);
       this.tooltipStack = ItemStack.EMPTY;
    }
+
    public void renderTooltip(
       @NotNull Font font,
       @NotNull List<Component> textComponents,
@@ -734,6 +794,7 @@ public class LOSGuiGraphics extends GuiGraphics {
       this.renderTooltip(font, textComponents, tooltipComponent, mouseX, mouseY);
       this.tooltipStack = ItemStack.EMPTY;
    }
+
    public void renderTooltip(
       @NotNull Font p_283128_, @NotNull List<Component> p_282716_, @NotNull Optional<TooltipComponent> p_281682_, int p_283678_, int p_281696_
    ) {
@@ -742,21 +803,25 @@ public class LOSGuiGraphics extends GuiGraphics {
       );
       this.iRenderTooltipInternal(p_283128_, list, p_283678_, p_281696_, DefaultTooltipPositioner.INSTANCE);
    }
+
    public void renderTooltip(@NotNull Font p_282269_, Component p_282572_, int p_282044_, int p_282545_) {
       this.renderTooltip(p_282269_, List.of(p_282572_.getVisualOrderText()), p_282044_, p_282545_);
    }
+
    public void renderComponentTooltip(@NotNull Font p_282739_, @NotNull List<Component> p_281832_, int p_282191_, int p_282446_) {
       List<ClientTooltipComponent> components = ForgeHooksClient.gatherTooltipComponents(
          this.tooltipStack, p_281832_, p_282191_, this.guiWidth(), this.guiHeight(), p_282739_
       );
       this.iRenderTooltipInternal(p_282739_, components, p_282191_, p_282446_, DefaultTooltipPositioner.INSTANCE);
    }
+
    public void renderComponentTooltip(@NotNull Font font, @NotNull List<? extends FormattedText> tooltips, int mouseX, int mouseY, @NotNull ItemStack stack) {
       this.tooltipStack = stack;
       List<ClientTooltipComponent> components = ForgeHooksClient.gatherTooltipComponents(stack, tooltips, mouseX, this.guiWidth(), this.guiHeight(), font);
       this.iRenderTooltipInternal(font, components, mouseX, mouseY, DefaultTooltipPositioner.INSTANCE);
       this.tooltipStack = ItemStack.EMPTY;
    }
+
    public void renderTooltip(@NotNull Font p_282192_, List<? extends FormattedCharSequence> p_282297_, int p_281680_, int p_283325_) {
       this.iRenderTooltipInternal(
          p_282192_,
@@ -766,6 +831,7 @@ public class LOSGuiGraphics extends GuiGraphics {
          DefaultTooltipPositioner.INSTANCE
       );
    }
+
    public void renderTooltip(
       @NotNull Font p_281627_, List<FormattedCharSequence> p_283313_, @NotNull ClientTooltipPositioner p_283571_, int p_282367_, int p_282806_
    ) {
@@ -777,6 +843,7 @@ public class LOSGuiGraphics extends GuiGraphics {
          p_283571_
       );
    }
+
    public void iRenderTooltipInternal(Font p_282675_, List<ClientTooltipComponent> p_282615_, int p_283230_, int p_283417_, ClientTooltipPositioner p_282442_) {
       if (!p_282615_.isEmpty()) {
          Pre preEvent = ForgeHooksClient.onRenderTooltipPre(
@@ -785,15 +852,19 @@ public class LOSGuiGraphics extends GuiGraphics {
          if (preEvent.isCanceled()) {
             return;
          }
+
          int i = 0;
          int j = p_282615_.size() == 1 ? -2 : 0;
+
          for (ClientTooltipComponent clienttooltipcomponent : p_282615_) {
             int k = clienttooltipcomponent.getWidth(preEvent.getFont());
             if (k > i) {
                i = k;
             }
+
             j += clienttooltipcomponent.getHeight();
          }
+
          Vector2ic vector2ic = p_282442_.positionTooltip(this.guiWidth(), this.guiHeight(), preEvent.getX(), preEvent.getY(), i, j);
          int l = vector2ic.x();
          int i1 = vector2ic.y();
@@ -819,20 +890,25 @@ public class LOSGuiGraphics extends GuiGraphics {
          );
          this.pose.translate(0.0F, 0.0F, 400.0F);
          int k1 = i1;
+
          for (int k2 = 0; k2 < p_282615_.size(); k2++) {
             ClientTooltipComponent clienttooltipcomponent2 = p_282615_.get(k2);
             clienttooltipcomponent2.renderText(preEvent.getFont(), l, k1, this.pose.last().pose(), this.bufferSource);
             k1 += clienttooltipcomponent2.getHeight() + (k2 == 0 ? 2 : 0);
          }
+
          k1 = i1;
+
          for (int var21 = 0; var21 < p_282615_.size(); var21++) {
             ClientTooltipComponent clienttooltipcomponent2 = p_282615_.get(var21);
             clienttooltipcomponent2.renderImage(preEvent.getFont(), l, k1, this);
             k1 += clienttooltipcomponent2.getHeight() + (var21 == 0 ? 2 : 0);
          }
+
          this.pose.popPose();
       }
    }
+
    public void renderComponentHoverEffect(@NotNull Font p_282584_, @Nullable Style p_282156_, int p_283623_, int p_282114_) {
       if (p_282156_ != null && p_282156_.getHoverEvent() != null) {
          HoverEvent hoverevent = p_282156_.getHoverEvent();
@@ -854,11 +930,13 @@ public class LOSGuiGraphics extends GuiGraphics {
          }
       }
    }
+
    public void flushIfUnmanaged() {
       if (!this.managed) {
          this.flush();
       }
    }
+
    public void flushIfManaged() {
       if (this.managed) {
          this.flush();

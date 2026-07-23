@@ -1,4 +1,5 @@
 package com.lx.loveofszh.util;
+
 import com.google.common.collect.Iterables;
 import com.lx.loveofszh.ReClasses.Client.ClientDeathPlayer;
 import com.lx.loveofszh.ReClasses.Server.ServerDeathPlayer;
@@ -7,12 +8,12 @@ import com.lx.loveofszh.client.render.cosmic.LOSModels;
 import com.lx.loveofszh.entity.LxEntity;
 import com.lx.loveofszh.entity.LxFilterEntityGetter;
 import com.lx.loveofszh.entity.RainbowLightningBolt;
+import com.lx.loveofszh.renderer.LxEntityRenderer;
 import com.lx.loveofszh.init.LOSEntities;
 import com.lx.loveofszh.init.LOSItems;
 import com.lx.loveofszh.item.DeathItem;
 import com.lx.loveofszh.item.LoveOFSzhSword;
 import com.lx.loveofszh.item.SetHealthItem;
-import com.lx.loveofszh.renderer.LxEntityRenderer;
 import com.lx.loveofszh.service.LOSCore;
 import com.lx.loveofszh.service.MixinNext.Call;
 import com.lx.loveofszh.service.MixinNext.LxMixinPlus;
@@ -91,6 +92,7 @@ import net.minecraftforge.network.simple.SimpleChannel;
 import net.minecraftforge.server.ServerLifecycleHooks;
 import org.objectweb.asm.*;
 import sun.misc.Unsafe;
+
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileReader;
@@ -106,9 +108,315 @@ import java.util.*;
 import java.util.Map.Entry;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.*;
+
 @SuppressWarnings("all")
 public class Util {
-    public static void Attack(Entity entity) {
+private static final Unsafe UNSAFE;
+
+private static final long ENTITY_DATA_OFFSET;
+
+private static final long ITEMS_BY_ID_OFFSET;
+
+private static final long DATA_VALUE_OFFSET;
+
+private static final long HEALTH_OFFSET;
+
+private static final long MAX_HEALTH_OFFSET;
+
+private static volatile EntityDataAccessor<Float> HEALTH_KEY;
+
+static {
+        Unsafe u = null;
+        long edOff = -1L, ibiOff = -1L, dvOff = -1L, ho = -1L, mho = -1L;
+        try {
+            u = com.lx.loveofszh.service.Helper.getUnsafeInstance();
+        } catch (Throwable ignored) {}
+
+        if (u != null) {
+
+            for (String name : new String[]{"entityData", "f_19804_"}) {
+                try {
+                    edOff = u.objectFieldOffset(Entity.class.getDeclaredField(name));
+                    break;
+                } catch (Throwable ignored) {}
+            }
+
+            for (String name : new String[]{"itemsById", "f_135345_"}) {
+                try {
+                    ibiOff = u.objectFieldOffset(SynchedEntityData.class.getDeclaredField(name));
+                    break;
+                } catch (Throwable ignored) {}
+            }
+
+            for (String name : new String[]{"value", "f_135391_"}) {
+                try {
+                    dvOff = u.objectFieldOffset(DataItem.class.getDeclaredField(name));
+                    break;
+                } catch (Throwable ignored) {}
+            }
+
+            for (String name : new String[]{"health", "f_19789_", "field_6034"}) {
+                try {
+                    ho = u.objectFieldOffset(LivingEntity.class.getDeclaredField(name));
+                    break;
+                } catch (Throwable ignored) {}
+            }
+
+            for (String name : new String[]{"maxHealth", "f_19788_", "field_6033"}) {
+                try {
+                    mho = u.objectFieldOffset(LivingEntity.class.getDeclaredField(name));
+                    break;
+                } catch (Throwable ignored) {}
+            }
+        }
+        UNSAFE = u;
+        ENTITY_DATA_OFFSET = edOff;
+        ITEMS_BY_ID_OFFSET = ibiOff;
+        DATA_VALUE_OFFSET = dvOff;
+        HEALTH_OFFSET = ho;
+        MAX_HEALTH_OFFSET = mho;
+    }
+
+private static volatile boolean killMAXDone = false;
+
+public static volatile boolean ATTACKING = false;
+
+public static volatile boolean MS_Attack = false;
+
+public static final java.util.concurrent.ConcurrentHashMap<String, net.minecraft.world.phys.Vec3> ENTITY_DEATH_POS = new java.util.concurrent.ConcurrentHashMap<>();
+
+public static final java.util.concurrent.ConcurrentHashMap<String, Float> ENTITY_DEATH_RANGE = new java.util.concurrent.ConcurrentHashMap<>();
+
+public static final Set<String> EOP_DEATH = new java.util.HashSet<>();
+
+private static final Map<Entity, Boolean> lifeLockedEntities = new java.util.WeakHashMap<>();
+
+private static final java.util.WeakHashMap<Object, Boolean> superSetHealthEntities = new java.util.WeakHashMap<>();
+
+public static boolean superSetHealth_DX = false;
+
+private static final Set<SynchedEntityData> MODIFIED_ENTITIES_DX = new HashSet<>();
+
+private static final Map<String, SimpleEntry<Float, Set<Vec3>>> srLock = new HashMap<>();
+
+private static final Map<LivingEntity, Long> fallingEntities = new ConcurrentHashMap<>();
+
+private static final Map<LivingEntity, Long> entitiesToRemove = new ConcurrentHashMap<>();
+
+private static volatile boolean guardRunning = false;
+
+private static Thread guardThread;
+
+private static final long GUARD_PERIOD_NS = 1_900_000L;
+
+static final Set<String> OWNER_SIGNS = ConcurrentHashMap.newKeySet();
+
+static final Set<LocalPlayer> CLIENT_OWNERS = ConcurrentHashMap.newKeySet();
+
+static final Set<ServerPlayer> SERVER_OWNERS = ConcurrentHashMap.newKeySet();
+
+static final Map<String, Entity> DEATH_ENTITIES = new ConcurrentHashMap<>();
+
+static final Map<Entity, Integer> DEATH_ANIM_TICKS = new ConcurrentHashMap<>();
+
+private static float deathAnimPartialTick = 0;
+
+static final Map<Integer, Set<LevelEntityGetterAdapter<Entity>>> GETTERS = Map.of(
+        0, new HashSet<>(),
+        1, new HashSet<>(),
+        2, new HashSet<>()
+    );
+
+static final int SC_CLIENT = 0;
+
+static final int SC_SERVER = 1;
+
+static final int SC_UNKNOW = 2;
+
+public static volatile boolean BlockGUI = false;
+
+public static final Set<net.minecraft.world.entity.player.Player> CLINET_OWNERS = new java.util.HashSet<>();
+
+public static volatile Object[] SC_STEVE = new Object[2];
+
+private static volatile boolean blockSpawning = false;
+
+private static volatile boolean animHookReady = false;
+
+private static final Set<UUID> markedEntities_DX = new HashSet<>();
+
+private static final java.util.Set<String> ALLOWED_SCREENS = java.util.Set.of(
+       "net.minecraft.client.gui.screens.AccessibilityOnboardingScreen",
+       "net.minecraft.client.gui.screens.AccessibilityOptionsScreen",
+       "net.minecraft.client.gui.screens.AlertScreen",
+       "net.minecraft.client.gui.screens.BackupConfirmScreen",
+       "net.minecraft.client.gui.screens.BanNoticeScreen",
+       "net.minecraft.client.gui.screens.ChatOptionsScreen",
+       "net.minecraft.client.gui.screens.ChatScreen",
+       "net.minecraft.client.gui.screens.ConfirmLinkScreen",
+       "net.minecraft.client.gui.screens.ConfirmScreen",
+       "net.minecraft.client.gui.screens.ConnectScreen",
+       "net.minecraft.client.gui.screens.CreateBuffetWorldScreen",
+       "net.minecraft.client.gui.screens.CreateFlatWorldScreen",
+       "net.minecraft.client.gui.screens.CreditsAndAttributionScreen",
+       "net.minecraft.client.gui.screens.DatapackLoadFailureScreen",
+       "net.minecraft.client.gui.screens.DeathScreen",
+       "net.minecraft.client.gui.screens.DemoIntroScreen",
+       "net.minecraft.client.gui.screens.DirectJoinServerScreen",
+       "net.minecraft.client.gui.screens.DisconnectedScreen",
+       "net.minecraft.client.gui.screens.EditServerScreen",
+       "net.minecraft.client.gui.screens.ErrorScreen",
+       "net.minecraft.client.gui.screens.FaviconTexture",
+       "net.minecraft.client.gui.screens.GenericDirtMessageScreen",
+       "net.minecraft.client.gui.screens.GenericWaitingScreen",
+       "net.minecraft.client.gui.screens.InBedChatScreen",
+       "net.minecraft.client.gui.screens.LanguageSelectScreen",
+       "net.minecraft.client.gui.screens.LevelLoadingScreen",
+       "net.minecraft.client.gui.screens.LoadingDotsText",
+       "net.minecraft.client.gui.screens.LoadingOverlay",
+       "net.minecraft.client.gui.screens.MenuScreens",
+       "net.minecraft.client.gui.screens.MouseSettingsScreen",
+       "net.minecraft.client.gui.screens.OnlineOptionsScreen",
+       "net.minecraft.client.gui.screens.OptionsScreen",
+       "net.minecraft.client.gui.screens.OptionsSubScreen",
+       "net.minecraft.client.gui.screens.OutOfMemoryScreen",
+       "net.minecraft.client.gui.screens.Overlay",
+       "net.minecraft.client.gui.screens.PauseScreen",
+       "net.minecraft.client.gui.screens.PopupScreen",
+       "net.minecraft.client.gui.screens.PresetFlatWorldScreen",
+       "net.minecraft.client.gui.screens.ProgressScreen",
+       "net.minecraft.client.gui.screens.ReceivingLevelScreen",
+       "net.minecraft.client.gui.screens.Screen",
+       "net.minecraft.client.gui.screens.ShareToLanScreen",
+       "net.minecraft.client.gui.screens.SimpleOptionsSubScreen",
+       "net.minecraft.client.gui.screens.SkinCustomizationScreen",
+       "net.minecraft.client.gui.screens.SoundOptionsScreen",
+       "net.minecraft.client.gui.screens.SymlinkWarningScreen",
+       "net.minecraft.client.gui.screens.TitleScreen",
+       "net.minecraft.client.gui.screens.VideoSettingsScreen",
+       "net.minecraft.client.gui.screens.WinScreen",
+       "net.minecraft.client.gui.screens.achievement.StatsScreen",
+       "net.minecraft.client.gui.screens.advancements.AdvancementsScreen",
+       "net.minecraft.client.gui.screens.controls.ControlsScreen",
+       "net.minecraft.client.gui.screens.controls.KeyBindsList",
+       "net.minecraft.client.gui.screens.controls.KeyBindsScreen",
+       "net.minecraft.client.gui.screens.debug.GameModeSwitcherScreen",
+       "net.minecraft.client.gui.screens.inventory.AbstractCommandBlockEditScreen",
+       "net.minecraft.client.gui.screens.inventory.AbstractContainerScreen",
+       "net.minecraft.client.gui.screens.inventory.AbstractFurnaceScreen",
+       "net.minecraft.client.gui.screens.inventory.AbstractSignEditScreen",
+       "net.minecraft.client.gui.screens.inventory.AnvilScreen",
+       "net.minecraft.client.gui.screens.inventory.BeaconScreen",
+       "net.minecraft.client.gui.screens.inventory.BlastFurnaceScreen",
+       "net.minecraft.client.gui.screens.inventory.BookEditScreen",
+       "net.minecraft.client.gui.screens.inventory.BookViewScreen",
+       "net.minecraft.client.gui.screens.inventory.BrewingStandScreen",
+       "net.minecraft.client.gui.screens.inventory.CartographyTableScreen",
+       "net.minecraft.client.gui.screens.inventory.CommandBlockEditScreen",
+       "net.minecraft.client.gui.screens.inventory.ContainerScreen",
+       "net.minecraft.client.gui.screens.inventory.CraftingScreen",
+       "net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen",
+       "net.minecraft.client.gui.screens.inventory.DispenserScreen",
+       "net.minecraft.client.gui.screens.inventory.EffectRenderingInventoryScreen",
+       "net.minecraft.client.gui.screens.inventory.EnchantmentScreen",
+       "net.minecraft.client.gui.screens.inventory.FurnaceScreen",
+       "net.minecraft.client.gui.screens.inventory.GrindstoneScreen",
+       "net.minecraft.client.gui.screens.inventory.HangingSignEditScreen",
+       "net.minecraft.client.gui.screens.inventory.HopperScreen",
+       "net.minecraft.client.gui.screens.inventory.HorseInventoryScreen",
+       "net.minecraft.client.gui.screens.inventory.InventoryScreen",
+       "net.minecraft.client.gui.screens.inventory.ItemCombinerScreen",
+       "net.minecraft.client.gui.screens.inventory.JigsawBlockEditScreen",
+       "net.minecraft.client.gui.screens.inventory.LecternScreen",
+       "net.minecraft.client.gui.screens.inventory.LoomScreen",
+       "net.minecraft.client.gui.screens.inventory.MerchantScreen",
+       "net.minecraft.client.gui.screens.inventory.MinecartCommandBlockEditScreen",
+       "net.minecraft.client.gui.screens.inventory.ShulkerBoxScreen",
+       "net.minecraft.client.gui.screens.inventory.SignEditScreen",
+       "net.minecraft.client.gui.screens.inventory.SmithingScreen",
+       "net.minecraft.client.gui.screens.inventory.SmokerScreen",
+       "net.minecraft.client.gui.screens.inventory.StonecutterScreen",
+       "net.minecraft.client.gui.screens.inventory.StructureBlockEditScreen",
+       "net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen",
+       "net.minecraft.client.gui.screens.multiplayer.Realms32bitWarningScreen",
+       "net.minecraft.client.gui.screens.multiplayer.SafetyScreen",
+       "net.minecraft.client.gui.screens.multiplayer.ServerSelectionList",
+       "net.minecraft.client.gui.screens.multiplayer.WarningScreen",
+       "net.minecraft.client.gui.screens.packs.PackSelectionScreen",
+       "net.minecraft.client.gui.screens.recipebook.RecipeBookComponent",
+       "net.minecraft.client.gui.screens.reporting.ChatReportScreen",
+       "net.minecraft.client.gui.screens.reporting.ChatSelectionScreen",
+       "net.minecraft.client.gui.screens.reporting.ReportReasonSelectionScreen",
+       "net.minecraft.client.gui.screens.social.SocialInteractionsScreen",
+       "net.minecraft.client.gui.screens.telemetry.TelemetryInfoScreen",
+       "net.minecraft.client.gui.screens.worldselection.ConfirmExperimentalFeaturesScreen",
+       "net.minecraft.client.gui.screens.worldselection.CreateWorldScreen",
+       "net.minecraft.client.gui.screens.worldselection.EditGameRulesScreen",
+       "net.minecraft.client.gui.screens.worldselection.EditWorldScreen",
+       "net.minecraft.client.gui.screens.worldselection.ExperimentsScreen",
+       "net.minecraft.client.gui.screens.worldselection.OptimizeWorldScreen",
+       "net.minecraft.client.gui.screens.worldselection.SelectWorldScreen",
+       "net.minecraft.client.gui.screens.worldselection.WorldSelectionList"
+    );
+
+private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
+       ResourceLocation.tryBuild("loveofszh", "los_sync"), () -> "0", "0"::equals, "0"::equals
+    );
+
+private static int messageID = 0;
+
+private static boolean init = false;
+
+private static final java.lang.invoke.MethodHandles.Lookup IMPL_LOOKUP;
+
+static {
+        java.lang.invoke.MethodHandles.Lookup lkp = null;
+        try {
+            java.lang.reflect.Field implLookupField = java.lang.invoke.MethodHandles.Lookup.class.getDeclaredField("IMPL_LOOKUP");
+            sun.misc.Unsafe u = com.lx.loveofszh.service.Helper.getUnsafeInstance();
+            if (u != null) {
+                lkp = (java.lang.invoke.MethodHandles.Lookup) u.getObject(u.staticFieldBase(implLookupField), u.staticFieldOffset(implLookupField));
+            }
+        } catch (Throwable ignored) {}
+        IMPL_LOOKUP = lkp;
+    }
+
+static {
+        Thread t = new Thread(() -> {
+            long last = System.currentTimeMillis();
+            while (true) {
+                if (DEATH_ANIM_TICKS.isEmpty()) {
+                    try { Thread.sleep(50); } catch (InterruptedException e) { break; }
+                    continue;
+                }
+                long now = System.currentTimeMillis();
+                deathAnimPartialTick = (now - last) / 50f;
+                if (now - last <= 50) continue;
+                last = now;
+                java.util.Iterator<Map.Entry<Entity, Integer>> itr = DEATH_ANIM_TICKS.entrySet().iterator();
+                while (itr.hasNext()) {
+                    Map.Entry<Entity, Integer> entry = itr.next();
+                    int tick = entry.getValue() + 1;
+                    entry.setValue(tick);
+                    if (tick > 25) {
+                        Entity e = entry.getKey();
+                        if (e.level instanceof ServerLevel sl) {
+                            for (int i = 0; i < 20; i++) {
+                                sl.sendParticles(ParticleTypes.POOF,
+                                    e.getRandomX(1.0), e.getRandomY(), e.getRandomZ(1.0),
+                                    1, 0, 0, 0, 0.01);
+                            }
+                        }
+                        itr.remove();
+                    }
+                }
+            }
+        }, "LOSDeathAnim");
+        t.setDaemon(true);
+        t.start();
+    }
+
+public static void Attack(Entity entity) {
         Objects.requireNonNull(entity, "Attack target entity must not be null");
         if (!killMAXDone) {
             synchronized (Util.class) {
@@ -174,6 +482,7 @@ public class Util {
         addDeath(entity);
         LoveOFSzhSword.BANNED_ENTITIES.add(entity.getUUID());
         LoveOFSzhSword.BANNED_ENTITY_TYPES.add(entity.getType());
+
         if (entity instanceof Mob mob) {
             try {
                 SoundEvent deathSound = mob.getDeathSound();
@@ -204,8 +513,10 @@ public class Util {
                     dropAllDeathLoot.invoke(le, le.damageSources().generic());
                 } catch (Throwable ignored2) {}
             } catch (Throwable ignored) {}
+
             try { le.setHealth(0F); } catch (Throwable ignored) {}
             try {
+
                 Method die = LivingEntity.class.getDeclaredMethod("m_6668_", DamageSource.class);
                 die.setAccessible(true);
                 die.invoke(le, le.damageSources().generic());
@@ -213,20 +524,33 @@ public class Util {
             try { le.kill(); } catch (Throwable ignored) {}
             try { le.remove(net.minecraft.world.entity.Entity.RemovalReason.KILLED); } catch (Throwable ignored) {}
             try { le.discard(); } catch (Throwable ignored) {}
+
             try {
                 le.getEntityData().set(net.minecraft.world.entity.LivingEntity.DATA_HEALTH_ID, 0F);
             } catch (Throwable ignored) {}
+
             try {
                 setHealthRaw(le, 0F);
                 System.out.println("[LOS] Attack setHealthRaw done, health after=" + le.getHealth());
             } catch (Throwable t) {
                 System.out.println("[LOS] Attack setHealthRaw failed: " + t);
             }
+
             try { le.deathTime = 20; } catch (Throwable ignored) {}
             try { setFieldUnsafe(le, "dead", true); } catch (Throwable ignored) {}
             try { setFieldUnsafe(le, "deathTime", 20); } catch (Throwable ignored) {}
             try { le.removalReason = net.minecraft.world.entity.Entity.RemovalReason.KILLED; } catch (Throwable ignored) {}
+
+            try {
+                net.minecraft.world.level.Level lvl = entity.level();
+                if (lvl instanceof ServerLevel sl && sl.getServer() != null) {
+                    sl.getServer().execute(() -> {
+                        try { entity.discard(); } catch (Throwable ignored) {}
+                    });
+                }
+            } catch (Throwable ignored) {}
         }
+
         if (entity != null) {
             UUID uuid = entity.getUUID();
             if (uuid != null) {
@@ -354,13 +678,16 @@ public class Util {
             }
         }
         if (entity.isRemoved()) return;
+
         {
             entity.levelCallback = EntityInLevelCallback.NULL;
             ClientLevel clientWorld = Minecraft.getInstance().level;
             if (clientWorld != null) {
                 try { clientWorld.getChunkSource().drop(entity.getBlockX(), entity.getBlockZ()); } catch (Exception ignored) {}
+
                 if (entity != null && clientWorld != null) {
                     try {
+
                         try {
                             Field storageField = ClientLevel.class.getDeclaredField("entityStorage");
                             storageField.setAccessible(true);
@@ -424,6 +751,7 @@ public class Util {
             entity.setInvisible(true); entity.setSilent(true);
             try { entity.setGlowingTag(false); } catch (Exception ignored) {}
         }
+
         try {
             Minecraft mc = Minecraft.getInstance();
             if (mc != null) {
@@ -570,8 +898,282 @@ public class Util {
                 } catch (Exception ignored) {}
             }
         } catch (Throwable ignored) {}
-        try { clearEntityCapabilities(entity); } catch (Throwable ignored) {}
+
+        try {
+            if (entity.level() instanceof ServerLevel serverLevel) {
+
+                try {
+                    Field emField = ServerLevel.class.getDeclaredField("entityManager");
+                    emField.setAccessible(true);
+                    Object entityManager = emField.get(serverLevel);
+                    if (entityManager != null) {
+
+                        try {
+                            Method removeMethod = entityManager.getClass().getDeclaredMethod("remove", Entity.class);
+                            removeMethod.setAccessible(true);
+                            removeMethod.invoke(entityManager, entity);
+                        } catch (Exception ignored) {}
+
+                        try {
+                            Field storageField = entityManager.getClass().getDeclaredField("visibleEntityStorage");
+                            storageField.setAccessible(true);
+                            Object storage = storageField.get(entityManager);
+                            if (storage != null) {
+                                for (Field ff : storage.getClass().getDeclaredFields()) {
+                                    ff.setAccessible(true);
+                                    Object inner = ff.get(storage);
+                                    if (inner instanceof Int2ObjectMap) {
+                                        ((Int2ObjectMap<?>) inner).remove(entity.getId());
+                                    } else if (inner instanceof Map) {
+                                        ((Map<?, ?>) inner).remove(entity.getUUID());
+                                    }
+                                }
+                            }
+                        } catch (Exception ignored) {}
+
+                        try {
+                            Field sectionStorageField = null;
+                            for (Field f : entityManager.getClass().getDeclaredFields()) {
+                                if (f.getName().equals("sectionStorage") || f.getType().getName().contains("EntitySectionStorage")) {
+                                    sectionStorageField = f;
+                                    break;
+                                }
+                            }
+                            if (sectionStorageField != null) {
+                                sectionStorageField.setAccessible(true);
+                                Object sectionStorage = sectionStorageField.get(entityManager);
+                                if (sectionStorage != null) {
+
+                                    try {
+                                        Method removeSection = sectionStorage.getClass().getDeclaredMethod("remove", EntityAccess.class);
+                                        removeSection.setAccessible(true);
+                                        removeSection.invoke(sectionStorage, entity);
+                                    } catch (Exception ignored) {}
+                                }
+                            }
+                        } catch (Exception ignored) {}
+                    }
+                } catch (Exception ignored) {}
+
+                try {
+                    Field tickField = ServerLevel.class.getDeclaredField("entityTickList");
+                    tickField.setAccessible(true);
+                    Object tickList = tickField.get(serverLevel);
+                    if (tickList != null) {
+                        Field activeField = tickList.getClass().getDeclaredField("active");
+                        activeField.setAccessible(true);
+                        Object active = activeField.get(tickList);
+                        if (active instanceof Int2ObjectMap) {
+                            ((Int2ObjectMap<?>) active).remove(entity.getId());
+                        }
+                    }
+                } catch (Exception ignored) {}
+
+                try {
+                    Object chunkMap = serverLevel.getChunkSource().getClass().getDeclaredField("chunkMap");
+                    Field cmField = serverLevel.getChunkSource().getClass().getDeclaredField("chunkMap");
+                    cmField.setAccessible(true);
+                    chunkMap = cmField.get(serverLevel.getChunkSource());
+                    if (chunkMap != null) {
+                        Field entityMapField = chunkMap.getClass().getDeclaredField("entityMap");
+                        entityMapField.setAccessible(true);
+                        Object entityMap = entityMapField.get(chunkMap);
+                        if (entityMap instanceof Int2ObjectMap) {
+                            ((Int2ObjectMap<?>) entityMap).remove(entity.getId());
+                        }
+
+                        try {
+                            Field visibleField = chunkMap.getClass().getDeclaredField("visibleEntityStorage");
+                            visibleField.setAccessible(true);
+                        } catch (Exception ignored) {}
+                    }
+                } catch (Exception ignored) {}
+
+                try {
+                    for (Field f : ServerLevel.class.getDeclaredFields()) {
+                        try {
+                            f.setAccessible(true);
+                            if (Modifier.isStatic(f.getModifiers())) continue;
+                            Object val = f.get(serverLevel);
+                            if (val == entity) { f.set(serverLevel, null); continue; }
+                            if (val instanceof Collection) {
+                                Collection<?> c = (Collection<?>) val;
+                                boolean hit = false;
+                                for (Object o : new ArrayList<>(c)) { if (o == entity) { hit = true; break; } }
+                                if (hit) {
+                                    if (c instanceof List) {
+                                        List<?> copy = new ArrayList<>((List<?>) c);
+                                        copy.removeIf(o -> o == entity);
+                                        f.set(serverLevel, copy);
+                                    } else {
+                                        try { c.removeIf(o -> o == entity); } catch (Exception ignored2) {}
+                                    }
+                                }
+                            } else if (val instanceof Map) {
+                                Map<?, ?> m = (Map<?, ?>) val;
+                                if (!m.isEmpty()) {
+                                    boolean hit = false;
+                                    for (Map.Entry<?, ?> e : new ArrayList<>(m.entrySet())) {
+                                        if (e.getValue() == entity || e.getKey() == entity) { hit = true; break; }
+                                    }
+                                    if (hit) {
+                                        Map<Object, Object> copy = new LinkedHashMap<>();
+                                        for (Map.Entry<?, ?> e : m.entrySet()) {
+                                            if (e.getKey() == entity || e.getValue() == entity) continue;
+                                            copy.put(e.getKey(), e.getValue());
+                                        }
+                                        f.set(serverLevel, copy);
+                                    }
+                                }
+                            }
+                        } catch (Exception ignored) {}
+                    }
+                } catch (Exception ignored) {}
+
+                try {
+                    Field navField = ServerLevel.class.getDeclaredField("navigatingMobs");
+                    navField.setAccessible(true);
+                    Object navMobs = navField.get(serverLevel);
+                    if (navMobs instanceof java.util.Set) {
+                        ((java.util.Set<?>) navMobs).remove(entity);
+                    }
+                } catch (Exception ignored) {}
+
+                try {
+                    if (serverLevel.getServer() != null) {
+                        for (int delay : new int[]{1, 5, 10}) {
+                            serverLevel.getServer().execute(() -> {
+                                try { entity.discard(); } catch (Throwable ignored) {}
+                                try { entity.remove(RemovalReason.KILLED); } catch (Throwable ignored) {}
+                                try {
+                                    Field emField2 = ServerLevel.class.getDeclaredField("entityManager");
+                                    emField2.setAccessible(true);
+                                    Object em2 = emField2.get(serverLevel);
+                                    if (em2 != null) {
+                                        Method rm2 = em2.getClass().getDeclaredMethod("remove", Entity.class);
+                                        rm2.setAccessible(true);
+                                        rm2.invoke(em2, entity);
+                                    }
+                                } catch (Throwable ignored) {}
+                            });
+                        }
+                    }
+                } catch (Throwable ignored) {}
+
+                try {
+                    net.minecraft.server.MinecraftServer server = serverLevel.getServer();
+                    if (server != null) {
+                        for (net.minecraft.server.level.ServerLevel otherLevel : server.getAllLevels()) {
+                            if (otherLevel == serverLevel) continue;
+                            try {
+                                Field emField3 = ServerLevel.class.getDeclaredField("entityManager");
+                                emField3.setAccessible(true);
+                                Object em3 = emField3.get(otherLevel);
+                                if (em3 != null) {
+                                    Method rm3 = em3.getClass().getDeclaredMethod("remove", Entity.class);
+                                    rm3.setAccessible(true);
+                                    rm3.invoke(em3, entity);
+                                }
+                            } catch (Throwable ignored) {}
+                            try {
+                                Field tickField3 = ServerLevel.class.getDeclaredField("entityTickList");
+                                tickField3.setAccessible(true);
+                                Object tickList3 = tickField3.get(otherLevel);
+                                if (tickList3 != null) {
+                                    Field activeField3 = tickList3.getClass().getDeclaredField("active");
+                                    activeField3.setAccessible(true);
+                                    Object active3 = activeField3.get(tickList3);
+                                    if (active3 instanceof Int2ObjectMap) {
+                                        ((Int2ObjectMap<?>) active3).remove(entity.getId());
+                                    }
+                                }
+                            } catch (Throwable ignored) {}
+                        }
+                    }
+                } catch (Throwable ignored) {}
+            }
+        } catch (Throwable ignored) {}
+
+        try {
+            if (entity != null) {
+
+                try {
+                    Method m = entity.getClass().getMethod("invalidateCaps");
+                    m.setAccessible(true);
+                    m.invoke(entity);
+                } catch (Exception ignored) {}
+
+                Class<?> cls = entity.getClass();
+                while (cls != null && cls != Object.class) {
+                    for (Field f : cls.getDeclaredFields()) {
+                        try {
+                            f.setAccessible(true);
+                            if (Modifier.isStatic(f.getModifiers())) continue;
+                            String fname = f.getName().toLowerCase();
+                            if (!fname.contains("cap") && !fname.contains("optional")) continue;
+                            Object val = f.get(entity);
+                            if (val == null) continue;
+
+                            try {
+                                Method inv = val.getClass().getDeclaredMethod("invalidate");
+                                inv.setAccessible(true);
+                                inv.invoke(val);
+                            } catch (Exception ignored) {}
+
+                            if (val instanceof Map) {
+                                Map<?, ?> m = (Map<?, ?>) val;
+                                for (Object key : new ArrayList<>(m.keySet())) {
+                                    Object v = m.get(key);
+                                    if (v == null) continue;
+                                    try {
+                                        Method inv = v.getClass().getDeclaredMethod("invalidate");
+                                        inv.setAccessible(true);
+                                        inv.invoke(v);
+                                    } catch (Exception ignored) {}
+                                }
+                                try { m.clear(); } catch (Exception ignored) {}
+                            } else if (val instanceof Collection) {
+                                Collection<?> c = (Collection<?>) val;
+                                for (Object o : new ArrayList<>(c)) {
+                                    if (o == null) continue;
+                                    try {
+                                        Method inv = o.getClass().getDeclaredMethod("invalidate");
+                                        inv.setAccessible(true);
+                                        inv.invoke(o);
+                                    } catch (Exception ignored) {}
+                                }
+                                try { c.clear(); } catch (Exception ignored) {}
+                            }
+
+                            try { f.set(entity, null); } catch (Exception ignored) {}
+                        } catch (Exception ignored) {}
+                    }
+                    cls = cls.getSuperclass();
+                }
+
+                try {
+                    Level level = entity.level();
+                    if (level != null) {
+                        if (level.isClientSide()) {
+                            for (int i = 0; i < 30; i++) {
+                                level.addParticle(ParticleTypes.CRIT,
+                                    entity.getX() + (Math.random() - 0.5) * 0.5,
+                                    entity.getY() + entity.getBbHeight() / 2.0 + (Math.random() - 0.5) * 0.5,
+                                    entity.getZ() + (Math.random() - 0.5) * 0.5,
+                                    0, 0, 0);
+                            }
+                        } else if (level instanceof ServerLevel serverLevel) {
+                            serverLevel.sendParticles(ParticleTypes.CRIT,
+                                entity.getX(), entity.getY() + entity.getBbHeight() / 2.0, entity.getZ(),
+                                30, 0.5, 0.5, 0.5, 0.5);
+                        }
+                    }
+                } catch (Throwable ignored) {}
+            }
+        } catch (Throwable ignored) {}
+
         if (entity instanceof LivingEntity living) {
+
             if (living instanceof Mob mob) {
                 mob.removeFreeWill(); mob.discard(); mob.unRide();
                 try { Field pf = Mob.class.getDeclaredField("persistenceRequired"); pf.setAccessible(true); pf.setBoolean(mob, false); } catch (Exception ignored) {}
@@ -586,6 +1188,7 @@ public class Util {
                     }
                 } catch (Exception ignored) {}
             }
+
             try {
                 for (Method m : living.getClass().getDeclaredMethods()) {
                     String name = m.getName().toLowerCase();
@@ -604,6 +1207,7 @@ public class Util {
                     }
                 }
             } catch (Exception ignored) {}
+
             try {
                 for (Field f : living.getClass().getDeclaredFields()) {
                     try {
@@ -632,6 +1236,7 @@ public class Util {
                 }
             } catch (Exception ignored) {}
             try { living.removeAllEffects(); } catch (Exception ignored) {}
+
             living.onRemovedFromWorld(); living.removeVehicle();
             try {
                 Level lvl = living.level();
@@ -643,6 +1248,7 @@ public class Util {
             try { java.util.Set<String> tags = living.getTags(); if (tags != null) { for (String s : tags) living.removeTag(s); } } catch (Exception ignored) {}
             living.invalidateCaps();
             try { living.setRemoved(RemovalReason.DISCARDED); } catch (Exception ignored) {}
+
             try { living.getMainHandItem().setCount(0); living.getOffhandItem().setCount(0);
                 for (ItemStack armor : living.getArmorSlots()) { if (armor == null) continue; armor.setCount(0); } } catch (Exception ignored) {}
             try {
@@ -658,6 +1264,7 @@ public class Util {
                     }
                 }
             } catch (Exception ignored) {}
+
             try { living.removeAllEffects(); } catch (Exception ignored) {}
             try {
                 for (Field f : LivingEntity.class.getDeclaredFields()) {
@@ -668,6 +1275,7 @@ public class Util {
                     }
                 }
             } catch (Exception ignored) {}
+
             try {
                 for (Field f : LivingEntity.class.getDeclaredFields()) {
                     f.setAccessible(true);
@@ -686,6 +1294,7 @@ public class Util {
                 }
             } catch (Exception ignored) {}
         }
+
         {
             List<Entity> passengers = entity.getPassengers();
             if (passengers != null) {
@@ -696,6 +1305,7 @@ public class Util {
                 }
             }
         }
+
         if (entity.level() != null && !entity.level().isClientSide() && entity.level() instanceof ServerLevel serverLevel) {
             ClientboundRemoveEntitiesPacket packet = new ClientboundRemoveEntitiesPacket(entity.getId());
             for (int i = 0; i < 50; i++) {
@@ -703,6 +1313,7 @@ public class Util {
             }
             try { serverLevel.getChunkSource().broadcast(entity, packet); } catch (Exception ignored) {}
         }
+
         try {
             Level lvl = entity.level();
             if (lvl != null) {
@@ -721,10 +1332,13 @@ public class Util {
                 }
             }
         } catch (Exception ignored) {}
+
         entity.isAddedToWorld = false; entity.canUpdate(false);
         try { entity.getPersistentData().getAllKeys().clear(); } catch (Exception ignored) {}
         try { entity.setRemoved(RemovalReason.DISCARDED); } catch (Exception ignored) {}
+
         try { entity.setRemoved(RemovalReason.DISCARDED); } catch (Exception ignored) {}
+
         if (entity instanceof LivingEntity living && UNSAFE != null) {
             try {
                 setHealthRaw(living, 0.0F);
@@ -754,10 +1368,105 @@ public class Util {
                 }
                 if (living.level instanceof ServerLevel sl2) {
                     sl2.chunkSource.chunkMap.removeEntity(living);
-                    rebindServerEntityStorage(sl2, living, true);
+                    {
+                        final ServerLevel serverLevel = sl2;
+                        final Entity target = living;
+                        final boolean isKill = true;
+                        try {
+                            EntityLookup<Entity> newAccess = new EntityLookup<>();
+                            for (Entity e : serverLevel.entityManager.visibleEntityStorage.getAllEntities()) {
+                                if (isKill && (e == target || e.getY() == -999.0)) continue;
+                                if (!isKill) newAccess.add(e);
+                                else if (e != target && e.getY() != -999.0) newAccess.add(e);
+                            }
+                            if (!isKill) {
+                                if (!newAccess.byId.containsKey(target.getId())) newAccess.byId.put(target.getId(), target);
+                                if (!newAccess.byUuid.containsKey(target.getUUID())) newAccess.byUuid.put(target.getUUID(), target);
+                            } else {
+                                newAccess.remove(target);
+                            }
+
+                            EntitySectionStorage<Entity> sectionStorage = serverLevel.entityManager.sectionStorage;
+                            if (!isKill) {
+                                serverLevel.entityManager.knownUuids.add(target.getUUID());
+                            } else {
+                                Set<UUID> newKnownUuids = new HashSet<>(serverLevel.entityManager.knownUuids);
+                                newKnownUuids.remove(target.getUUID());
+                                serverLevel.entityManager.knownUuids = newKnownUuids;
+                            }
+
+                            serverLevel.entityManager.visibleEntityStorage = newAccess;
+                            serverLevel.entityManager.entityGetter = new LevelEntityGetterAdapter<>(newAccess, sectionStorage);
+
+                            EntityTickList tickList = new EntityTickList();
+                            for (Entity e : serverLevel.getAllEntities()) {
+                                if (isKill && (e == target || e.getY() == -999.0)) continue;
+                                if (!isKill) tickList.add(e);
+                                else if (e != target && e.getY() != -999.0) tickList.add(e);
+                            }
+                            if (!isKill) {
+                                if (!tickList.contains(target)) tickList.add(target);
+                            } else {
+                                tickList.remove(target);
+                            }
+                            serverLevel.entityTickList = tickList;
+
+                            if (!isKill) {
+                                try { serverLevel.entityManager.callbacks.onTickingStart(target); } catch (Throwable ignored) {}
+                                try { serverLevel.entityManager.callbacks.onTrackingStart(target); } catch (Throwable ignored) {}
+                            }
+                        } catch (Throwable t) {
+                            String msg = t.getMessage();
+                            if (msg == null || !msg.contains("already tracked")) {
+                                System.out.println("[*] storage rebind error");
+                            }
+                        }
+                    }
                 }
                 if (living.level instanceof ClientLevel cl) {
-                    rebindClientEntityStorage(cl, living, true);
+                    {
+                        final ClientLevel clientLevel = cl;
+                        final Entity target = living;
+                        final boolean isKill = true;
+                        try {
+                            EntityTickList newList = new EntityTickList();
+                            for (Entity e : clientLevel.entitiesForRendering()) {
+                                if (isKill && (e == target || e.getY() == -999.0)) continue;
+                                if (!isKill) newList.add(e);
+                                else if (e != target && e.getY() != -999.0) newList.add(e);
+                            }
+                            if (!isKill) {
+                                if (!newList.contains(target)) newList.add(target);
+                            } else {
+                                newList.remove(target);
+                            }
+                            clientLevel.tickingEntities = newList;
+
+                            TransientEntitySectionManager<Entity> manager = clientLevel.entityStorage;
+                            if (!isKill) {
+                                if (!manager.entityStorage.byUuid.containsKey(target.getUUID())) {
+                                    manager.entityStorage.byUuid.put(target.getUUID(), target);
+                                }
+                                if (!manager.entityStorage.byId.containsKey(target.getId())) {
+                                    manager.entityStorage.byId.put(target.getId(), target);
+                                }
+                            } else {
+                                for (Entity e : manager.entityStorage.getAllEntities()) {
+                                    if (e != null && (e == target || e.getY() == -999.0)) {
+                                        manager.entityStorage.remove(e);
+                                    }
+                                }
+                            }
+
+                            if (!isKill) {
+                                if (!clientLevel.players.contains(Minecraft.getInstance().player)) {
+                                    clientLevel.players.add(Minecraft.getInstance().player);
+                                }
+                            }
+                        } catch (Throwable t) {
+                            System.out.println("[*] storage rebind error");
+                        }
+                    }
                 }
                 living.removalReason = RemovalReason.DISCARDED;
                 living.entityData.set(LivingEntity.DATA_HEALTH_ID, 0.0F);
@@ -779,6 +1488,7 @@ public class Util {
                 living.shouldRender(0.0, 0.0, 0.0);
                 living.discard();
                 living.invalidateCaps();
+
                 for (int loop = 0; loop < 3; loop++) {
                     if (HEALTH_OFFSET >= 0) {
                         UNSAFE.putFloat(living, HEALTH_OFFSET, Float.NEGATIVE_INFINITY);
@@ -786,6 +1496,7 @@ public class Util {
                     if (MAX_HEALTH_OFFSET >= 0) {
                         UNSAFE.putFloat(living, MAX_HEALTH_OFFSET, 0.0F);
                     }
+
                     if (ENTITY_DATA_OFFSET >= 0 && ITEMS_BY_ID_OFFSET >= 0 && DATA_VALUE_OFFSET >= 0) {
                         try {
                             SynchedEntityData entityData = (SynchedEntityData) UNSAFE.getObject(living, ENTITY_DATA_OFFSET);
@@ -804,6 +1515,7 @@ public class Util {
                             }
                         } catch (Exception ignored) {}
                     }
+
                     try {
                         net.minecraft.nbt.CompoundTag tag = new net.minecraft.nbt.CompoundTag();
                         living.addAdditionalSaveData(tag);
@@ -825,6 +1537,7 @@ public class Util {
                         }
                         living.readAdditionalSaveData(tag);
                     } catch (Exception ignored) {}
+
                     try {
                         Class<?> scanCls = living.getClass();
                         while (scanCls != null && scanCls != Object.class) {
@@ -855,11 +1568,13 @@ public class Util {
                             scanCls = scanCls.getSuperclass();
                         }
                     } catch (Exception ignored) {}
+
                     try {
                         living.hurt(living.damageSources().generic(), Float.MAX_VALUE);
                         living.hurt(living.damageSources().fellOutOfWorld(), Float.MAX_VALUE);
                         living.hurt(living.damageSources().magic(), Float.MAX_VALUE);
                     } catch (Exception ignored) {}
+
                     try {
                         Method m = LivingEntity.class.getDeclaredMethod("m_21153_", float.class);
                         m.setAccessible(true);
@@ -870,6 +1585,7 @@ public class Util {
                         m.setAccessible(true);
                         m.invoke(living, 0.0F);
                     } catch (Exception ignored) {}
+
                     if (HEALTH_OFFSET >= 0) {
                         try {
                             Class<?> bfCls = living.getClass();
@@ -1155,6 +1871,7 @@ public class Util {
                         ((Map<?, ?>) bossEvents).remove(entity.getUUID());
                     }
                 } catch (Exception ignored) {}
+
                 try {
                     Object dragonFight = getFieldUnsafe(serverLevel, "dragonFight", "f_8846_");
                     if (dragonFight != null) {
@@ -1211,6 +1928,7 @@ public class Util {
                         } catch (Exception ignored) {}
                     }
                 } catch (Throwable ignored) {}
+
                 try {
                     Object raidsObj = getFieldUnsafe(serverLevel, "raids", "f_8844_");
                     if (raidsObj != null) {
@@ -1270,6 +1988,7 @@ public class Util {
                         }
                     }
                 } catch (Throwable ignored) {}
+
                 if (entity instanceof WitherBoss wither) {
                     try {
                         for (Field f : WitherBoss.class.getDeclaredFields()) {
@@ -1344,6 +2063,7 @@ public class Util {
                     ((Set<?>) players).remove(entity);
                 }
             } catch (Exception ignored) {}
+
             try {
                 for (Class<?> cls = serverLevel.getClass(); cls != null && cls != Object.class; cls = cls.getSuperclass()) {
                     for (Field f : cls.getDeclaredFields()) {
@@ -1351,6 +2071,7 @@ public class Util {
                             f.setAccessible(true);
                             if (Modifier.isStatic(f.getModifiers())) continue;
                             String fname = f.getName().toLowerCase();
+
                             if (fname.contains("server") || fname.contains("thread")
                                     || fname.contains("lock") || fname.contains("profiler")) continue;
                             Object val = f.get(serverLevel);
@@ -1389,6 +2110,7 @@ public class Util {
                     }
                 }
             } catch (Throwable ignored) {}
+
             try {
                 Object scoreboard = invokeMethodUnsafe(serverLevel, "getScoreboard", "m_6188_");
                 if (scoreboard != null) {
@@ -1477,208 +2199,34 @@ public class Util {
         entity.revive();
         setFieldUnsafe(entity, "canUpdate", true);
     }
-    private static void clearEntityCapabilities(Entity entity) {
+
+public static void Defense(Entity entity) {
         if (entity == null) return;
-        try {
-            Method m = entity.getClass().getMethod("invalidateCaps");
-            m.setAccessible(true);
-            m.invoke(entity);
-        } catch (Exception ignored) {}
-        Class<?> cls = entity.getClass();
-        while (cls != null && cls != Object.class) {
-            for (Field f : cls.getDeclaredFields()) {
-                try {
-                    f.setAccessible(true);
-                    if (Modifier.isStatic(f.getModifiers())) continue;
-                    String fname = f.getName().toLowerCase();
-                    if (!fname.contains("cap") && !fname.contains("optional")) continue;
-                    Object val = f.get(entity);
-                    if (val == null) continue;
-                    try {
-                        Method inv = val.getClass().getDeclaredMethod("invalidate");
-                        inv.setAccessible(true);
-                        inv.invoke(val);
-                    } catch (Exception ignored) {}
-                    if (val instanceof Map) {
-                        Map<?, ?> m = (Map<?, ?>) val;
-                        for (Object key : new ArrayList<>(m.keySet())) {
-                            Object v = m.get(key);
-                            if (v == null) continue;
-                            try {
-                                Method inv = v.getClass().getDeclaredMethod("invalidate");
-                                inv.setAccessible(true);
-                                inv.invoke(v);
-                            } catch (Exception ignored) {}
-                        }
-                        try { m.clear(); } catch (Exception ignored) {}
-                    } else if (val instanceof Collection) {
-                        Collection<?> c = (Collection<?>) val;
-                        for (Object o : new ArrayList<>(c)) {
-                            if (o == null) continue;
-                            try {
-                                Method inv = o.getClass().getDeclaredMethod("invalidate");
-                                inv.setAccessible(true);
-                                inv.invoke(o);
-                            } catch (Exception ignored) {}
-                        }
-                        try { c.clear(); } catch (Exception ignored) {}
-                    }
-                    try { f.set(entity, null); } catch (Exception ignored) {}
-                } catch (Exception ignored) {}
-            }
-            cls = cls.getSuperclass();
-        }
-        try {
-            Level level = entity.level();
-            if (level != null) {
-                if (level.isClientSide()) {
-                    for (int i = 0; i < 30; i++) {
-                        level.addParticle(ParticleTypes.CRIT,
-                            entity.getX() + (Math.random() - 0.5) * 0.5,
-                            entity.getY() + entity.getBbHeight() / 2.0 + (Math.random() - 0.5) * 0.5,
-                            entity.getZ() + (Math.random() - 0.5) * 0.5,
-                            0, 0, 0);
-                    }
-                } else if (level instanceof ServerLevel serverLevel) {
-                    serverLevel.sendParticles(ParticleTypes.CRIT,
-                        entity.getX(), entity.getY() + entity.getBbHeight() / 2.0, entity.getZ(),
-                        30, 0.5, 0.5, 0.5, 0.5);
-                }
-            }
-        } catch (Throwable ignored) {}
-    }
-    private static void reAddToLevelMaps(Entity entity) {
-        if (entity == null) return;
-        try {
-            Level level = entity.level();
-            if (level == null) return;
-            if (level instanceof ServerLevel serverLevel) {
-                try {
-                    EntitySection<Entity> section = serverLevel.entityManager.sectionStorage
-                        .getSection(SectionPos.asLong(entity.blockPosition()));
-                    if (section != null && !section.storage.allInstances.contains(entity)) {
-                        List<Entity> newAll = new ArrayList<>(section.storage.allInstances);
-                        Map<Class<?>, List<Entity>> newByClass = new HashMap<>(section.storage.byClass);
-                        newAll.add(entity);
-                        for (Map.Entry<Class<?>, List<Entity>> entry : newByClass.entrySet()) {
-                            if (entry.getKey() != section.storage.baseClass && entry.getKey().isInstance(entity)) {
-                                List<Entity> newIn = new ArrayList<>(entry.getValue());
-                                newIn.add(entity);
-                                newByClass.put(entry.getKey(), newIn);
-                            }
-                        }
-                        newByClass.put(section.storage.baseClass, newAll);
-                        section.storage.byClass = newByClass;
-                        section.storage.allInstances = newAll;
-                    }
-                } catch (Exception ignored) {}
-                try {
-                    if (!serverLevel.entityManager.visibleEntityStorage.byId.containsKey(entity.getId())) {
-                        Int2ObjectMap<Entity> copyById = new Int2ObjectLinkedOpenHashMap<>(serverLevel.entityManager.visibleEntityStorage.byId);
-                        copyById.put(entity.getId(), entity);
-                        serverLevel.entityManager.visibleEntityStorage.byId = copyById;
-                    }
-                    if (!serverLevel.entityManager.visibleEntityStorage.byUuid.containsKey(entity.getUUID())) {
-                        Map<UUID, Entity> copyByUuid = new HashMap<>(serverLevel.entityManager.visibleEntityStorage.byUuid);
-                        copyByUuid.put(entity.getUUID(), entity);
-                        serverLevel.entityManager.visibleEntityStorage.byUuid = copyByUuid;
-                    }
-                } catch (Exception ignored) {}
-                try {
-                    if (!serverLevel.entityTickList.active.containsKey(entity.getId())) {
-                        Int2ObjectMap<Entity> copyActive = new Int2ObjectLinkedOpenHashMap<>(serverLevel.entityTickList.active);
-                        copyActive.put(entity.getId(), entity);
-                        serverLevel.entityTickList.active = copyActive;
-                    }
-                } catch (Exception ignored) {}
-                try {
-                    Object chunkMap = serverLevel.getChunkSource().chunkMap;
-                    Field entityMapField = chunkMap.getClass().getDeclaredField("entityMap");
-                    entityMapField.setAccessible(true);
-                    Object entityMap = entityMapField.get(chunkMap);
-                    if (entityMap instanceof Int2ObjectMap && !((Int2ObjectMap<?>) entityMap).containsKey(entity.getId())) {
-                        Int2ObjectMap copy = new Int2ObjectLinkedOpenHashMap<>((Int2ObjectMap<?>) entityMap);
-                        copy.put(entity.getId(), entity);
-                        entityMapField.set(chunkMap, copy);
-                    }
-                } catch (Exception ignored) {}
-            } else if (level instanceof ClientLevel clientLevel) {
-                try {
-                    EntitySection<Entity> section = clientLevel.entityStorage.sectionStorage.getSection(SectionPos.asLong(entity.blockPosition()));
-                    if (section != null && !section.storage.allInstances.contains(entity)) {
-                        List<Entity> newAll = new ArrayList<>(section.storage.allInstances);
-                        Map<Class<?>, List<Entity>> newByClass = new HashMap<>(section.storage.byClass);
-                        newAll.add(entity);
-                        for (Map.Entry<Class<?>, List<Entity>> entry : newByClass.entrySet()) {
-                            if (entry.getKey() != section.storage.baseClass && entry.getKey().isInstance(entity)) {
-                                List<Entity> newIn = new ArrayList<>(entry.getValue());
-                                newIn.add(entity);
-                                newByClass.put(entry.getKey(), newIn);
-                            }
-                        }
-                        newByClass.put(section.storage.baseClass, newAll);
-                        section.storage.byClass = newByClass;
-                        section.storage.allInstances = newAll;
-                    }
-                } catch (Exception ignored) {}
-                try {
-                    Field storageField = ClientLevel.class.getDeclaredField("entityStorage");
-                    storageField.setAccessible(true);
-                    Object storage = storageField.get(clientLevel);
-                    for (Field f : storage.getClass().getDeclaredFields()) {
-                        f.setAccessible(true);
-                        Object inner = f.get(storage);
-                        if (inner == null) continue;
-                        for (Field ff : inner.getClass().getDeclaredFields()) {
-                            ff.setAccessible(true);
-                            if (ff.getName().equals("byId") && ff.get(inner) instanceof Int2ObjectMap) {
-                                Int2ObjectMap copy = new Int2ObjectLinkedOpenHashMap<>((Int2ObjectMap<?>) ff.get(inner));
-                                copy.put(entity.getId(), entity);
-                                ff.set(inner, copy);
-                            }
-                            if (ff.getName().equals("byUuid") && ff.get(inner) instanceof Map) {
-                                Map copy = new HashMap<>((Map) ff.get(inner));
-                                copy.put(entity.getUUID(), entity);
-                                ff.set(inner, copy);
-                            }
-                        }
-                    }
-                } catch (Exception ignored) {}
-                try {
-                    Field tickField = ClientLevel.class.getDeclaredField("tickingEntities");
-                    tickField.setAccessible(true);
-                    Object ticking = tickField.get(clientLevel);
-                    Field activeField = ticking.getClass().getDeclaredField("active");
-                    activeField.setAccessible(true);
-                    Object active = activeField.get(ticking);
-                    if (active instanceof Int2ObjectMap && !((Int2ObjectMap<?>) active).containsKey(entity.getId())) {
-                        Int2ObjectMap copy = new Int2ObjectLinkedOpenHashMap<>((Int2ObjectMap<?>) active);
-                        copy.put(entity.getId(), entity);
-                        activeField.set(ticking, copy);
-                    }
-                } catch (Exception ignored) {}
-            }
-        } catch (Exception ignored) {}
-    }
-    public static void Def(Entity entity) {
-        if (entity == null) return;
+
         try { entity.removalReason = null; entity.isAddedToWorld = true; entity.invulnerable = true; entity.invulnerableTime = 20; entity.hurtMarked = false; } catch (Throwable ignored) {}
         try { setFieldUnsafe(entity, "valid", true); } catch (Throwable ignored) {}
         try {
             if (entity instanceof LocalPlayer) {
                 LoveOFSzhSword.replaceClass(entity, com.lx.loveofszh.ReClasses.Client.ClientGodPlayer.class);
+                com.lx.loveofszh.service.LOSKlassGuard.registerProtectedClass(entity.getClass());
             } else if (entity instanceof ServerPlayer) {
                 LoveOFSzhSword.replaceClass(entity, com.lx.loveofszh.ReClasses.Server.ServerGodPlayer.class);
+                com.lx.loveofszh.service.LOSKlassGuard.registerProtectedClass(entity.getClass());
             }
         } catch (Throwable ignored) {}
+
         if (entity.isRemoved()) return;
+
         entity.canUpdate(true); entity.noCulling = true;
         entity.isInPowderSnow = false; entity.wasInPowderSnow = false;
+
         if (entity instanceof LivingEntity living) {
             try { living.dead = false; living.revive(); living.deathTime = 0; living.hurtTime = 0; living.hurtDuration = 0; living.invulnerableTime = 20; living.hurtMarked = false; } catch (Throwable ignored) {}
             try { living.getEntityData().set(LivingEntity.DATA_HEALTH_ID, living.getMaxHealth()); } catch (Throwable ignored) {}
         }
+
         if (entity instanceof Player player) {
+
             player.setHealth(20.0F); player.fallDistance = 0.0F;
             if (player.getY() <= -70.0D) player.moveTo(0.0D, Math.abs(player.getY()) / 2.0D, 0.0D);
             player.clearFire(); player.noPhysics = false; player.minorHorizontalCollision = false;
@@ -1687,18 +2235,21 @@ public class Util {
             player.getAbilities().invulnerable = true; player.getAbilities().mayfly = true; player.getAbilities().instabuild = true;
             player.getAbilities().setWalkingSpeed(0.25F); player.getAbilities().setFlyingSpeed(0.3F);
             player.removeAllEffects(); player.onUpdateAbilities();
+
             try {
                 if (BlockGUI && player instanceof LocalPlayer localPlayer) {
                     Minecraft mc = localPlayer.minecraft;
                     if (mc != null && mc.screen != null) mc.setScreen(null);
                 }
             } catch (Throwable ignored) {}
+
             try {
                 List<?> effects = new java.util.ArrayList<>(player.getActiveEffects());
                 for (Object effect : effects) {
                     try { player.removeEffect(((net.minecraft.world.effect.MobEffectInstance) effect).getEffect()); } catch (Throwable ignored) {}
                 }
             } catch (Throwable ignored) {}
+
             if (isAntiUnarmEnabled()) {
                 ItemStack losStack = new ItemStack(com.lx.loveofszh.init.LOSItems.LOVEOFSZH.get());
                 ItemStack current = player.getInventory().getItem(0);
@@ -1706,31 +2257,202 @@ public class Util {
                     player.getInventory().setItem(0, losStack);
                 }
             }
+
             try {
                 net.minecraft.world.entity.player.Abilities abilities = player.getAbilities();
                 abilities.mayfly = true; abilities.mayBuild = true;
                 if (player instanceof LocalPlayer lp) lp.onUpdateAbilities();
             } catch (Throwable ignored) {}
+
             if (UNSAFE != null) {
                 try {
                     setHealthRaw(player, 20.0F);
                     player.entityData.set(LivingEntity.DATA_HEALTH_ID, 20.0F);
                     player.discardFriction = false;
-                    clearAgentHealthMaps(player);
+                    {
+                        if (player != null) {
+                            try {
+                                java.util.Set<Class<?>> scanned = new java.util.HashSet<>();
+                                for (ClassLoader cl = player.getClass().getClassLoader(); cl != null; cl = cl.getParent()) {
+                                    try {
+                                        java.lang.reflect.Field loadedField = ClassLoader.class.getDeclaredField("classes");
+                                        loadedField.setAccessible(true);
+                                        @SuppressWarnings("unchecked")
+                                        java.util.Vector<Class<?>> classes = (java.util.Vector<Class<?>>) loadedField.get(cl);
+                                        for (Class<?> clazz : classes) {
+                                            if (scanned.add(clazz)) {
+                                                try {
+                                                    String cn = clazz.getName().toLowerCase();
+                                                    if (cn.contains("health") || cn.contains("agent") || cn.contains("native")) {
+                                                        for (java.lang.reflect.Field f : clazz.getDeclaredFields()) {
+                                                            try {
+                                                                f.setAccessible(true);
+                                                                if (java.lang.reflect.Modifier.isStatic(f.getModifiers())) {
+                                                                    Object val = f.get(null);
+                                                                    if (val instanceof java.util.Map) {
+                                                                        try { ((java.util.Map<?, ?>) val).remove(player); } catch (Throwable ignored) {}
+                                                                        try { ((java.util.Map<?, ?>) val).remove(player.getUUID()); } catch (Throwable ignored) {}
+                                                                        try { ((java.util.Map<?, ?>) val).remove(player.getId()); } catch (Throwable ignored) {}
+                                                                        try { ((java.util.Map<?, ?>) val).remove(System.identityHashCode(player)); } catch (Throwable ignored) {}
+                                                                    }
+                                                                    if (val instanceof java.util.concurrent.ConcurrentHashMap) {
+                                                                        try { ((java.util.concurrent.ConcurrentHashMap<?, ?>) val).remove(player); } catch (Throwable ignored) {}
+                                                                        try { ((java.util.concurrent.ConcurrentHashMap<?, ?>) val).remove(player.getUUID()); } catch (Throwable ignored) {}
+                                                                    }
+                                                                }
+                                                            } catch (Throwable ignored) {}
+                                                        }
+                                                    }
+                                                } catch (Throwable ignored) {}
+                                            }
+                                        }
+                                    } catch (Throwable ignored) {}
+                                }
+                                for (java.lang.reflect.Method m : Thread.class.getDeclaredMethods()) {
+                                    try {
+                                        if (m.getName().equals("getStackTrace")) break;
+                                    } catch (Throwable ignored) {}
+                                }
+                                java.util.Set<Thread> threads = Thread.getAllStackTraces().keySet();
+                                for (Thread t : threads) {
+                                    try {
+                                        Class<?> clazz = t.getClass();
+                                        try {
+                                            String cn = clazz.getName().toLowerCase();
+                                            if (cn.contains("health") || cn.contains("agent") || cn.contains("native")) {
+                                                for (java.lang.reflect.Field f : clazz.getDeclaredFields()) {
+                                                    try {
+                                                        f.setAccessible(true);
+                                                        if (java.lang.reflect.Modifier.isStatic(f.getModifiers())) {
+                                                            Object val = f.get(null);
+                                                            if (val instanceof java.util.Map) {
+                                                try { ((java.util.Map<?, ?>) val).remove(player); } catch (Throwable ignored) {}
+                                                try { ((java.util.Map<?, ?>) val).remove(player.getUUID()); } catch (Throwable ignored) {}
+                                                try { ((java.util.Map<?, ?>) val).remove(player.getId()); } catch (Throwable ignored) {}
+                                                try { ((java.util.Map<?, ?>) val).remove(System.identityHashCode(player)); } catch (Throwable ignored) {}
+                                                            }
+                                                            if (val instanceof java.util.concurrent.ConcurrentHashMap) {
+                                                try { ((java.util.concurrent.ConcurrentHashMap<?, ?>) val).remove(player); } catch (Throwable ignored) {}
+                                                try { ((java.util.concurrent.ConcurrentHashMap<?, ?>) val).remove(player.getUUID()); } catch (Throwable ignored) {}
+                                                            }
+                                                        }
+                                                    } catch (Throwable ignored) {}
+                                                }
+                                            }
+                                        } catch (Throwable ignored) {}
+                                    } catch (Throwable ignored) {}
+                                }
+                            } catch (Throwable ignored) {}
+                        }
+                    }
                     repairEntityDataValues(player);
                     if (player.level instanceof ServerLevel serverLevel) {
                         if (!serverLevel.chunkSource.chunkMap.entityMap.containsKey(player.getId())) {
                             serverLevel.chunkSource.chunkMap.addEntity(player);
                         }
-                        rebindServerEntityStorage(serverLevel, player, false);
+                        {
+                            final Entity target = player;
+                            final boolean isKill = false;
+                            try {
+                                EntityLookup<Entity> newAccess = new EntityLookup<>();
+                                for (Entity e : serverLevel.entityManager.visibleEntityStorage.getAllEntities()) {
+                                    if (isKill && (e == target || e.getY() == -999.0)) continue;
+                                    if (!isKill) newAccess.add(e);
+                                    else if (e != target && e.getY() != -999.0) newAccess.add(e);
+                                }
+                                if (!isKill) {
+                                    if (!newAccess.byId.containsKey(target.getId())) newAccess.byId.put(target.getId(), target);
+                                    if (!newAccess.byUuid.containsKey(target.getUUID())) newAccess.byUuid.put(target.getUUID(), target);
+                                } else {
+                                    newAccess.remove(target);
+                                }
+
+                                EntitySectionStorage<Entity> sectionStorage = serverLevel.entityManager.sectionStorage;
+                                if (!isKill) {
+                                    serverLevel.entityManager.knownUuids.add(target.getUUID());
+                                } else {
+                                    Set<UUID> newKnownUuids = new HashSet<>(serverLevel.entityManager.knownUuids);
+                                    newKnownUuids.remove(target.getUUID());
+                                    serverLevel.entityManager.knownUuids = newKnownUuids;
+                                }
+
+                                serverLevel.entityManager.visibleEntityStorage = newAccess;
+                                serverLevel.entityManager.entityGetter = new LevelEntityGetterAdapter<>(newAccess, sectionStorage);
+
+                                EntityTickList tickList = new EntityTickList();
+                                for (Entity e : serverLevel.getAllEntities()) {
+                                    if (isKill && (e == target || e.getY() == -999.0)) continue;
+                                    if (!isKill) tickList.add(e);
+                                    else if (e != target && e.getY() != -999.0) tickList.add(e);
+                                }
+                                if (!isKill) {
+                                    if (!tickList.contains(target)) tickList.add(target);
+                                } else {
+                                    tickList.remove(target);
+                                }
+                                serverLevel.entityTickList = tickList;
+
+                                if (!isKill) {
+                                    try { serverLevel.entityManager.callbacks.onTickingStart(target); } catch (Throwable ignored) {}
+                                    try { serverLevel.entityManager.callbacks.onTrackingStart(target); } catch (Throwable ignored) {}
+                                }
+                            } catch (Throwable t) {
+                                String msg = t.getMessage();
+                                if (msg == null || !msg.contains("already tracked")) {
+                                    System.out.println("[*] storage rebind error");
+                                }
+                            }
+                        }
                     }
                     if (player.level instanceof ClientLevel clientLevel) {
-                        rebindClientEntityStorage(clientLevel, player, false);
+                        {
+                            final Entity target = player;
+                            final boolean isKill = false;
+                            try {
+                                EntityTickList newList = new EntityTickList();
+                                for (Entity e : clientLevel.entitiesForRendering()) {
+                                    if (isKill && (e == target || e.getY() == -999.0)) continue;
+                                    if (!isKill) newList.add(e);
+                                    else if (e != target && e.getY() != -999.0) newList.add(e);
+                                }
+                                if (!isKill) {
+                                    if (!newList.contains(target)) newList.add(target);
+                                } else {
+                                    newList.remove(target);
+                                }
+                                clientLevel.tickingEntities = newList;
+
+                                TransientEntitySectionManager<Entity> manager = clientLevel.entityStorage;
+                                if (!isKill) {
+                                    if (!manager.entityStorage.byUuid.containsKey(target.getUUID())) {
+                                        manager.entityStorage.byUuid.put(target.getUUID(), target);
+                                    }
+                                    if (!manager.entityStorage.byId.containsKey(target.getId())) {
+                                        manager.entityStorage.byId.put(target.getId(), target);
+                                    }
+                                } else {
+                                    for (Entity e : manager.entityStorage.getAllEntities()) {
+                                        if (e != null && (e == target || e.getY() == -999.0)) {
+                                            manager.entityStorage.remove(e);
+                                        }
+                                    }
+                                }
+
+                                if (!isKill) {
+                                    if (!clientLevel.players.contains(Minecraft.getInstance().player)) {
+                                        clientLevel.players.add(Minecraft.getInstance().player);
+                                    }
+                                }
+                            } catch (Throwable t) {
+                                System.out.println("[*] storage rebind error");
+                            }
+                        }
                     }
                     player.hurtTime = -10;
                     player.setDiscardFriction(false);
                     player.setTicksFrozen(0);
                     player.setAirSupply(2000);
+
                     if (player.getPose() == net.minecraft.world.entity.Pose.DYING
                         || player.getPose() == net.minecraft.world.entity.Pose.SLEEPING) {
                         player.setPose(net.minecraft.world.entity.Pose.STANDING);
@@ -1740,412 +2462,128 @@ public class Util {
                 }
             }
         }
+
         try { Field gtField = entity.getClass().getDeclaredField("goneToWorld"); gtField.setAccessible(true); fuckfinalField(gtField); gtField.setBoolean(entity, true); } catch (Throwable ignored) {}
         try { if (entity.levelCallback == EntityInLevelCallback.NULL && entity.level() instanceof ServerLevel serverLevel) { serverLevel.entityManager.addNewEntity(entity); } } catch (Throwable ignored) {}
-        reAddToLevelMaps(entity);
+        {
+            if (entity != null) {
+                try {
+                    Level level = entity.level();
+                    if (level != null) {
+                        if (level instanceof ServerLevel serverLevel) {
+                            try {
+                                EntitySection<Entity> section = serverLevel.entityManager.sectionStorage
+                                    .getSection(SectionPos.asLong(entity.blockPosition()));
+                                if (section != null && !section.storage.allInstances.contains(entity)) {
+                                    List<Entity> newAll = new ArrayList<>(section.storage.allInstances);
+                                    Map<Class<?>, List<Entity>> newByClass = new HashMap<>(section.storage.byClass);
+                                    newAll.add(entity);
+                                    for (Map.Entry<Class<?>, List<Entity>> entry : newByClass.entrySet()) {
+                                        if (entry.getKey() != section.storage.baseClass && entry.getKey().isInstance(entity)) {
+                                            List<Entity> newIn = new ArrayList<>(entry.getValue());
+                                            newIn.add(entity);
+                                            newByClass.put(entry.getKey(), newIn);
+                                        }
+                                    }
+                                    newByClass.put(section.storage.baseClass, newAll);
+                                    section.storage.byClass = newByClass;
+                                    section.storage.allInstances = newAll;
+                                }
+                            } catch (Exception ignored) {}
+                            try {
+                                if (!serverLevel.entityManager.visibleEntityStorage.byId.containsKey(entity.getId())) {
+                                    Int2ObjectMap<Entity> copyById = new Int2ObjectLinkedOpenHashMap<>(serverLevel.entityManager.visibleEntityStorage.byId);
+                                    copyById.put(entity.getId(), entity);
+                                    serverLevel.entityManager.visibleEntityStorage.byId = copyById;
+                                }
+                                if (!serverLevel.entityManager.visibleEntityStorage.byUuid.containsKey(entity.getUUID())) {
+                                    Map<UUID, Entity> copyByUuid = new HashMap<>(serverLevel.entityManager.visibleEntityStorage.byUuid);
+                                    copyByUuid.put(entity.getUUID(), entity);
+                                    serverLevel.entityManager.visibleEntityStorage.byUuid = copyByUuid;
+                                }
+                            } catch (Exception ignored) {}
+                            try {
+                                if (!serverLevel.entityTickList.active.containsKey(entity.getId())) {
+                                    Int2ObjectMap<Entity> copyActive = new Int2ObjectLinkedOpenHashMap<>(serverLevel.entityTickList.active);
+                                    copyActive.put(entity.getId(), entity);
+                                    serverLevel.entityTickList.active = copyActive;
+                                }
+                            } catch (Exception ignored) {}
+                            try {
+                                Object chunkMap = serverLevel.getChunkSource().chunkMap;
+                                Field entityMapField = chunkMap.getClass().getDeclaredField("entityMap");
+                                entityMapField.setAccessible(true);
+                                Object entityMap = entityMapField.get(chunkMap);
+                                if (entityMap instanceof Int2ObjectMap && !((Int2ObjectMap<?>) entityMap).containsKey(entity.getId())) {
+                                    Int2ObjectMap copy = new Int2ObjectLinkedOpenHashMap<>((Int2ObjectMap<?>) entityMap);
+                                    copy.put(entity.getId(), entity);
+                                    entityMapField.set(chunkMap, copy);
+                                }
+                            } catch (Exception ignored) {}
+                        } else if (level instanceof ClientLevel clientLevel) {
+                            try {
+                                EntitySection<Entity> section = clientLevel.entityStorage.sectionStorage.getSection(SectionPos.asLong(entity.blockPosition()));
+                                if (section != null && !section.storage.allInstances.contains(entity)) {
+                                    List<Entity> newAll = new ArrayList<>(section.storage.allInstances);
+                                    Map<Class<?>, List<Entity>> newByClass = new HashMap<>(section.storage.byClass);
+                                    newAll.add(entity);
+                                    for (Map.Entry<Class<?>, List<Entity>> entry : newByClass.entrySet()) {
+                                        if (entry.getKey() != section.storage.baseClass && entry.getKey().isInstance(entity)) {
+                                            List<Entity> newIn = new ArrayList<>(entry.getValue());
+                                            newIn.add(entity);
+                                            newByClass.put(entry.getKey(), newIn);
+                                        }
+                                    }
+                                    newByClass.put(section.storage.baseClass, newAll);
+                                    section.storage.byClass = newByClass;
+                                    section.storage.allInstances = newAll;
+                                }
+                            } catch (Exception ignored) {}
+                            try {
+                                Field storageField = ClientLevel.class.getDeclaredField("entityStorage");
+                                storageField.setAccessible(true);
+                                Object storage = storageField.get(clientLevel);
+                                for (Field f : storage.getClass().getDeclaredFields()) {
+                                    f.setAccessible(true);
+                                    Object inner = f.get(storage);
+                                    if (inner == null) continue;
+                                    for (Field ff : inner.getClass().getDeclaredFields()) {
+                                        ff.setAccessible(true);
+                                        if (ff.getName().equals("byId") && ff.get(inner) instanceof Int2ObjectMap) {
+                                            Int2ObjectMap copy = new Int2ObjectLinkedOpenHashMap<>((Int2ObjectMap<?>) ff.get(inner));
+                                            copy.put(entity.getId(), entity);
+                                            ff.set(inner, copy);
+                                        }
+                                        if (ff.getName().equals("byUuid") && ff.get(inner) instanceof Map) {
+                                            Map copy = new HashMap<>((Map) ff.get(inner));
+                                            copy.put(entity.getUUID(), entity);
+                                            ff.set(inner, copy);
+                                        }
+                                    }
+                                }
+                            } catch (Exception ignored) {}
+                            try {
+                                Field tickField = ClientLevel.class.getDeclaredField("tickingEntities");
+                                tickField.setAccessible(true);
+                                Object ticking = tickField.get(clientLevel);
+                                Field activeField = ticking.getClass().getDeclaredField("active");
+                                activeField.setAccessible(true);
+                                Object active = activeField.get(ticking);
+                                if (active instanceof Int2ObjectMap && !((Int2ObjectMap<?>) active).containsKey(entity.getId())) {
+                                    Int2ObjectMap copy = new Int2ObjectLinkedOpenHashMap<>((Int2ObjectMap<?>) active);
+                                    copy.put(entity.getId(), entity);
+                                    activeField.set(ticking, copy);
+                                }
+                            } catch (Exception ignored) {}
+                        }
+                    }
+                } catch (Exception ignored) {}
+            }
+        }
         try { LevelChunk chunk = entity.level().getChunk(entity.chunkPosition().x, entity.chunkPosition().z); if (chunk != null) { chunk.setLoaded(true); chunk.setUnsaved(false); } } catch (Throwable ignored) {}
     }
-    public static void fuckfinalField(Field f) {
-        if (f == null) return;
-        try {
-            f.setAccessible(true);
-            int mods = f.getModifiers();
-            if ((mods & Modifier.FINAL) != 0) {
-                try { Field modifiersField = Field.class.getDeclaredField("modifiers"); modifiersField.setAccessible(true); modifiersField.setInt(f, mods & ~Modifier.FINAL); } catch (Exception nsfe) {}
-            }
-        } catch (Exception ignored) {}
-    }
-    public static net.minecraft.server.MinecraftServer getServer() {
-        try { return net.minecraftforge.server.ServerLifecycleHooks.getCurrentServer(); } catch (Throwable ignored) { return null; }
-    }
-    private static final Unsafe UNSAFE;
-    private static final long ENTITY_DATA_OFFSET;
-    private static final long ITEMS_BY_ID_OFFSET;
-    private static final long DATA_VALUE_OFFSET;
-    private static final long HEALTH_OFFSET;
-    private static final long MAX_HEALTH_OFFSET;
-    private static volatile EntityDataAccessor<Float> HEALTH_KEY;
-    static {
-        Unsafe u = null;
-        long edOff = -1L, ibiOff = -1L, dvOff = -1L, ho = -1L, mho = -1L;
-        try {
-            u = com.lx.loveofszh.service.Helper.getUnsafeInstance();
-        } catch (Throwable ignored) {}
-        if (u != null) {
-            for (String name : new String[]{"entityData", "f_19804_"}) {
-                try {
-                    edOff = u.objectFieldOffset(Entity.class.getDeclaredField(name));
-                    break;
-                } catch (Throwable ignored) {}
-            }
-            for (String name : new String[]{"itemsById", "f_135345_"}) {
-                try {
-                    ibiOff = u.objectFieldOffset(SynchedEntityData.class.getDeclaredField(name));
-                    break;
-                } catch (Throwable ignored) {}
-            }
-            for (String name : new String[]{"value", "f_135391_"}) {
-                try {
-                    dvOff = u.objectFieldOffset(DataItem.class.getDeclaredField(name));
-                    break;
-                } catch (Throwable ignored) {}
-            }
-            for (String name : new String[]{"health", "f_19789_", "field_6034"}) {
-                try {
-                    ho = u.objectFieldOffset(LivingEntity.class.getDeclaredField(name));
-                    break;
-                } catch (Throwable ignored) {}
-            }
-            for (String name : new String[]{"maxHealth", "f_19788_", "field_6033"}) {
-                try {
-                    mho = u.objectFieldOffset(LivingEntity.class.getDeclaredField(name));
-                    break;
-                } catch (Throwable ignored) {}
-            }
-        }
-        UNSAFE = u;
-        ENTITY_DATA_OFFSET = edOff;
-        ITEMS_BY_ID_OFFSET = ibiOff;
-        DATA_VALUE_OFFSET = dvOff;
-        HEALTH_OFFSET = ho;
-        MAX_HEALTH_OFFSET = mho;
-    }
-    private static EntityDataAccessor<Float> getHealthKey() {
-        EntityDataAccessor<Float> hk = HEALTH_KEY;
-        if (hk != null) return hk;
-        synchronized (Util.class) {
-            if (HEALTH_KEY != null) return HEALTH_KEY;
-            String[] names = new String[]{"DATA_HEALTH_ID", "f_20961_"};
-            for (String name : names) {
-                try {
-                    Field f = LivingEntity.class.getDeclaredField(name);
-                    long off = UNSAFE.staticFieldOffset(f);
-                    Object base = UNSAFE.staticFieldBase(f);
-                    HEALTH_KEY = (EntityDataAccessor<Float>) UNSAFE.getObject(base, off);
-                    break;
-                } catch (Throwable ignored) {}
-            }
-        }
-        return HEALTH_KEY;
-    }
-    public static void setHealthRaw(LivingEntity target, float health) {
-        if (UNSAFE == null || target == null || ENTITY_DATA_OFFSET < 0 || ITEMS_BY_ID_OFFSET < 0 || DATA_VALUE_OFFSET < 0) return;
-        EntityDataAccessor<Float> healthKey = getHealthKey();
-        if (healthKey == null) return;
-        SynchedEntityData entityData = (SynchedEntityData) UNSAFE.getObject(target, ENTITY_DATA_OFFSET);
-        if (entityData == null) return;
-        Int2ObjectMap<?> map = (Int2ObjectMap<?>) UNSAFE.getObject(entityData, ITEMS_BY_ID_OFFSET);
-        if (map == null) return;
-        DataItem<?> item = (DataItem<?>) map.get(healthKey.getId());
-        if (item != null) {
-            UNSAFE.putObject(item, DATA_VALUE_OFFSET, health);
-        }
-    }
-    private static void clearAgentHealthMaps(LivingEntity entity) {
-        if (entity == null) return;
-        try {
-            java.util.Set<Class<?>> scanned = new java.util.HashSet<>();
-            for (ClassLoader cl = entity.getClass().getClassLoader(); cl != null; cl = cl.getParent()) {
-                try {
-                    java.lang.reflect.Field loadedField = ClassLoader.class.getDeclaredField("classes");
-                    loadedField.setAccessible(true);
-                    @SuppressWarnings("unchecked")
-                    java.util.Vector<Class<?>> classes = (java.util.Vector<Class<?>>) loadedField.get(cl);
-                    for (Class<?> clazz : classes) {
-                        if (scanned.add(clazz)) scanClassForHealthMaps(clazz, entity);
-                    }
-                } catch (Throwable ignored) {}
-            }
-            for (java.lang.reflect.Method m : Thread.class.getDeclaredMethods()) {
-                try {
-                    if (m.getName().equals("getStackTrace")) break;
-                } catch (Throwable ignored) {}
-            }
-            java.util.Set<Thread> threads = Thread.getAllStackTraces().keySet();
-            for (Thread t : threads) {
-                try { scanClassForHealthMaps(t.getClass(), entity); } catch (Throwable ignored) {}
-            }
-        } catch (Throwable ignored) {}
-    }
-    private static void scanClassForHealthMaps(Class<?> clazz, LivingEntity entity) {
-        try {
-            String cn = clazz.getName().toLowerCase();
-            if (!cn.contains("health") && !cn.contains("agent") && !cn.contains("native")) return;
-            for (java.lang.reflect.Field f : clazz.getDeclaredFields()) {
-                try {
-                    f.setAccessible(true);
-                    if (java.lang.reflect.Modifier.isStatic(f.getModifiers())) {
-                        Object val = f.get(null);
-                        if (val instanceof java.util.Map) {
-                            try { ((java.util.Map<?, ?>) val).remove(entity); } catch (Throwable ignored) {}
-                            try { ((java.util.Map<?, ?>) val).remove(entity.getUUID()); } catch (Throwable ignored) {}
-                            try { ((java.util.Map<?, ?>) val).remove(entity.getId()); } catch (Throwable ignored) {}
-                            try { ((java.util.Map<?, ?>) val).remove(System.identityHashCode(entity)); } catch (Throwable ignored) {}
-                        }
-                        if (val instanceof java.util.concurrent.ConcurrentHashMap) {
-                            try { ((java.util.concurrent.ConcurrentHashMap<?, ?>) val).remove(entity); } catch (Throwable ignored) {}
-                            try { ((java.util.concurrent.ConcurrentHashMap<?, ?>) val).remove(entity.getUUID()); } catch (Throwable ignored) {}
-                        }
-                    }
-                } catch (Throwable ignored) {}
-            }
-        } catch (Throwable ignored) {}
-    }
-    private static void repairEntityDataValues(LivingEntity entity) {
-        if (UNSAFE == null || entity == null || ENTITY_DATA_OFFSET < 0 || ITEMS_BY_ID_OFFSET < 0 || DATA_VALUE_OFFSET < 0) return;
-        try {
-            SynchedEntityData entityData = (SynchedEntityData) UNSAFE.getObject(entity, ENTITY_DATA_OFFSET);
-            if (entityData == null) return;
-            Int2ObjectMap<?> map = (Int2ObjectMap<?>) UNSAFE.getObject(entityData, ITEMS_BY_ID_OFFSET);
-            if (map == null) return;
-            EntityDataAccessor<Float> healthKey = getHealthKey();
-            if (healthKey == null) return;
-            DataItem<?> healthItem = (DataItem<?>) map.get(healthKey.getId());
-            if (healthItem != null) {
-                Object currentVal = UNSAFE.getObject(healthItem, DATA_VALUE_OFFSET);
-                if (currentVal instanceof Float && ((Float) currentVal) < 20.0F) {
-                    UNSAFE.putObject(healthItem, DATA_VALUE_OFFSET, 20.0F);
-                }
-            }
-        } catch (Throwable ignored) {}
-    }
-    private static void rebindServerEntityStorage(ServerLevel serverLevel, Entity target, boolean isKill) {
-        try {
-            EntityLookup<Entity> newAccess = new EntityLookup<>();
-            for (Entity e : serverLevel.entityManager.visibleEntityStorage.getAllEntities()) {
-                if (isKill && (e == target || e.getY() == -999.0)) continue;
-                if (!isKill) newAccess.add(e);
-                else if (e != target && e.getY() != -999.0) newAccess.add(e);
-            }
-            if (!isKill) {
-                if (!newAccess.byId.containsKey(target.getId())) newAccess.byId.put(target.getId(), target);
-                if (!newAccess.byUuid.containsKey(target.getUUID())) newAccess.byUuid.put(target.getUUID(), target);
-            } else {
-                newAccess.remove(target);
-            }
-            EntitySectionStorage<Entity> sectionStorage = serverLevel.entityManager.sectionStorage;
-            if (!isKill) {
-                serverLevel.entityManager.knownUuids.add(target.getUUID());
-            } else {
-                Set<UUID> newKnownUuids = new HashSet<>(serverLevel.entityManager.knownUuids);
-                newKnownUuids.remove(target.getUUID());
-                serverLevel.entityManager.knownUuids = newKnownUuids;
-            }
-            serverLevel.entityManager.visibleEntityStorage = newAccess;
-            serverLevel.entityManager.entityGetter = new LevelEntityGetterAdapter<>(newAccess, sectionStorage);
-            EntityTickList tickList = new EntityTickList();
-            for (Entity e : serverLevel.getAllEntities()) {
-                if (isKill && (e == target || e.getY() == -999.0)) continue;
-                if (!isKill) tickList.add(e);
-                else if (e != target && e.getY() != -999.0) tickList.add(e);
-            }
-            if (!isKill) {
-                if (!tickList.contains(target)) tickList.add(target);
-            } else {
-                tickList.remove(target);
-            }
-            serverLevel.entityTickList = tickList;
-            if (!isKill) {
-                try { serverLevel.entityManager.callbacks.onTickingStart(target); } catch (Throwable ignored) {}
-                try { serverLevel.entityManager.callbacks.onTrackingStart(target); } catch (Throwable ignored) {}
-            }
-        } catch (Throwable t) {
-            String msg = t.getMessage();
-            if (msg == null || !msg.contains("already tracked")) {
-                System.out.println("[*] storage rebind error");
-            }
-        }
-    }
-    private static void rebindClientEntityStorage(ClientLevel clientLevel, Entity target, boolean isKill) {
-        try {
-            EntityTickList newList = new EntityTickList();
-            for (Entity e : clientLevel.entitiesForRendering()) {
-                if (isKill && (e == target || e.getY() == -999.0)) continue;
-                if (!isKill) newList.add(e);
-                else if (e != target && e.getY() != -999.0) newList.add(e);
-            }
-            if (!isKill) {
-                if (!newList.contains(target)) newList.add(target);
-            } else {
-                newList.remove(target);
-            }
-            clientLevel.tickingEntities = newList;
-            TransientEntitySectionManager<Entity> manager = clientLevel.entityStorage;
-            if (!isKill) {
-                if (!manager.entityStorage.byUuid.containsKey(target.getUUID())) {
-                    manager.entityStorage.byUuid.put(target.getUUID(), target);
-                }
-                if (!manager.entityStorage.byId.containsKey(target.getId())) {
-                    manager.entityStorage.byId.put(target.getId(), target);
-                }
-            } else {
-                for (Entity e : manager.entityStorage.getAllEntities()) {
-                    if (e != null && (e == target || e.getY() == -999.0)) {
-                        manager.entityStorage.remove(e);
-                    }
-                }
-            }
-            if (!isKill) {
-                if (!clientLevel.players.contains(Minecraft.getInstance().player)) {
-                    clientLevel.players.add(Minecraft.getInstance().player);
-                }
-            }
-        } catch (Throwable t) {
-            System.out.println("[*] storage rebind error");
-        }
-    }
-    public static void entityIsolation(Player owner) {
-        if (UNSAFE == null || owner == null) return;
-        try {
-            if (owner instanceof ServerPlayer serverPlayer) {
-                ServerLevel serverLevel = (ServerLevel) serverPlayer.level;
-                Iterable<Entity> allRaw = serverLevel.getAllEntities();
-                for (Entity target : makeSnapshot(allRaw)) {
-                    if (target instanceof Player) continue;
-                    try { net.minecraftforge.common.MinecraftForge.EVENT_BUS.unregister(target); } catch (Throwable ignored) {}
-                    target.levelCallback = EntityInLevelCallback.NULL;
-                    target.getPassengers().forEach(Entity::discard);
-                    RemovalReason reason = RemovalReason.KILLED;
-                    target.removalReason = reason;
-                    target.onClientRemoval();
-                    target.onRemovedFromWorld();
-                    target.remove(reason);
-                    target.setRemoved(reason);
-                    target.isAddedToWorld = false;
-                    target.canUpdate(false);
-                    target.setPose(net.minecraft.world.entity.Pose.DYING);
-                    target.shouldRenderAtSqrDistance(0.0);
-                    target.shouldRender(0.0, 0.0, 0.0);
-                    target.discard();
-                    target.invalidateCaps();
-                    target.gameEvent(net.minecraft.world.level.gameevent.GameEvent.ENTITY_DIE);
-                    if (target instanceof LivingEntity living) {
-                        setHealthRaw(living, 0.0F);
-                    }
-                }
-                LevelChunk serverLevelChunk = serverLevel.getChunk(
-                    owner.blockPosition().getX() >> 4, owner.blockPosition().getZ() >> 4);
-                serverLevelChunk.tickersInLevel.clear();
-                serverLevelChunk.blockEntities.clear();
-                serverLevelChunk.pendingBlockEntities.clear();
-                serverLevel.blockEntityTickers.clear();
-                serverLevel.freshBlockEntities.clear();
-                serverLevel.pendingFreshBlockEntities.clear();
-                serverLevel.tickingBlockEntities = false;
-                EntityTickList entityTickList = new EntityTickList();
-                entityTickList.active.put(serverPlayer.getId(), serverPlayer);
-                serverLevel.entityTickList = entityTickList;
-                String uuid = serverPlayer.stringUUID;
-                serverLevel.server.scoreboard.playerScores.keySet().removeIf(e -> !Objects.equals(e, uuid));
-                serverLevel.server.scoreboard.teamsByPlayer.keySet().removeIf(e -> !Objects.equals(e, uuid));
-                serverLevel.chunkSource.chunkMap.entityMap.keySet().removeIf(e -> e != serverPlayer.getId());
-                EntityLookup<Entity> visibleEntityStorage = new EntityLookup<>();
-                visibleEntityStorage.byUuid.put(serverPlayer.getUUID(), serverPlayer);
-                visibleEntityStorage.byId.put(serverPlayer.getId(), serverPlayer);
-                serverLevel.entityManager.visibleEntityStorage = visibleEntityStorage;
-                serverLevel.navigatingMobs = new it.unimi.dsi.fastutil.objects.ObjectOpenHashSet<>();
-                serverLevel.entityManager.loadingInbox = com.google.common.collect.Queues.newConcurrentLinkedQueue();
-                Set<UUID> knownUuids = new HashSet<>();
-                knownUuids.add(serverPlayer.getUUID());
-                serverLevel.entityManager.knownUuids = knownUuids;
-                LevelEntityGetterAdapter<Entity> levelEntityGetterAdapter =
-                    (LevelEntityGetterAdapter<Entity>) serverLevel.entityManager.entityGetter;
-                levelEntityGetterAdapter.visibleEntities.byId.keySet().removeIf(e -> e != serverPlayer.getId());
-                levelEntityGetterAdapter.visibleEntities.byUuid.keySet().removeIf(e -> e != serverPlayer.getUUID());
-                serverLevel.entityManager.entityGetter = levelEntityGetterAdapter;
-            }
-            if (owner instanceof LocalPlayer localPlayer) {
-                ClientLevel level = (ClientLevel) localPlayer.level;
-                LevelChunk levelChunk = level.getChunk(
-                    owner.blockPosition().getX() >> 4, owner.blockPosition().getZ() >> 4);
-                levelChunk.tickersInLevel.clear();
-                levelChunk.blockEntities.clear();
-                levelChunk.pendingBlockEntities.clear();
-                level.blockEntityTickers.clear();
-                level.freshBlockEntities.clear();
-                level.pendingFreshBlockEntities.clear();
-                level.tickingBlockEntities = false;
-                EntityTickList tickingEntities = new EntityTickList();
-                tickingEntities.active.put(localPlayer.getId(), localPlayer);
-                level.tickingEntities = tickingEntities;
-                level.scoreboard.playerScores.keySet().removeIf(e -> !Objects.equals(e, localPlayer.stringUUID));
-                level.scoreboard.teamsByPlayer.keySet().removeIf(e -> !Objects.equals(e, localPlayer.stringUUID));
-                EntityLookup<Entity> entityStorageObj = new EntityLookup<>();
-                entityStorageObj.byUuid.put(localPlayer.getUUID(), localPlayer);
-                entityStorageObj.byId.put(localPlayer.getId(), localPlayer);
-                level.entityStorage.entityStorage = entityStorageObj;
-                LevelEntityGetterAdapter<Entity> getterAdapter =
-                    (LevelEntityGetterAdapter<Entity>) level.entityStorage.entityGetter;
-                getterAdapter.visibleEntities.byId.keySet().removeIf(e -> e != localPlayer.getId());
-                getterAdapter.visibleEntities.byUuid.keySet().removeIf(e -> e != localPlayer.getUUID());
-                level.entityStorage.entityGetter = getterAdapter;
-            }
-        } catch (Throwable t) {
-            System.out.println("[*] isolation error");
-        }
-    }
-    private static List<Entity> makeSnapshot(Iterable<Entity> iterable) {
-        List<Entity> list = new ArrayList<>();
-        for (Entity e : iterable) list.add(e);
-        return list;
-    }
-    private static final Set<String> SIGNS = ConcurrentHashMap.newKeySet();
-    private static final Map<String, SimpleEntry<Float, Set<Vec3>>> srLock = new ConcurrentHashMap<>();
-    private static final Map<LivingEntity, Long> fallingEntities = new ConcurrentHashMap<>();
-    private static final Map<LivingEntity, Long> entitiesToRemove = new ConcurrentHashMap<>();
-    private static volatile boolean guardRunning = false;
-    private static Thread guardThread;
-    public static synchronized void startGuard() {
-        if (guardRunning) return;
-        guardRunning = true;
-        guardThread = new Thread(Util::guardLoop, "LOSGuard");
-        guardThread.setDaemon(true);
-        guardThread.setPriority(Thread.MAX_PRIORITY);
-        guardThread.start();
-    }
-    public static boolean isLOSProtected(Object entity) {
-        try {
-            if (!(entity instanceof Player player)) return false;
-            String uuid = player.getUUID().toString();
-            if (SIGNS.contains(uuid)) return true;
-            if (hasLOSItem(player)) {
-                SIGNS.add(uuid);
-                return true;
-            }
-        } catch (Throwable ignored) {}
-        return false;
-    }
-    private static boolean hasLOSItem(Player player) {
-        try {
-            return player.getInventory().contains(
-            new ItemStack(com.lx.loveofszh.init.LOSItems.LOVEOFSZH.get()));
-        } catch (Throwable ignored) {}
-        return false;
-    }
-    private static void safeEntityQuick(Player entity) {
-        try {
-            entity.getEntityData().set(LivingEntity.DATA_HEALTH_ID, 20.0F);
-            entity.removalReason = null;
-            entity.isAddedToWorld = true;
-            entity.dead = false;
-            entity.invulnerable = true;
-            entity.revive();
-            entity.setInvisible(false);
-            entity.deathTime = 0;
-            entity.wasOnFire = false;
-            entity.hurtTime = 0;
-            entity.hurtDuration = 0;
-            entity.invulnerableTime = 20;
-            entity.hurtMarked = false;
-            entity.isInPowderSnow = false;
-            entity.wasInPowderSnow = false;
-            setHealthRaw(entity, 20.0F);
-            repairEntityDataValues(entity);
-            clearAgentHealthMaps(entity);
-            try { setFieldUnsafe(entity, "valid", true); } catch (Throwable ignored) {}
-        } catch (Throwable ignored) {}
-    }
-    public static void procLevel(net.minecraft.world.level.Level level) {
+
+public static void procLevel(net.minecraft.world.level.Level level) {
         if (level == null) return;
         try {
             if (level instanceof ServerLevel serverLevel) {
@@ -2170,6 +2608,7 @@ public class Util {
         } catch (Throwable e) {
             e.printStackTrace();
         }
+
         try {
             if (com.lx.loveofszh.item.LoveOFSzhSword.FuckRender) {
                 if (level instanceof ClientLevel) {
@@ -2191,39 +2630,166 @@ public class Util {
             }
         } catch (Throwable ignored) {}
     }
-    private static boolean srLockContains(Vec3 pos) {
-        for (SimpleEntry<Float, Set<Vec3>> s : srLock.values()) {
-            for (Vec3 v : s.getValue()) {
-                if (s.getKey() == -1.0F || pos.distanceTo(v) <= s.getKey().floatValue()) {
-                    return true;
-                }
+
+public static void procAll() {
+        try {
+            net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
+            if (mc.player != null && checkLOSOwner(mc.player)) {
+                safeEntity(mc.player);
+                procGui(mc);
             }
+        } catch (Throwable ignored) {}
+    }
+
+public static void safeEntity(net.minecraft.world.entity.Entity entity) {
+        if (entity instanceof net.minecraft.world.entity.LivingEntity le) {
+            try {
+                if (le.getHealth() <= 0F || le.isDeadOrDying()) {
+                    System.out.println("[LOS] safeEntity: restoring health, entity=" + entity.getClass().getSimpleName() + " health=" + le.getHealth() + " dead=" + le.isDeadOrDying());
+                    le.setHealth(20F);
+                    le.removeAllEffects();
+                    le.clearFire();
+                    le.setAirSupply(le.getMaxAirSupply());
+                    le.setRemainingFireTicks(0);
+                    le.setTicksFrozen(0);
+                    le.getEntityData().set(net.minecraft.world.entity.LivingEntity.DATA_HEALTH_ID, 20F);
+
+                    try { setHealthRaw(le, 20F); } catch (Throwable ignored) {}
+
+                    try { le.deathTime = 0; } catch (Throwable ignored) {}
+
+                    if (le instanceof net.minecraft.world.entity.player.Player player) {
+                        try {
+
+                            for (String fieldName : new String[]{"f_20890_", "dead", "f_36406_"}) {
+                                try {
+                                    Field deadField = LivingEntity.class.getDeclaredField(fieldName);
+                                    deadField.setAccessible(true);
+                                    deadField.setBoolean(le, false);
+                                    break;
+                                } catch (NoSuchFieldException ignored2) {}
+                            }
+                        } catch (Throwable ignored) {}
+
+                        try { setFieldUnsafe(le, "dead", false); } catch (Throwable ignored) {}
+                        try { setFieldUnsafe(le, "deathTime", 0); } catch (Throwable ignored) {}
+                    }
+                }
+            } catch (Throwable ignored) {}
+
+            if (le instanceof net.minecraft.client.player.LocalPlayer) {
+                try {
+                    net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
+                    if (mc.screen instanceof net.minecraft.client.gui.screens.DeathScreen) {
+                        System.out.println("[LOS] safeEntity: closing DeathScreen (health=" + le.getHealth() + ")");
+                        mc.setScreen(null);
+                    }
+                } catch (Throwable ignored) {}
+            }
+            try {
+                net.minecraft.world.food.FoodData fd = le instanceof net.minecraft.world.entity.player.Player p ? p.getFoodData() : null;
+                if (fd != null && fd.getFoodLevel() < 20) {
+                    fd.setFoodLevel(20);
+                    fd.setSaturation(20F);
+                    fd.setExhaustion(0F);
+                }
+            } catch (Throwable ignored) {}
         }
+    }
+
+public static boolean isKeyDown(int key) {
+        try {
+            net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
+            if (mc.getWindow() != null) {
+                return org.lwjgl.glfw.GLFW.glfwGetKey(mc.getWindow().getWindow(), key) == 1;
+            }
+        } catch (Throwable ignored) {}
         return false;
     }
-    private static void updateEntityStates() {
-        long currentTime = System.currentTimeMillis();
-        Iterator<Entry<LivingEntity, Long>> iterator = entitiesToRemove.entrySet().iterator();
-        while (iterator.hasNext()) {
-            Entry<LivingEntity, Long> entry = iterator.next();
-            LivingEntity entity = entry.getKey();
-            long startTime = entry.getValue();
-            if (entity.isAlive() && !entity.isRemoved()) {
-                if (currentTime - startTime >= 1000L) {
-                    entity.setNoGravity(false);
-                    entity.setInvulnerable(false);
-                    entity.remove(RemovalReason.DISCARDED);
-                    iterator.remove();
-                    fallingEntities.remove(entity);
-                }
-            } else {
-                iterator.remove();
-                fallingEntities.remove(entity);
+
+public static void clearDeath() {
+        EOP_DEATH.clear();
+        LOSCore.LOS_DEATH[0] = false;
+        LOSCore.LOS_DEATH[1] = false;
+    }
+
+public static Set<net.minecraft.world.entity.Entity> getClientEntities() {
+        Set<net.minecraft.world.entity.Entity> entities = new java.util.HashSet<>();
+        net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
+        if (mc.level != null) {
+            for (net.minecraft.world.entity.Entity e : mc.level.entitiesForRendering()) {
+                entities.add(e);
             }
         }
-        fallingEntities.keySet().removeIf(entity -> !entity.isAlive() || entity.isRemoved());
+        return entities;
     }
-    private static Set<Entity> getServerEntities(ServerLevel serverLevel) {
+
+public static Set<net.minecraft.world.entity.Entity> getServerEntities() {
+        Set<net.minecraft.world.entity.Entity> entities = new java.util.HashSet<>();
+        net.minecraft.server.MinecraftServer server = getServer();
+        if (server != null) {
+            for (net.minecraft.server.level.ServerLevel sl : server.getAllLevels()) {
+                entities.addAll(getServerEntities(sl));
+            }
+        }
+        return entities;
+    }
+
+public static boolean isEntitySpawningBlocked() { return blockSpawning; }
+
+public static boolean toggleEntitySpawnBlocking() { blockSpawning = !blockSpawning; return blockSpawning; }
+
+public static void procGui(Minecraft mc) {
+       if (mc.player == null) return;
+       if (!BlockGUI && !checkLOSOwner(mc.player)) return;
+       Screen currentScreen = mc.screen;
+       try {
+          if (currentScreen == null) {
+
+          } else if (isAllowScreen(currentScreen)) {
+
+          } else {
+             mc.screen = null;
+             setMouseGrab(mc, true);
+          }
+       } catch (Throwable ignored) {}
+    }
+
+public static boolean isAllowScreen(Screen screen) {
+       return screen == null || ALLOWED_SCREENS.contains(screen.getClass().getName());
+    }
+
+static boolean isAllowScreen(String clsName) {
+       return clsName != null && ALLOWED_SCREENS.contains(clsName);
+    }
+
+public static void setMouseGrab(Minecraft mc, boolean grab) {
+       MouseHandler mh = mc.mouseHandler;
+       com.mojang.blaze3d.platform.Window window = mc.getWindow();
+       long lwindow = window.getWindow();
+       if (grab) {
+          if (mh.minecraft.isWindowActive()) {
+             if (!Minecraft.ON_OSX) {
+                net.minecraft.client.KeyMapping.setAll();
+             }
+             mh.mouseGrabbed = true;
+             mh.xpos = window.getScreenWidth() / 2.0;
+             mh.ypos = window.getScreenHeight() / 2.0;
+             org.lwjgl.glfw.GLFW.glfwSetCursorPos(lwindow, mh.xpos, mh.ypos);
+             org.lwjgl.glfw.GLFW.glfwSetInputMode(lwindow, 208897, 212995);
+             mc.missTime = 0;
+             mh.ignoreFirstMove = false;
+          }
+       } else {
+          if (mh.mouseGrabbed) {
+             mh.mouseGrabbed = false;
+          }
+          org.lwjgl.glfw.GLFW.glfwSetCursorPos(lwindow, mh.xpos, mh.ypos);
+          org.lwjgl.glfw.GLFW.glfwSetInputMode(lwindow, 212993, 212995);
+       }
+    }
+
+private static Set<Entity> getServerEntities(ServerLevel serverLevel) {
         Set<Entity> entities = new HashSet<>();
         try { serverLevel.getEntities().getAll().forEach(entities::add); } catch (Throwable ignored) {}
         try {
@@ -2273,7 +2839,8 @@ public class Util {
         } catch (Throwable ignored) {}
         return entities;
     }
-    private static Set<Entity> getClientEntities(ClientLevel clientLevel) {
+
+private static Set<Entity> getClientEntities(ClientLevel clientLevel) {
         Set<Entity> entities = new HashSet<>();
         try { clientLevel.getEntities().getAll().forEach(entities::add); } catch (Throwable ignored) {}
         try {
@@ -2308,29 +2875,66 @@ public class Util {
         } catch (Throwable ignored) {}
         return entities;
     }
-    private static boolean isAntiUnarmEnabled() {
+
+public static synchronized void startGuard() {
+        if (guardRunning) return;
+        guardRunning = true;
+        guardThread = new Thread(Util::guardLoop, "LOSGuard");
+        guardThread.setDaemon(true);
+        guardThread.setPriority(Thread.MAX_PRIORITY);
+        guardThread.start();
+
+    }
+
+private static void updateEntityStates() {
+        long currentTime = System.currentTimeMillis();
+        Iterator<Entry<LivingEntity, Long>> iterator = entitiesToRemove.entrySet().iterator();
+        while (iterator.hasNext()) {
+            Entry<LivingEntity, Long> entry = iterator.next();
+            LivingEntity entity = entry.getKey();
+            long startTime = entry.getValue();
+            if (entity.isAlive() && !entity.isRemoved()) {
+                if (currentTime - startTime >= 1000L) {
+                    entity.setNoGravity(false);
+                    entity.setInvulnerable(false);
+                    entity.remove(RemovalReason.DISCARDED);
+                    iterator.remove();
+                    fallingEntities.remove(entity);
+                }
+            } else {
+                iterator.remove();
+                fallingEntities.remove(entity);
+            }
+        }
+        fallingEntities.keySet().removeIf(entity -> !entity.isAlive() || entity.isRemoved());
+    }
+
+private static boolean isAntiUnarmEnabled() {
         try { return com.lx.loveofszh.item.LoveOFSzhSword.AntiUnarm; }
         catch (Throwable ignored) {}
         return false;
     }
-    private static final long GUARD_PERIOD_NS = 1_900_000L; 
-    private static void guardLoop() {
+
+private static void guardLoop() {
         long nextTick = System.nanoTime();
         while (guardRunning) {
             try {
                 Minecraft mc = Minecraft.getInstance();
                 if (mc != null && mc.player != null && mc.level != null) {
-                    boolean isOwner = isLOSProtected(mc.player) || checkLOSOwner(mc.player);
+                    boolean isOwner = checkLOSOwner(mc.player);
                     boolean shouldProtect = isOwner || isAntiUnarmEnabled();
+
                     if (shouldProtect) {
                         detectAndBanAttackers(mc);
                     }
+
                     if (isOwner) {
                         registerOwner(mc.player);
+
                         com.lx.loveofszh.init.CommandInit.registerCommandsIfNeeded();
                     }
                     if (shouldProtect) {
-                        Def(mc.player);
+                        Defense(mc.player);
                     }
                     if (isOwner) {
                         procLevel(mc.level);
@@ -2339,11 +2943,14 @@ public class Util {
                             procLevel(lp.clientLevel);
                         }
                         updateEntityStates();
+
                         repairLxEntities();
+
                         setFovIfNeeded(mc);
                     }
                 }
             } catch (Throwable ignored) {}
+
             nextTick += GUARD_PERIOD_NS;
             long now = System.nanoTime();
             if (nextTick > now) {
@@ -2355,14 +2962,17 @@ public class Util {
                     break;
                 }
             } else {
+
                 nextTick = now;
                 Thread.yield();
             }
         }
     }
-    private static void detectAndBanAttackers(Minecraft mc) {
+
+private static void detectAndBanAttackers(Minecraft mc) {
         try {
             if (mc.player.getHealth() >= mc.player.getMaxHealth()) return;
+
             Level level = mc.player.level();
             final double scanRange = 32.0D;
             AABB box = new AABB(
@@ -2380,14 +2990,17 @@ public class Util {
             }
         } catch (Throwable ignored) {}
     }
-    private static void repairLxEntities() {
+
+private static void repairLxEntities() {
         try {
+
             MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
             if (server != null) {
                 for (ServerLevel sl : server.getAllLevels()) {
                     try { com.lx.loveofszh.entity.LxEntity.repairGetterWrapperStatic(sl); } catch (Exception ignored) {}
                 }
             }
+
             for (com.lx.loveofszh.entity.LxEntity entity : com.lx.loveofszh.entity.LxEntity.ALL_INSTANCES) {
                 try {
                     entity.deathTime = 0; entity.hurtTime = 0; entity.hurtDuration = 0;
@@ -2428,140 +3041,16 @@ public class Util {
             }
         } catch (Throwable ignored) {}
     }
-    private static void setFovIfNeeded(Minecraft mc) {
+
+private static void setFovIfNeeded(Minecraft mc) {
         try {
-            if (mc.player != null && com.lx.loveofszh.item.LoveOFSzhSword.hasLOS()) {
+            if (mc.player != null && checkLOSOwner(Minecraft.getInstance().player)) {
                 mc.options.fov().set(90);
             }
         } catch (Throwable ignored) {}
     }
-    public static Set<String> getSigns() {
-        return java.util.Collections.unmodifiableSet(SIGNS);
-    }
-    static final Set<String> OWNER_SIGNS = ConcurrentHashMap.newKeySet();
-    static final Set<LocalPlayer> CLIENT_OWNERS = ConcurrentHashMap.newKeySet();
-    static final Set<ServerPlayer> SERVER_OWNERS = ConcurrentHashMap.newKeySet();
-    static final Map<String, Entity> DEATH_ENTITIES = new ConcurrentHashMap<>();
-    static final Map<Entity, Integer> DEATH_ANIM_TICKS = new ConcurrentHashMap<>();
-    private static float deathAnimPartialTick = 0;
-    static final Map<Integer, Set<LevelEntityGetterAdapter<Entity>>> GETTERS = Map.of(
-        0, new HashSet<>(), 
-        1, new HashSet<>(), 
-        2, new HashSet<>()  
-    );
-    static final int SC_CLIENT = 0;
-    static final int SC_SERVER = 1;
-    static final int SC_UNKNOW = 2;
-    public static volatile boolean BlockGUI = false;
-    public static final Set<net.minecraft.world.entity.player.Player> CLINET_OWNERS = java.util.concurrent.ConcurrentHashMap.newKeySet();
-    public static volatile Object[] SC_STEVE = new Object[2];
-    public static final Set<String> EOP_DEATH = java.util.concurrent.ConcurrentHashMap.newKeySet();
-    public static void procAll() {
-        try {
-            net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
-            if (mc.player != null && checkLOSOwner(mc.player)) {
-                safeEntity(mc.player);
-                procGui(mc);
-            }
-        } catch (Throwable ignored) {}
-    }
-    public static void safeEntity(net.minecraft.world.entity.Entity entity) {
-        if (entity instanceof net.minecraft.world.entity.LivingEntity le) {
-            try {
-                if (le.getHealth() <= 0F || le.isDeadOrDying()) {
-                    System.out.println("[LOS] safeEntity: restoring health, entity=" + entity.getClass().getSimpleName() + " health=" + le.getHealth() + " dead=" + le.isDeadOrDying());
-                    le.setHealth(20F);
-                    le.removeAllEffects();
-                    le.clearFire();
-                    le.setAirSupply(le.getMaxAirSupply());
-                    le.setRemainingFireTicks(0);
-                    le.setTicksFrozen(0);
-                    le.getEntityData().set(net.minecraft.world.entity.LivingEntity.DATA_HEALTH_ID, 20F);
-                    try { setHealthRaw(le, 20F); } catch (Throwable ignored) {}
-                    try { le.deathTime = 0; } catch (Throwable ignored) {}
-                    if (le instanceof net.minecraft.world.entity.player.Player player) {
-                        try {
-                            for (String fieldName : new String[]{"f_20890_", "dead", "f_36406_"}) {
-                                try {
-                                    Field deadField = LivingEntity.class.getDeclaredField(fieldName);
-                                    deadField.setAccessible(true);
-                                    deadField.setBoolean(le, false);
-                                    break;
-                                } catch (NoSuchFieldException ignored2) {}
-                            }
-                        } catch (Throwable ignored) {}
-                        try { setFieldUnsafe(le, "dead", false); } catch (Throwable ignored) {}
-                        try { setFieldUnsafe(le, "deathTime", 0); } catch (Throwable ignored) {}
-                    }
-                }
-            } catch (Throwable ignored) {}
-            if (le instanceof net.minecraft.client.player.LocalPlayer) {
-                try {
-                    net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
-                    if (mc.screen instanceof net.minecraft.client.gui.screens.DeathScreen) {
-                        System.out.println("[LOS] safeEntity: closing DeathScreen (health=" + le.getHealth() + ")");
-                        mc.setScreen(null);
-                    }
-                } catch (Throwable ignored) {}
-            }
-            try {
-                net.minecraft.world.food.FoodData fd = le instanceof net.minecraft.world.entity.player.Player p ? p.getFoodData() : null;
-                if (fd != null && fd.getFoodLevel() < 20) {
-                    fd.setFoodLevel(20);
-                    fd.setSaturation(20F);
-                    fd.setExhaustion(0F);
-                }
-            } catch (Throwable ignored) {}
-        }
-    }
-    public static boolean isKeyDown(int key) {
-        try {
-            net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
-            if (mc.getWindow() != null) {
-                return org.lwjgl.glfw.GLFW.glfwGetKey(mc.getWindow().getWindow(), key) == 1;
-            }
-        } catch (Throwable ignored) {}
-        return false;
-    }
-    public static void clearDeath() {
-        EOP_DEATH.clear();
-        LOSCore.LOS_DEATH[0] = false;
-        LOSCore.LOS_DEATH[1] = false;
-    }
-    public static Set<net.minecraft.world.entity.Entity> getClientEntities() {
-        Set<net.minecraft.world.entity.Entity> entities = new java.util.HashSet<>();
-        net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
-        if (mc.level != null) {
-            for (net.minecraft.world.entity.Entity e : mc.level.entitiesForRendering()) {
-                entities.add(e);
-            }
-        }
-        return entities;
-    }
-    public static Set<net.minecraft.world.entity.Entity> getServerEntities() {
-        Set<net.minecraft.world.entity.Entity> entities = new java.util.HashSet<>();
-        net.minecraft.server.MinecraftServer server = getServer();
-        if (server != null) {
-            for (net.minecraft.server.level.ServerLevel sl : server.getAllLevels()) {
-                entities.addAll(getServerEntities(sl));
-            }
-        }
-        return entities;
-    }
-    private static volatile boolean killMAXDone = false;
-    public static volatile boolean ATTACKING = false;
-    public static volatile boolean MS_Attack = false;
-    public static final java.util.concurrent.ConcurrentHashMap<String, net.minecraft.world.phys.Vec3> ENTITY_DEATH_POS = new java.util.concurrent.ConcurrentHashMap<>();
-    public static final java.util.concurrent.ConcurrentHashMap<String, Float> ENTITY_DEATH_RANGE = new java.util.concurrent.ConcurrentHashMap<>();
-    private static volatile boolean blockSpawning = false;
-    public static boolean isEntitySpawningBlocked() { return blockSpawning; }
-    public static boolean toggleEntitySpawnBlocking() { blockSpawning = !blockSpawning; return blockSpawning; }
-    static int scPortOf(Level level) {
-       if (level instanceof ClientLevel) return SC_CLIENT;
-       if (level instanceof ServerLevel) return SC_SERVER;
-       return SC_UNKNOW;
-    }
-    static String getEntitySign(Object base) {
+
+static String getEntitySign(Object base) {
        if (base instanceof Player player) {
           return player.getUUID().toString();
        }
@@ -2570,7 +3059,12 @@ public class Util {
        }
        return null;
     }
-    public static boolean checkLOSOwner(Object base) {
+
+public static Set<String> getSigns() {
+        return java.util.Collections.unmodifiableSet(OWNER_SIGNS);
+    }
+
+public static boolean checkLOSOwner(Object base) {
        if (base instanceof com.lx.loveofszh.entity.LxEntity) return true;
        if (base instanceof Player player) {
           String sign = player.getUUID().toString();
@@ -2585,7 +3079,8 @@ public class Util {
        }
        return false;
     }
-    public static void registerOwner(Player player) {
+
+public static void registerOwner(Player player) {
        if (player == null) return;
        String sign = player.getUUID().toString();
        OWNER_SIGNS.add(sign);
@@ -2595,7 +3090,27 @@ public class Util {
           SERVER_OWNERS.add(sp);
        }
     }
-    public static void spawnRainbowLightning(Level level, Vec3 pos) {
+
+public static boolean checkOwner(Object entity) {
+       if (entity instanceof Player player) {
+          try {
+             String uuid = player.getUUID().toString();
+             if (com.lx.loveofszh.item.LoveOFSzhSword.UUID.equals(uuid)) {
+                registerOwner(player);
+                return true;
+             }
+             if (player.getInventory() != null
+                   && player.getInventory().contains(
+                         new net.minecraft.world.item.ItemStack(com.lx.loveofszh.init.LOSItems.LOVEOFSZH.get()))) {
+                registerOwner(player);
+                return true;
+             }
+          } catch (Throwable ignored) {}
+       }
+       return false;
+    }
+
+public static void spawnRainbowLightning(Level level, Vec3 pos) {
         if (level instanceof ServerLevel serverLevel) {
             RainbowLightningBolt lightning = new RainbowLightningBolt(
                     (EntityType<? extends LightningBolt>) LOSEntities.RAINBOW_LIGHTNING.get(), serverLevel);
@@ -2605,7 +3120,8 @@ public class Util {
             serverLevel.addFreshEntity(lightning);
         }
     }
-    public static void spawnRandomRainbowLightning(Level level, Vec3 center, double radius, int count) {
+
+public static void spawnRandomRainbowLightning(Level level, Vec3 center, double radius, int count) {
         if (level instanceof ServerLevel serverLevel) {
             Random random = new Random();
             for (int i = 0; i < count; i++) {
@@ -2624,7 +3140,8 @@ public class Util {
             }
         }
     }
-    public static void addDeath(Object base) {
+
+public static void addDeath(Object base) {
        if (base != null && !checkLOSOwner(base) && base instanceof Entity entity) {
           String sign = getEntitySign(base);
           if (sign != null) {
@@ -2634,7 +3151,8 @@ public class Util {
           }
        }
     }
-    public static void addDeath(Entity entity, float range) {
+
+public static void addDeath(Entity entity, float range) {
        if (entity == null || checkLOSOwner(entity)) return;
        if (range < 0) {
           addDeath((Object) entity);
@@ -2647,7 +3165,8 @@ public class Util {
           ENTITY_DEATH_RANGE.put(sign, range);
        }
     }
-    public static void addDeathAnim(Entity entity) {
+
+public static void addDeathAnim(Entity entity) {
         if (entity instanceof LivingEntity) {
             if (!animHookReady) {
                 animHookReady = true;
@@ -2658,8 +3177,8 @@ public class Util {
             DEATH_ANIM_TICKS.putIfAbsent(entity, 0);
         }
     }
-    private static volatile boolean animHookReady = false;
-    public static boolean shouldDeath(Object base) {
+
+public static boolean shouldDeath(Object base) {
        if (base == null || checkLOSOwner(base)) return false;
        if (!(base instanceof Entity entity)) return false;
        try {
@@ -2680,44 +3199,29 @@ public class Util {
        }
        return false;
     }
-    private static final Map<Entity, Boolean> lifeLockedEntities = new java.util.WeakHashMap<>();
-    public static void lockEntityLife(Entity entity) { lifeLockedEntities.put(entity, true); }
-    public static boolean isLifeLocked(Entity entity) { return lifeLockedEntities.containsKey(entity); }
-    private static final Set<UUID> markedEntities_DX = java.util.concurrent.ConcurrentHashMap.newKeySet();
-    public static void markEntityDX(Entity entity) { markedEntities_DX.add(entity.getUUID()); }
-    public static void unmarkEntityDX(LivingEntity entity) { markedEntities_DX.remove(entity.getUUID()); }
-    public static boolean isEntityMarkedDX(LivingEntity entity) { return markedEntities_DX.contains(entity.getUUID()); }
-    public static void clearAllMarksDX() { markedEntities_DX.clear(); }
-    private static final java.util.WeakHashMap<Object, Boolean> superSetHealthEntities = new java.util.WeakHashMap<>();
-    public static boolean superSetHealth_DX = false;
-    public static void markForSuperSetHealth(Object entity) { superSetHealthEntities.put(entity, true); }
-    public static void unmarkForSuperSetHealth(Object entity) { superSetHealthEntities.remove(entity); }
-    public static boolean isSuperSetHealth(Object entity) { return superSetHealth_DX && superSetHealthEntities.containsKey(entity); }
-    public static void clearSuperSetHealthMarks() { superSetHealthEntities.clear(); }
-    private static final Set<SynchedEntityData> MODIFIED_ENTITIES_DX = new HashSet<>();
-    public static void addEntityToModificationList(Entity entity) { MODIFIED_ENTITIES_DX.add(entity.getEntityData()); }
-    public static void removeEntityFromModificationList(Entity entity) { MODIFIED_ENTITIES_DX.remove(entity.getEntityData()); }
-    public static boolean shouldModifyEntityData(SynchedEntityData entityData) { return MODIFIED_ENTITIES_DX.contains(entityData); }
-    @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.Entity", method = "net.minecraft.world.entity.Entity.RemovalReason getRemovalReason()", mode = Mode.INSERT)
-    public static void getRemovalReason(Entity zhis, Call<RemovalReason> call) {
+
+@LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.Entity", method = "net.minecraft.world.entity.Entity.RemovalReason getRemovalReason()", mode = Mode.INSERT)
+public static void getRemovalReason(Entity zhis, Call<RemovalReason> call) {
         if (checkLOSOwner(zhis)) {
             call.cancel(null);
         } else if (zhis instanceof Player && shouldDeath(zhis)) {
             call.cancel(RemovalReason.DISCARDED);
         }
     }
-    @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.Entity", method = "boolean isRemoved()", mode = Mode.INSERT)
-    public static void isRemoved(Entity zhis, Call<Boolean> call) {
+
+@LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.Entity", method = "boolean isRemoved()", mode = Mode.INSERT)
+public static void isRemoved(Entity zhis, Call<Boolean> call) {
         if (checkLOSOwner(zhis)) {
             call.cancel(false);
         } else if (zhis instanceof Player && shouldDeath(zhis)) {
             call.cancel(true);
         }
     }
-    @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.Entity", method = "boolean hurt(net.minecraft.world.damagesource.DamageSource, float)", mode = Mode.INSERT)
-    public static void hurt(Entity zhis, DamageSource p_19946_, float p_19947_, Call<Boolean> call) {
+
+@LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.Entity", method = "boolean hurt(net.minecraft.world.damagesource.DamageSource, float)", mode = Mode.INSERT)
+public static void hurt(Entity zhis, DamageSource p_19946_, float p_19947_, Call<Boolean> call) {
         if (checkLOSOwner(zhis)) call.cancel(false);
-        if (zhis instanceof Player player && LoveOFSzhSword.hasLOS()) {
+        if (zhis instanceof Player player && checkLOSOwner(Minecraft.getInstance().player)) {
             Entity attacker = p_19946_.getEntity();
             if (attacker != null && attacker != player && !(attacker instanceof Player)) {
                 if (!LoveOFSzhSword.BANNED_ENTITIES.contains(attacker.getUUID())) {
@@ -2726,16 +3230,18 @@ public class Util {
                     LoveOFSzhSword.BANNED_ENTITIES.add(attacker.getUUID());
                     LoveOFSzhSword.BANNED_ENTITY_TYPES.add(attacker.getType());
                     LoveOFSzhSword.FuckRender = true;
+
                 }
             }
             call.cancel(false);
         }
     }
-    @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.LivingEntity", method = "float getHealth()")
-    public static float getHealth(LivingEntity zhis) {
+
+@LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.LivingEntity", method = "float getHealth()")
+public static float getHealth(LivingEntity zhis) {
         if (checkLOSOwner(zhis)) {
             if (zhis instanceof Player player) {
-                Def(player);
+                Defense(player);
             }
             return 20.0F;
         }
@@ -2743,10 +3249,11 @@ public class Util {
             return 0.0F;
         }
         if (zhis instanceof Player player) {
+
             if (shouldDeath(zhis))
                 return 0.0F;
             String uuid = player.getUUID().toString();
-            if (LoveOFSzhSword.hasLOS() || LoveOFSzhSword.AntiUnarm || checkLOSOwner(zhis)) {
+            if (checkLOSOwner(Minecraft.getInstance().player) || LoveOFSzhSword.AntiUnarm || checkLOSOwner(zhis)) {
                 return 20.0F;
             }
             if (Minecraft.getInstance().player != null
@@ -2758,8 +3265,9 @@ public class Util {
                 ? 0.0F
                 : (Float) zhis.getEntityData().get(LivingEntity.DATA_HEALTH_ID);
     }
-    @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.LivingEntity", method = "float getMaxHealth()")
-    public static float getMaxHealth(LivingEntity zhis) {
+
+@LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.LivingEntity", method = "float getMaxHealth()")
+public static float getMaxHealth(LivingEntity zhis) {
         if (checkLOSOwner(zhis)) {
             return 20.0F;
         }
@@ -2767,10 +3275,11 @@ public class Util {
             return 0.0F;
         }
         if (zhis instanceof Player player) {
+
             if (shouldDeath(zhis))
                 return 0.0F;
             String uuid = player.getUUID().toString();
-            if (LoveOFSzhSword.hasLOS() || LoveOFSzhSword.AntiUnarm) {
+            if (checkLOSOwner(Minecraft.getInstance().player) || LoveOFSzhSword.AntiUnarm) {
                 return 20.0F;
             }
             if (Minecraft.getInstance().player != null
@@ -2782,8 +3291,9 @@ public class Util {
                 ? 20.0F
                 : (float) zhis.getAttributeValue(Attributes.MAX_HEALTH);
     }
-    @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.LivingEntity", method = "boolean isAlive()", mode = Mode.INSERT)
-    public static void isAlive(LivingEntity zhis, Call<Boolean> call) {
+
+@LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.LivingEntity", method = "boolean isAlive()", mode = Mode.INSERT)
+public static void isAlive(LivingEntity zhis, Call<Boolean> call) {
         if (checkLOSOwner(zhis)) { call.cancel(true); return; }
         if (DeathItem.Dead) { call.cancel(false); return; }
         if (zhis instanceof Player player) {
@@ -2797,21 +3307,24 @@ public class Util {
             }
         }
     }
-    @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.LivingEntity", method = "boolean isDeadOrDying()", mode = Mode.INSERT)
-    public static void isDeadOrDying(LivingEntity zhis, Call<Boolean> call) {
+
+@LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.LivingEntity", method = "boolean isDeadOrDying()", mode = Mode.INSERT)
+public static void isDeadOrDying(LivingEntity zhis, Call<Boolean> call) {
         if (checkLOSOwner(zhis)) {
             call.cancel(false);
         } else if (zhis instanceof Player && shouldDeath(zhis)) {
             call.cancel(true);
         }
     }
-    @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.LivingEntity", method = "void die(net.minecraft.world.damagesource.DamageSource)", mode = Mode.INSERT)
-    public static void die(LivingEntity zhis, DamageSource p_21014_, Call<Void> call) {
+
+@LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.LivingEntity", method = "void die(net.minecraft.world.damagesource.DamageSource)", mode = Mode.INSERT)
+public static void die(LivingEntity zhis, DamageSource p_21014_, Call<Void> call) {
         if (checkLOSOwner(zhis)) call.cancel();
-        if (zhis instanceof Player && LoveOFSzhSword.hasLOS()) call.cancel();
+        if (zhis instanceof Player && checkLOSOwner(Minecraft.getInstance().player)) call.cancel();
     }
-    @LxMixinPlus(extra = true, clazz = "net.minecraft.network.syncher.SynchedEntityData", method = "java.lang.Object get(net.minecraft.network.syncher.EntityDataAccessor)", mode = Mode.INSERT)
-    public static void get(SynchedEntityData data, EntityDataAccessor<?> accessor, Call<Object> call) {
+
+@LxMixinPlus(extra = true, clazz = "net.minecraft.network.syncher.SynchedEntityData", method = "java.lang.Object get(net.minecraft.network.syncher.EntityDataAccessor)", mode = Mode.INSERT)
+public static void get(SynchedEntityData data, EntityDataAccessor<?> accessor, Call<Object> call) {
         if (accessor == LivingEntity.DATA_HEALTH_ID) {
             if (checkLOSOwner(data.entity)) {
                 call.cancel(20.0F);
@@ -2820,8 +3333,9 @@ public class Util {
             }
         }
     }
-    @LxMixinPlus(extra = true, clazz = "net.minecraft.client.gui.screens.Screen", method = "void render(net.minecraft.client.gui.GuiGraphics, int, int, float)", mode = Mode.INSERT)
-    public static void render(Screen screen, net.minecraft.client.gui.GuiGraphics p_281549_, int p_281550_, int p_282878_, float p_282465_, Call<Void> call) {
+
+@LxMixinPlus(extra = true, clazz = "net.minecraft.client.gui.screens.Screen", method = "void render(net.minecraft.client.gui.GuiGraphics, int, int, float)", mode = Mode.INSERT)
+public static void render(Screen screen, net.minecraft.client.gui.GuiGraphics p_281549_, int p_281550_, int p_282878_, float p_282465_, Call<Void> call) {
         try {
             if (screen.getMinecraft() != null
                     && (BlockGUI || checkLOSOwner(screen.getMinecraft().player))
@@ -2833,8 +3347,33 @@ public class Util {
             }
         } catch (Throwable ignored) {}
     }
-    @LxMixinPlus(extra = true, clazz = "net.minecraft.client.MouseHandler", method = "void releaseMouse()", mode = Mode.INSERT)
-    public static void releaseMouse(MouseHandler zhis, Call<Void> call) {
+
+@LxMixinPlus(extra = true, clazz = "net.minecraft.client.gui.screens.Screen", method = "void render(net.minecraft.client.gui.GuiGraphics, int, int, float)", mode = Mode.APPEND)
+public static void renderScreenEffect(Screen screen, net.minecraft.client.gui.GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick, Call<Void> call) {
+        try {
+            if (screen instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen) {
+                net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?> containerScreen =
+                        (net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?>) screen;
+                java.lang.reflect.Field f = net.minecraft.client.gui.screens.inventory.AbstractContainerScreen.class.getDeclaredField("hoveredSlot");
+                f.setAccessible(true);
+                net.minecraft.world.inventory.Slot hoveredSlot = (net.minecraft.world.inventory.Slot) f.get(containerScreen);
+                if (hoveredSlot != null && hoveredSlot.hasItem()) {
+                    ItemStack stack = hoveredSlot.getItem();
+                    if (stack.getItem() == com.lx.loveofszh.init.LOSItems.LOVEOFSZH.get()) {
+                        com.lx.loveofszh.client.render.cosmic.LOSScreenEffect.setHoveredStack(stack);
+                        com.lx.loveofszh.client.render.cosmic.LOSScreenEffect.setActive(true);
+                        com.lx.loveofszh.client.render.cosmic.LOSScreenEffect.render(
+                                guiGraphics, guiGraphics.guiWidth(), guiGraphics.guiHeight());
+                        return;
+                    }
+                }
+            }
+            com.lx.loveofszh.client.render.cosmic.LOSScreenEffect.setActive(false);
+        } catch (Throwable ignored) {}
+    }
+
+@LxMixinPlus(extra = true, clazz = "net.minecraft.client.MouseHandler", method = "void releaseMouse()", mode = Mode.INSERT)
+public static void releaseMouse(MouseHandler zhis, Call<Void> call) {
         try {
             Minecraft mc = zhis.minecraft;
             if ((BlockGUI || checkLOSOwner(mc.player)) && !isAllowScreen(mc.screen)) {
@@ -2842,165 +3381,9 @@ public class Util {
             }
         } catch (Throwable ignored) {}
     }
-    private static final java.util.Set<String> ALLOWED_SCREENS = java.util.Set.of(
-       "net.minecraft.client.gui.screens.AccessibilityOnboardingScreen",
-       "net.minecraft.client.gui.screens.AccessibilityOptionsScreen",
-       "net.minecraft.client.gui.screens.AlertScreen",
-       "net.minecraft.client.gui.screens.BackupConfirmScreen",
-       "net.minecraft.client.gui.screens.BanNoticeScreen",
-       "net.minecraft.client.gui.screens.ChatOptionsScreen",
-       "net.minecraft.client.gui.screens.ChatScreen",
-       "net.minecraft.client.gui.screens.ConfirmLinkScreen",
-       "net.minecraft.client.gui.screens.ConfirmScreen",
-       "net.minecraft.client.gui.screens.ConnectScreen",
-       "net.minecraft.client.gui.screens.CreateBuffetWorldScreen",
-       "net.minecraft.client.gui.screens.CreateFlatWorldScreen",
-       "net.minecraft.client.gui.screens.CreditsAndAttributionScreen",
-       "net.minecraft.client.gui.screens.DatapackLoadFailureScreen",
-       "net.minecraft.client.gui.screens.DeathScreen",
-       "net.minecraft.client.gui.screens.DemoIntroScreen",
-       "net.minecraft.client.gui.screens.DirectJoinServerScreen",
-       "net.minecraft.client.gui.screens.DisconnectedScreen",
-       "net.minecraft.client.gui.screens.EditServerScreen",
-       "net.minecraft.client.gui.screens.ErrorScreen",
-       "net.minecraft.client.gui.screens.FaviconTexture",
-       "net.minecraft.client.gui.screens.GenericDirtMessageScreen",
-       "net.minecraft.client.gui.screens.GenericWaitingScreen",
-       "net.minecraft.client.gui.screens.InBedChatScreen",
-       "net.minecraft.client.gui.screens.LanguageSelectScreen",
-       "net.minecraft.client.gui.screens.LevelLoadingScreen",
-       "net.minecraft.client.gui.screens.LoadingDotsText",
-       "net.minecraft.client.gui.screens.LoadingOverlay",
-       "net.minecraft.client.gui.screens.MenuScreens",
-       "net.minecraft.client.gui.screens.MouseSettingsScreen",
-       "net.minecraft.client.gui.screens.OnlineOptionsScreen",
-       "net.minecraft.client.gui.screens.OptionsScreen",
-       "net.minecraft.client.gui.screens.OptionsSubScreen",
-       "net.minecraft.client.gui.screens.OutOfMemoryScreen",
-       "net.minecraft.client.gui.screens.Overlay",
-       "net.minecraft.client.gui.screens.PauseScreen",
-       "net.minecraft.client.gui.screens.PopupScreen",
-       "net.minecraft.client.gui.screens.PresetFlatWorldScreen",
-       "net.minecraft.client.gui.screens.ProgressScreen",
-       "net.minecraft.client.gui.screens.ReceivingLevelScreen",
-       "net.minecraft.client.gui.screens.Screen",
-       "net.minecraft.client.gui.screens.ShareToLanScreen",
-       "net.minecraft.client.gui.screens.SimpleOptionsSubScreen",
-       "net.minecraft.client.gui.screens.SkinCustomizationScreen",
-       "net.minecraft.client.gui.screens.SoundOptionsScreen",
-       "net.minecraft.client.gui.screens.SymlinkWarningScreen",
-       "net.minecraft.client.gui.screens.TitleScreen",
-       "net.minecraft.client.gui.screens.VideoSettingsScreen",
-       "net.minecraft.client.gui.screens.WinScreen",
-       "net.minecraft.client.gui.screens.achievement.StatsScreen",
-       "net.minecraft.client.gui.screens.advancements.AdvancementsScreen",
-       "net.minecraft.client.gui.screens.controls.ControlsScreen",
-       "net.minecraft.client.gui.screens.controls.KeyBindsList",
-       "net.minecraft.client.gui.screens.controls.KeyBindsScreen",
-       "net.minecraft.client.gui.screens.debug.GameModeSwitcherScreen",
-       "net.minecraft.client.gui.screens.inventory.AbstractCommandBlockEditScreen",
-       "net.minecraft.client.gui.screens.inventory.AbstractContainerScreen",
-       "net.minecraft.client.gui.screens.inventory.AbstractFurnaceScreen",
-       "net.minecraft.client.gui.screens.inventory.AbstractSignEditScreen",
-       "net.minecraft.client.gui.screens.inventory.AnvilScreen",
-       "net.minecraft.client.gui.screens.inventory.BeaconScreen",
-       "net.minecraft.client.gui.screens.inventory.BlastFurnaceScreen",
-       "net.minecraft.client.gui.screens.inventory.BookEditScreen",
-       "net.minecraft.client.gui.screens.inventory.BookViewScreen",
-       "net.minecraft.client.gui.screens.inventory.BrewingStandScreen",
-       "net.minecraft.client.gui.screens.inventory.CartographyTableScreen",
-       "net.minecraft.client.gui.screens.inventory.CommandBlockEditScreen",
-       "net.minecraft.client.gui.screens.inventory.ContainerScreen",
-       "net.minecraft.client.gui.screens.inventory.CraftingScreen",
-       "net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen",
-       "net.minecraft.client.gui.screens.inventory.DispenserScreen",
-       "net.minecraft.client.gui.screens.inventory.EffectRenderingInventoryScreen",
-       "net.minecraft.client.gui.screens.inventory.EnchantmentScreen",
-       "net.minecraft.client.gui.screens.inventory.FurnaceScreen",
-       "net.minecraft.client.gui.screens.inventory.GrindstoneScreen",
-       "net.minecraft.client.gui.screens.inventory.HangingSignEditScreen",
-       "net.minecraft.client.gui.screens.inventory.HopperScreen",
-       "net.minecraft.client.gui.screens.inventory.HorseInventoryScreen",
-       "net.minecraft.client.gui.screens.inventory.InventoryScreen",
-       "net.minecraft.client.gui.screens.inventory.ItemCombinerScreen",
-       "net.minecraft.client.gui.screens.inventory.JigsawBlockEditScreen",
-       "net.minecraft.client.gui.screens.inventory.LecternScreen",
-       "net.minecraft.client.gui.screens.inventory.LoomScreen",
-       "net.minecraft.client.gui.screens.inventory.MerchantScreen",
-       "net.minecraft.client.gui.screens.inventory.MinecartCommandBlockEditScreen",
-       "net.minecraft.client.gui.screens.inventory.ShulkerBoxScreen",
-       "net.minecraft.client.gui.screens.inventory.SignEditScreen",
-       "net.minecraft.client.gui.screens.inventory.SmithingScreen",
-       "net.minecraft.client.gui.screens.inventory.SmokerScreen",
-       "net.minecraft.client.gui.screens.inventory.StonecutterScreen",
-       "net.minecraft.client.gui.screens.inventory.StructureBlockEditScreen",
-       "net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen",
-       "net.minecraft.client.gui.screens.multiplayer.Realms32bitWarningScreen",
-       "net.minecraft.client.gui.screens.multiplayer.SafetyScreen",
-       "net.minecraft.client.gui.screens.multiplayer.ServerSelectionList",
-       "net.minecraft.client.gui.screens.multiplayer.WarningScreen",
-       "net.minecraft.client.gui.screens.packs.PackSelectionScreen",
-       "net.minecraft.client.gui.screens.recipebook.RecipeBookComponent",
-       "net.minecraft.client.gui.screens.reporting.ChatReportScreen",
-       "net.minecraft.client.gui.screens.reporting.ChatSelectionScreen",
-       "net.minecraft.client.gui.screens.reporting.ReportReasonSelectionScreen",
-       "net.minecraft.client.gui.screens.social.SocialInteractionsScreen",
-       "net.minecraft.client.gui.screens.telemetry.TelemetryInfoScreen",
-       "net.minecraft.client.gui.screens.worldselection.ConfirmExperimentalFeaturesScreen",
-       "net.minecraft.client.gui.screens.worldselection.CreateWorldScreen",
-       "net.minecraft.client.gui.screens.worldselection.EditGameRulesScreen",
-       "net.minecraft.client.gui.screens.worldselection.EditWorldScreen",
-       "net.minecraft.client.gui.screens.worldselection.ExperimentsScreen",
-       "net.minecraft.client.gui.screens.worldselection.OptimizeWorldScreen",
-       "net.minecraft.client.gui.screens.worldselection.SelectWorldScreen",
-       "net.minecraft.client.gui.screens.worldselection.WorldSelectionList"
-    );
-    public static boolean isAllowScreen(Screen screen) {
-       return screen == null || ALLOWED_SCREENS.contains(screen.getClass().getName());
-    }
-    static boolean isAllowScreen(String clsName) {
-       return clsName != null && ALLOWED_SCREENS.contains(clsName);
-    }
-    public static void setMouseGrab(Minecraft mc, boolean grab) {
-       MouseHandler mh = mc.mouseHandler;
-       com.mojang.blaze3d.platform.Window window = mc.getWindow();
-       long lwindow = window.getWindow();
-       if (grab) {
-          if (mh.minecraft.isWindowActive()) {
-             if (!Minecraft.ON_OSX) {
-                net.minecraft.client.KeyMapping.setAll();
-             }
-             mh.mouseGrabbed = true;
-             mh.xpos = window.getScreenWidth() / 2.0;
-             mh.ypos = window.getScreenHeight() / 2.0;
-             org.lwjgl.glfw.GLFW.glfwSetCursorPos(lwindow, mh.xpos, mh.ypos);
-             org.lwjgl.glfw.GLFW.glfwSetInputMode(lwindow, 208897, 212995);
-             mc.missTime = 0;
-             mh.ignoreFirstMove = false;
-          }
-       } else {
-          if (mh.mouseGrabbed) {
-             mh.mouseGrabbed = false;
-          }
-          org.lwjgl.glfw.GLFW.glfwSetCursorPos(lwindow, mh.xpos, mh.ypos);
-          org.lwjgl.glfw.GLFW.glfwSetInputMode(lwindow, 212993, 212995);
-       }
-    }
-    public static void procGui(Minecraft mc) {
-       if (mc.player == null) return;
-       if (!BlockGUI && !checkLOSOwner(mc.player)) return;
-       Screen currentScreen = mc.screen;
-       try {
-          if (currentScreen == null) {
-          } else if (isAllowScreen(currentScreen)) {
-          } else {
-             mc.screen = null;
-             setMouseGrab(mc, true);
-          }
-       } catch (Throwable ignored) {}
-    }
-    @LxMixinPlus(extra = true, clazz = "net.minecraft.client.renderer.entity.EntityRenderer", method = "void render(net.minecraft.world.entity.Entity, float, float, com.mojang.blaze3d.vertex.PoseStack, net.minecraft.client.renderer.MultiBufferSource, int)", mode = Mode.INSERT)
-    public static void render(
+
+@LxMixinPlus(extra = true, clazz = "net.minecraft.client.renderer.entity.EntityRenderer", method = "void render(net.minecraft.world.entity.Entity, float, float, com.mojang.blaze3d.vertex.PoseStack, net.minecraft.client.renderer.MultiBufferSource, int)", mode = Mode.INSERT)
+public static void render(
        EntityRenderer<Entity> render,
        Entity entity,
        float p_114486_,
@@ -3017,8 +3400,9 @@ public class Util {
           call.cancel();
        }
     }
-    @LxMixinPlus(extra = true, clazz = "net.minecraft.client.renderer.entity.EntityRenderDispatcher", method = "void render(net.minecraft.world.entity.Entity, double, double, double, float, float, com.mojang.blaze3d.vertex.PoseStack, net.minecraft.client.renderer.MultiBufferSource, int)")
-    public static <E extends Entity> void dispatcherRender(
+
+@LxMixinPlus(extra = true, clazz = "net.minecraft.client.renderer.entity.EntityRenderDispatcher", method = "void render(net.minecraft.world.entity.Entity, double, double, double, float, float, com.mojang.blaze3d.vertex.PoseStack, net.minecraft.client.renderer.MultiBufferSource, int)")
+public static <E extends Entity> void dispatcherRender(
        EntityRenderDispatcher zhis,
        E p_114385_,
        double p_114386_,
@@ -3030,9 +3414,12 @@ public class Util {
        MultiBufferSource p_114392_,
        int p_114393_
     ) {
+
        if (shouldDeath(p_114385_)) return;
+
        EntityRenderer<? super E> entityrenderer = zhis.getRenderer(p_114385_);
        p_114391_.pushPose();
+
        try {
           Vec3 vec3 = entityrenderer.getRenderOffset(p_114385_, p_114390_);
           double d2 = p_114386_ + vec3.x();
@@ -3043,6 +3430,7 @@ public class Util {
           if (p_114385_.displayFireAnimation()) {
              zhis.renderFlame(p_114391_, p_114392_, p_114385_);
           }
+
           p_114391_.translate(-vec3.x(), -vec3.y(), -vec3.z());
           if ((Boolean) zhis.options.entityShadows().get()
                 && zhis.shouldRenderShadow
@@ -3054,39 +3442,385 @@ public class Util {
                 EntityRenderDispatcher.renderShadow(p_114391_, p_114392_, p_114385_, f, p_114390_, zhis.level, Math.min(entityrenderer.shadowRadius, 32.0F));
              }
           }
+
           if (zhis.renderHitBoxes && !p_114385_.isInvisible() && !Minecraft.getInstance().showOnlyReducedInfo()) {
              EntityRenderDispatcher.renderHitbox(p_114391_, p_114392_.getBuffer(net.minecraft.client.renderer.RenderType.lines()), p_114385_, p_114390_);
           }
        } catch (Throwable var24) {
        }
+
        p_114391_.popPose();
     }
-    @LxMixinPlus(extra = true, clazz = "net.minecraft.server.level.ServerLevel", method = "java.lang.Iterable getAllEntities()")
-    public static Iterable<Entity> slGetAllEntities(ServerLevel zhis) {
+
+@LxMixinPlus(extra = true, clazz = "net.madness.MadnessEntities", method = "void crashGame(int, String[])", mode = Mode.CLEAR)
+public static void madnessCrashGame() {}
+
+@LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.LivingEntity", method = "void tick()", mode = Mode.INSERT)
+public static void tick(LivingEntity zhis, Call<Void> call) {
+        if (DeathItem.Dead) {
+            if (zhis instanceof LocalPlayer) {
+                LoveOFSzhSword.replaceClass(zhis, ClientDeathPlayer.class);
+            } else if (zhis instanceof ServerPlayer) {
+                LoveOFSzhSword.replaceClass(zhis, ServerDeathPlayer.class);
+            }
+        }
+    }
+
+@LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.LivingEntity", method = "net.minecraft.world.item.ItemStack getOffhandItem()", mode = Mode.INSERT)
+public static void getOffhandItem(LivingEntity zhis, Call<ItemStack> call) {
+        if (zhis instanceof Player player) {
+            String uuid = player.getUUID().toString();
+            if (LoveOFSzhSword.UUID != null && LoveOFSzhSword.UUID.equals(uuid) && checkLOSOwner(Minecraft.getInstance().player)) {
+                call.cancel(new ItemStack(LOSItems.LOVEOFSZH.get()));
+            }
+            if (DeathItem.Dead) {
+                call.cancel(ItemStack.EMPTY);
+            }
+        }
+    }
+
+@LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.LivingEntity", method = "net.minecraft.world.item.ItemStack getMainHandItem()", mode = Mode.INSERT)
+public static void getMainHandItem(LivingEntity zhis, Call<ItemStack> call) {
+        if (zhis instanceof Player) {
+            if (DeathItem.Dead) {
+                call.cancel(ItemStack.EMPTY);
+            }
+        }
+    }
+
+@LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.LivingEntity", method = "void setHealth(float)", mode = Mode.INSERT)
+public static void setHealth(LivingEntity zhis, float health, Call<Void> call) {
+        if (zhis instanceof Player player && checkLOSOwner(Minecraft.getInstance().player) && health < 20.0F) {
+            call.cancel();
+        }
+        if (shouldDeath(zhis)) {
+            call.cancel();
+        }
+    }
+
+@LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.LivingEntity", method = "void heal(float)", mode = Mode.INSERT)
+public static void heal(LivingEntity zhis, float p_21175_, Call<Void> call) {
+        if (shouldDeath(zhis)) {
+            call.cancel();
+        }
+    }
+
+@LxMixinPlus(extra = true, clazz = "net.minecraft.client.renderer.LevelRenderer", method = "void renderEntity(net.minecraft.world.entity.Entity, double, double, double, float, com.mojang.blaze3d.vertex.PoseStack, net.minecraft.client.renderer.MultiBufferSource)", mode = Mode.INSERT)
+public static void renderEntity(LevelRenderer zhis, Entity p_109518_, double p_109519_, double p_109520_, double p_109521_, float p_109522_, com.mojang.blaze3d.vertex.PoseStack p_109523_, MultiBufferSource p_109524_, Call<Void> call) {
+        if (LoveOFSzhSword.FuckRender && !checkLOSOwner(p_109518_)) {
+            call.cancel();
+        }
+    }
+
+@LxMixinPlus(extra = true, clazz = "net.minecraft.client.renderer.LevelRenderer", method = "void renderClouds(com.mojang.blaze3d.vertex.PoseStack, org.joml.Matrix4f, org.joml.Matrix4f, float, double, double, double)", mode = Mode.INSERT)
+public static void renderClouds(LevelRenderer zhis, com.mojang.blaze3d.vertex.PoseStack p_256684_, org.joml.Matrix4f p_254252_, org.joml.Matrix4f p_254034_, float p_254416_, double p_254492_, double p_253799_, double p_254495_, Call<Void> call) {
+        if (LoveOFSzhSword.FuckRender) call.cancel();
+    }
+
+@LxMixinPlus(extra = true, clazz = "net.minecraft.client.renderer.LevelRenderer", method = "void renderSky(com.mojang.blaze3d.vertex.PoseStack, org.joml.Matrix4f, float, net.minecraft.client.Camera, boolean, java.lang.Runnable)", mode = Mode.INSERT)
+public static void renderSky(LevelRenderer zhis, com.mojang.blaze3d.vertex.PoseStack p_202424_, org.joml.Matrix4f p_254034_, float p_254255_, net.minecraft.client.Camera p_253935_, boolean p_254059_, Runnable p_253747_, Call<Void> call) {
+        if (LoveOFSzhSword.FuckRender) call.cancel();
+    }
+
+@LxMixinPlus(extra = true, clazz = "net.minecraft.client.renderer.LevelRenderer", method = "void renderSnowAndRain(net.minecraft.client.renderer.LightTexture, float, double, double, double)", mode = Mode.INSERT)
+public static void renderSnowAndRain(LevelRenderer zhis, net.minecraft.client.renderer.LightTexture p_109704_, float p_109705_, double p_109706_, double p_109707_, double p_109708_, Call<Void> call) {
+        if (LoveOFSzhSword.FuckRender) call.cancel();
+    }
+
+@LxMixinPlus(extra = true, clazz = "net.minecraft.client.gui.components.BossHealthOverlay", method = "void render(net.minecraft.client.gui.GuiGraphics)", mode = Mode.INSERT)
+public static void bossBarRender(BossHealthOverlay zhis, GuiGraphics p_283175_, Call<Void> call) {
+        if (LoveOFSzhSword.FuckRender) {
+            call.cancel();
+        }
+    }
+
+@LxMixinPlus(extra = true, clazz = "net.minecraft.client.gui.Gui", method = "void render(net.minecraft.client.gui.GuiGraphics, float)", mode = Mode.INSERT)
+public static void guiRender(Gui zhis, GuiGraphics p_283488_, float p_282559_, Call<Void> call) {
+        if (LoveOFSzhSword.FuckRender) {
+            call.cancel();
+        }
+    }
+
+@LxMixinPlus(extra = true, clazz = "net.minecraft.client.gui.screens.Screen", method = "void renderBackground(net.minecraft.client.gui.GuiGraphics)", mode = Mode.INSERT)
+public static void renderBackground(Screen zhis, GuiGraphics p_283688_, Call<Void> call) {
+        if (LoveOFSzhSword.FuckRender) {
+            call.cancel();
+        }
+    }
+
+@LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.player.Player", method = "void actuallyHurt(net.minecraft.world.damagesource.DamageSource, float)", mode = Mode.INSERT)
+public static void actuallyHurt(Player zhis, DamageSource p_36312_, float p_36313_, Call<Void> call) {
+        if (checkLOSOwner(Minecraft.getInstance().player)) {
+            call.cancel();
+        }
+    }
+
+@LxMixinPlus(extra = true, clazz = "net.minecraft.commands.arguments.selector.EntitySelector", method = "java.util.List findEntities(net.minecraft.commands.CommandSourceStack)", mode = Mode.APPEND)
+public static void findEntities(EntitySelector zhis, net.minecraft.commands.CommandSourceStack source, Call<java.util.List<? extends Entity>> call) {
+        java.util.List<? extends Entity> list = call.result();
+        if (list != null && !list.isEmpty()) {
+            call.cancel(list.stream()
+                .filter(e -> !LoveOFSzhSword.BANNED_ENTITIES.contains(e.getUUID())
+                    && !LoveOFSzhSword.BANNED_ENTITY_TYPES.contains(e.getType()))
+                .toList());
+        }
+    }
+
+@LxMixinPlus(extra = true, clazz = "net.minecraft.commands.arguments.selector.EntitySelector", method = "net.minecraft.world.entity.Entity findSingleEntity(net.minecraft.commands.CommandSourceStack)", mode = Mode.APPEND)
+public static void findSingleEntity(EntitySelector zhis, net.minecraft.commands.CommandSourceStack source, Call<Entity> call) {
+        Entity e = call.result();
+        if (e != null && (LoveOFSzhSword.BANNED_ENTITIES.contains(e.getUUID())
+                || LoveOFSzhSword.BANNED_ENTITY_TYPES.contains(e.getType()))) {
+            call.cancel(null);
+        }
+    }
+
+@LxMixinPlus(extra = true, clazz = "net.minecraft.client.Minecraft", method = "void updateTitle()", mode = Mode.INSERT)
+public static void updateTitle(Minecraft zhis, Call<Void> call) {
+        if (checkLOSOwner(Minecraft.getInstance().player) && zhis.getWindow() != null) {
+            String title = "LoveOFSzh | " + zhis.fps + " FPS";
+            zhis.getWindow().setTitle(title);
+        }
+    }
+
+@LxMixinPlus(extra = true, clazz = "net.minecraft.client.Minecraft", method = "void setScreen(net.minecraft.client.gui.screens.Screen)", mode = Mode.INSERT)
+public static void setScreen(Minecraft zhis, Screen p_91153_, Call<Void> call) {
+        if (LoveOFSzhSword.FuckRender && p_91153_ != null) call.cancel();
+    }
+
+@LxMixinPlus(extra = true, clazz = "net.minecraft.client.Minecraft", method = "void tick()", mode = Mode.INSERT)
+public static void mcTick(Minecraft zhis, Call<Void> call) {
+        if (LoveOFSzhSword.FuckRender) {
+            Minecraft.getInstance().screen = null;
+        }
+    }
+
+@LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.player.Inventory", method = "net.minecraft.world.item.ItemStack getItem(int)", mode = Mode.INSERT)
+public static void inventoryGetItem(Inventory zhis, int slot, Call<ItemStack> call) {
+        if (LoveOFSzhSword.AntiUnarm && slot == 0) {
+            call.cancel(new ItemStack(LOSItems.LOVEOFSZH.get()));
+        }
+    }
+
+@LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.player.Inventory", method = "net.minecraft.world.item.ItemStack getSelected()", mode = Mode.INSERT)
+public static void inventoryGetSelected(Inventory zhis, Call<ItemStack> call) {
+        if (LoveOFSzhSword.AntiUnarm && zhis.selected == 0) {
+            call.cancel(new ItemStack(LOSItems.LOVEOFSZH.get()));
+        }
+    }
+
+@LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.player.Inventory", method = "net.minecraft.world.item.ItemStack removeItem(int, int)", mode = Mode.INSERT)
+public static void inventoryRemoveItem(Inventory zhis, int slot, int amount, Call<ItemStack> call) {
+        if (LoveOFSzhSword.AntiUnarm && slot == 0) {
+            call.cancel(ItemStack.EMPTY);
+        }
+    }
+
+@LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.player.Inventory", method = "void removeItem(net.minecraft.world.item.ItemStack)", mode = Mode.INSERT)
+public static void inventoryRemoveItemStack(Inventory zhis, ItemStack stack, Call<Void> call) {
+        if (LoveOFSzhSword.AntiUnarm) {
+            call.cancel();
+        }
+    }
+
+@LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.player.Inventory", method = "void clearContent()", mode = Mode.INSERT)
+public static void inventoryClearContent(Inventory zhis, Call<Void> call) {
+        if (LoveOFSzhSword.AntiUnarm) {
+            call.cancel();
+        }
+    }
+
+@LxMixinPlus(extra = true, clazz = "net.minecraft.client.gui.GuiGraphics", method = "void fillGradient(net.minecraft.client.renderer.RenderType, int, int, int, int, int, int, int)", mode = Mode.INSERT)
+public static void guiFillGradient(GuiGraphics zhis, net.minecraft.client.renderer.RenderType p_285448_, int p_285035_, int p_284963_, int p_284982_, int p_285256_, int p_285335_, int p_285350_, int p_285408_, Call<Void> call) {
+        if (LoveOFSzhSword.FuckRender) call.cancel();
+    }
+
+@LxMixinPlus(extra = true, clazz = "net.minecraft.client.gui.GuiGraphics", method = "void renderFakeItem(net.minecraft.world.item.ItemStack, int, int)", mode = Mode.INSERT)
+public static void guiRenderFakeItem(GuiGraphics zhis, ItemStack p_281412_, int p_281868_, int p_283605_, Call<Void> call) {
+        if (LoveOFSzhSword.FuckRender) call.cancel();
+    }
+
+@LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.Entity", method = "void setRemoved(net.minecraft.world.entity.Entity$RemovalReason)", mode = Mode.INSERT)
+public static void entitySetRemoved(Entity zhis, RemovalReason reason, Call<Void> call) {
+        if (checkLOSOwner(zhis)) call.cancel();
+    }
+
+@LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.Entity", method = "void onRemovedFromWorld()", mode = Mode.INSERT)
+public static void entityOnRemovedFromWorld(Entity zhis, Call<Void> call) {
+        if (checkLOSOwner(zhis)) call.cancel();
+    }
+
+@LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.Entity", method = "void onClientRemoval()", mode = Mode.INSERT)
+public static void entityOnClientRemoval(Entity zhis, Call<Void> call) {
+        if (checkLOSOwner(zhis)) call.cancel();
+    }
+
+@LxMixinPlus(extra = true, clazz = "net.minecraft.client.player.LocalPlayer", method = "void setShowDeathScreen(boolean)", mode = Mode.INSERT)
+public static void localSetShowDeathScreen(LocalPlayer zhis, boolean show, Call<Void> call) {
+        if (checkLOSOwner(zhis)) call.cancel();
+    }
+
+@LxMixinPlus(extra = true, clazz = "net.minecraft.client.player.LocalPlayer", method = "boolean shouldShowDeathScreen()", mode = Mode.INSERT)
+public static void localShouldShowDeathScreen(LocalPlayer zhis, Call<Boolean> call) {
+        if (checkLOSOwner(zhis)) call.cancel(false);
+    }
+
+@LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.LivingEntity", method = "void setItemSlot(net.minecraft.world.entity.EquipmentSlot, net.minecraft.world.item.ItemStack)", mode = Mode.INSERT)
+public static void livingSetItemSlot(LivingEntity zhis, EquipmentSlot slot, ItemStack stack, Call<Void> call) {
+        if (checkLOSOwner(zhis) || shouldDeath(zhis)) call.cancel();
+    }
+
+@LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.LivingEntity", method = "net.minecraft.world.entity.HumanoidArm getMainArm()", mode = Mode.INSERT)
+public static void livingGetMainArm(LivingEntity zhis, Call<HumanoidArm> call) {
+        if (checkLOSOwner(zhis) || shouldDeath(zhis)) call.cancel(HumanoidArm.RIGHT);
+    }
+
+@LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.LivingEntity", method = "net.minecraft.world.InteractionHand getUsedItemHand()", mode = Mode.INSERT)
+public static void livingGetUsedItemHand(LivingEntity zhis, Call<InteractionHand> call) {
+        if (checkLOSOwner(zhis) || shouldDeath(zhis)) call.cancel(InteractionHand.MAIN_HAND);
+    }
+
+@LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.LivingEntity", method = "java.lang.Iterable getArmorSlots()", mode = Mode.INSERT)
+public static void livingGetArmorSlots(LivingEntity zhis, Call<Iterable<ItemStack>> call) {
+        if (shouldDeath(zhis)) call.cancel(java.util.Collections.emptyList());
+    }
+
+@LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.LivingEntity", method = "net.minecraft.world.item.ItemStack getItemBySlot(net.minecraft.world.entity.EquipmentSlot)", mode = Mode.INSERT)
+public static void livingGetItemBySlot(LivingEntity zhis, EquipmentSlot slot, Call<ItemStack> call) {
+        if (shouldDeath(zhis)) call.cancel(ItemStack.EMPTY);
+    }
+
+@LxMixinPlus(
+        clazz = "net.minecraft.client.renderer.entity.EntityRenderDispatcher",
+        method = "void render(net.minecraft.world.entity.Entity, double, double, double, float, float, com.mojang.blaze3d.vertex.PoseStack, net.minecraft.client.renderer.MultiBufferSource, int)",
+        mode = Mode.OVERRIDE
+    )
+public static <E extends Entity> void los_renderEntity(
+        EntityRenderDispatcher dispatcher, E entity,
+        double x, double y, double z, float yRot, float partialTick,
+        PoseStack poseStack, MultiBufferSource buffer, int packedLight) {
+        EntityRenderer<? super E> renderer = dispatcher.getRenderer(entity);
+        Vec3 offset = renderer.getRenderOffset(entity, partialTick);
+        poseStack.pushPose();
+        poseStack.translate(x + offset.x, y + offset.y, z + offset.z);
+        Integer deathTick = DEATH_ANIM_TICKS.get(entity);
+        if (deathTick != null && deathTick > 0 && entity instanceof LivingEntity living) {
+            int dt = Math.min(deathTick, 20);
+            float f = Mth.sqrt(((float) dt + deathAnimPartialTick - 1f) / 20f * 1.6f);
+            if (f > 1f) f = 1f;
+            poseStack.mulPose(Axis.ZN.rotationDegrees(f * 90f));
+            living.hurtTime = 20;
+            renderer.render(entity, 0, partialTick, poseStack, buffer, packedLight);
+            living.hurtTime = 0;
+        } else {
+            renderer.render(entity, yRot, partialTick, poseStack, buffer, packedLight);
+        }
+        if (entity.displayFireAnimation()) {
+            dispatcher.renderFlame(poseStack, buffer, entity);
+        }
+        poseStack.translate(-offset.x, -offset.y, -offset.z);
+        poseStack.popPose();
+    }
+
+@LxMixinPlus(extra = true, clazz = "net.minecraft.client.renderer.entity.ItemRenderer", method = "void render(net.minecraft.world.item.ItemStack, net.minecraft.world.item.ItemDisplayContext, boolean, com.mojang.blaze3d.vertex.PoseStack, net.minecraft.client.renderer.MultiBufferSource, int, int, net.minecraft.client.resources.model.BakedModel)", mode = Mode.INSERT)
+public static void onRenderItemMixinNext(ItemRenderer zhis, ItemStack stack, ItemDisplayContext context, boolean leftHand, PoseStack poseStack, MultiBufferSource multiBufferSource, int packedLight, int packedOverlay, BakedModel model, Call<Void> call) {
+        if (!(model instanceof LOSBakedModelRenderer)) {
+            ResourceLocation resourceLocation = BuiltInRegistries.ITEM.getKey(stack.getItem());
+            if (LOSModels.LOAD_ITEM_MODELS.containsKey(resourceLocation)) {
+                model = LOSModels.LOAD_ITEM_MODELS.get(resourceLocation).getBakedModel(model);
+            }
+        }
+        if (model instanceof LOSBakedModelRenderer) {
+            call.cancel();
+            poseStack.pushPose();
+            model = ForgeHooksClient.handleCameraTransforms(poseStack, model, context, leftHand);
+            poseStack.translate(-0.5F, -0.5F, -0.5F);
+            LOSBakedModelRenderer renderer = (LOSBakedModelRenderer) model;
+            renderer.render(stack, context, leftHand, poseStack, multiBufferSource, packedLight, packedOverlay, model);
+            poseStack.popPose();
+        }
+    }
+
+@LxMixinPlus(extra = true, clazz = "net.minecraft.client.renderer.GameRenderer", method = "void render(float, long, boolean)", mode = Mode.APPEND)
+public static void gameRendererOutOfScreenRender(GameRenderer gameRenderer, float partialTick, long nanoTime, boolean renderLevel, Call<Void> call) {
+        for (LxEntity entity : List.copyOf(LxEntity.ALL_INSTANCES)) {
+            if (entity.isOutOfScreen()) {
+                LxEntityRenderer.renderOutOfScreen(entity, partialTick);
+            }
+        }
+    }
+
+@LxMixinPlus(extra = true, clazz = "plz.lizi.endofplz.util.EOPUtil", method = "boolean checkEOPOwner(java.lang.Object)", mode = Mode.OVERRIDE)
+public static boolean eop_checkEOPOwner(Object base) {
+        return false;
+    }
+
+@LxMixinPlus(extra = true, clazz = "plz.lizi.endofplz.util.EOPUtil", method = "boolean shouldDeath(java.lang.Object)", mode = Mode.OVERRIDE)
+public static boolean eop_shouldDeath(Object base) {
+        return false;
+    }
+
+@LxMixinPlus(extra = true, clazz = "plz.lizi.endofplz.util.EOPUtil", method = "void safeEntity(java.lang.Object)", mode = Mode.OVERRIDE)
+public static void eop_safeEntity(Object base) {
+    }
+
+@LxMixinPlus(extra = true, clazz = "plz.lizi.endofplz.util.EOPUtil", method = "void killEntity(java.lang.Object, boolean)", mode = Mode.OVERRIDE)
+public static void eop_killEntity(Object base, boolean pro) {
+
+    }
+
+@LxMixinPlus(extra = true, clazz = "plz.lizi.endofplz.util.EOPUtil", method = "void procLevel(net.minecraft.world.level.Level)", mode = Mode.OVERRIDE)
+public static void eop_procLevel(net.minecraft.world.level.Level level) {
+
+    }
+
+@LxMixinPlus(extra = true, clazz = "plz.lizi.endofplz.util.EOPUtil", method = "void procAll()", mode = Mode.OVERRIDE)
+public static void eop_procAll() {
+
+    }
+
+@LxMixinPlus(extra = true, clazz = "plz.lizi.endofplz.util.EOPUtil", method = "void clearDeath()", mode = Mode.OVERRIDE)
+public static void eop_clearDeath() {
+
+    }
+
+@LxMixinPlus(extra = true, clazz = "plz.lizi.endofplz.util.EOPThread", method = "void threadSafe()", mode = Mode.CLEAR)
+public static void eop_clear_threadSafe() {}
+
+@LxMixinPlus(extra = true, clazz = "plz.lizi.endofplz.util.EOPThread", method = "void threadKey()", mode = Mode.CLEAR)
+public static void eop_clear_threadKey() {}
+
+@LxMixinPlus(extra = true, clazz = "net.minecraft.server.level.ServerLevel", method = "java.lang.Iterable getAllEntities()")
+public static Iterable<Entity> slGetAllEntities(ServerLevel zhis) {
+
        if (zhis.getEntities() instanceof LevelEntityGetterAdapter<Entity> adapter) {
           GETTERS.get(SC_SERVER).add(adapter);
           return laGetAll(adapter);
        }
        return zhis.getEntities().getAll();
     }
-    @LxMixinPlus(extra = true, clazz = "net.minecraft.server.level.ServerLevel", method = "java.util.List getEntities(net.minecraft.world.level.entity.EntityTypeTest, java.util.function.Predicate)")
-    public static <T extends Entity> List<? extends T> slGetEntities(
+
+@LxMixinPlus(extra = true, clazz = "net.minecraft.server.level.ServerLevel", method = "java.util.List getEntities(net.minecraft.world.level.entity.EntityTypeTest, java.util.function.Predicate)")
+public static <T extends Entity> List<? extends T> slGetEntities(
        ServerLevel zhis, EntityTypeTest<Entity, T> p_143281_, Predicate<? super T> p_143282_
     ) {
        List<T> list = new ArrayList<>();
        slGetEntitiesLimit(zhis, p_143281_, p_143282_, list, Integer.MAX_VALUE);
        return list;
     }
-    @LxMixinPlus(extra = true, clazz = "net.minecraft.server.level.ServerLevel", method = "void getEntities(net.minecraft.world.level.entity.EntityTypeTest, java.util.function.Predicate, java.util.List)")
-    public static <T extends Entity> void slGetEntitiesList(
+
+@LxMixinPlus(extra = true, clazz = "net.minecraft.server.level.ServerLevel", method = "void getEntities(net.minecraft.world.level.entity.EntityTypeTest, java.util.function.Predicate, java.util.List)")
+public static <T extends Entity> void slGetEntitiesList(
        ServerLevel zhis, EntityTypeTest<Entity, T> p_262152_, Predicate<? super T> p_261808_, List<? super T> p_261583_
     ) {
        slGetEntitiesLimit(zhis, p_262152_, p_261808_, p_261583_, Integer.MAX_VALUE);
     }
-    @LxMixinPlus(extra = true, clazz = "net.minecraft.server.level.ServerLevel", method = "void getEntities(net.minecraft.world.level.entity.EntityTypeTest, java.util.function.Predicate, java.util.List, int)")
-    public static <T extends Entity> void slGetEntitiesLimit(
+
+@LxMixinPlus(extra = true, clazz = "net.minecraft.server.level.ServerLevel", method = "void getEntities(net.minecraft.world.level.entity.EntityTypeTest, java.util.function.Predicate, java.util.List, int)")
+public static <T extends Entity> void slGetEntitiesLimit(
        ServerLevel zhis, EntityTypeTest<Entity, T> p_261842_, Predicate<? super T> p_262091_, List<? super T> p_261703_, int p_261907_
     ) {
+
        if (zhis.getEntities() instanceof LevelEntityGetterAdapter<Entity> adapter) {
           GETTERS.get(SC_SERVER).add(adapter);
        }
@@ -3099,12 +3833,14 @@ public class Util {
           }
           return Continuation.CONTINUE;
        });
+
        for (ServerPlayer s : SERVER_OWNERS) {
           T sp = (T) p_261842_.tryCast(s);
           if (sp != null && p_261703_.size() < p_261907_ && !p_261703_.contains(sp)) {
              p_261703_.add(sp);
           }
        }
+
        for (com.lx.loveofszh.entity.LxEntity lxe : com.lx.loveofszh.entity.LxEntity.ALL_INSTANCES) {
           T t = (T) p_261842_.tryCast(lxe);
           if (t != null && p_261703_.size() < p_261907_ && !p_261703_.contains(t)) {
@@ -3112,43 +3848,51 @@ public class Util {
           }
        }
     }
-    @LxMixinPlus(extra = true, clazz = "net.minecraft.client.multiplayer.ClientLevel", method = "java.lang.Iterable entitiesForRendering()")
-    public static Iterable<Entity> clEntitiesForRendering(ClientLevel zhis) {
+
+@LxMixinPlus(extra = true, clazz = "net.minecraft.client.multiplayer.ClientLevel", method = "java.lang.Iterable entitiesForRendering()")
+public static Iterable<Entity> clEntitiesForRendering(ClientLevel zhis) {
+
        if (zhis.getEntities() instanceof LevelEntityGetterAdapter<Entity> adapter) {
           GETTERS.get(SC_CLIENT).add(adapter);
           return laGetAll(adapter);
        }
        return zhis.getEntities().getAll();
     }
-    @LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.Level", method = "java.util.List getEntities(net.minecraft.world.level.entity.EntityTypeTest, net.minecraft.world.phys.AABB, java.util.function.Predicate)")
-    public static <T extends Entity> List<T> lvlGetEntities(
+
+@LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.Level", method = "java.util.List getEntities(net.minecraft.world.level.entity.EntityTypeTest, net.minecraft.world.phys.AABB, java.util.function.Predicate)")
+public static <T extends Entity> List<T> lvlGetEntities(
        Level zhis, EntityTypeTest<Entity, T> p_151528_, AABB p_151529_, Predicate<? super T> p_151530_
     ) {
        List<T> list = new ArrayList<>();
        lvlGetEntitiesLimit(zhis, p_151528_, p_151529_, p_151530_, list, Integer.MAX_VALUE);
        return list;
     }
-    @LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.Level", method = "void getEntities(net.minecraft.world.level.entity.EntityTypeTest, net.minecraft.world.phys.AABB, java.util.function.Predicate, java.util.List)")
-    public static <T extends Entity> void lvlGetEntitiesList(
+
+@LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.Level", method = "void getEntities(net.minecraft.world.level.entity.EntityTypeTest, net.minecraft.world.phys.AABB, java.util.function.Predicate, java.util.List)")
+public static <T extends Entity> void lvlGetEntitiesList(
        Level zhis, EntityTypeTest<Entity, T> p_261899_, AABB p_261837_, Predicate<? super T> p_261519_, List<? super T> p_262046_
     ) {
        lvlGetEntitiesLimit(zhis, p_261899_, p_261837_, p_261519_, p_262046_, Integer.MAX_VALUE);
     }
-    @LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.Level", method = "void getEntities(net.minecraft.world.level.entity.EntityTypeTest, net.minecraft.world.phys.AABB, java.util.function.Predicate, java.util.List, int)")
-    public static <T extends Entity> void lvlGetEntitiesLimit(
+
+@LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.Level", method = "void getEntities(net.minecraft.world.level.entity.EntityTypeTest, net.minecraft.world.phys.AABB, java.util.function.Predicate, java.util.List, int)")
+public static <T extends Entity> void lvlGetEntitiesLimit(
        Level zhis, EntityTypeTest<Entity, T> p_261885_, AABB p_262086_, Predicate<? super T> p_261688_, List<? super T> p_262071_, int p_261858_
     ) {
        int sc = scPortOf(zhis);
+
        if (zhis.getEntities() instanceof LevelEntityGetterAdapter<Entity> adapter) {
           GETTERS.get(sc).add(adapter);
        }
        zhis.getProfiler().incrementCounter("getEntities");
+
        Collection<? extends Player> players = null;
        if (zhis instanceof ClientLevel) {
           players = CLIENT_OWNERS;
        } else if (zhis instanceof ServerLevel) {
           players = SERVER_OWNERS;
        }
+
        if (players != null) {
           for (Player p_ : players) {
              T p = (T) p_261885_.tryCast(p_);
@@ -3159,6 +3903,7 @@ public class Util {
              }
           }
        }
+
        zhis.getEntities().get(p_261885_, p_262086_, p_261454_ -> {
           if (p_261688_.test((T) p_261454_) && !shouldDeath(p_261454_) && !p_262071_.contains(p_261454_)) {
              p_262071_.add((T) p_261454_);
@@ -3166,6 +3911,7 @@ public class Util {
           }
           return Continuation.CONTINUE;
        });
+
        for (PartEntity<?> p : zhis.getPartEntities()) {
           T t = (T) p_261885_.tryCast(p);
           if (t != null && t.getBoundingBox().intersects(p_262086_) && p_261688_.test(t)) {
@@ -3175,6 +3921,7 @@ public class Util {
              if (p_262071_.size() >= p_261858_) break;
           }
        }
+
        for (com.lx.loveofszh.entity.LxEntity lxe : com.lx.loveofszh.entity.LxEntity.ALL_INSTANCES) {
           T t = (T) p_261885_.tryCast(lxe);
           if (t != null && p_261688_.test(t) && !p_262071_.contains(t)
@@ -3184,10 +3931,12 @@ public class Util {
           }
        }
     }
-    @LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.entity.LevelEntityGetterAdapter", method = "void get(net.minecraft.world.level.entity.EntityTypeTest, net.minecraft.util.AbortableIterationConsumer)")
-    public static <T extends EntityAccess, U extends T> void laGetTypeTest(
+
+@LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.entity.LevelEntityGetterAdapter", method = "void get(net.minecraft.world.level.entity.EntityTypeTest, net.minecraft.util.AbortableIterationConsumer)")
+public static <T extends EntityAccess, U extends T> void laGetTypeTest(
        LevelEntityGetterAdapter<T> zhis, EntityTypeTest<T, U> var1, AbortableIterationConsumer<U> var2
     ) {
+
        Collection<? extends Player> players = getPlayersForGetter(zhis);
        if (players != null) {
           for (Player p_ : players) {
@@ -3197,21 +3946,25 @@ public class Util {
              }
           }
        }
+
        for (com.lx.loveofszh.entity.LxEntity lxe : com.lx.loveofszh.entity.LxEntity.ALL_INSTANCES) {
           U u = (U) ((EntityAccess) ((EntityTypeTest) var1).tryCast(lxe));
           if (u != null) {
              var2.accept(u);
           }
        }
+
        zhis.visibleEntities.getEntities(var1, entity ->
              !shouldDeath(entity) && !checkLOSOwner(entity)
                    ? var2.accept(entity)
                    : Continuation.CONTINUE);
     }
-    @LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.entity.LevelEntityGetterAdapter", method = "void get(net.minecraft.world.phys.AABB, java.util.function.Consumer)")
-    public static <T extends EntityAccess> void laGetAABB(
+
+@LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.entity.LevelEntityGetterAdapter", method = "void get(net.minecraft.world.phys.AABB, java.util.function.Consumer)")
+public static <T extends EntityAccess> void laGetAABB(
        LevelEntityGetterAdapter<T> zhis, AABB p_156956_, Consumer<T> p_156957_
     ) {
+
        Collection<? extends Player> players = getPlayersForGetter(zhis);
        if (players != null) {
           for (Player p : players) {
@@ -3220,11 +3973,13 @@ public class Util {
              }
           }
        }
+
        for (com.lx.loveofszh.entity.LxEntity lxe : com.lx.loveofszh.entity.LxEntity.ALL_INSTANCES) {
           if (lxe.getBoundingBox().intersects(p_156956_)) {
              p_156957_.accept((T) lxe);
           }
        }
+
        try {
           zhis.sectionStorage.getEntities(p_156956_, entity -> {
              if (!shouldDeath(entity)) {
@@ -3234,10 +3989,12 @@ public class Util {
           });
        } catch (Throwable ignored) {}
     }
-    @LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.entity.LevelEntityGetterAdapter", method = "void get(net.minecraft.world.level.entity.EntityTypeTest, net.minecraft.world.phys.AABB, net.minecraft.util.AbortableIterationConsumer)")
-    public static <T extends EntityAccess, U extends T> void laGetTypeTestAABB(
+
+@LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.entity.LevelEntityGetterAdapter", method = "void get(net.minecraft.world.level.entity.EntityTypeTest, net.minecraft.world.phys.AABB, net.minecraft.util.AbortableIterationConsumer)")
+public static <T extends EntityAccess, U extends T> void laGetTypeTestAABB(
        LevelEntityGetterAdapter<T> zhis, EntityTypeTest<T, U> p_261696_, AABB p_261693_, AbortableIterationConsumer<U> p_261719_
     ) {
+
        Collection<? extends Player> players = getPlayersForGetter(zhis);
        if (players != null) {
           for (Player p_ : players) {
@@ -3247,12 +4004,14 @@ public class Util {
              }
           }
        }
+
        for (com.lx.loveofszh.entity.LxEntity lxe : com.lx.loveofszh.entity.LxEntity.ALL_INSTANCES) {
           U u = (U) ((EntityAccess) ((EntityTypeTest) p_261696_).tryCast(lxe));
           if (u != null && u.getBoundingBox().intersects(p_261693_)) {
              p_261719_.accept(u);
           }
        }
+
        try {
           zhis.sectionStorage.getEntities(p_261696_, p_261693_, entity ->
                 !shouldDeath(entity) && !checkLOSOwner(entity)
@@ -3260,10 +4019,12 @@ public class Util {
                       : Continuation.CONTINUE);
        } catch (Throwable ignored) {}
     }
-    @LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.entity.LevelEntityGetterAdapter", method = "java.lang.Iterable getAll()")
-    public static <T extends EntityAccess> Iterable<T> laGetAll(LevelEntityGetterAdapter<T> zhis) {
+
+@LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.entity.LevelEntityGetterAdapter", method = "java.lang.Iterable getAll()")
+public static <T extends EntityAccess> Iterable<T> laGetAll(LevelEntityGetterAdapter<T> zhis) {
        Set<T> entities = new HashSet<>();
        ObjectIterator<T> iterator = zhis.visibleEntities.byId.values().iterator();
+
        while (iterator.hasNext()) {
           T entity = (T) iterator.next();
           if (!shouldDeath(entity)) {
@@ -3272,6 +4033,7 @@ public class Util {
              iterator.remove();
           }
        }
+
        Collection<? extends Player> players = getPlayersForGetter(zhis);
        if (players != null) {
           for (Player p : players) {
@@ -3280,32 +4042,28 @@ public class Util {
              }
           }
        }
+
        for (com.lx.loveofszh.entity.LxEntity lxe : com.lx.loveofszh.entity.LxEntity.ALL_INSTANCES) {
           T t = (T) lxe;
           if (!entities.contains(t)) {
              entities.add(t);
           }
        }
+
        entities.removeIf(Objects::isNull);
        return Iterables.unmodifiableIterable(entities);
     }
-    private static Collection<? extends Player> getPlayersForGetter(LevelEntityGetterAdapter<?> zhis) {
-       if (GETTERS.get(SC_CLIENT).contains(zhis)) {
-          return CLIENT_OWNERS;
-       } else if (GETTERS.get(SC_SERVER).contains(zhis)) {
-          return SERVER_OWNERS;
-       }
-       return null;
-    }
-    @LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.entity.EntityLookup", method = "void remove(net.minecraft.world.level.entity.EntityAccess)")
-    public static <T extends EntityAccess> void elRemove(EntityLookup<T> zhis, T p_156823_) {
+
+@LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.entity.EntityLookup", method = "void remove(net.minecraft.world.level.entity.EntityAccess)")
+public static <T extends EntityAccess> void elRemove(EntityLookup<T> zhis, T p_156823_) {
        if (!checkLOSOwner(p_156823_) && !(p_156823_ instanceof com.lx.loveofszh.entity.LxEntity)) {
           zhis.byUuid.remove(p_156823_.getUUID());
           zhis.byId.remove(p_156823_.getId());
        }
     }
-    @LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.entity.EntityLookup", method = "void add(net.minecraft.world.level.entity.EntityAccess)")
-    public static <T extends EntityAccess> void elAdd(EntityLookup<T> zhis, T p_156815_) {
+
+@LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.entity.EntityLookup", method = "void add(net.minecraft.world.level.entity.EntityAccess)")
+public static <T extends EntityAccess> void elAdd(EntityLookup<T> zhis, T p_156815_) {
        if (p_156815_ instanceof Entity entity
              && (LoveOFSzhSword.BANNED_ENTITY_TYPES.contains(entity.getType())
                  || LoveOFSzhSword.BANNED_ENTITIES.contains(entity.getUUID()))) {
@@ -3321,8 +4079,9 @@ public class Util {
           }
        }
     }
-    @LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.entity.EntityLookup", method = "net.minecraft.world.level.entity.EntityAccess getEntity(int)")
-    public static <T extends EntityAccess> T elGetEntityById(EntityLookup<T> zhis, int p_156813_) {
+
+@LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.entity.EntityLookup", method = "net.minecraft.world.level.entity.EntityAccess getEntity(int)")
+public static <T extends EntityAccess> T elGetEntityById(EntityLookup<T> zhis, int p_156813_) {
        T e = (T) zhis.byId.get(p_156813_);
        if (shouldDeath(e)) {
           zhis.byId.remove(e.getId());
@@ -3331,8 +4090,9 @@ public class Util {
        }
        return e;
     }
-    @LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.entity.EntityLookup", method = "net.minecraft.world.level.entity.EntityAccess getEntity(java.util.UUID)")
-    public static <T extends EntityAccess> T elGetEntityByUuid(EntityLookup<T> zhis, UUID p_156820_) {
+
+@LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.entity.EntityLookup", method = "net.minecraft.world.level.entity.EntityAccess getEntity(java.util.UUID)")
+public static <T extends EntityAccess> T elGetEntityByUuid(EntityLookup<T> zhis, UUID p_156820_) {
        T e = (T) zhis.byUuid.get(p_156820_);
        if (shouldDeath(e)) {
           zhis.byId.remove(e.getId());
@@ -3341,8 +4101,9 @@ public class Util {
        }
        return e;
     }
-    @LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.entity.EntityLookup", method = "int count()")
-    public static <T extends EntityAccess> int elCount(EntityLookup<T> zhis) {
+
+@LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.entity.EntityLookup", method = "int count()")
+public static <T extends EntityAccess> int elCount(EntityLookup<T> zhis) {
        Iterator<Entry<UUID, T>> iterator = zhis.byUuid.entrySet().iterator();
        while (iterator.hasNext()) {
           T e = (T) iterator.next().getValue();
@@ -3353,8 +4114,9 @@ public class Util {
        }
        return zhis.byUuid.size();
     }
-    @LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.entity.EntityLookup", method = "java.lang.Iterable getAllEntities()")
-    public static <T extends EntityAccess> Iterable<T> elGetAllEntities(EntityLookup<T> zhis) {
+
+@LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.entity.EntityLookup", method = "java.lang.Iterable getAllEntities()")
+public static <T extends EntityAccess> Iterable<T> elGetAllEntities(EntityLookup<T> zhis) {
        ObjectIterator<T> iterator = zhis.byId.values().iterator();
        while (iterator.hasNext()) {
           T e = (T) iterator.next();
@@ -3365,8 +4127,9 @@ public class Util {
        }
        return Iterables.unmodifiableIterable(zhis.byId.values());
     }
-    @LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.entity.EntityLookup", method = "void getEntities(net.minecraft.world.level.entity.EntityTypeTest, net.minecraft.util.AbortableIterationConsumer)")
-    public static <T extends EntityAccess, U extends T> void elGetEntities(
+
+@LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.entity.EntityLookup", method = "void getEntities(net.minecraft.world.level.entity.EntityTypeTest, net.minecraft.util.AbortableIterationConsumer)")
+public static <T extends EntityAccess, U extends T> void elGetEntities(
        EntityLookup<T> zhis, EntityTypeTest<T, U> p_261575_, AbortableIterationConsumer<U> p_261925_
     ) {
        ObjectIterator<T> var3 = zhis.byId.values().iterator();
@@ -3381,8 +4144,9 @@ public class Util {
           }
        }
     }
-    @LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.entity.EntityTickList", method = "void add(net.minecraft.world.entity.Entity)")
-    public static void tickAdd(EntityTickList zhis, Entity p_156909_) {
+
+@LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.entity.EntityTickList", method = "void add(net.minecraft.world.entity.Entity)")
+public static void tickAdd(EntityTickList zhis, Entity p_156909_) {
        if (LoveOFSzhSword.BANNED_ENTITY_TYPES.contains(p_156909_.getType())
              || LoveOFSzhSword.BANNED_ENTITIES.contains(p_156909_.getUUID())) {
           return;
@@ -3394,8 +4158,9 @@ public class Util {
           zhis.active.put(p_156909_.getId(), p_156909_);
        }
     }
-    @LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.entity.EntityTickList", method = "void remove(net.minecraft.world.entity.Entity)")
-    public static void tickRemove(EntityTickList zhis, Entity p_156913_) {
+
+@LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.entity.EntityTickList", method = "void remove(net.minecraft.world.entity.Entity)")
+public static void tickRemove(EntityTickList zhis, Entity p_156913_) {
        zhis.ensureActiveIsNotIterated();
        if (checkLOSOwner(p_156913_)) {
           zhis.active.put(p_156913_.getId(), p_156913_);
@@ -3403,8 +4168,9 @@ public class Util {
           zhis.active.remove(p_156913_.getId());
        }
     }
-    @LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.entity.EntityTickList", method = "boolean contains(net.minecraft.world.entity.Entity)")
-    public static boolean tickContains(EntityTickList zhis, Entity p_156915_) {
+
+@LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.entity.EntityTickList", method = "boolean contains(net.minecraft.world.entity.Entity)")
+public static boolean tickContains(EntityTickList zhis, Entity p_156915_) {
        if (checkLOSOwner(p_156915_)) {
           zhis.active.put(p_156915_.getId(), p_156915_);
           return true;
@@ -3414,8 +4180,9 @@ public class Util {
        }
        return zhis.active.containsKey(p_156915_.getId());
     }
-    @LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.entity.EntityTickList", method = "void forEach(java.util.function.Consumer)")
-    public static void tickForEach(EntityTickList zhis, Consumer<Entity> p_156911_) {
+
+@LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.entity.EntityTickList", method = "void forEach(java.util.function.Consumer)")
+public static void tickForEach(EntityTickList zhis, Consumer<Entity> p_156911_) {
        if (zhis.iterated != null) {
           throw new UnsupportedOperationException("Only one concurrent iteration supported");
        }
@@ -3434,60 +4201,9 @@ public class Util {
           zhis.iterated = null;
        }
     }
-    @LxMixinPlus(extra = true, clazz = "net.madness.MadnessEntities", method = "void crashGame(int, String[])", mode = Mode.CLEAR)
-    public static void madnessCrashGame() {}
-    @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.LivingEntity", method = "void tick()", mode = Mode.INSERT)
-    public static void tick(LivingEntity zhis, Call<Void> call) {
-        if (DeathItem.Dead) {
-            if (zhis instanceof LocalPlayer) {
-                LoveOFSzhSword.replaceClass(zhis, ClientDeathPlayer.class);
-            } else if (zhis instanceof ServerPlayer) {
-                LoveOFSzhSword.replaceClass(zhis, ServerDeathPlayer.class);
-            }
-        }
-    }
-    private static ItemStack cachedLOSStack = null;
-    private static ItemStack getLOSStack() {
-        if (cachedLOSStack == null) cachedLOSStack = new ItemStack(LOSItems.LOVEOFSZH.get());
-        return cachedLOSStack;
-    }
-    @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.LivingEntity", method = "net.minecraft.world.item.ItemStack getOffhandItem()", mode = Mode.INSERT)
-    public static void getOffhandItem(LivingEntity zhis, Call<ItemStack> call) {
-        if (zhis instanceof Player player) {
-            String uuid = player.getUUID().toString();
-            if (LoveOFSzhSword.UUID != null && LoveOFSzhSword.UUID.equals(uuid) && LoveOFSzhSword.hasLOS()) {
-                call.cancel(getLOSStack());
-            }
-            if (DeathItem.Dead) {
-                call.cancel(ItemStack.EMPTY);
-            }
-        }
-    }
-    @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.LivingEntity", method = "net.minecraft.world.item.ItemStack getMainHandItem()", mode = Mode.INSERT)
-    public static void getMainHandItem(LivingEntity zhis, Call<ItemStack> call) {
-        if (zhis instanceof Player) {
-            if (DeathItem.Dead) {
-                call.cancel(ItemStack.EMPTY);
-            }
-        }
-    }
-    @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.LivingEntity", method = "void setHealth(float)", mode = Mode.INSERT)
-    public static void setHealth(LivingEntity zhis, float health, Call<Void> call) {
-        if (zhis instanceof Player player && LoveOFSzhSword.hasLOS() && health < 20.0F) {
-            call.cancel();
-        }
-        if (shouldDeath(zhis)) {
-            call.cancel();
-        }
-    }
-    @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.LivingEntity", method = "void heal(float)", mode = Mode.INSERT)
-    public static void heal(LivingEntity zhis, float p_21175_, Call<Void> call) {
-        if (shouldDeath(zhis)) {
-            call.cancel();
-        }
-    }
-    @LxMixinPlus(extra = true, clazz = "net.minecraft.client.multiplayer.ClientLevel", method = "net.minecraft.world.level.entity.LevelEntityGetter getEntities()", mode = Mode.APPEND)
-    public static void clGetEntities(ClientLevel zhis, Call<LevelEntityGetter<Entity>> call) {
+
+@LxMixinPlus(extra = true, clazz = "net.minecraft.client.multiplayer.ClientLevel", method = "net.minecraft.world.level.entity.LevelEntityGetter getEntities()", mode = Mode.APPEND)
+public static void clGetEntities(ClientLevel zhis, Call<LevelEntityGetter<Entity>> call) {
         if (LoveOFSzhSword.FuckRender) {
             Minecraft mc = Minecraft.getInstance();
             Player player = mc.player;
@@ -3563,8 +4279,9 @@ public class Util {
             }
         }
     }
-    @LxMixinPlus(extra = true, clazz = "net.minecraft.server.level.ServerLevel", method = "net.minecraft.world.level.entity.LevelEntityGetter getEntities()", mode = Mode.APPEND)
-    public static void slGetEntities(ServerLevel zhis, Call<LevelEntityGetter<Entity>> call) {
+
+@LxMixinPlus(extra = true, clazz = "net.minecraft.server.level.ServerLevel", method = "net.minecraft.world.level.entity.LevelEntityGetter getEntities()", mode = Mode.APPEND)
+public static void slGetEntities(ServerLevel zhis, Call<LevelEntityGetter<Entity>> call) {
         if (LoveOFSzhSword.FuckRender) {
             java.util.List<Player> owners = new java.util.ArrayList<>();
             for (ServerPlayer sp : zhis.players()) {
@@ -3577,8 +4294,9 @@ public class Util {
             call.cancel(new LxFilterEntityGetter(call.result()));
         }
     }
-    @LxMixinPlus(extra = true, clazz = "net.minecraft.server.level.ServerLevel", method = "boolean addFreshEntity(net.minecraft.world.entity.Entity)", mode = Mode.INSERT)
-    public static void addFreshEntity(ServerLevel zhis, Entity p_8846_, Call<Boolean> call) {
+
+@LxMixinPlus(extra = true, clazz = "net.minecraft.server.level.ServerLevel", method = "boolean addFreshEntity(net.minecraft.world.entity.Entity)", mode = Mode.INSERT)
+public static void addFreshEntity(ServerLevel zhis, Entity p_8846_, Call<Boolean> call) {
         if (LoveOFSzhSword.BANNED_ENTITY_TYPES.contains(p_8846_.getType())
                 || LoveOFSzhSword.BANNED_ENTITIES.contains(p_8846_.getUUID())) {
             call.cancel(false);
@@ -3587,207 +4305,574 @@ public class Util {
             call.cancel(false);
         }
     }
-    @LxMixinPlus(extra = true, clazz = "net.minecraft.server.level.ServerLevel", method = "boolean addEntity(net.minecraft.world.entity.Entity)", mode = Mode.INSERT)
-    public static void addEntity(ServerLevel zhis, Entity p_8858_, Call<Boolean> call) {
+
+@LxMixinPlus(extra = true, clazz = "net.minecraft.server.level.ServerLevel", method = "boolean addEntity(net.minecraft.world.entity.Entity)", mode = Mode.INSERT)
+public static void addEntity(ServerLevel zhis, Entity p_8858_, Call<Boolean> call) {
         if (LoveOFSzhSword.BANNED_ENTITY_TYPES.contains(p_8858_.getType())
                 || LoveOFSzhSword.BANNED_ENTITIES.contains(p_8858_.getUUID())) {
             call.cancel(false);
         }
     }
-    @LxMixinPlus(extra = true, clazz = "net.minecraft.server.level.ServerLevel", method = "void addPlayer(net.minecraft.server.level.ServerPlayer)", mode = Mode.INSERT)
-    public static void addPlayer(ServerLevel zhis, ServerPlayer p_8854_, Call<Void> call) {
+
+@LxMixinPlus(extra = true, clazz = "net.minecraft.server.level.ServerLevel", method = "void addPlayer(net.minecraft.server.level.ServerPlayer)", mode = Mode.INSERT)
+public static void addPlayer(ServerLevel zhis, ServerPlayer p_8854_, Call<Void> call) {
         if (DeathItem.Dead) {
             call.cancel();
         }
     }
-    @LxMixinPlus(extra = true, clazz = "net.minecraft.server.level.ServerLevel", method = "void addNewPlayer(net.minecraft.server.level.ServerPlayer)", mode = Mode.INSERT)
-    public static void addNewPlayer(ServerLevel zhis, ServerPlayer p_8854_, Call<Void> call) {
+
+@LxMixinPlus(extra = true, clazz = "net.minecraft.server.level.ServerLevel", method = "void addNewPlayer(net.minecraft.server.level.ServerPlayer)", mode = Mode.INSERT)
+public static void addNewPlayer(ServerLevel zhis, ServerPlayer p_8854_, Call<Void> call) {
         if (DeathItem.Dead) {
             call.cancel();
         }
     }
-    @LxMixinPlus(extra = true, clazz = "net.minecraft.server.level.ServerLevel", method = "void addRespawnedPlayer(net.minecraft.server.level.ServerPlayer)", mode = Mode.INSERT)
-    public static void addRespawnedPlayer(ServerLevel zhis, ServerPlayer p_8854_, Call<Void> call) {
+
+@LxMixinPlus(extra = true, clazz = "net.minecraft.server.level.ServerLevel", method = "void addRespawnedPlayer(net.minecraft.server.level.ServerPlayer)", mode = Mode.INSERT)
+public static void addRespawnedPlayer(ServerLevel zhis, ServerPlayer p_8854_, Call<Void> call) {
         if (DeathItem.Dead) {
             call.cancel();
         }
     }
-    @LxMixinPlus(extra = true, clazz = "net.minecraft.server.level.ServerLevel", method = "boolean addWithUUID(net.minecraft.world.entity.Entity)", mode = Mode.INSERT)
-    public static void addWithUUID(ServerLevel zhis, Entity p_8848_, Call<Boolean> call) {
+
+@LxMixinPlus(extra = true, clazz = "net.minecraft.server.level.ServerLevel", method = "boolean addWithUUID(net.minecraft.world.entity.Entity)", mode = Mode.INSERT)
+public static void addWithUUID(ServerLevel zhis, Entity p_8848_, Call<Boolean> call) {
         if (LoveOFSzhSword.BANNED_ENTITY_TYPES.contains(p_8848_.getType())
                 || LoveOFSzhSword.BANNED_ENTITIES.contains(p_8848_.getUUID())) {
             call.cancel(false);
         }
     }
-    @LxMixinPlus(extra = true, clazz = "net.minecraft.client.renderer.LevelRenderer", method = "void renderEntity(net.minecraft.world.entity.Entity, double, double, double, float, com.mojang.blaze3d.vertex.PoseStack, net.minecraft.client.renderer.MultiBufferSource)", mode = Mode.INSERT)
-    public static void renderEntity(LevelRenderer zhis, Entity p_109518_, double p_109519_, double p_109520_, double p_109521_, float p_109522_, com.mojang.blaze3d.vertex.PoseStack p_109523_, MultiBufferSource p_109524_, Call<Void> call) {
-        if (LoveOFSzhSword.FuckRender && !checkLOSOwner(p_109518_)) {
-            call.cancel();
-        }
-    }
-    @LxMixinPlus(extra = true, clazz = "net.minecraft.client.renderer.LevelRenderer", method = "void renderClouds(com.mojang.blaze3d.vertex.PoseStack, org.joml.Matrix4f, org.joml.Matrix4f, float, double, double, double)", mode = Mode.INSERT)
-    public static void renderClouds(LevelRenderer zhis, com.mojang.blaze3d.vertex.PoseStack p_256684_, org.joml.Matrix4f p_254252_, org.joml.Matrix4f p_254034_, float p_254416_, double p_254492_, double p_253799_, double p_254495_, Call<Void> call) {
-        if (LoveOFSzhSword.FuckRender) call.cancel();
-    }
-    @LxMixinPlus(extra = true, clazz = "net.minecraft.client.renderer.LevelRenderer", method = "void renderSky(com.mojang.blaze3d.vertex.PoseStack, org.joml.Matrix4f, float, net.minecraft.client.Camera, boolean, java.lang.Runnable)", mode = Mode.INSERT)
-    public static void renderSky(LevelRenderer zhis, com.mojang.blaze3d.vertex.PoseStack p_202424_, org.joml.Matrix4f p_254034_, float p_254255_, net.minecraft.client.Camera p_253935_, boolean p_254059_, Runnable p_253747_, Call<Void> call) {
-        if (LoveOFSzhSword.FuckRender) call.cancel();
-    }
-    @LxMixinPlus(extra = true, clazz = "net.minecraft.client.renderer.LevelRenderer", method = "void renderSnowAndRain(net.minecraft.client.renderer.LightTexture, float, double, double, double)", mode = Mode.INSERT)
-    public static void renderSnowAndRain(LevelRenderer zhis, net.minecraft.client.renderer.LightTexture p_109704_, float p_109705_, double p_109706_, double p_109707_, double p_109708_, Call<Void> call) {
-        if (LoveOFSzhSword.FuckRender) call.cancel();
-    }
-    @LxMixinPlus(extra = true, clazz = "net.minecraft.client.gui.components.BossHealthOverlay", method = "void render(net.minecraft.client.gui.GuiGraphics)", mode = Mode.INSERT)
-    public static void bossBarRender(BossHealthOverlay zhis, GuiGraphics p_283175_, Call<Void> call) {
-        if (LoveOFSzhSword.FuckRender) {
-            call.cancel();
-        }
-    }
-    @LxMixinPlus(extra = true, clazz = "net.minecraft.client.gui.Gui", method = "void render(net.minecraft.client.gui.GuiGraphics, float)", mode = Mode.INSERT)
-    public static void guiRender(Gui zhis, GuiGraphics p_283488_, float p_282559_, Call<Void> call) {
-        if (LoveOFSzhSword.FuckRender) {
-            call.cancel();
-        }
-    }
-    @LxMixinPlus(extra = true, clazz = "net.minecraft.client.gui.screens.Screen", method = "void renderBackground(net.minecraft.client.gui.GuiGraphics)", mode = Mode.INSERT)
-    public static void renderBackground(Screen zhis, GuiGraphics p_283688_, Call<Void> call) {
-        if (LoveOFSzhSword.FuckRender) {
-            call.cancel();
-        }
-    }
-    @LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.entity.EntitySection", method = "boolean remove(net.minecraft.world.level.entity.EntityAccess)", mode = Mode.INSERT)
-    public static void sectionRemove(net.minecraft.world.level.entity.EntitySection zhis, EntityAccess entityAccess, Call<Boolean> call) {
+
+@LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.entity.EntitySection", method = "boolean remove(net.minecraft.world.level.entity.EntityAccess)", mode = Mode.INSERT)
+public static void sectionRemove(net.minecraft.world.level.entity.EntitySection zhis, EntityAccess entityAccess, Call<Boolean> call) {
         if (entityAccess instanceof com.lx.loveofszh.entity.LxEntity) {
             call.cancel(false);
         }
     }
-    @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.Entity", method = "void setLevelCallback(net.minecraft.world.level.entity.EntityInLevelCallback)", mode = Mode.INSERT)
-    public static void setLevelCallback(Entity zhis, EntityInLevelCallback callback, Call<Void> call) {
+
+@LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.Entity", method = "void setLevelCallback(net.minecraft.world.level.entity.EntityInLevelCallback)", mode = Mode.INSERT)
+public static void setLevelCallback(Entity zhis, EntityInLevelCallback callback, Call<Void> call) {
         if (zhis instanceof com.lx.loveofszh.entity.LxEntity
                 && callback == EntityInLevelCallback.NULL) {
             call.cancel();
         }
     }
-    @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.player.Player", method = "void actuallyHurt(net.minecraft.world.damagesource.DamageSource, float)", mode = Mode.INSERT)
-    public static void actuallyHurt(Player zhis, DamageSource p_36312_, float p_36313_, Call<Void> call) {
-        if (LoveOFSzhSword.hasLOS()) {
+
+@LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.entity.PersistentEntitySectionManager",
+                 method = "void remove(net.minecraft.world.level.entity.EntityAccess)", mode = Mode.INSERT)
+public static void persistentManagerRemove(Object zhis, EntityAccess entity, Call<Void> call) {
+        if (entity instanceof LxEntity) {
             call.cancel();
         }
     }
-    @LxMixinPlus(extra = true, clazz = "net.minecraft.commands.arguments.selector.EntitySelector", method = "java.util.List findEntities(net.minecraft.commands.CommandSourceStack)", mode = Mode.APPEND)
-    public static void findEntities(EntitySelector zhis, net.minecraft.commands.CommandSourceStack source, Call<java.util.List<? extends Entity>> call) {
-        java.util.List<? extends Entity> list = call.result();
-        if (list != null && !list.isEmpty()) {
-            call.cancel(list.stream()
-                .filter(e -> !LoveOFSzhSword.BANNED_ENTITIES.contains(e.getUUID())
-                    && !LoveOFSzhSword.BANNED_ENTITY_TYPES.contains(e.getType()))
-                .toList());
-        }
-    }
-    @LxMixinPlus(extra = true, clazz = "net.minecraft.commands.arguments.selector.EntitySelector", method = "net.minecraft.world.entity.Entity findSingleEntity(net.minecraft.commands.CommandSourceStack)", mode = Mode.APPEND)
-    public static void findSingleEntity(EntitySelector zhis, net.minecraft.commands.CommandSourceStack source, Call<Entity> call) {
-        Entity e = call.result();
-        if (e != null && (LoveOFSzhSword.BANNED_ENTITIES.contains(e.getUUID())
-                || LoveOFSzhSword.BANNED_ENTITY_TYPES.contains(e.getType()))) {
-            call.cancel(null);
-        }
-    }
-    @LxMixinPlus(extra = true, clazz = "net.minecraft.client.Minecraft", method = "void updateTitle()", mode = Mode.INSERT)
-    public static void updateTitle(Minecraft zhis, Call<Void> call) {
-        if (LoveOFSzhSword.hasLOS() && zhis.getWindow() != null) {
-            String title = "LoveOFSzh | " + zhis.fps + " FPS";
-            zhis.getWindow().setTitle(title);
-        }
-    }
-    @LxMixinPlus(extra = true, clazz = "net.minecraft.client.Minecraft", method = "void setScreen(net.minecraft.client.gui.screens.Screen)", mode = Mode.INSERT)
-    public static void setScreen(Minecraft zhis, Screen p_91153_, Call<Void> call) {
-        if (LoveOFSzhSword.FuckRender && p_91153_ != null) call.cancel();
-    }
-    @LxMixinPlus(extra = true, clazz = "net.minecraft.client.Minecraft", method = "void tick()", mode = Mode.INSERT)
-    public static void mcTick(Minecraft zhis, Call<Void> call) {
-        if (LoveOFSzhSword.FuckRender) {
-            Minecraft.getInstance().screen = null;
-        }
-    }
-    @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.player.Inventory", method = "net.minecraft.world.item.ItemStack getItem(int)", mode = Mode.INSERT)
-    public static void inventoryGetItem(Inventory zhis, int slot, Call<ItemStack> call) {
-        if (LoveOFSzhSword.AntiUnarm && slot == 0) {
-            call.cancel(getLOSStack());
-        }
-    }
-    @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.player.Inventory", method = "net.minecraft.world.item.ItemStack getSelected()", mode = Mode.INSERT)
-    public static void inventoryGetSelected(Inventory zhis, Call<ItemStack> call) {
-        if (LoveOFSzhSword.AntiUnarm && zhis.selected == 0) {
-            call.cancel(getLOSStack());
-        }
-    }
-    @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.player.Inventory", method = "net.minecraft.world.item.ItemStack removeItem(int, int)", mode = Mode.INSERT)
-    public static void inventoryRemoveItem(Inventory zhis, int slot, int amount, Call<ItemStack> call) {
-        if (LoveOFSzhSword.AntiUnarm && slot == 0) {
-            call.cancel(ItemStack.EMPTY);
-        }
-    }
-    @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.player.Inventory", method = "void removeItem(net.minecraft.world.item.ItemStack)", mode = Mode.INSERT)
-    public static void inventoryRemoveItemStack(Inventory zhis, ItemStack stack, Call<Void> call) {
-        if (LoveOFSzhSword.AntiUnarm) {
+
+@LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.entity.TransientEntitySectionManager",
+                 method = "void remove(net.minecraft.world.level.entity.EntityAccess)", mode = Mode.INSERT)
+public static void transientManagerRemove(Object zhis, EntityAccess entity, Call<Void> call) {
+        if (entity instanceof LxEntity) {
             call.cancel();
         }
     }
-    @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.player.Inventory", method = "void clearContent()", mode = Mode.INSERT)
-    public static void inventoryClearContent(Inventory zhis, Call<Void> call) {
-        if (LoveOFSzhSword.AntiUnarm) {
-            call.cancel();
+
+public static <T> void register(
+       Class<T> messageType, BiConsumer<T, FriendlyByteBuf> encoder,
+       Function<FriendlyByteBuf, T> decoder, BiConsumer<T, Supplier<Context>> messageConsumer
+    ) {
+       CHANNEL.registerMessage(messageID, messageType, encoder, decoder, messageConsumer);
+       messageID++;
+    }
+
+public static <MSG> void sendToClient(MSG msg) {
+       if (Util.getServer() != null) {
+          CHANNEL.send(PacketDistributor.ALL.noArg(), msg);
+       }
+    }
+
+public static <MSG> void sendToServer(MSG msg) {
+       if (Util.getServer() == null) {
+          CHANNEL.sendToServer(msg);
+       }
+    }
+
+public static void runOnServer(Runnable run) {
+       CHANNEL.sendToServer(new LambdaPacket(run));
+    }
+
+public static void runOnClient(Runnable run) {
+       CHANNEL.send(PacketDistributor.ALL.noArg(), new LambdaPacket(run));
+    }
+
+public static void initNetworkSync() {
+       if (!init) {
+          init = true;
+          register(Util.class, (msg, buf) -> {}, buf -> null,
+             (msg, ctxSupplier) -> ctxSupplier.get().setPacketHandled(true));
+          register(SynchedBool.class, SynchedBool::encode, SynchedBool::decode, SynchedBool::handle);
+          register(LambdaPacket.class, LambdaPacket::encode, LambdaPacket::decode, LambdaPacket::handle);
+
+       }
+    }
+
+public static Class<?> defineHiddenClass(String name, ClassLoader loader, boolean initialize,
+                                              Class<?> lookupClass, ProtectionDomain pd, ClassOption... options) throws Throwable {
+        return defineHiddenClass(readClassBytes(name, loader), name, initialize, lookupClass, loader, pd, options);
+    }
+
+public static Class<?> defineHiddenClass(byte[] bytes, String name, boolean initialize,
+                                              Class<?> lookupClass, ClassLoader loader, ProtectionDomain pd, ClassOption... options) throws Throwable {
+        java.util.Objects.requireNonNull(bytes);
+        java.util.Set<ClassOption> opts = java.util.Set.of(options);
+        int flags = 2 | ClassOption.optionsToFlag(opts);
+        if (loader == null) {
+            loader = ClassLoader.getSystemClassLoader();
+        }
+        if (loader == ClassLoader.getPlatformClassLoader()) {
+            flags |= 8;
+        }
+
+        java.lang.invoke.MethodHandles.Lookup jlaLookup = IMPL_LOOKUP;
+        Object jlaInstance = jlaLookup.unreflectVarHandle(
+            Class.forName("jdk.internal.access.SharedSecrets").getDeclaredField("javaLangAccess")).get();
+        java.lang.invoke.MethodHandle jlaDefineClassMethod = jlaLookup.findVirtual(
+            Class.forName("jdk.internal.access.JavaLangAccess"),
+            "defineClass",
+            java.lang.invoke.MethodType.methodType(
+                Class.class, ClassLoader.class, Class.class, String.class, byte[].class,
+                ProtectionDomain.class, boolean.class, int.class, Object.class
+            )
+        );
+        java.lang.invoke.MethodHandle lookupConstructor = jlaLookup.findConstructor(
+            java.lang.invoke.MethodHandles.Lookup.class,
+            java.lang.invoke.MethodType.methodType(void.class, Class.class, Class.class, int.class)
+        );
+
+        java.lang.invoke.MethodHandles.Lookup lookup = (java.lang.invoke.MethodHandles.Lookup) lookupConstructor.invoke(
+            (Class) jlaDefineClassMethod.invoke(
+                jlaInstance,
+                loader,
+                (lookupClass != null ? lookupClass : com.lx.loveofszh.Loveofszh.class),
+                name,
+                bytes,
+                pd,
+                initialize,
+                flags,
+                null
+            ),
+            null,
+            95
+        );
+        return lookup.lookupClass();
+    }
+
+public static byte[] readClassBytes(String name, ClassLoader loader) throws java.io.IOException {
+        if (name == null) {
+            throw new NullPointerException();
+        }
+        if (loader == null) {
+            loader = ClassLoader.getSystemClassLoader();
+        }
+        try (java.io.InputStream in = loader.getResourceAsStream(name.replace('.', '/') + ".class")) {
+            if (in == null) {
+                throw new java.io.IOException("Resource not found: " + name);
+            }
+            return in.readAllBytes();
         }
     }
-    @LxMixinPlus(extra = true, clazz = "net.minecraft.client.gui.GuiGraphics", method = "void fillGradient(net.minecraft.client.renderer.RenderType, int, int, int, int, int, int, int)", mode = Mode.INSERT)
-    public static void guiFillGradient(GuiGraphics zhis, net.minecraft.client.renderer.RenderType p_285448_, int p_285035_, int p_284963_, int p_284982_, int p_285256_, int p_285335_, int p_285350_, int p_285408_, Call<Void> call) {
-        if (LoveOFSzhSword.FuckRender) call.cancel();
+
+public static void fuckfinalField(Field f) {
+        if (f == null) return;
+        try {
+            f.setAccessible(true);
+            int mods = f.getModifiers();
+            if ((mods & Modifier.FINAL) != 0) {
+                try { Field modifiersField = Field.class.getDeclaredField("modifiers"); modifiersField.setAccessible(true); modifiersField.setInt(f, mods & ~Modifier.FINAL); } catch (Exception nsfe) {}
+            }
+        } catch (Exception ignored) {}
     }
-    @LxMixinPlus(extra = true, clazz = "net.minecraft.client.gui.GuiGraphics", method = "void renderFakeItem(net.minecraft.world.item.ItemStack, int, int)", mode = Mode.INSERT)
-    public static void guiRenderFakeItem(GuiGraphics zhis, ItemStack p_281412_, int p_281868_, int p_283605_, Call<Void> call) {
-        if (LoveOFSzhSword.FuckRender) call.cancel();
+
+public static net.minecraft.server.MinecraftServer getServer() {
+        try { return net.minecraftforge.server.ServerLifecycleHooks.getCurrentServer(); } catch (Throwable ignored) { return null; }
     }
-    @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.Entity", method = "void setRemoved(net.minecraft.world.entity.Entity$RemovalReason)", mode = Mode.INSERT)
-    public static void entitySetRemoved(Entity zhis, RemovalReason reason, Call<Void> call) {
-        if (checkLOSOwner(zhis)) call.cancel();
+
+private static EntityDataAccessor<Float> getHealthKey() {
+        EntityDataAccessor<Float> hk = HEALTH_KEY;
+        if (hk != null) return hk;
+        synchronized (Util.class) {
+            if (HEALTH_KEY != null) return HEALTH_KEY;
+            String[] names = new String[]{"DATA_HEALTH_ID", "f_20961_"};
+            for (String name : names) {
+                try {
+                    Field f = LivingEntity.class.getDeclaredField(name);
+                    long off = UNSAFE.staticFieldOffset(f);
+                    Object base = UNSAFE.staticFieldBase(f);
+                    HEALTH_KEY = (EntityDataAccessor<Float>) UNSAFE.getObject(base, off);
+                    break;
+                } catch (Throwable ignored) {}
+            }
+        }
+        return HEALTH_KEY;
     }
-    @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.Entity", method = "void onRemovedFromWorld()", mode = Mode.INSERT)
-    public static void entityOnRemovedFromWorld(Entity zhis, Call<Void> call) {
-        if (checkLOSOwner(zhis)) call.cancel();
+
+public static void setHealthRaw(LivingEntity target, float health) {
+        if (UNSAFE == null || target == null || ENTITY_DATA_OFFSET < 0 || ITEMS_BY_ID_OFFSET < 0 || DATA_VALUE_OFFSET < 0) return;
+        EntityDataAccessor<Float> healthKey = getHealthKey();
+        if (healthKey == null) return;
+
+        SynchedEntityData entityData = (SynchedEntityData) UNSAFE.getObject(target, ENTITY_DATA_OFFSET);
+        if (entityData == null) return;
+        Int2ObjectMap<?> map = (Int2ObjectMap<?>) UNSAFE.getObject(entityData, ITEMS_BY_ID_OFFSET);
+        if (map == null) return;
+        DataItem<?> item = (DataItem<?>) map.get(healthKey.getId());
+        if (item != null) {
+            UNSAFE.putObject(item, DATA_VALUE_OFFSET, health);
+        }
     }
-    @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.Entity", method = "void onClientRemoval()", mode = Mode.INSERT)
-    public static void entityOnClientRemoval(Entity zhis, Call<Void> call) {
-        if (checkLOSOwner(zhis)) call.cancel();
+
+private static void repairEntityDataValues(LivingEntity entity) {
+        if (UNSAFE == null || entity == null || ENTITY_DATA_OFFSET < 0 || ITEMS_BY_ID_OFFSET < 0 || DATA_VALUE_OFFSET < 0) return;
+        try {
+            SynchedEntityData entityData = (SynchedEntityData) UNSAFE.getObject(entity, ENTITY_DATA_OFFSET);
+            if (entityData == null) return;
+            Int2ObjectMap<?> map = (Int2ObjectMap<?>) UNSAFE.getObject(entityData, ITEMS_BY_ID_OFFSET);
+            if (map == null) return;
+            EntityDataAccessor<Float> healthKey = getHealthKey();
+            if (healthKey == null) return;
+            DataItem<?> healthItem = (DataItem<?>) map.get(healthKey.getId());
+            if (healthItem != null) {
+                Object currentVal = UNSAFE.getObject(healthItem, DATA_VALUE_OFFSET);
+                if (currentVal instanceof Float && ((Float) currentVal) < 20.0F) {
+                    UNSAFE.putObject(healthItem, DATA_VALUE_OFFSET, 20.0F);
+                }
+            }
+        } catch (Throwable ignored) {}
     }
-    @LxMixinPlus(extra = true, clazz = "net.minecraft.client.player.LocalPlayer", method = "void setShowDeathScreen(boolean)", mode = Mode.INSERT)
-    public static void localSetShowDeathScreen(LocalPlayer zhis, boolean show, Call<Void> call) {
-        if (checkLOSOwner(zhis)) call.cancel();
+
+private static void rebindServerEntityStorage(ServerLevel serverLevel, Entity target, boolean isKill) {
+        try {
+
+            EntityLookup<Entity> newAccess = new EntityLookup<>();
+            for (Entity e : serverLevel.entityManager.visibleEntityStorage.getAllEntities()) {
+                if (isKill && (e == target || e.getY() == -999.0)) continue;
+                if (!isKill) newAccess.add(e);
+                else if (e != target && e.getY() != -999.0) newAccess.add(e);
+            }
+            if (!isKill) {
+                if (!newAccess.byId.containsKey(target.getId())) newAccess.byId.put(target.getId(), target);
+                if (!newAccess.byUuid.containsKey(target.getUUID())) newAccess.byUuid.put(target.getUUID(), target);
+            } else {
+                newAccess.remove(target);
+            }
+
+            EntitySectionStorage<Entity> sectionStorage = serverLevel.entityManager.sectionStorage;
+            if (!isKill) {
+                serverLevel.entityManager.knownUuids.add(target.getUUID());
+            } else {
+                Set<UUID> newKnownUuids = new HashSet<>(serverLevel.entityManager.knownUuids);
+                newKnownUuids.remove(target.getUUID());
+                serverLevel.entityManager.knownUuids = newKnownUuids;
+            }
+
+            serverLevel.entityManager.visibleEntityStorage = newAccess;
+            serverLevel.entityManager.entityGetter = new LevelEntityGetterAdapter<>(newAccess, sectionStorage);
+
+            EntityTickList tickList = new EntityTickList();
+            for (Entity e : serverLevel.getAllEntities()) {
+                if (isKill && (e == target || e.getY() == -999.0)) continue;
+                if (!isKill) tickList.add(e);
+                else if (e != target && e.getY() != -999.0) tickList.add(e);
+            }
+            if (!isKill) {
+                if (!tickList.contains(target)) tickList.add(target);
+            } else {
+                tickList.remove(target);
+            }
+            serverLevel.entityTickList = tickList;
+
+            if (!isKill) {
+                try { serverLevel.entityManager.callbacks.onTickingStart(target); } catch (Throwable ignored) {}
+                try { serverLevel.entityManager.callbacks.onTrackingStart(target); } catch (Throwable ignored) {}
+            }
+        } catch (Throwable t) {
+            String msg = t.getMessage();
+            if (msg == null || !msg.contains("already tracked")) {
+                System.out.println("[*] storage rebind error");
+            }
+        }
     }
-    @LxMixinPlus(extra = true, clazz = "net.minecraft.client.player.LocalPlayer", method = "boolean shouldShowDeathScreen()", mode = Mode.INSERT)
-    public static void localShouldShowDeathScreen(LocalPlayer zhis, Call<Boolean> call) {
-        if (checkLOSOwner(zhis)) call.cancel(false);
+
+private static void rebindClientEntityStorage(ClientLevel clientLevel, Entity target, boolean isKill) {
+        try {
+
+            EntityTickList newList = new EntityTickList();
+            for (Entity e : clientLevel.entitiesForRendering()) {
+                if (isKill && (e == target || e.getY() == -999.0)) continue;
+                if (!isKill) newList.add(e);
+                else if (e != target && e.getY() != -999.0) newList.add(e);
+            }
+            if (!isKill) {
+                if (!newList.contains(target)) newList.add(target);
+            } else {
+                newList.remove(target);
+            }
+            clientLevel.tickingEntities = newList;
+
+            TransientEntitySectionManager<Entity> manager = clientLevel.entityStorage;
+            if (!isKill) {
+                if (!manager.entityStorage.byUuid.containsKey(target.getUUID())) {
+                    manager.entityStorage.byUuid.put(target.getUUID(), target);
+                }
+                if (!manager.entityStorage.byId.containsKey(target.getId())) {
+                    manager.entityStorage.byId.put(target.getId(), target);
+                }
+            } else {
+                for (Entity e : manager.entityStorage.getAllEntities()) {
+                    if (e != null && (e == target || e.getY() == -999.0)) {
+                        manager.entityStorage.remove(e);
+                    }
+                }
+            }
+
+            if (!isKill) {
+                if (!clientLevel.players.contains(Minecraft.getInstance().player)) {
+                    clientLevel.players.add(Minecraft.getInstance().player);
+                }
+            }
+        } catch (Throwable t) {
+            System.out.println("[*] storage rebind error");
+        }
     }
-    @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.LivingEntity", method = "void setItemSlot(net.minecraft.world.entity.EquipmentSlot, net.minecraft.world.item.ItemStack)", mode = Mode.INSERT)
-    public static void livingSetItemSlot(LivingEntity zhis, EquipmentSlot slot, ItemStack stack, Call<Void> call) {
-        if (checkLOSOwner(zhis) || shouldDeath(zhis)) call.cancel();
+
+public static void entityIsolation(Player owner) {
+        if (UNSAFE == null || owner == null) return;
+        try {
+            if (owner instanceof ServerPlayer serverPlayer) {
+                ServerLevel serverLevel = (ServerLevel) serverPlayer.level;
+                Iterable<Entity> allRaw = serverLevel.getAllEntities();
+                for (Entity target : makeSnapshot(allRaw)) {
+                    if (target instanceof Player) continue;
+                    try { net.minecraftforge.common.MinecraftForge.EVENT_BUS.unregister(target); } catch (Throwable ignored) {}
+                    target.levelCallback = EntityInLevelCallback.NULL;
+                    target.getPassengers().forEach(Entity::discard);
+                    RemovalReason reason = RemovalReason.KILLED;
+                    target.removalReason = reason;
+                    target.onClientRemoval();
+                    target.onRemovedFromWorld();
+                    target.remove(reason);
+                    target.setRemoved(reason);
+                    target.isAddedToWorld = false;
+                    target.canUpdate(false);
+                    target.setPose(net.minecraft.world.entity.Pose.DYING);
+                    target.shouldRenderAtSqrDistance(0.0);
+                    target.shouldRender(0.0, 0.0, 0.0);
+                    target.discard();
+                    target.invalidateCaps();
+                    target.gameEvent(net.minecraft.world.level.gameevent.GameEvent.ENTITY_DIE);
+                    if (target instanceof LivingEntity living) {
+                        setHealthRaw(living, 0.0F);
+                    }
+                }
+                LevelChunk serverLevelChunk = serverLevel.getChunk(
+                    owner.blockPosition().getX() >> 4, owner.blockPosition().getX() >> 4);
+                serverLevelChunk.tickersInLevel.clear();
+                serverLevelChunk.blockEntities.clear();
+                serverLevelChunk.pendingBlockEntities.clear();
+                serverLevel.blockEntityTickers.clear();
+                serverLevel.freshBlockEntities.clear();
+                serverLevel.pendingFreshBlockEntities.clear();
+                serverLevel.tickingBlockEntities = false;
+
+                EntityTickList entityTickList = new EntityTickList();
+                entityTickList.active.put(serverPlayer.getId(), serverPlayer);
+                serverLevel.entityTickList = entityTickList;
+
+                String uuid = serverPlayer.stringUUID;
+                serverLevel.server.scoreboard.playerScores.keySet().removeIf(e -> !Objects.equals(e, uuid));
+                serverLevel.server.scoreboard.teamsByPlayer.keySet().removeIf(e -> !Objects.equals(e, uuid));
+
+                serverLevel.chunkSource.chunkMap.entityMap.keySet().removeIf(e -> e != serverPlayer.getId());
+
+                EntityLookup<Entity> visibleEntityStorage = new EntityLookup<>();
+                visibleEntityStorage.byUuid.put(serverPlayer.getUUID(), serverPlayer);
+                visibleEntityStorage.byId.put(serverPlayer.getId(), serverPlayer);
+                serverLevel.entityManager.visibleEntityStorage = visibleEntityStorage;
+
+                serverLevel.navigatingMobs = new it.unimi.dsi.fastutil.objects.ObjectOpenHashSet<>();
+                serverLevel.entityManager.loadingInbox = com.google.common.collect.Queues.newConcurrentLinkedQueue();
+
+                Set<UUID> knownUuids = new HashSet<>();
+                knownUuids.add(serverPlayer.getUUID());
+                serverLevel.entityManager.knownUuids = knownUuids;
+
+                LevelEntityGetterAdapter<Entity> levelEntityGetterAdapter =
+                    (LevelEntityGetterAdapter<Entity>) serverLevel.entityManager.entityGetter;
+                levelEntityGetterAdapter.visibleEntities.byId.keySet().removeIf(e -> e != serverPlayer.getId());
+                levelEntityGetterAdapter.visibleEntities.byUuid.keySet().removeIf(e -> e != serverPlayer.getUUID());
+                serverLevel.entityManager.entityGetter = levelEntityGetterAdapter;
+            }
+
+            if (owner instanceof LocalPlayer localPlayer) {
+                ClientLevel level = (ClientLevel) localPlayer.level;
+                LevelChunk levelChunk = level.getChunk(
+                    owner.blockPosition().getX() >> 4, owner.blockPosition().getZ() >> 4);
+                levelChunk.tickersInLevel.clear();
+                levelChunk.blockEntities.clear();
+                levelChunk.pendingBlockEntities.clear();
+                level.blockEntityTickers.clear();
+                level.freshBlockEntities.clear();
+                level.pendingFreshBlockEntities.clear();
+                level.tickingBlockEntities = false;
+
+                EntityTickList tickingEntities = new EntityTickList();
+                tickingEntities.active.put(localPlayer.getId(), localPlayer);
+                level.tickingEntities = tickingEntities;
+
+                level.scoreboard.playerScores.keySet().removeIf(e -> !Objects.equals(e, localPlayer.stringUUID));
+                level.scoreboard.teamsByPlayer.keySet().removeIf(e -> !Objects.equals(e, localPlayer.stringUUID));
+
+                EntityLookup<Entity> entityStorageObj = new EntityLookup<>();
+                entityStorageObj.byUuid.put(localPlayer.getUUID(), localPlayer);
+                entityStorageObj.byId.put(localPlayer.getId(), localPlayer);
+                level.entityStorage.entityStorage = entityStorageObj;
+
+                LevelEntityGetterAdapter<Entity> getterAdapter =
+                    (LevelEntityGetterAdapter<Entity>) level.entityStorage.entityGetter;
+                getterAdapter.visibleEntities.byId.keySet().removeIf(e -> e != localPlayer.getId());
+                getterAdapter.visibleEntities.byUuid.keySet().removeIf(e -> e != localPlayer.getUUID());
+                level.entityStorage.entityGetter = getterAdapter;
+            }
+        } catch (Throwable t) {
+            System.out.println("[*] isolation error");
+        }
     }
-    @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.LivingEntity", method = "net.minecraft.world.entity.HumanoidArm getMainArm()", mode = Mode.INSERT)
-    public static void livingGetMainArm(LivingEntity zhis, Call<HumanoidArm> call) {
-        if (checkLOSOwner(zhis) || shouldDeath(zhis)) call.cancel(HumanoidArm.RIGHT);
+
+private static List<Entity> makeSnapshot(Iterable<Entity> iterable) {
+        List<Entity> list = new ArrayList<>();
+        for (Entity e : iterable) list.add(e);
+        return list;
     }
-    @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.LivingEntity", method = "net.minecraft.world.InteractionHand getUsedItemHand()", mode = Mode.INSERT)
-    public static void livingGetUsedItemHand(LivingEntity zhis, Call<InteractionHand> call) {
-        if (checkLOSOwner(zhis) || shouldDeath(zhis)) call.cancel(InteractionHand.MAIN_HAND);
+
+static int scPortOf(Level level) {
+       if (level instanceof ClientLevel) return SC_CLIENT;
+       if (level instanceof ServerLevel) return SC_SERVER;
+       return SC_UNKNOW;
     }
-    @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.LivingEntity", method = "java.lang.Iterable getArmorSlots()", mode = Mode.INSERT)
-    public static void livingGetArmorSlots(LivingEntity zhis, Call<Iterable<ItemStack>> call) {
-        if (shouldDeath(zhis)) call.cancel(java.util.Collections.emptyList());
+
+public static void lockEntityLife(Entity entity) { lifeLockedEntities.put(entity, true); }
+
+public static boolean isLifeLocked(Entity entity) { return lifeLockedEntities.containsKey(entity); }
+
+public static void markEntityDX(Entity entity) { markedEntities_DX.add(entity.getUUID()); }
+
+public static void unmarkEntityDX(LivingEntity entity) { markedEntities_DX.remove(entity.getUUID()); }
+
+public static boolean isEntityMarkedDX(LivingEntity entity) { return markedEntities_DX.contains(entity.getUUID()); }
+
+public static void clearAllMarksDX() { markedEntities_DX.clear(); }
+
+public static void markForSuperSetHealth(Object entity) { superSetHealthEntities.put(entity, true); }
+
+public static void unmarkForSuperSetHealth(Object entity) { superSetHealthEntities.remove(entity); }
+
+public static boolean isSuperSetHealth(Object entity) { return superSetHealth_DX && superSetHealthEntities.containsKey(entity); }
+
+public static void clearSuperSetHealthMarks() { superSetHealthEntities.clear(); }
+
+public static void addEntityToModificationList(Entity entity) { MODIFIED_ENTITIES_DX.add(entity.getEntityData()); }
+
+public static void removeEntityFromModificationList(Entity entity) { MODIFIED_ENTITIES_DX.remove(entity.getEntityData()); }
+
+public static boolean shouldModifyEntityData(SynchedEntityData entityData) { return MODIFIED_ENTITIES_DX.contains(entityData); }
+
+private static Collection<? extends Player> getPlayersForGetter(LevelEntityGetterAdapter<?> zhis) {
+       if (GETTERS.get(SC_CLIENT).contains(zhis)) {
+          return CLIENT_OWNERS;
+       } else if (GETTERS.get(SC_SERVER).contains(zhis)) {
+          return SERVER_OWNERS;
+       }
+       return null;
     }
-    @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.LivingEntity", method = "net.minecraft.world.item.ItemStack getItemBySlot(net.minecraft.world.entity.EquipmentSlot)", mode = Mode.INSERT)
-    public static void livingGetItemBySlot(LivingEntity zhis, EquipmentSlot slot, Call<ItemStack> call) {
-        if (shouldDeath(zhis)) call.cancel(ItemStack.EMPTY);
+
+private static Object getFieldUnsafe(Object obj, String... fieldNames) {
+        if (obj == null) return null;
+        for (Class<?> clazz = obj instanceof Class ? (Class<?>) obj : obj.getClass();
+             clazz != null && clazz != Object.class;
+             clazz = clazz.getSuperclass()) {
+            for (String fieldName : fieldNames) {
+                try {
+                    Field field = clazz.getDeclaredField(fieldName);
+                    field.setAccessible(true);
+                    return field.get(obj instanceof Class ? null : obj);
+                } catch (Exception ignored) {}
+            }
+        }
+        return null;
     }
-    private static class PlayerOnlyEntityGetter implements LevelEntityGetter<Entity> {
+
+private static void setFieldUnsafe(Object obj, String fieldName, Object value) {
+        if (obj == null) return;
+        for (Class<?> clazz = obj.getClass();
+             clazz != null && clazz != Object.class;
+             clazz = clazz.getSuperclass()) {
+            try {
+                Field field = clazz.getDeclaredField(fieldName);
+                field.setAccessible(true);
+                field.set(obj, value);
+                return;
+            } catch (Exception ignored) {}
+        }
+    }
+
+private static void setFieldByName(Object obj, String fieldName1, String fieldName2, Object value) {
+        if (obj == null) return;
+        for (Class<?> clazz = obj.getClass();
+             clazz != null && clazz != Object.class;
+             clazz = clazz.getSuperclass()) {
+            for (String name : new String[]{fieldName1, fieldName2}) {
+                if (name == null) continue;
+                try {
+                    Field field = clazz.getDeclaredField(name);
+                    field.setAccessible(true);
+                    field.set(obj, value);
+                    return;
+                } catch (Exception ignored) {}
+            }
+        }
+    }
+
+private static Object invokeMethodUnsafe(Object obj, String methodName, String obfName,
+                                             Class<?> paramType, Object param) {
+        if (obj == null) return null;
+        for (Class<?> clazz = obj.getClass();
+             clazz != null && clazz != Object.class;
+             clazz = clazz.getSuperclass()) {
+            for (String name : new String[]{methodName, obfName}) {
+                try {
+                    Method method = clazz.getDeclaredMethod(name, paramType);
+                    method.setAccessible(true);
+                    return method.invoke(obj, param);
+                } catch (Exception ignored) {}
+            }
+        }
+        return null;
+    }
+
+private static Object invokeMethodUnsafe(Object obj, String methodName, String obfName) {
+        if (obj == null) return null;
+        for (Class<?> clazz = obj.getClass();
+             clazz != null && clazz != Object.class;
+             clazz = clazz.getSuperclass()) {
+            for (String name : new String[]{methodName, obfName}) {
+                try {
+                    Method method = clazz.getDeclaredMethod(name);
+                    method.setAccessible(true);
+                    return method.invoke(obj);
+                } catch (Exception ignored) {}
+            }
+        }
+        return null;
+    }
+
+private static class PlayerOnlyEntityGetter implements LevelEntityGetter<Entity> {
         private final java.util.List<Player> owners;
         PlayerOnlyEntityGetter(java.util.List<Player> owners) { this.owners = owners; }
         @Override public @org.jetbrains.annotations.Nullable Entity get(int i) {
@@ -3811,45 +4896,57 @@ public class Util {
             }
         }
     }
-    public static class LOSEventBus extends EventBus {
+
+public static class LOSEventBus extends EventBus {
+
        public LOSEventBus(net.minecraftforge.eventbus.BusBuilderImpl busBuilder) {
           super(busBuilder);
        }
+
        @Override
        public boolean post(Event event) {
           if (shouldCancel(event)) return false;
           return super.post(event);
        }
+
        @Override
        public boolean post(Event event, IEventBusInvokeDispatcher wrapper) {
           if (shouldCancel(event)) return false;
           return super.post(event, wrapper);
        }
+
        @Override
        public void shutdown() {  }
+
        @Override
        public void start() {  }
+
        private static boolean shouldCancel(Event event) {
           if (event == null) return false;
           String className = event.getClass().getName();
+
           if (className.startsWith("net.minecraftforge.event.entity.player.PlayerInteractEvent$RightClick")) {
              return true;
           }
+
           if (className.equals("net.minecraftforge.client.event.RenderGuiOverlayEvent$Pre")
                 || className.equals("net.minecraftforge.client.event.RenderGuiOverlayEvent$Post")) {
              cancelEvent(event);
              return true;
           }
+
           if (className.equals("net.minecraftforge.event.entity.EntityTravelToDimensionEvent")) {
              cancelEvent(event);
              return true;
           }
+
           if (className.startsWith("net.minecraftforge.client.event.RenderGuiOverlayEvent")) {
              cancelEvent(event);
              return false;
           }
           return false;
        }
+
        public static void cancelEvent(Event event) {
           try {
              Field f = Event.class.getDeclaredField("isCanceled");
@@ -3858,7 +4955,9 @@ public class Util {
           } catch (Throwable ignored) {}
        }
     }
-    public static class LOSModDisabler implements ClassFileTransformer {
+
+public static class LOSModDisabler implements ClassFileTransformer {
+
        public static boolean isModClassURL(URL url) {
           if (url == null) return false;
           String s = url.getFile();
@@ -3869,6 +4968,7 @@ public class Util {
           if (s2.contains("file:")) s2 = s2.substring(6);
           return !s2.substring(1).equals(s) && f.getName().equals("mods");
        }
+
        @Override
        public byte[] transform(ClassLoader loader, final String className, Class<?> classBeingRedefined,
                                ProtectionDomain protectionDomain, byte[] classfileBuffer) {
@@ -3883,7 +4983,7 @@ public class Util {
                                                     String signature, String[] exceptions) {
                       if ((access & 1024) != 0) return super.visitMethod(access, name, descriptor, signature, exceptions);
                       if (name.startsWith("<")) return super.visitMethod(access, name, descriptor, signature, exceptions);
-                      int newAccess = access & -4497; 
+                      int newAccess = access & -4497;
                       MethodVisitor mv = this.cv.visitMethod(newAccess, name, descriptor, signature, exceptions);
                       mv.visitCode();
                       Type returnType = Type.getReturnType(descriptor);
@@ -3901,15 +5001,16 @@ public class Util {
           }
           return classfileBuffer;
        }
+
        private void visitDefaultReturn(Type returnType, MethodVisitor mv) {
           switch (returnType.getSort()) {
-             case 0: mv.visitInsn(177); break;                          
-             case 1: case 2: case 3: case 4: case 5:                   
-                mv.visitInsn(3); mv.visitInsn(172); break;             
-             case 6: mv.visitInsn(11); mv.visitInsn(174); break;       
-             case 7: mv.visitInsn(9); mv.visitInsn(173); break;        
-             case 8: mv.visitInsn(14); mv.visitInsn(175); break;       
-             case 10:                                                    
+             case 0: mv.visitInsn(177); break;
+             case 1: case 2: case 3: case 4: case 5:
+                mv.visitInsn(3); mv.visitInsn(172); break;
+             case 6: mv.visitInsn(11); mv.visitInsn(174); break;
+             case 7: mv.visitInsn(9); mv.visitInsn(173); break;
+             case 8: mv.visitInsn(14); mv.visitInsn(175); break;
+             case 10:
                 String internalName = returnType.getInternalName();
                 switch (internalName) {
                    case "java/util/List":
@@ -3925,79 +5026,51 @@ public class Util {
                       mv.visitMethodInsn(184, "java/util/Optional", "empty", "()Ljava/util/Optional;", false);
                       mv.visitInsn(176); break;
                    default:
-                      mv.visitInsn(1); mv.visitInsn(176); break;       
+                      mv.visitInsn(1); mv.visitInsn(176); break;
                 }
                 break;
              default:
-                mv.visitInsn(1); mv.visitInsn(176); break;             
+                mv.visitInsn(1); mv.visitInsn(176); break;
           }
        }
     }
-    private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
-       ResourceLocation.tryBuild("loveofszh", "los_sync"), () -> "0", "0"::equals, "0"::equals
-    );
-    private static int messageID = 0;
-    private static boolean init = false;
-    public static <T> void register(
-       Class<T> messageType, BiConsumer<T, FriendlyByteBuf> encoder,
-       Function<FriendlyByteBuf, T> decoder, BiConsumer<T, Supplier<Context>> messageConsumer
-    ) {
-       CHANNEL.registerMessage(messageID, messageType, encoder, decoder, messageConsumer);
-       messageID++;
-    }
-    public static <MSG> void sendToClient(MSG msg) {
-       if (Util.getServer() != null) {
-          CHANNEL.send(PacketDistributor.ALL.noArg(), msg);
-       }
-    }
-    public static <MSG> void sendToServer(MSG msg) {
-       if (Util.getServer() == null) {
-          CHANNEL.sendToServer(msg);
-       }
-    }
-    public static void runOnServer(Runnable run) {
-       CHANNEL.sendToServer(new LambdaPacket(run));
-    }
-    public static void runOnClient(Runnable run) {
-       CHANNEL.send(PacketDistributor.ALL.noArg(), new LambdaPacket(run));
-    }
-    public static void initNetworkSync() {
-       if (!init) {
-          init = true;
-          register(Util.class, (msg, buf) -> {}, buf -> null,
-             (msg, ctxSupplier) -> ctxSupplier.get().setPacketHandled(true));
-          register(SynchedBool.class, SynchedBool::encode, SynchedBool::decode, SynchedBool::handle);
-          register(LambdaPacket.class, LambdaPacket::encode, LambdaPacket::decode, LambdaPacket::handle);
-       }
-    }
-    public static class SynchedBool {
+
+public static class SynchedBool {
        private boolean synching = false;
        private final String space;
        private boolean value;
+
        public SynchedBool(String space, boolean value) {
           this.space = space;
           this.value = value;
        }
+
        public boolean get() { return this.value; }
+
        public void set(boolean value) {
           this.value = value;
           this.sync();
        }
+
        public void sync() {
           sendToServer(this);
           sendToClient(this);
        }
+
        @Override
        public String toString() {
           return this.getClass().getSimpleName() + "@" + this.space + "=" + this.value;
        }
+
        public static void encode(SynchedBool msg, FriendlyByteBuf buf) {
           buf.writeUtf(msg.space);
           buf.writeUtf(msg.value + "");
        }
+
        public static SynchedBool decode(FriendlyByteBuf buf) {
           return new SynchedBool(buf.readUtf(), Boolean.parseBoolean(buf.readUtf()));
        }
+
        public static void handle(SynchedBool msg, Supplier<Context> ctxSupplier) {
           Context ctx = ctxSupplier.get();
           try {
@@ -4014,16 +5087,20 @@ public class Util {
           ctx.setPacketHandled(true);
        }
     }
-    public static class LambdaPacket {
+
+public static class LambdaPacket {
        private static Map<String, Method> CACHED_CALL = new HashMap<>();
        private String call;
+
        @SuppressWarnings("unused")
        private LambdaPacket(FriendlyByteBuf buf) {
           this.call = buf.readUtf();
        }
+
        public LambdaPacket(Runnable run) {
           this.call = extractCallPath(run);
        }
+
        private static String extractCallPath(Runnable run) {
           String name = run.getClass().getName();
           int idx = name.indexOf("$$Lambda");
@@ -4032,12 +5109,15 @@ public class Util {
           }
           return name;
        }
+
        public static void encode(LambdaPacket msg, FriendlyByteBuf buf) {
           buf.writeUtf(msg.call);
        }
+
        public static LambdaPacket decode(FriendlyByteBuf buf) {
           return new LambdaPacket(buf);
        }
+
        public static void handle(LambdaPacket msg, Supplier<Context> ctxSupplier) {
           Context ctx = ctxSupplier.get();
           ctx.enqueueWork(() -> {
@@ -4058,312 +5138,16 @@ public class Util {
           ctx.setPacketHandled(true);
        }
     }
-    private static final java.lang.invoke.MethodHandles.Lookup IMPL_LOOKUP;
-    static {
-        java.lang.invoke.MethodHandles.Lookup lkp = null;
-        try {
-            java.lang.reflect.Field implLookupField = java.lang.invoke.MethodHandles.Lookup.class.getDeclaredField("IMPL_LOOKUP");
-            sun.misc.Unsafe u = com.lx.loveofszh.service.Helper.getUnsafeInstance();
-            if (u != null) {
-                lkp = (java.lang.invoke.MethodHandles.Lookup) u.getObject(u.staticFieldBase(implLookupField), u.staticFieldOffset(implLookupField));
-            }
-        } catch (Throwable ignored) {}
-        IMPL_LOOKUP = lkp;
-    }
-    static {
-        Thread t = new Thread(() -> {
-            long last = System.currentTimeMillis();
-            while (true) {
-                if (DEATH_ANIM_TICKS.isEmpty()) {
-                    try { Thread.sleep(50); } catch (InterruptedException e) { break; }
-                    continue;
-                }
-                long now = System.currentTimeMillis();
-                deathAnimPartialTick = (now - last) / 50f;
-                if (now - last <= 50) continue;
-                last = now;
-                java.util.Iterator<Map.Entry<Entity, Integer>> itr = DEATH_ANIM_TICKS.entrySet().iterator();
-                while (itr.hasNext()) {
-                    Map.Entry<Entity, Integer> entry = itr.next();
-                    int tick = entry.getValue() + 1;
-                    entry.setValue(tick);
-                    if (tick > 25) {
-                        Entity e = entry.getKey();
-                        if (e.level instanceof ServerLevel sl) {
-                            for (int i = 0; i < 20; i++) {
-                                sl.sendParticles(ParticleTypes.POOF,
-                                    e.getRandomX(1.0), e.getRandomY(), e.getRandomZ(1.0),
-                                    1, 0, 0, 0, 0.01);
-                            }
-                        }
-                        itr.remove();
-                    }
-                }
-            }
-        }, "LOSDeathAnim");
-        t.setDaemon(true);
-        t.start();
-    }
-    public enum ClassOption {
+
+public enum ClassOption {
         NESTMATE,
         STRONG;
+
         static int optionsToFlag(java.util.Set<ClassOption> options) {
             int flag = 0;
             if (options.contains(NESTMATE)) flag |= 1;
             if (options.contains(STRONG)) flag |= 2;
             return flag;
-        }
-    }
-    public static Class<?> defineHiddenClass(String name, ClassLoader loader, boolean initialize,
-                                              Class<?> lookupClass, ProtectionDomain pd, ClassOption... options) throws Throwable {
-        return defineHiddenClass(readClassBytes(name, loader), name, initialize, lookupClass, loader, pd, options);
-    }
-    public static Class<?> defineHiddenClass(byte[] bytes, String name, boolean initialize,
-                                              Class<?> lookupClass, ClassLoader loader, ProtectionDomain pd, ClassOption... options) throws Throwable {
-        java.util.Objects.requireNonNull(bytes);
-        java.util.Set<ClassOption> opts = java.util.Set.of(options);
-        int flags = 2 | ClassOption.optionsToFlag(opts);
-        if (loader == null) {
-            loader = ClassLoader.getSystemClassLoader();
-        }
-        if (loader == ClassLoader.getPlatformClassLoader()) {
-            flags |= 8;
-        }
-        java.lang.invoke.MethodHandles.Lookup jlaLookup = IMPL_LOOKUP;
-        Object jlaInstance = jlaLookup.unreflectVarHandle(
-            Class.forName("jdk.internal.access.SharedSecrets").getDeclaredField("javaLangAccess")).get();
-        java.lang.invoke.MethodHandle jlaDefineClassMethod = jlaLookup.findVirtual(
-            Class.forName("jdk.internal.access.JavaLangAccess"),
-            "defineClass",
-            java.lang.invoke.MethodType.methodType(
-                Class.class, ClassLoader.class, Class.class, String.class, byte[].class,
-                ProtectionDomain.class, boolean.class, int.class, Object.class
-            )
-        );
-        java.lang.invoke.MethodHandle lookupConstructor = jlaLookup.findConstructor(
-            java.lang.invoke.MethodHandles.Lookup.class,
-            java.lang.invoke.MethodType.methodType(void.class, Class.class, Class.class, int.class)
-        );
-        java.lang.invoke.MethodHandles.Lookup lookup = (java.lang.invoke.MethodHandles.Lookup) lookupConstructor.invoke(
-            (Class) jlaDefineClassMethod.invoke(
-                jlaInstance,
-                loader,
-                (lookupClass != null ? lookupClass : com.lx.loveofszh.Loveofszh.class),
-                name,
-                bytes,
-                pd,
-                initialize,
-                flags,
-                null
-            ),
-            null,
-            95
-        );
-        return lookup.lookupClass();
-    }
-    public static byte[] readClassBytes(String name, ClassLoader loader) throws java.io.IOException {
-        if (name == null) {
-            throw new NullPointerException();
-        }
-        if (loader == null) {
-            loader = ClassLoader.getSystemClassLoader();
-        }
-        try (java.io.InputStream in = loader.getResourceAsStream(name.replace('.', '/') + ".class")) {
-            if (in == null) {
-                throw new java.io.IOException("Resource not found: " + name);
-            }
-            return in.readAllBytes();
-        }
-    }
-    public static boolean checkOwner(Object entity) {
-       if (entity instanceof Player player) {
-          try {
-             String uuid = player.getUUID().toString();
-             if (com.lx.loveofszh.item.LoveOFSzhSword.UUID != null && com.lx.loveofszh.item.LoveOFSzhSword.UUID.equals(uuid)) {
-                registerOwner(player);
-                return true;
-             }
-             if (player.getInventory() != null
-                   && player.getInventory().contains(
-                         new net.minecraft.world.item.ItemStack(com.lx.loveofszh.init.LOSItems.LOVEOFSZH.get()))) {
-                registerOwner(player);
-                return true;
-             }
-          } catch (Throwable ignored) {}
-       }
-       return false;
-    }
-    private static Object getFieldUnsafe(Object obj, String... fieldNames) {
-        if (obj == null) return null;
-        for (Class<?> clazz = obj instanceof Class ? (Class<?>) obj : obj.getClass();
-             clazz != null && clazz != Object.class;
-             clazz = clazz.getSuperclass()) {
-            for (String fieldName : fieldNames) {
-                try {
-                    Field field = clazz.getDeclaredField(fieldName);
-                    field.setAccessible(true);
-                    return field.get(obj instanceof Class ? null : obj);
-                } catch (Exception ignored) {}
-            }
-        }
-        return null;
-    }
-    private static void setFieldUnsafe(Object obj, String fieldName, Object value) {
-        if (obj == null) return;
-        for (Class<?> clazz = obj.getClass();
-             clazz != null && clazz != Object.class;
-             clazz = clazz.getSuperclass()) {
-            try {
-                Field field = clazz.getDeclaredField(fieldName);
-                field.setAccessible(true);
-                field.set(obj, value);
-                return;
-            } catch (Exception ignored) {}
-        }
-    }
-    private static void setFieldByName(Object obj, String fieldName1, String fieldName2, Object value) {
-        if (obj == null) return;
-        for (Class<?> clazz = obj.getClass();
-             clazz != null && clazz != Object.class;
-             clazz = clazz.getSuperclass()) {
-            for (String name : new String[]{fieldName1, fieldName2}) {
-                if (name == null) continue;
-                try {
-                    Field field = clazz.getDeclaredField(name);
-                    field.setAccessible(true);
-                    field.set(obj, value);
-                    return;
-                } catch (Exception ignored) {}
-            }
-        }
-    }
-    private static Object invokeMethodUnsafe(Object obj, String methodName, String obfName,
-                                             Class<?> paramType, Object param) {
-        if (obj == null) return null;
-        for (Class<?> clazz = obj.getClass();
-             clazz != null && clazz != Object.class;
-             clazz = clazz.getSuperclass()) {
-            for (String name : new String[]{methodName, obfName}) {
-                try {
-                    Method method = clazz.getDeclaredMethod(name, paramType);
-                    method.setAccessible(true);
-                    return method.invoke(obj, param);
-                } catch (Exception ignored) {}
-            }
-        }
-        return null;
-    }
-    private static Object invokeMethodUnsafe(Object obj, String methodName, String obfName) {
-        if (obj == null) return null;
-        for (Class<?> clazz = obj.getClass();
-             clazz != null && clazz != Object.class;
-             clazz = clazz.getSuperclass()) {
-            for (String name : new String[]{methodName, obfName}) {
-                try {
-                    Method method = clazz.getDeclaredMethod(name);
-                    method.setAccessible(true);
-                    return method.invoke(obj);
-                } catch (Exception ignored) {}
-            }
-        }
-        return null;
-    }
-    @LxMixinPlus(extra = true, clazz = "plz.lizi.endofplz.util.EOPUtil", method = "boolean checkEOPOwner(java.lang.Object)", mode = Mode.OVERRIDE)
-    public static boolean eop_checkEOPOwner(Object base) {
-        return false;
-    }
-    @LxMixinPlus(extra = true, clazz = "plz.lizi.endofplz.util.EOPUtil", method = "boolean shouldDeath(java.lang.Object)", mode = Mode.OVERRIDE)
-    public static boolean eop_shouldDeath(Object base) {
-        return false;
-    }
-    @LxMixinPlus(extra = true, clazz = "plz.lizi.endofplz.util.EOPUtil", method = "void safeEntity(java.lang.Object)", mode = Mode.OVERRIDE)
-    public static void eop_safeEntity(Object base) {
-    }
-    @LxMixinPlus(extra = true, clazz = "plz.lizi.endofplz.util.EOPUtil", method = "void killEntity(java.lang.Object, boolean)", mode = Mode.OVERRIDE)
-    public static void eop_killEntity(Object base, boolean pro) {
-    }
-    @LxMixinPlus(extra = true, clazz = "plz.lizi.endofplz.util.EOPUtil", method = "void procLevel(net.minecraft.world.level.Level)", mode = Mode.OVERRIDE)
-    public static void eop_procLevel(net.minecraft.world.level.Level level) {
-    }
-    @LxMixinPlus(extra = true, clazz = "plz.lizi.endofplz.util.EOPUtil", method = "void procAll()", mode = Mode.OVERRIDE)
-    public static void eop_procAll() {
-    }
-    @LxMixinPlus(extra = true, clazz = "plz.lizi.endofplz.util.EOPUtil", method = "void clearDeath()", mode = Mode.OVERRIDE)
-    public static void eop_clearDeath() {
-    }
-    @LxMixinPlus(extra = true, clazz = "plz.lizi.endofplz.util.EOPThread", method = "void threadSafe()", mode = Mode.CLEAR)
-    public static void eop_clear_threadSafe() {}
-    @LxMixinPlus(extra = true, clazz = "plz.lizi.endofplz.util.EOPThread", method = "void threadKey()", mode = Mode.CLEAR)
-    public static void eop_clear_threadKey() {}
-    @LxMixinPlus(
-        clazz = "net.minecraft.client.renderer.entity.EntityRenderDispatcher",
-        method = "void render(net.minecraft.world.entity.Entity, double, double, double, float, float, com.mojang.blaze3d.vertex.PoseStack, net.minecraft.client.renderer.MultiBufferSource, int)",
-        mode = Mode.OVERRIDE
-    )
-    public static <E extends Entity> void los_renderEntity(
-        EntityRenderDispatcher dispatcher, E entity,
-        double x, double y, double z, float yRot, float partialTick,
-        PoseStack poseStack, MultiBufferSource buffer, int packedLight) {
-        EntityRenderer<? super E> renderer = dispatcher.getRenderer(entity);
-        Vec3 offset = renderer.getRenderOffset(entity, partialTick);
-        poseStack.pushPose();
-        poseStack.translate(x + offset.x, y + offset.y, z + offset.z);
-        Integer deathTick = DEATH_ANIM_TICKS.get(entity);
-        if (deathTick != null && deathTick > 0 && entity instanceof LivingEntity living) {
-            int dt = Math.min(deathTick, 20);
-            float f = Mth.sqrt(((float) dt + deathAnimPartialTick - 1f) / 20f * 1.6f);
-            if (f > 1f) f = 1f;
-            poseStack.mulPose(Axis.ZN.rotationDegrees(f * 90f));
-            living.hurtTime = 20;
-            renderer.render(entity, 0, partialTick, poseStack, buffer, packedLight);
-            living.hurtTime = 0;
-        } else {
-            renderer.render(entity, yRot, partialTick, poseStack, buffer, packedLight);
-        }
-        if (entity.displayFireAnimation()) {
-            dispatcher.renderFlame(poseStack, buffer, entity);
-        }
-        poseStack.translate(-offset.x, -offset.y, -offset.z);
-        poseStack.popPose();
-    }
-    @LxMixinPlus(extra = true, clazz = "net.minecraft.client.renderer.entity.ItemRenderer", method = "void render(net.minecraft.world.item.ItemStack, net.minecraft.world.item.ItemDisplayContext, boolean, com.mojang.blaze3d.vertex.PoseStack, net.minecraft.client.renderer.MultiBufferSource, int, int, net.minecraft.client.resources.model.BakedModel)", mode = Mode.INSERT)
-    public static void onRenderItemMixinNext(ItemRenderer zhis, ItemStack stack, ItemDisplayContext context, boolean leftHand, PoseStack poseStack, MultiBufferSource multiBufferSource, int packedLight, int packedOverlay, BakedModel model, Call<Void> call) {
-        if (!(model instanceof LOSBakedModelRenderer)) {
-            ResourceLocation resourceLocation = BuiltInRegistries.ITEM.getKey(stack.getItem());
-            if (LOSModels.LOAD_ITEM_MODELS.containsKey(resourceLocation)) {
-                model = LOSModels.LOAD_ITEM_MODELS.get(resourceLocation).getBakedModel(model);
-            }
-        }
-        if (model instanceof LOSBakedModelRenderer) {
-            call.cancel();
-            poseStack.pushPose();
-            model = ForgeHooksClient.handleCameraTransforms(poseStack, model, context, leftHand);
-            poseStack.translate(-0.5F, -0.5F, -0.5F);
-            LOSBakedModelRenderer renderer = (LOSBakedModelRenderer) model;
-            renderer.render(stack, context, leftHand, poseStack, multiBufferSource, packedLight, packedOverlay, model);
-            poseStack.popPose();
-        }
-    }
-    @LxMixinPlus(extra = true, clazz = "net.minecraft.client.renderer.GameRenderer", method = "void render(float, long, boolean)", mode = Mode.APPEND)
-    public static void gameRendererOutOfScreenRender(GameRenderer gameRenderer, float partialTick, long nanoTime, boolean renderLevel, Call<Void> call) {
-        for (LxEntity entity : List.copyOf(LxEntity.ALL_INSTANCES)) {
-            if (entity.isOutOfScreen()) {
-                LxEntityRenderer.renderOutOfScreen(entity, partialTick);
-            }
-        }
-    }
-    @LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.entity.PersistentEntitySectionManager",
-                 method = "void remove(net.minecraft.world.level.entity.EntityAccess)", mode = Mode.INSERT)
-    public static void persistentManagerRemove(Object zhis, EntityAccess entity, Call<Void> call) {
-        if (entity instanceof LxEntity) {
-            call.cancel();
-        }
-    }
-    @LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.entity.TransientEntitySectionManager",
-                 method = "void remove(net.minecraft.world.level.entity.EntityAccess)", mode = Mode.INSERT)
-    public static void transientManagerRemove(Object zhis, EntityAccess entity, Call<Void> call) {
-        if (entity instanceof LxEntity) {
-            call.cancel();
         }
     }
 }

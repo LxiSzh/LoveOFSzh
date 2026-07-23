@@ -117,8 +117,7 @@ tasks.named('jar', Jar).configure {
                     "Implementation-Title"    : project.name,
                     "Implementation-Version"  : project.jar.archiveVersion,
                     "Implementation-Vendor"   : mod_authors,
-                    "Implementation-Timestamp": new Date().format("yyyy-MM-dd'T'HH:mm:ssZ"),
-                    "Automatic-Module-Name"   : "loveofszh"
+                    "Implementation-Timestamp": new Date().format("yyyy-MM-dd'T'HH:mm:ssZ")
         ])
     }
     finalizedBy 'reobfJar'
@@ -126,8 +125,41 @@ tasks.named('jar', Jar).configure {
     tasks.withType(JavaCompile).configureEach {
         options.encoding = 'UTF-8'
     }
+task genPatchedUnsafeHeader {
+    description 'Generate patched Unsafe bytecode header for DLL compilation'
+    def nativeDir = file('src/main/native')
+    def toolSrc = file("${nativeDir}/GenPatchedUnsafe.java")
+    def headerFile = file("${nativeDir}/patched_unsafe.h")
+    def buildDir = file("${layout.buildDirectory.get()}/native-tool")
+    inputs.file toolSrc
+    outputs.file headerFile
+    doLast {
+        buildDir.mkdirs()
+        def asmJars = configurations.compileClasspath.files.findAll {
+            it.name.startsWith('asm-') && it.name.endsWith('.jar') && !it.name.contains('commons') && !it.name.contains('tree') && !it.name.contains('util') && !it.name.contains('analysis')
+        }
+        def asmJar = asmJars.find { it.name ==~ /asm-\d+.*\.jar/ }
+        if (!asmJar) {
+            throw new GradleException("ASM jar not found in compileClasspath")
+        }
+        def classpath = asmJar.absolutePath
+        def jdkHome = System.getenv('JAVA_HOME') ?: 'C:/Program Files/Zulu/zulu-17'
+        exec {
+            workingDir buildDir
+            commandLine "${jdkHome}/bin/javac", '-encoding', 'UTF-8', '-cp', classpath, '-d', buildDir.absolutePath, toolSrc.absolutePath
+        }
+        headerFile.withOutputStream { out ->
+            exec {
+                workingDir buildDir
+                commandLine "${jdkHome}/bin/java", '-cp', "${buildDir.absolutePath};${classpath}", 'GenPatchedUnsafe'
+                standardOutput = out
+            }
+        }
+    }
+}
 task compileNativeDll(type: Exec) {
     description 'Compile los_klass_guard_x64.dll using MSVC'
+    dependsOn genPatchedUnsafeHeader
     workingDir file('src/main/native')
     def sdkVer = '10.0.26100.0'
     def msvcBase = 'C:/Program Files/Microsoft Visual Studio/18/Community/VC/Tools/MSVC/14.51.36231'

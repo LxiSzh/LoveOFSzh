@@ -82,6 +82,10 @@ public class RainbowLightningBoltRenderer extends EntityRenderer<RainbowLightnin
         }
         renderCosmicStars(poseStack, buffer, afloat, afloat1, f, f1, lightning.seed);
     }
+    @Override
+    public ResourceLocation getTextureLocation(RainbowLightningBolt entity) {
+        return TextureAtlas.LOCATION_BLOCKS;
+    }
     private void renderCosmicStars(PoseStack poseStack, MultiBufferSource buffer,
                                      float[] pathX, float[] pathZ, float baseX, float baseZ, long seed) {
         if (LOSShaders.cosmicShader == null || LOSShaders.timeUniform == null
@@ -203,9 +207,5 @@ public class RainbowLightningBoltRenderer extends EntityRenderer<RainbowLightnin
         float green = (rgb >> 8 & 0xFF) / 255.0F;
         float blue = (rgb & 0xFF) / 255.0F;
         return new float[]{red, green, blue};
-    }
-    @Override
-    public ResourceLocation getTextureLocation(RainbowLightningBolt entity) {
-        return TextureAtlas.LOCATION_BLOCKS;
     }
 }

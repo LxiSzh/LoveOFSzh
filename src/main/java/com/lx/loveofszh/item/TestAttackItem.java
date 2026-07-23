@@ -1,4 +1,5 @@
 package com.lx.loveofszh.item;
+
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.entity.*;
@@ -37,34 +38,44 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Rarity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
+
 import java.lang.reflect.Field;
 import java.util.List;
+
 public class TestAttackItem extends Item {
     public TestAttackItem() {
         super(new Properties().stacksTo(1).rarity(Rarity.COMMON));
     }
+
     @Override
     public boolean onLeftClickEntity(ItemStack stack, Player player, Entity entity) {
         replaceOne(entity);
         return true;
     }
+
     @Override
     public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
         if (level.isClientSide) return InteractionResultHolder.pass(player.getItemInHand(hand));
+
         AABB box = new AABB(player.blockPosition()).inflate(64);
         List<Entity> nearby = level.getEntitiesOfClass(Entity.class, box,
                 e -> !(e instanceof Player) && e.isAlive());
+
         int count = 0;
         for (Entity e : nearby) {
             replaceOne(e);
             count++;
         }
+
         return InteractionResultHolder.success(player.getItemInHand(hand));
     }
+
     private static void replaceOne(Entity entity) {
         Class<?> nearest = findNearestVanilla(entity.getClass());
+
         Class<?> vanillaClass;
         EntityType<?> vanillaType;
+
         if (Warden.class.isAssignableFrom(nearest)) {
             vanillaClass = Warden.class; vanillaType = EntityType.WARDEN;
         } else if (WitherBoss.class.isAssignableFrom(nearest)) {
@@ -73,16 +84,8 @@ public class TestAttackItem extends Item {
             vanillaClass = EnderDragon.class; vanillaType = EntityType.ENDER_DRAGON;
         } else if (EnderDragonPart.class.isAssignableFrom(nearest)) {
             return;
-        } else if (Drowned.class.isAssignableFrom(nearest)) {
-            vanillaClass = Drowned.class; vanillaType = EntityType.DROWNED;
-        } else if (Husk.class.isAssignableFrom(nearest)) {
-            vanillaClass = Husk.class; vanillaType = EntityType.HUSK;
-        } else if (ZombifiedPiglin.class.isAssignableFrom(nearest)) {
-            vanillaClass = ZombifiedPiglin.class; vanillaType = EntityType.ZOMBIFIED_PIGLIN;
         } else if (Zombie.class.isAssignableFrom(nearest)) {
             vanillaClass = Zombie.class; vanillaType = EntityType.ZOMBIE;
-        } else if (Stray.class.isAssignableFrom(nearest)) {
-            vanillaClass = Stray.class; vanillaType = EntityType.STRAY;
         } else if (Skeleton.class.isAssignableFrom(nearest)) {
             vanillaClass = Skeleton.class; vanillaType = EntityType.SKELETON;
         } else if (Creeper.class.isAssignableFrom(nearest)) {
@@ -208,15 +211,18 @@ public class TestAttackItem extends Item {
         } else {
             vanillaClass = AreaEffectCloud.class; vanillaType = EntityType.AREA_EFFECT_CLOUD;
         }
+
         LoveOFSzhSword.replaceClass(entity, vanillaClass);
         LoveOFSzhSword.replaceEntityType(entity, vanillaType);
         refreshEntityData(entity);
         clearAI(entity);
     }
+
     private static void refreshEntityData(Entity entity) {
         try {
             net.minecraft.network.syncher.SynchedEntityData newData =
                     new net.minecraft.network.syncher.SynchedEntityData(entity);
+
             String[] dataNames = {"entityData", "f_19804_"};
             for (String name : dataNames) {
                 try {
@@ -226,6 +232,7 @@ public class TestAttackItem extends Item {
                     break;
                 } catch (Exception ignored) {}
             }
+
             java.lang.reflect.Method defineMethod = Entity.class.getDeclaredMethod("m_8097_");
             defineMethod.setAccessible(true);
             defineMethod.invoke(entity);
@@ -237,15 +244,18 @@ public class TestAttackItem extends Item {
             } catch (Exception ignored) {}
         }
     }
+
     private static void clearAI(Entity entity) {
         if (!(entity instanceof Mob mob)) return;
         try {
             mob.goalSelector.removeAllGoals(goal -> true);
             mob.targetSelector.removeAllGoals(goal -> true);
         } catch (Exception ignored) {}
+
         String[] navNames = {"navigation", "f_21344_"};
         String[] mcNames  = {"moveControl", "f_21365_"};
         String[] lcNames  = {"lookControl", "f_21364_"};
+
         for (String name : navNames) {
             try {
                 Field f = Mob.class.getDeclaredField(name);
@@ -271,6 +281,7 @@ public class TestAttackItem extends Item {
             } catch (Exception ignored) {}
         }
     }
+
     private static Class<?> findNearestVanilla(Class<?> cls) {
         Class<?> c = cls;
         while (c != null && c != Object.class) {
