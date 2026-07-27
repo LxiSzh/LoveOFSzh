@@ -1,31 +1,32 @@
-﻿# Gradle
+﻿# ===== Gradle =====
 .gradle/
 build/
-!gradle/wrapper/gradle-wrapper.jar   # 注意：通常 wrapper jar 要保留，下面解释
+# 注意：gradle/wrapper、gradlew、gradlew.bat 要保留，不要忽略！
 
-# 运行/输出目录
+# ===== 运行 / 输出目录 =====
 run/
 .run/
 run-data/
 out/
 
-# IDE
+# ===== IDE / 编辑器 =====
 .idea/
 *.iml
 .vscode/
 .trae/
 
-# Python 缓存（如果你确实要忽略 py）
+# ===== Python 缓存 =====
 __pycache__/
 *.pyc
 *.pyo
+# *.py   ← 仅当你确实不需要保留任何 .py 源码时才打开
 
-# 日志/压缩/调试
+# ===== 日志 / 调试 / 压缩包 =====
 *.log
-*.gz
 *.pdb
 *.map
+*.gz
 
-# 系统文件
+# ===== 系统垃圾文件 =====
 .DS_Store
 Thumbs.db
