@@ -85,8 +85,9 @@ public class LOSCore {
         CONFIG_META.put("bind-swap-buffers",new String[]{"true",  "接管游戏画面渲染"});
         CONFIG_META.put("disable-gdi",      new String[]{"true",  "禁止GDI渲染"});
         CONFIG_META.put("disable-window",   new String[]{"true",  "不知道有什么用"});
-        CONFIG_META.put("reapply-mixinpro", new String[]{"true",  "重新应用Mixin"});
-        CONFIG_META.put("clean-service",    new String[]{"true",  "清除敌方Service"});
+        CONFIG_META.put("reapply-mixinpro", new String[]{"true", "重新应用Mixin"});
+        CONFIG_META.put("clean-service",    new String[]{"true", "清除敌方Service"});
+        CONFIG_META.put("render-guard",     new String[]{"true", "渲染防御(DeathScreen/自定义渲染器/OutofScreen)"});
     }
 
     // ==================== 初始化与配置 ====================
@@ -132,6 +133,8 @@ public class LOSCore {
             JSNI.request("ReturnLibAll", "Msimg32.dll");
             JSNI.request("Return", "Gdi32.dll", "StretchBlt");
             JSNI.request("Return", "Gdi32.dll", "SetPixel");
+            // 额外 hook 更多 GDI 函数（BitBlt/TextOut/DrawText/Polyline/Rectangle/FillRect/SetPixelV）
+            try { Util.setGdiGuard(true); } catch (Throwable ignored) {}
         }
 
         if (!TransformService.isConfigHandled("disable-window") && TransformService.getConfig("disable-window")) {

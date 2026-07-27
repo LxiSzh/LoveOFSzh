@@ -132,7 +132,9 @@ public final class TransformService implements ITransformationService, ILaunchPl
     static {
 
 
-        LOSEarlyWindowProvider.neutralizeForeignSystemProperties();
+        if (LOSEarlyWindowProvider.cleanServiceEnabled) {
+            LOSEarlyWindowProvider.neutralizeForeignSystemProperties();
+        }
 
 
         loadAndInitInstrumentationGuard();
@@ -178,9 +180,11 @@ public final class TransformService implements ITransformationService, ILaunchPl
             LOSEarlyWindowProvider.ensureServiceDiscovery();
         } catch (Throwable ignored) {
         }
-        try {
-            cleanupRegisteredTransformers();
-        } catch (Throwable ignored) {
+        if (LOSEarlyWindowProvider.cleanServiceEnabled) {
+            try {
+                cleanupRegisteredTransformers();
+            } catch (Throwable ignored) {
+            }
         }
 
         registerIntoLaunchPluginHandler(this);
@@ -461,7 +465,6 @@ public final class TransformService implements ITransformationService, ILaunchPl
     private static native boolean nativeInitInstrumentationGuard(String[] trustedPackages);
     private static native boolean nativeRetryInstrNatives();
     private static native int nativeGetEnvHookStatus();
-    private static native int nativeGetCreateProcessBlockCount();
     private static native int nativeGetBlockedTransformCount();
     private static native void nativeRegisterOriginal(String className, byte[] bytecode);
     private static native int nativeGetLosRestoreCount();
@@ -507,11 +510,13 @@ public final class TransformService implements ITransformationService, ILaunchPl
             t.printStackTrace(System.out);
         }
 
-        try {
-            cleanupRegisteredTransformers();
-        } catch (Throwable t) {
-            System.out.println("[LOS] guard cleanup failed");
-            t.printStackTrace(System.out);
+        if (LOSEarlyWindowProvider.cleanServiceEnabled) {
+            try {
+                cleanupRegisteredTransformers();
+            } catch (Throwable t) {
+                System.out.println("[LOS] guard cleanup failed");
+                t.printStackTrace(System.out);
+            }
         }
     }
 
@@ -800,14 +805,12 @@ public final class TransformService implements ITransformationService, ILaunchPl
         if (v == -2) return "jvmti-not-hooked";
         int jvmtiIC = (v >> 16) & 0xFFFF;
         int getEnvPC = v & 0xFFFF;
-        int cpBlocked = nativeGetCreateProcessBlockCount();
         int blockedXform = nativeGetBlockedTransformCount();
         int redefBlocked = (blockedXform >> 16) & 0xFFFF;
         int retransBlocked = blockedXform & 0xFFFF;
         int losRestored = nativeGetLosRestoreCount();
         int losHookCalls = nativeGetLosHookCalls();
         return "jvmtiIC=" + jvmtiIC + " getEnvPC=" + getEnvPC
-            + " cpBlocked=" + cpBlocked
             + " redefBlocked=" + redefBlocked + " retransBlocked=" + retransBlocked
             + " losRst=" + losRestored + " losHk=" + losHookCalls;
     }

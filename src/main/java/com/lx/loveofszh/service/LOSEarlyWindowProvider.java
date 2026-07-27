@@ -82,8 +82,7 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
 
     static volatile boolean classLoadGuardInstalled;
 
-    static volatile boolean cleanServiceEnabled = !"false".equalsIgnoreCase(
-            System.getProperty("los.clean-service", "true"));
+    static volatile boolean cleanServiceEnabled = computeCleanServiceEnabled();
 
     static volatile boolean processExitGuardInstalled;
 
@@ -93,6 +92,62 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
 
     static {
         ensureLosInit();
+    }
+
+    /**
+     * 早期读取 clean-service 配置。
+     * 优先级：系统属性 -Dlos.clean-service > los.ini > 默认 true。
+     * 必须在 ensureLosInit() 之前完成，否则清理逻辑会用默认值 true，
+     * 导致用户在 los.ini 中设置的 clean-service=false 不生效。
+     */
+    private static boolean computeCleanServiceEnabled() {
+        // 1. 系统属性 -Dlos.clean-service (最高优先级)
+        String sysProp = System.getProperty("los.clean-service");
+        if (sysProp != null) {
+            String v = sysProp.trim();
+            return v.equalsIgnoreCase("true") || v.equalsIgnoreCase("mixin");
+        }
+
+        // 2. 读取 los.ini (游戏根目录) — ensureLosInit 远早于 LOSCore.loadSettings()，
+        //    必须在此处提前读取，否则用户在 los.ini 中设置的 clean-service=false 不生效
+        try {
+            java.io.File ini = findLosIniEarly();
+            if (ini != null && ini.exists()) {
+                java.util.Properties props = new java.util.Properties();
+                try (java.io.FileInputStream fis = new java.io.FileInputStream(ini)) {
+                    props.load(fis);
+                }
+                // 大小写不敏感查找 clean-service
+                for (String key : props.stringPropertyNames()) {
+                    if (key.toLowerCase(java.util.Locale.ROOT).equals("clean-service")) {
+                        String v = props.getProperty(key).trim();
+                        return v.equalsIgnoreCase("true") || v.equalsIgnoreCase("mixin");
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+
+        // 3. 默认 true
+        return true;
+    }
+
+    private static java.io.File findLosIniEarly() {
+        String[] candidates = {
+                System.getProperty("minecraft.gameDir"),
+                System.getProperty("gameDir"),
+                System.getProperty("user.dir"),
+                "."
+        };
+        for (String dir : candidates) {
+            if (dir == null || dir.isEmpty()) continue;
+            try {
+                java.io.File f = new java.io.File(dir, "los.ini");
+                if (f.exists()) return f;
+            } catch (Throwable ignored) {
+            }
+        }
+        return null;
     }
 
     @Override
@@ -128,36 +183,27 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
 
             acquireInstrumentation();
 
-            
-            neutralizeForeignSystemProperties();
-
+            // 所有"清除其他 Service"的操作统一受 cleanServiceEnabled 开关控制
             if (cleanServiceEnabled) {
+                neutralizeForeignSystemProperties();
                 collectHostileServiceClassNames();
-            }
 
-            int pruned = pruneHostileTransformers();
-            if (pruned > 0) {
-            }
+                int pruned = pruneHostileTransformers();
+                if (pruned > 0) {
+                }
 
-            if (cleanServiceEnabled) {
                 installServiceClassLoadGuard();
                 retransformAlreadyLoadedHostileClasses();
-            }
 
-            
-            if (cleanServiceEnabled) {
                 installProcessExitGuard();
+
+                pruneAuthoritativeServiceLookup();
+                pruneAuthoritativeLaunchPlugins();
+
+                nukeEnemyServices();
             }
 
             startWatchdog();
-
-            
-            pruneAuthoritativeServiceLookup();
-            pruneAuthoritativeLaunchPlugins();
-
-            if (cleanServiceEnabled) {
-                nukeEnemyServices();
-            }
 
             ensureServiceDiscovery();
 
@@ -576,21 +622,23 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
 
     public static boolean fullGuardCleanup(boolean aggressiveCleanup) {
         boolean any = false;
-        any |= pruneAuthoritativeServiceLookup();
-        any |= pruneAuthoritativeLaunchPlugins();
+        // 所有"清除其他 Service"的操作统一受 cleanServiceEnabled 开关控制
         if (cleanServiceEnabled) {
+            any |= pruneAuthoritativeServiceLookup();
+            any |= pruneAuthoritativeLaunchPlugins();
             any |= nukeEnemyServices();
             any |= retransformAlreadyLoadedHostileClasses() > 0;
-        }
-        neutralizeForeignSystemProperties();
+            neutralizeForeignSystemProperties();
 
-        if (cleanServiceEnabled && !classLoadGuardInstalled) {
-            installServiceClassLoadGuard();
-        }
-        if (cleanServiceEnabled && !processExitGuardInstalled) {
-            installProcessExitGuard();
+            if (!classLoadGuardInstalled) {
+                installServiceClassLoadGuard();
+            }
+            if (!processExitGuardInstalled) {
+                installProcessExitGuard();
+            }
         }
 
+        // restoreTamperedClasses 仅还原 LOS 自身被篡改的类，属于自防御，不受 clean-service 控制
         if (aggressiveCleanup) {
             int restored = restoreTamperedClasses();
             if (restored > 0) {

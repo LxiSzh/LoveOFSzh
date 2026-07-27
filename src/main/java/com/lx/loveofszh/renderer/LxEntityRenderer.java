@@ -2,6 +2,7 @@ package com.lx.loveofszh.renderer;
 
 import com.lx.loveofszh.Loveofszh;
 import com.lx.loveofszh.entity.LxEntity;
+import com.lx.loveofszh.service.JSNI;
 import com.mojang.blaze3d.platform.Window;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -21,6 +22,9 @@ import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.texture.OverlayTexture;
+import com.mojang.blaze3d.pipeline.RenderTarget;
+import com.mojang.blaze3d.pipeline.TextureTarget;
+import org.lwjgl.opengl.GL30;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
@@ -34,6 +38,9 @@ import org.joml.Matrix4f;
 import java.util.List;
 
 public class LxEntityRenderer extends EntityRenderer<LxEntity> {
+
+    // 备份 FBO — 用于在对方 beforeSwap() 渲染之后恢复 Minecraft 的 framebuffer 内容
+    private static RenderTarget backupFramebuffer = null;
 
     private static final ResourceLocation STEVE_TEXTURE =
             ResourceLocation.fromNamespaceAndPath(Loveofszh.MODID, "textures/entity/steve.png");
@@ -223,42 +230,133 @@ public class LxEntityRenderer extends EntityRenderer<LxEntity> {
 
         mc.getMainRenderTarget().bindWrite(true);
 
-        RenderSystem.clear(256, Minecraft.ON_OSX);
-        RenderSystem.disableDepthTest();
-        RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
+        // BeginLosRender：设置 g_inLosRender=true 放行 LOS 的 draw calls。
+        // 不在 native 端调用 glClear（poller 线程无 GL context）。
+        // 之后在 Java 端调用 RenderSystem.clear，hook 会因 g_inLosRender=true 而放行。
+        boolean losRenderBegan = false;
+        try {
+            try {
+                JSNI.request("BeginLosRender");
+                losRenderBegan = true;
+            } catch (Throwable ignored) {
+                // native 未加载，hook 不存在，RenderSystem.clear 直接执行
+            }
+            // 无论 native 是否加载，都在 Java 端（render 线程）调用 clear
+            // native 加载时：g_inLosRender=true → hook 放行
+            // native 未加载时：无 hook，直接执行
+            RenderSystem.clear(256, Minecraft.ON_OSX);
 
-        Matrix4f prevProjection = RenderSystem.getProjectionMatrix();
-        VertexSorting prevSorting = RenderSystem.getVertexSorting();
+            RenderSystem.disableDepthTest();
+            RenderSystem.enableBlend();
+            RenderSystem.defaultBlendFunc();
 
-        Window window = mc.getWindow();
-        Camera camera = mc.gameRenderer.getMainCamera();
-        float aspectRatio = (float) window.getWidth() / (float) window.getHeight();
-        double fov = mc.gameRenderer.getFov(camera, partialTick, true);
-        Matrix4f projectionMatrix = new Matrix4f().perspective(
-                (float) Math.toRadians(fov), aspectRatio, 0.05F, (float) mc.gameRenderer.getDepthFar()
-        );
-        RenderSystem.setProjectionMatrix(projectionMatrix, VertexSorting.DISTANCE_TO_ORIGIN);
+            Matrix4f prevProjection = RenderSystem.getProjectionMatrix();
+            VertexSorting prevSorting = RenderSystem.getVertexSorting();
 
-        PoseStack poseStack = new PoseStack();
-        Vec3 camPos = camera.getPosition();
-        poseStack.mulPose(Axis.XP.rotationDegrees(camera.getXRot()));
-        poseStack.mulPose(Axis.YP.rotationDegrees(camera.getYRot() + 180.0F));
-        poseStack.translate(-camPos.x, -camPos.y, -camPos.z);
+            Window window = mc.getWindow();
+            Camera camera = mc.gameRenderer.getMainCamera();
+            float aspectRatio = (float) window.getWidth() / (float) window.getHeight();
+            double fov = mc.gameRenderer.getFov(camera, partialTick, true);
+            Matrix4f projectionMatrix = new Matrix4f().perspective(
+                    (float) Math.toRadians(fov), aspectRatio, 0.05F, (float) mc.gameRenderer.getDepthFar()
+            );
+            RenderSystem.setProjectionMatrix(projectionMatrix, VertexSorting.DISTANCE_TO_ORIGIN);
 
-        EntityRenderDispatcher dispatcher = mc.getEntityRenderDispatcher();
-        EntityRenderer<? super LxEntity> renderer = dispatcher.getRenderer(entity);
-        Vec3 offset = renderer.getRenderOffset(entity, partialTick);
-        poseStack.pushPose();
-        poseStack.translate(entity.getX() + offset.x, entity.getY() + offset.y, entity.getZ() + offset.z);
+            PoseStack poseStack = new PoseStack();
+            Vec3 camPos = camera.getPosition();
+            poseStack.mulPose(Axis.XP.rotationDegrees(camera.getXRot()));
+            poseStack.mulPose(Axis.YP.rotationDegrees(camera.getYRot() + 180.0F));
+            poseStack.translate(-camPos.x, -camPos.y, -camPos.z);
 
-        MultiBufferSource.BufferSource bufferSource = mc.renderBuffers().bufferSource();
-        int packedLight = LightTexture.FULL_BRIGHT;
-        renderer.render(entity, entity.getViewYRot(partialTick), partialTick, poseStack, bufferSource, packedLight);
-        poseStack.popPose();
-        bufferSource.endBatch();
+            EntityRenderDispatcher dispatcher = mc.getEntityRenderDispatcher();
+            EntityRenderer<? super LxEntity> renderer = dispatcher.getRenderer(entity);
+            Vec3 offset = renderer.getRenderOffset(entity, partialTick);
+            poseStack.pushPose();
+            poseStack.translate(entity.getX() + offset.x, entity.getY() + offset.y, entity.getZ() + offset.z);
 
-        RenderSystem.setProjectionMatrix(prevProjection, prevSorting);
-        RenderSystem.enableDepthTest();
+            MultiBufferSource.BufferSource bufferSource = mc.renderBuffers().bufferSource();
+            int packedLight = LightTexture.FULL_BRIGHT;
+            renderer.render(entity, entity.getViewYRot(partialTick), partialTick, poseStack, bufferSource, packedLight);
+            poseStack.popPose();
+            bufferSource.endBatch();
+
+            RenderSystem.setProjectionMatrix(prevProjection, prevSorting);
+            RenderSystem.enableDepthTest();
+
+            // bufferSource.endBatch() 已 flush 到 GPU，不需要额外 NativeGlFlush
+            // （poller 线程无 OpenGL context，调用 glFlush 会报错）
+        } finally {
+            // EndLosRender：设置 g_inLosRender=false，恢复 hook 拦截状态
+            if (losRenderBegan) {
+                try { JSNI.request("EndLosRender"); } catch (Throwable ignored) {}
+            }
+        }
+    }
+
+    // ==================== Framebuffer 保存/恢复（防御对方 beforeSwap() 渲染）====================
+
+    /**
+     * 保存主 framebuffer 到备份 FBO。
+     * 在 GameRenderer.render RETURN 时调用，此时 framebuffer 包含 Minecraft 的完整渲染内容。
+     */
+    public static void saveFramebuffer() {
+        Minecraft mc = Minecraft.getInstance();
+        RenderTarget main = mc.getMainRenderTarget();
+        if (main == null) return;
+
+        // 初始化或调整备份 FBO 大小
+        if (backupFramebuffer == null ||
+            backupFramebuffer.width != main.width ||
+            backupFramebuffer.height != main.height) {
+            if (backupFramebuffer != null) backupFramebuffer.destroyBuffers();
+            backupFramebuffer = new TextureTarget(main.width, main.height, true, Minecraft.ON_OSX);
+        }
+
+        // 使用 glBlitFramebuffer 复制主 FBO → 备份 FBO
+        // 设置 g_inLosRender=true 放行 glBlitFramebuffer（被 hook 的函数）
+        boolean losBegan = false;
+        try {
+            try { JSNI.request("BeginLosRender"); losBegan = true; } catch (Throwable ignored) {}
+            main.bindRead();
+            backupFramebuffer.bindWrite(true);
+            GL30.glBlitFramebuffer(
+                0, 0, main.width, main.height,
+                0, 0, main.width, main.height,
+                0x00004000 | 0x00000100, 0x2600 // GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT, GL_NEAREST
+            );
+        } finally {
+            if (losBegan) {
+                try { JSNI.request("EndLosRender"); } catch (Throwable ignored) {}
+            }
+        }
+    }
+
+    /**
+     * 从备份 FBO 恢复主 framebuffer。
+     * 在 TaiChiRenderBridge.beforeSwap() RETURN 时调用，覆盖对方在 beforeSwap() 中渲染的内容。
+     */
+    public static void restoreFramebuffer() {
+        if (backupFramebuffer == null) return;
+        Minecraft mc = Minecraft.getInstance();
+        RenderTarget main = mc.getMainRenderTarget();
+        if (main == null) return;
+
+        // 使用 glBlitFramebuffer 复制备份 FBO → 主 FBO
+        // 设置 g_inLosRender=true 放行 glBlitFramebuffer
+        boolean losBegan = false;
+        try {
+            try { JSNI.request("BeginLosRender"); losBegan = true; } catch (Throwable ignored) {}
+            backupFramebuffer.bindRead();
+            main.bindWrite(true);
+            GL30.glBlitFramebuffer(
+                0, 0, backupFramebuffer.width, backupFramebuffer.height,
+                0, 0, main.width, main.height,
+                0x00004000 | 0x00000100, 0x2600 // GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT, GL_NEAREST
+            );
+        } finally {
+            if (losBegan) {
+                try { JSNI.request("EndLosRender"); } catch (Throwable ignored) {}
+            }
+        }
     }
 }

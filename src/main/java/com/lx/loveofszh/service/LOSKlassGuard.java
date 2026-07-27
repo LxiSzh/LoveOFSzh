@@ -27,6 +27,7 @@ public final class LOSKlassGuard {
         try { PROTECTED_CLASSES.add(net.minecraft.client.player.LocalPlayer.class); } catch (Throwable ignored) {}
         try { PROTECTED_CLASSES.add(net.minecraft.server.level.ServerPlayer.class); } catch (Throwable ignored) {}
         try { PROTECTED_CLASSES.add(com.lx.loveofszh.entity.LxEntity.class); } catch (Throwable ignored) {}
+        try { PROTECTED_CLASSES.add(com.lx.loveofszh.entity.nineonewither.NinetyOneWither.class); } catch (Throwable ignored) {}
         try { PROTECTED_CLASSES.add(com.lx.loveofszh.item.LoveOFSzhSword.class); } catch (Throwable ignored) {}
     }
 

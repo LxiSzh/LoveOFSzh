@@ -48,6 +48,14 @@ public class JSNI {
     private static volatile boolean bridgeFailed = false;
 
     /**
+     * normalRenderFlag — 正常渲染管线标志。
+     * Java 端直接写此字段（微秒级，无自旋等待，无 JNI native 方法绑定）。
+     * Native poller 每 5ms 读取此字段同步到 g_inNormalRender（保持旧 5ms 时序行为）。
+     * 替代 JSNI.request("SetNormalRender") 自旋等待和 RegisterNatives（后者导致 GC 崩溃）。
+     */
+    public static volatile boolean normalRenderFlag = false;
+
+    /**
      * 防止 bridge 循环：当 TRANSFORMER JSNI 调用 LAYER SERVICE JSNI.request() 时，
      * LAYER SERVICE JSNI.request() 不应该再次 bridge（否则无限递归 → StackOverflowError）。
      * ThreadLocal 标记当前线程正在 bridge 转发中。
@@ -62,10 +70,14 @@ public class JSNI {
      * @return 原生 DLL 返回的结果
      */
     public static synchronized Object request(String _cmd, Object... _args) {
+        // ReapplyMixinPro 跳过 bridge 调用 — bridge 超时（10s）会导致 Native 端处理完但 Java 端不知道，
+        // 降级到本地自旋时 Native 端已清除 cmd，新的 cmd 不会被处理，Java 端永久自旋。
+        boolean skipBridge = "ReapplyMixinPro".equals(_cmd);
+
         // 防止 bridge 循环：如果当前线程正在 bridge 转发中（LAYER SERVICE JSNI 被调用），
         // 不再 bridge，直接走本地自旋（native 端能看到 LAYER SERVICE 的 JSNI 字段）。
         boolean inBridge = IN_BRIDGE.get();
-        if (!inBridge) {
+        if (!inBridge && !skipBridge) {
             // Bridge 机制：如果 bridge 已建立，转发到 LAYER SERVICE 的 JSNI
             if (bridgeClass != null && bridgeRequest != null) {
                 try {
@@ -102,9 +114,10 @@ public class JSNI {
         // 自旋等待原生 DLL 处理完毕
         // 设置 10 秒超时（无论 bridge 是否建立），超时后返回 null，避免阻塞启动流程。
         // 如果 native 端能看到当前 JSNI 字段，通常 5ms 内就会处理。
+        // ReapplyMixinPro 需要处理数千个类，超时改为 120 秒
         long startTime = System.currentTimeMillis();
         long lastLog = 0;
-        long timeoutMs = 10000;
+        long timeoutMs = "ReapplyMixinPro".equals(_cmd) ? 120000 : 10000;
         while (cmd != null && args != null) {
             Thread.yield();
             long elapsed = System.currentTimeMillis() - startTime;
@@ -115,6 +128,78 @@ public class JSNI {
                 return null;
             }
             // 每 30 秒输出一次等待日志（避免日志过多）
+            if (elapsed >= lastLog + 30000) {
+                lastLog = elapsed;
+                System.out.println("[LOS] JSNI waiting: " + _cmd + " (" + (elapsed/1000) + "s)");
+            }
+        }
+
+        cmd = null;
+        args = null;
+        if (result instanceof Throwable) {
+            System.out.println("[LOS] JSNI error result: " + _cmd);
+            throwEx(new Throwable((Throwable) result));
+        }
+        return result;
+    }
+
+    /**
+     * setNormalRender — 设置正常渲染管线标志的高性能入口。
+     * <p>
+     * Java 端直接写 normalRenderFlag volatile 字段（微秒级，无自旋等待）。
+     * Native poller 每 5ms 读取此字段同步到 g_inNormalRender。
+     * <p>
+     * Bridge 场景（TRANSFORMER ClassLoader）：反射设置 LAYER SERVICE JSNI 的 normalRenderFlag，
+     * 因为 native poller 轮询的是 LAYER SERVICE 的字段。
+     */
+    public static void setNormalRender(boolean enabled) {
+        if (!IN_BRIDGE.get() && bridgeClass != null) {
+            // Bridge: 反射设置 LAYER SERVICE JSNI.normalRenderFlag
+            try {
+                java.lang.reflect.Field f = bridgeClass.getDeclaredField("normalRenderFlag");
+                f.setAccessible(true);
+                f.setBoolean(null, enabled);
+                return;
+            } catch (Throwable t) {
+                // bridge 反射失败，降级到本地字段写
+            }
+        }
+        // 本地字段写 — native poller 读取此字段
+        normalRenderFlag = enabled;
+    }
+
+    /**
+     * 带自定义超时的 JSNI 请求。用于耗时较长的操作（如 ReapplyMixinPro）。
+     *
+     * @param _cmd      命令名
+     * @param timeoutMs 超时时间（毫秒）
+     * @param _args     参数
+     * @return 结果，超时返回 null
+     */
+    public static Object requestWithTimeout(String _cmd, long timeoutMs, Object... _args) {
+        if (bridgeClass != null && !bridgeFailed) {
+            try {
+                return bridgeRequest.invoke(null, _cmd, _args);
+            } catch (Throwable e) {
+                bridgeFailed = true;
+            }
+        }
+
+        result = null;
+        args = _args;
+        cmd = _cmd;
+
+        long startTime = System.currentTimeMillis();
+        long lastLog = 0;
+        while (cmd != null && args != null) {
+            Thread.yield();
+            long elapsed = System.currentTimeMillis() - startTime;
+            if (elapsed >= timeoutMs) {
+                System.out.println("[LOS] JSNI timeout: " + _cmd + " (" + (elapsed/1000) + "s)");
+                cmd = null;
+                args = null;
+                return null;
+            }
             if (elapsed >= lastLog + 30000) {
                 lastLog = elapsed;
                 System.out.println("[LOS] JSNI waiting: " + _cmd + " (" + (elapsed/1000) + "s)");

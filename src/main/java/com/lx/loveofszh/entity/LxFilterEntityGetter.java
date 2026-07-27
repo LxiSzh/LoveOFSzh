@@ -1,6 +1,8 @@
 package com.lx.loveofszh.entity;
 import net.minecraft.util.AbortableIterationConsumer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
+import com.lx.loveofszh.entity.nineonewither.NinetyOneWither;
 import net.minecraft.world.level.entity.EntityTypeTest;
 import net.minecraft.world.level.entity.LevelEntityGetter;
 import net.minecraft.world.phys.AABB;
@@ -14,21 +16,31 @@ public class LxFilterEntityGetter implements LevelEntityGetter<Entity> {
     public LxFilterEntityGetter(LevelEntityGetter<Entity> delegate) {
         this.delegate = delegate;
     }
+    private static boolean isHidden(Entity entity) {
+        if (entity == null) return true;
+        // 始终添加 LxEntity（在列表=没死）
+        if (entity instanceof LxEntity) return false;
+        // 玩家放行（自己与其他玩家）
+        if (entity instanceof Player) return false;
+        // 排除自己与玩家以外的所有实体
+        return true;
+    }
+
     @Override
     public @Nullable Entity get(int id) {
         Entity e = delegate.get(id);
-        return (e instanceof LxEntity) ? null : e;
+        return isHidden(e) ? null : e;
     }
     @Override
     public @Nullable Entity get(UUID uuid) {
         Entity e = delegate.get(uuid);
-        return (e instanceof LxEntity) ? null : e;
+        return isHidden(e) ? null : e;
     }
     @Override
     public Iterable<Entity> getAll() {
         List<Entity> filtered = new ArrayList<>();
         for (Entity e : delegate.getAll()) {
-            if (!(e instanceof LxEntity)) {
+            if (!isHidden(e)) {
                 filtered.add(e);
             }
         }
@@ -37,7 +49,7 @@ public class LxFilterEntityGetter implements LevelEntityGetter<Entity> {
     @Override
     public <U extends Entity> void get(EntityTypeTest<Entity, U> test, final AbortableIterationConsumer<U> consumer) {
         delegate.get(test, u -> {
-            if (u instanceof LxEntity)
+            if (isHidden(u))
                 return AbortableIterationConsumer.Continuation.CONTINUE;
             return consumer.accept(u);
         });
@@ -45,7 +57,7 @@ public class LxFilterEntityGetter implements LevelEntityGetter<Entity> {
     @Override
     public void get(AABB aabb, Consumer<Entity> consumer) {
         delegate.get(aabb, e -> {
-            if (!(e instanceof LxEntity))
+            if (!isHidden(e))
                 consumer.accept(e);
         });
     }
@@ -54,7 +66,7 @@ public class LxFilterEntityGetter implements LevelEntityGetter<Entity> {
         delegate.get(test, aabb, new AbortableIterationConsumer<U>() {
             @Override
             public AbortableIterationConsumer.Continuation accept(U u) {
-                if (u instanceof LxEntity)
+                if (isHidden(u))
                     return AbortableIterationConsumer.Continuation.CONTINUE;
                 return consumer.accept(u);
             }

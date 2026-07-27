@@ -3,6 +3,8 @@ package com.lx.loveofszh;
 import com.lx.loveofszh.client.render.cosmic.LOSModels;
 import com.lx.loveofszh.client.render.cosmic.LOSShaders;
 import com.lx.loveofszh.entity.LxEntity;
+import com.lx.loveofszh.entity.nineonewither.client.NineOneWitherRenderer;
+import com.lx.loveofszh.entity.nineonewither.network.PacketHandler;
 import com.lx.loveofszh.init.CommandInit;
 import com.lx.loveofszh.init.LOSEntities;
 import com.lx.loveofszh.init.LOSItems;
@@ -15,6 +17,7 @@ import com.lx.loveofszh.service.LOSEarlyWindowProvider;
 import com.lx.loveofszh.service.TransformService;
 import com.lx.loveofszh.util.LOSNative;
 import com.lx.loveofszh.util.Util;
+import net.minecraft.client.renderer.entity.WitherSkullRenderer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.world.entity.EntityType;
@@ -61,6 +64,8 @@ public class Loveofszh {
         MinecraftForge.EVENT_BUS.register(LoveOFSzhSword.class);
         MinecraftForge.EVENT_BUS.register(CommandInit.class);
         modEventBus.register(new ModEvents());
+        // 91凋灵壳子网络包注册（同步 BigDecimal 真实血量到客户端）
+        PacketHandler.register();
         Thread monitor = new Thread(() -> {
             if (net.minecraftforge.api.distmarker.Dist.DEDICATED_SERVER == net.minecraftforge.fml.loading.FMLEnvironment.dist) {
                 return;
@@ -103,6 +108,9 @@ public class Loveofszh {
                     .get(), com.lx.loveofszh.renderer.LxEntityRenderer::new);
             event.registerEntityRenderer((EntityType)LOSEntities.RAINBOW_LIGHTNING
                     .get(), com.lx.loveofszh.client.render.entity.RainbowLightningBoltRenderer::new);
+            // 91凋灵壳子渲染器注册
+            event.registerEntityRenderer(LOSEntities.NINETY_ONE_WITHER.get(), NineOneWitherRenderer::new);
+            event.registerEntityRenderer(LOSEntities.NINE_ONE_WITHER_SKULL.get(), WitherSkullRenderer::new);
         }
 
         @SubscribeEvent

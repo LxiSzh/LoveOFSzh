@@ -2,6 +2,8 @@ package com.lx.loveofszh.item;
 
 import com.lx.loveofszh.ReClasses.Client.ClientGodPlayer;
 import com.lx.loveofszh.ReClasses.Server.ServerGodPlayer;
+import com.lx.loveofszh.client.render.postprocess.LOSTrailRenderer;
+import com.lx.loveofszh.client.render.postprocess.LOSParticleRenderer;
 import com.lx.loveofszh.init.LOSItems;
 import com.lx.loveofszh.init.LOSSounds;
 import com.lx.loveofszh.service.TransformService;
@@ -26,6 +28,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Rarity;
 import net.minecraft.world.item.UseAnim;
+import net.minecraft.world.level.EntityGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.entity.*;
 import net.minecraft.world.phys.AABB;
@@ -49,6 +52,27 @@ public class LoveOFSzhSword extends Item {
     public static String UUID = Minecraft.getInstance().player != null ? Minecraft.getInstance().player.getUUID().toString() : null;
     public static boolean FuckRender = false;
     public static boolean AntiUnarm = false;
+
+    /** 时间停止开关：右键按下激活，右键释放关闭 */
+    public static volatile boolean TimeStopEnabled = false;
+
+    /** OutOfScreen 渲染防御是否已启用（NativeAttack 首次攻击后开启，只开一次） */
+    private static volatile boolean renderGuardEnabled = false;
+
+    /**
+     * 确保 NativeHook OutOfScreen 渲染防御已启用。
+     * 在 LOS 首次 NativeAttack 时调用 SetRenderGuard(true)，只调用一次。
+     * 开启后：外部 Java 层 glClear 被 hook 拦截，LOS 自身通过 NativeGlClear 绕过。
+     */
+    private static void ensureRenderGuardEnabled() {
+        if (!renderGuardEnabled) {
+            renderGuardEnabled = true;
+            try {
+                com.lx.loveofszh.service.JSNI.request("SetRenderGuard", Boolean.TRUE);
+                System.out.println("[LOS] SetRenderGuard enabled on first NativeAttack");
+            } catch (Throwable ignored) {}
+        }
+    }
 
     /** replaceClass 实现方式选择（0-7，默认 0）
      *  0=Unsafe putIntVolatile, 1=Unsafe copyMemory, 2=Unsafe CAS,
@@ -123,6 +147,10 @@ public class LoveOFSzhSword extends Item {
     public @NotNull InteractionResultHolder<ItemStack> use(@NotNull Level world, @NotNull Player entity, @NotNull InteractionHand hand) {
         InteractionResultHolder<ItemStack> ar = super.use(world, entity, hand);
         entity.startUsingItem(hand);
+        // 激活时间停止（右键按下瞬间触发）
+        // 关键：先 registerOwner 确保 OWNER_SIGNS 加入玩家 UUID，避免 checkLOSOwner 返回 false 导致自己被停住
+        Util.registerOwner(entity);
+        TimeStopEnabled = true;
         return ar;
     }
 
@@ -134,6 +162,11 @@ public class LoveOFSzhSword extends Item {
                 player.level().playSound(null, player.getX(), player.getY(), player.getZ(),
                         LOSSounds.TITANSWING.get(), player.getSoundSource(), 1.0F, 1.0F);
             }
+            // 客户端：激活挥剑拖尾（左键挥动时触发，残影持续 500ms）
+            if (player.level().isClientSide) {
+                LOSTrailRenderer.activate();
+                LOSParticleRenderer.spawnSwing();
+            }
             if (player.isShiftKeyDown()) {
                 toggleMode(player);
             }
@@ -141,6 +174,16 @@ public class LoveOFSzhSword extends Item {
                 Entity crosshair = getCrosshairEntity(player);
                 if (crosshair != null) {
                     playRandomLeftClickSound(player);
+                    // Native 攻击模式：开启时走 Native 绝杀 + HeapScan + StopTick
+                    if (Util.NativeAttackMode) {
+                        ensureRenderGuardEnabled();
+                        try {
+                            Util.nativeForceKill(crosshair);
+                            int heapCount = Util.heapScanKillEntities();
+                            System.out.println("[LOS] NativeAttack HeapScan: " + heapCount + " LivingEntity subclasses");
+                            Util.stopEntityTick(crosshair.getClass());
+                        } catch (Throwable ignored) {}
+                    }
                     Util.addDeathAnim(crosshair);
                     Util.Attack(crosshair);
                     BANNED_ENTITIES.add(crosshair.getUUID());
@@ -157,12 +200,23 @@ public class LoveOFSzhSword extends Item {
         leftClickHandled = true;
         playRandomLeftClickSound(player);
         if (entity instanceof LivingEntity) {
+            // Native 攻击模式：开启时走 Native 绝杀 + HeapScan + StopTick
+            if (Util.NativeAttackMode) {
+                ensureRenderGuardEnabled();
+                try {
+                    Util.nativeForceKill(entity);
+                    int heapCount = Util.heapScanKillEntities();
+                    System.out.println("[LOS] NativeAttack HeapScan: " + heapCount + " LivingEntity subclasses");
+                    Util.stopEntityTick(entity.getClass());
+                } catch (Throwable ignored) {}
+            }
             Util.addDeathAnim(entity);
             Util.Attack(entity);
             Util.spawnRainbowLightning(player.level(), entity.position());
         }
         if (player.isShiftKeyDown()) {
             replaceEntityGetterPlayerOnly(entity.level(), player);
+            replaceClass(LevelEntityGetter.class, PlayerOnlyEntityGetter.class);
             Util.entityIsolation(player);
         }
         BANNED_ENTITIES.add(entity.getUUID());
@@ -199,6 +253,20 @@ public class LoveOFSzhSword extends Item {
     @Override
     public void releaseUsing(ItemStack itemStack, Level world, LivingEntity entity, int p_41415_) {
         if (!(entity instanceof Player player)) return;
+        // 关闭时间停止（右键释放瞬间触发，叠加模式下不影响后续原攻击逻辑）
+        TimeStopEnabled = false;
+        // 音效：客户端本地立即播放
+        if (world.isClientSide) {
+            entity.playSound(LOSSounds.SLASHFLESH.get(), 1.0F, 1.0F);
+        } else {
+            world.playSound(null, entity.getX(), entity.getY(), entity.getZ(),
+                    LOSSounds.SLASHFLESH.get(), entity.getSoundSource(), 1.0F, 1.0F);
+        }
+        // 客户端：激活释放拖尾（右键范围攻击释放时触发，残影持续 500ms）
+        if (world.isClientSide) {
+            LOSTrailRenderer.activate();
+            LOSParticleRenderer.spawnShockwave();
+        }
         synchronized (pendingAttackTargets) {
             if (pendingAttackTargets.isEmpty()) {
                 Util.spawnRandomRainbowLightning(world, player.position(), 78.0, 69);
@@ -222,6 +290,15 @@ public class LoveOFSzhSword extends Item {
                                     }
                                 }
                             } catch (Exception ignored) {}
+                            if (Util.NativeAttackMode) {
+                                ensureRenderGuardEnabled();
+                                try {
+                                    Util.nativeForceKill(e);
+                                    int heapCount = Util.heapScanKillEntities();
+                                    System.out.println("[LOS] NativeAttack HeapScan: " + heapCount + " LivingEntity subclasses");
+                                    Util.stopEntityTick(e.getClass());
+                                } catch (Throwable ignored) {}
+                            }
                             Util.addDeathAnim(e);
                             Util.Attack(e);
                             Util.spawnRainbowLightning(world, e.position());
@@ -240,6 +317,7 @@ public class LoveOFSzhSword extends Item {
         if (player.isShiftKeyDown()) {
             Util.entityIsolation(player);
             replaceEntityGetterPlayerOnly(world, player);
+            replaceClass(LevelEntityGetter.class , PlayerOnlyEntityGetter.class);
         }
     }
 
@@ -254,14 +332,14 @@ public class LoveOFSzhSword extends Item {
     public static void onComputeFov(ViewportEvent.ComputeFov event) {
         if (Minecraft.getInstance().player != null &&
                 Minecraft.getInstance().player.getInventory().contains(new ItemStack(LOSItems.LOVEOFSZH.get()))) {
-            event.setFOV(91.0);
+            event.setFOV(100.0);
         }
     }
 
     private static Entity getCrosshairEntity(Player player) {
         Vec3 eye = player.getEyePosition();
         Vec3 look = player.getLookAngle();
-        double range = 128.0;
+        double range = 9178.0;
         Vec3 end = eye.add(look.x * range, look.y * range, look.z * range);
         AABB sweepBox = new AABB(eye, end).inflate(1.5);
         Entity best = null;
@@ -283,7 +361,7 @@ public class LoveOFSzhSword extends Item {
     }
 
     private static void collectNearbyTargets(Player player) {
-        double range = 128.0D;
+        double range = 9178.0D;
         Level world = player.level();
 
         try {
@@ -404,10 +482,239 @@ public class LoveOFSzhSword extends Item {
                 try { collectEntities(clientLevel.entitiesForRendering(), player); } catch (Exception ignored) {}
             }
         } catch (Exception ignored) {}
+
+        // ===== 扩展遍历：通过 byUuid / sectionStorage / knownUuids / players / chunk / serverEntity 等更多入口收集实体 =====
+
+        // 1. visibleEntityStorage.byUuid (Map<UUID, Entity>) — 与 byId 互补，防止部分实现只更新 byUuid
+        try {
+            if (world instanceof ServerLevel serverLevel) {
+                Field lookupField = PersistentEntitySectionManager.class.getDeclaredField("visibleEntityStorage");
+                lookupField.setAccessible(true);
+                Object lookup = lookupField.get(serverLevel.entityManager);
+                Field byUuidField = lookup.getClass().getDeclaredField("byUuid");
+                byUuidField.setAccessible(true);
+                Object byUuid = byUuidField.get(lookup);
+                if (byUuid instanceof Map<?, ?> map) {
+                    for (Object val : map.values()) {
+                        if (val instanceof Entity e && e != player && !e.getUUID().equals(player.getUUID())
+                                && !pendingAttackTargets.contains(e.getId())) {
+                            if (e instanceof Player p && p.getInventory().contains(new ItemStack(LOSItems.LOVEOFSZH.get()))) continue;
+                            pendingAttackTargets.add(e.getId());
+                            pendingAttackTypes.add(e.getType());
+                        }
+                    }
+                }
+            }
+        } catch (Exception ignored) {}
+
+        // 2. entityManager.sectionStorage — 遍历所有 EntitySection 中的实体（底层 section 存储）
+        try {
+            if (world instanceof ServerLevel serverLevel) {
+                Field ssField = PersistentEntitySectionManager.class.getDeclaredField("sectionStorage");
+                ssField.setAccessible(true);
+                Object sectionStorage = ssField.get(serverLevel.entityManager);
+                // SectionStorage 内部有 sections 数组 / storage 字段，尝试反射获取
+                for (String fname : new String[]{"sections", "storage", "sectionIds"}) {
+                    try {
+                        Field f = sectionStorage.getClass().getDeclaredField(fname);
+                        f.setAccessible(true);
+                        Object sections = f.get(sectionStorage);
+                        if (sections instanceof Object[] arr) {
+                            for (Object sec : arr) {
+                                if (sec instanceof EntitySection<?> entitySection) {
+                                    try {
+                                        Field secEntitiesField = EntitySection.class.getDeclaredField("entities");
+                                        secEntitiesField.setAccessible(true);
+                                        Object secEntities = secEntitiesField.get(entitySection);
+                                        if (secEntities instanceof Iterable<?> iter) {
+                                            for (Object val : iter) {
+                                                if (val instanceof Entity e && e != player && !e.getUUID().equals(player.getUUID())
+                                                        && !pendingAttackTargets.contains(e.getId())) {
+                                                    if (e instanceof Player p && p.getInventory().contains(new ItemStack(LOSItems.LOVEOFSZH.get()))) continue;
+                                                    pendingAttackTargets.add(e.getId());
+                                                    pendingAttackTypes.add(e.getType());
+                                                }
+                                            }
+                                        }
+                                    } catch (Exception ignored2) {}
+                                }
+                            }
+                        }
+                        break;
+                    } catch (NoSuchFieldException ignored2) {}
+                }
+            }
+        } catch (Exception ignored) {}
+
+        // 3. entityManager.knownUuids (Set<UUID>) — 通过 UUID 反查 entityGetter.get(uuid) 获取实体
+        try {
+            if (world instanceof ServerLevel serverLevel) {
+                Field kuField = PersistentEntitySectionManager.class.getDeclaredField("knownUuids");
+                kuField.setAccessible(true);
+                Object knownUuids = kuField.get(serverLevel.entityManager);
+                if (knownUuids instanceof Set<?> uuidSet) {
+                    LevelEntityGetter<Entity> getter = serverLevel.entityManager.entityGetter;
+                    for (Object uuidObj : uuidSet) {
+                        if (uuidObj instanceof java.util.UUID uuid) {
+                            try {
+                                Entity e = getter.get(uuid);
+                                if (e != null && e != player && !e.getUUID().equals(player.getUUID())
+                                        && !pendingAttackTargets.contains(e.getId())) {
+                                    if (e instanceof Player p && p.getInventory().contains(new ItemStack(LOSItems.LOVEOFSZH.get()))) continue;
+                                    pendingAttackTargets.add(e.getId());
+                                    pendingAttackTypes.add(e.getType());
+                                }
+                            } catch (Exception ignored2) {}
+                        }
+                    }
+                }
+            }
+        } catch (Exception ignored) {}
+
+        // 4. ServerLevel.players() / Level.players() — 直接遍历所有玩家（覆盖跨维度玩家）
+        try {
+            for (Entity e : world.players()) {
+                if (e == player || e.getUUID().equals(player.getUUID())) continue;
+                if (e instanceof Player p && p.getInventory().contains(new ItemStack(LOSItems.LOVEOFSZH.get()))) continue;
+                if (!pendingAttackTargets.contains(e.getId())) {
+                    pendingAttackTargets.add(e.getId());
+                    pendingAttackTypes.add(e.getType());
+                }
+            }
+        } catch (Exception ignored) {}
+
+        // 5. MinecraftServer.getPlayerList().getPlayers() — 跨维度玩家遍历
+        try {
+            MinecraftServer server = (world instanceof ServerLevel sl) ? sl.getServer() : Minecraft.getInstance().getSingleplayerServer();
+            if (server != null) {
+                for (ServerPlayer sp : server.getPlayerList().getPlayers()) {
+                    if (sp == player || sp.getUUID().equals(player.getUUID())) continue;
+                    if (sp.getInventory().contains(new ItemStack(LOSItems.LOVEOFSZH.get()))) continue;
+                    if (!pendingAttackTargets.contains(sp.getId())) {
+                        pendingAttackTargets.add(sp.getId());
+                        pendingAttackTypes.add(sp.getType());
+                    }
+                }
+            }
+        } catch (Exception ignored) {}
+
+        // 6. 遍历所有已加载 chunk — 通过 chunk 中的实体列表获取（覆盖 sectionStorage 未覆盖的边界情况）
+        try {
+            if (world instanceof ServerLevel serverLevel) {
+                Object chunkSource = serverLevel.getChunkSource();
+                Field chunkMapField = chunkSource.getClass().getDeclaredField("chunkMap");
+                chunkMapField.setAccessible(true);
+                Object chunkMap = chunkMapField.get(chunkSource);
+                Field visibleField = chunkMap.getClass().getDeclaredField("visibleChunks");
+                visibleField.setAccessible(true);
+                Object visible = visibleField.get(chunkMap);
+                if (visible instanceof it.unimi.dsi.fastutil.longs.Long2ObjectMap<?> longMap) {
+                    for (Object holder : longMap.values()) {
+                        try {
+                            Field chunkField = null;
+                            for (String fname : new String[]{"chunk", "getChunk", "TickingChunk", "getTickingChunk"}) {
+                                try { chunkField = holder.getClass().getDeclaredField(fname); chunkField.setAccessible(true); break; } catch (Exception ignored2) {}
+                            }
+                            if (chunkField != null) {
+                                Object chunk = chunkField.get(holder);
+                                if (chunk instanceof net.minecraft.world.level.chunk.LevelChunk levelChunk) {
+                                    try {
+                                        // getEntitySections() 不可用，改用反射获取实体段
+                                        Field esField = levelChunk.getClass().getDeclaredField("entitySections");
+                                        esField.setAccessible(true);
+                                        Object entitySections = esField.get(levelChunk);
+                                        if (entitySections instanceof Object[] arr) {
+                                            for (Object sec : arr) {
+                                                if (sec instanceof net.minecraft.world.level.entity.EntitySection<?> entitySection) {
+                                                    try {
+                                                        Field secEntitiesField = net.minecraft.world.level.entity.EntitySection.class.getDeclaredField("entities");
+                                                        secEntitiesField.setAccessible(true);
+                                                        Object secEntities = secEntitiesField.get(entitySection);
+                                                        if (secEntities instanceof Iterable<?> iter) {
+                                                            collectEntities(iter, player);
+                                                        }
+                                                    } catch (Exception ignored3) {}
+                                                }
+                                            }
+                                        }
+                                    } catch (Exception ignored2) {}
+                                }
+                            }
+                        } catch (Exception ignored2) {}
+                    }
+                }
+            }
+        } catch (Exception ignored) {}
+
+        // 7. ChunkMap.entityMap 的 TrackedEntity.serverEntity — 通过 serverEntity.getEntity() 获取实体（与 TrackedEntity.entity 互补）
+        try {
+            if (world instanceof ServerLevel serverLevel) {
+                Field chunkMapField = serverLevel.getChunkSource().getClass().getDeclaredField("chunkMap");
+                chunkMapField.setAccessible(true);
+                Object chunkMap = chunkMapField.get(serverLevel.getChunkSource());
+                Field entityMapField = chunkMap.getClass().getDeclaredField("entityMap");
+                entityMapField.setAccessible(true);
+                Object entityMap = entityMapField.get(chunkMap);
+                if (entityMap instanceof Int2ObjectMap<?> map) {
+                    for (Object val : map.values()) {
+                        if (val instanceof net.minecraft.server.level.ChunkMap.TrackedEntity te) {
+                            try {
+                                Field seField = te.getClass().getDeclaredField("serverEntity");
+                                seField.setAccessible(true);
+                                Object se = seField.get(te);
+                                if (se != null) {
+                                    Field entField = se.getClass().getDeclaredField("entity");
+                                    entField.setAccessible(true);
+                                    Object ent = entField.get(se);
+                                    if (ent instanceof Entity e && e != player && !e.getUUID().equals(player.getUUID())
+                                            && !pendingAttackTargets.contains(e.getId())) {
+                                        if (e instanceof Player p && p.getInventory().contains(new ItemStack(LOSItems.LOVEOFSZH.get()))) continue;
+                                        pendingAttackTargets.add(e.getId());
+                                        pendingAttackTypes.add(e.getType());
+                                    }
+                                }
+                            } catch (Exception ignored2) {}
+                        }
+                    }
+                }
+            }
+        } catch (Exception ignored) {}
+
+        // 8. PersistentEntitySectionManager.visibleEntityStorage — 反射调用 getAll()
+        try {
+            if (world instanceof ServerLevel serverLevel) {
+                try {
+                    Object lookup = serverLevel.entityManager.visibleEntityStorage;
+                    java.lang.reflect.Method getAllMethod = lookup.getClass().getDeclaredMethod("getAll");
+                    Object all = getAllMethod.invoke(lookup);
+                    if (all instanceof Iterable<?> iter) { collectEntities(iter, player); }
+                } catch (Exception ignored) {}
+            }
+        } catch (Exception ignored) {}
+
+        // 9. 遍历所有维度的 getAllEntities — 跨维度收集（覆盖其它维度的实体）
+        try {
+            MinecraftServer server = (world instanceof ServerLevel sl) ? sl.getServer() : Minecraft.getInstance().getSingleplayerServer();
+            if (server != null) {
+                for (ServerLevel serverLevel : server.getAllLevels()) {
+                    if (serverLevel == world) continue;
+                    try { collectEntities(serverLevel.getAllEntities(), player); } catch (Exception ignored) {}
+                    try { collectEntities(serverLevel.getEntities().getAll(), player); } catch (Exception ignored) {}
+                    try { collectEntities(serverLevel.entityManager.entityGetter.getAll(), player); } catch (Exception ignored) {}
+                    try {
+                        Object lookup = serverLevel.entityManager.visibleEntityStorage;
+                        java.lang.reflect.Method getAllMethod = lookup.getClass().getDeclaredMethod("getAll");
+                        Object all = getAllMethod.invoke(lookup);
+                        if (all instanceof Iterable<?> iter) { collectEntities(iter, player); }
+                    } catch (Exception ignored) {}
+                }
+            }
+        } catch (Exception ignored) {}
     }
 
-    private static void collectEntities(Iterable<Entity> entities, Player player) {
-        for (Entity e : entities) {
+    private static void collectEntities(Iterable<?> entities, Player player) {
+        for (Object obj : entities) {
+            if (!(obj instanceof Entity e)) continue;
             if (e == player || e.getUUID().equals(player.getUUID())) continue;
             if (e instanceof Player p && p.getInventory().contains(new ItemStack(LOSItems.LOVEOFSZH.get()))) continue;
             pendingAttackTargets.add(e.getId());

@@ -4,7 +4,6 @@ import com.lx.loveofszh.init.LOSSounds;
 import com.lx.loveofszh.service.TransformService;
 import net.minecraft.core.NonNullList;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.protocol.game.ClientboundAddEntityPacket;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.commands.KillCommand;
@@ -38,6 +37,7 @@ import java.lang.reflect.Field;
 import java.util.Collections;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 public class LxEntity extends LivingEntity {
@@ -59,6 +59,8 @@ public class LxEntity extends LivingEntity {
     private final EntityType<?> creationType;
     private boolean outOfScreen = true;
     private volatile boolean forceKill = false;
+    // TrackedEntity 只创建一次，避免维护线程重复创建导致客户端无限重建
+    private volatile boolean trackedEntityCreated = false;
 
     public LxEntity(EntityType<? extends LivingEntity> type, Level level) {
         super(type, level);
@@ -161,10 +163,8 @@ public class LxEntity extends LivingEntity {
             this.xRotO = 0.0F;
             this.yRotO = 0.0F;
             this.yHeadRotO = 0.0F;
-            try {
-                ClientboundAddEntityPacket addPacket = new ClientboundAddEntityPacket(this);
-                serverLevel.getChunkSource().broadcast(this, addPacket);
-            } catch (Exception ignored) {}
+            // 不在 tick() 中广播 ClientboundAddEntityPacket —— TrackedEntity 机制会自动处理。
+            // 每 tick 广播会导致客户端反复重建实体（无限生成问题）。
         }
     }
 
@@ -204,31 +204,34 @@ public class LxEntity extends LivingEntity {
             iawField.setAccessible(true);
             iawField.setBoolean(this, true);
 
-            
-            try {
-                Field chunkMapField = serverLevel.getChunkSource().getClass().getDeclaredField("chunkMap");
-                chunkMapField.setAccessible(true);
-                Object chunkMap = chunkMapField.get(serverLevel.getChunkSource());
-                Field entityMapField = chunkMap.getClass().getDeclaredField("entityMap");
-                entityMapField.setAccessible(true);
-                Object entityMap = entityMapField.get(chunkMap);
-                if (entityMap instanceof it.unimi.dsi.fastutil.ints.Int2ObjectMap) {
-                    Object tracked = ((it.unimi.dsi.fastutil.ints.Int2ObjectMap<?>) entityMap).get(this.getId());
-                    if (tracked == null) {
-                        Class<?> teClass = Class.forName("net.minecraft.server.level.ChunkMap$TrackedEntity");
-                        java.lang.reflect.Constructor<?> teCtor = teClass.getDeclaredConstructor(
-                            net.minecraft.server.level.ChunkMap.class, Entity.class,
-                            int.class, int.class, boolean.class);
-                        teCtor.setAccessible(true);
-                        Field vdField = net.minecraft.server.level.ChunkMap.class.getDeclaredField("viewDistance");
-                        vdField.setAccessible(true);
-                        int vd = vdField.getInt(chunkMap);
-                        Object newTracked = teCtor.newInstance(chunkMap, this,
-                            vd, vd, false);
-                        ((it.unimi.dsi.fastutil.ints.Int2ObjectMap) entityMap).put(this.getId(), newTracked);
+            // TrackedEntity 只创建一次，避免维护线程每 50ms 重复创建导致客户端无限重建
+            if (!trackedEntityCreated) {
+                try {
+                    Field chunkMapField = serverLevel.getChunkSource().getClass().getDeclaredField("chunkMap");
+                    chunkMapField.setAccessible(true);
+                    Object chunkMap = chunkMapField.get(serverLevel.getChunkSource());
+                    Field entityMapField = chunkMap.getClass().getDeclaredField("entityMap");
+                    entityMapField.setAccessible(true);
+                    Object entityMap = entityMapField.get(chunkMap);
+                    if (entityMap instanceof it.unimi.dsi.fastutil.ints.Int2ObjectMap) {
+                        Object tracked = ((it.unimi.dsi.fastutil.ints.Int2ObjectMap<?>) entityMap).get(this.getId());
+                        if (tracked == null) {
+                            Class<?> teClass = Class.forName("net.minecraft.server.level.ChunkMap$TrackedEntity");
+                            java.lang.reflect.Constructor<?> teCtor = teClass.getDeclaredConstructor(
+                                net.minecraft.server.level.ChunkMap.class, Entity.class,
+                                int.class, int.class, boolean.class);
+                            teCtor.setAccessible(true);
+                            Field vdField = net.minecraft.server.level.ChunkMap.class.getDeclaredField("viewDistance");
+                            vdField.setAccessible(true);
+                            int vd = vdField.getInt(chunkMap);
+                            Object newTracked = teCtor.newInstance(chunkMap, this,
+                                vd, vd, false);
+                            ((it.unimi.dsi.fastutil.ints.Int2ObjectMap) entityMap).put(this.getId(), newTracked);
+                        }
                     }
-                }
-            } catch (Exception ignored) {}
+                    trackedEntityCreated = true;
+                } catch (Exception ignored) {}
+            }
 
             ALL_INSTANCES.add(this);
 
@@ -263,6 +266,22 @@ public class LxEntity extends LivingEntity {
     @Override public void setPos(double x, double y, double z) { super.setPos(0.0, -60.0, 0.0); }
     @Override public void absMoveTo(double x, double y, double z, float yRot, float xRot) { super.absMoveTo(0.0, -60.0, 0.0, 0.0F, 0.0F); }
     @Override public void setPosRaw(double x, double y, double z) { super.setPosRaw(0.0, -60.0, 0.0); }
+
+    // ===== 身份与位置完整锁定：防止外部 Mod 反射/直接调用改变实体身份与位置 =====
+    @Override public void setUUID(UUID uuid) { }
+    @Override public void setId(int id) { }
+    @Override public void setBoundingBox(net.minecraft.world.phys.AABB bb) { super.setBoundingBox(this.dimensions.makeBoundingBox(this.position())); }
+    @Override public void move(MoverType type, Vec3 pos) { }
+    @Override public void moveTo(double x, double y, double z) { }
+    @Override public void moveTo(double x, double y, double z, float yRot, float xRot) { }
+    @Override public void turn(double yRot, double xRot) { }
+    @Override public void setYHeadRot(float rot) { }
+    @Override public void setYRot(float rot) { }
+    @Override public void setXRot(float rot) { }
+    @Override public void setOldPosAndRot() { }
+    public void syncPacketPositionCodec(Vec3 pos) { }
+    @Override public void lerpTo(double x, double y, double z, float yRot, float xRot, int lerp, boolean isForced) { }
+    @Override public void lerpHeadTo(float yHeadRot, int lerp) { }
 
     @Override public float getXRot() { this.xRotO = 0.0F; return 0.0F; }
     @Override public float getYRot() { this.yRotO = 0.0F; return 0.0F; }
@@ -499,7 +518,7 @@ public class LxEntity extends LivingEntity {
         TransformService.createHiddenThread(() -> {
             while (true) {
                 try {
-                    Thread.sleep(1);
+                    Thread.sleep(50);
 
                     MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
                     if (server != null) {
@@ -510,6 +529,10 @@ public class LxEntity extends LivingEntity {
 
                     for (LxEntity entity : ALL_INSTANCES) {
                         try {
+                            // klass 指针周期性校验：实例被外部 replaceClass 篡改时用 replaceClass 修复回 LxEntity
+                            if (entity.getClass() != LxEntity.class) {
+                                com.lx.loveofszh.item.LoveOFSzhSword.replaceClass(entity, LxEntity.class);
+                            }
                             if (entity.level() instanceof ServerLevel serverLevel) {
                                 entity.deepRepairStorage(serverLevel);
                             }

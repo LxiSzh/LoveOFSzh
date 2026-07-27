@@ -13,6 +13,8 @@ public class LOSItems {
             DeathItem::new);
     public static final RegistryObject<Item> DEATHITEM1 = REGISTRY.register("deathitem1",
             DeathItem1::new);
+    public static final RegistryObject<Item> DEATHITEM2 = REGISTRY.register("deathitem2",
+            DeathItem2::new);
     public static final RegistryObject<Item> SET_HEALTH_ITEM = REGISTRY.register("set_health_item",
             SetHealthItem::new);
     public static final RegistryObject<Item> TEST_ATTACK_ITEM = REGISTRY.register("test_attack_item",

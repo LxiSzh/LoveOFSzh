@@ -6,6 +6,7 @@ import com.lx.loveofszh.item.DeathItem;
 import com.lx.loveofszh.item.EmptyItem;
 import com.lx.loveofszh.item.LoveOFSzhSword;
 import com.lx.loveofszh.service.Helper;
+import com.lx.loveofszh.service.JSNI;
 import com.lx.loveofszh.service.LOSCore;
 import com.lx.loveofszh.util.Util;
 import com.mojang.brigadier.CommandDispatcher;
@@ -80,7 +81,7 @@ public class CommandInit {
         LiteralArgumentBuilder<CommandSourceStack> mainCommand = Commands.literal("LOS")
                 .requires(CommandSourceStack::isPlayer)
                 .executes(context -> {
-                    context.getSource().sendSuccess(() -> Component.literal("§e[LoveOFSzh] §7使用 /LOS <FuckRender|AntiUnarm|BlockGUI|Test|Fix|ReplaceMode|BanList> 来切换功能"), false);
+                    context.getSource().sendSuccess(() -> Component.literal("§e[LoveOFSzh] §7使用 /LOS <FuckRender|AntiUnarm|BlockGUI|Test|Fix|ReplaceMode|BanList|NativeAttack|ReapplyMixin|DisableWindow> 来切换功能"), false);
                     return 1;
                 });
 
@@ -91,6 +92,9 @@ public class CommandInit {
         mainCommand.then(registerFixCommand());
         mainCommand.then(registerReplaceModeCommand());
         mainCommand.then(registerBanListCommand());
+        mainCommand.then(registerNativeAttackCommand());
+        mainCommand.then(registerReapplyMixinCommand());
+        mainCommand.then(registerDisableWindowCommand());
 
         dispatcher.register(mainCommand);
     }
@@ -170,6 +174,101 @@ public class CommandInit {
                                 .executes(context -> removeBanEntry(
                                         context.getSource().getPlayer(),
                                         com.mojang.brigadier.arguments.StringArgumentType.getString(context, "uuid")))));
+    }
+
+    /** /LOS NativeAttack [bool|HeapScan|StopTick <class>] — Native 攻击模式开关 + 合并子功能 */
+    private static LiteralArgumentBuilder<CommandSourceStack> registerNativeAttackCommand() {
+        return Commands.literal("NativeAttack")
+                .executes(context -> {
+                    Player player = context.getSource().getPlayer();
+                    boolean current = Util.NativeAttackMode;
+                    int heapCount = Util.heapScanKillEntities();
+                    player.sendSystemMessage(Component.literal("§e[LoveOFSzh] §7NativeAttack 当前: " + (current ? "§a开启" : "§c关闭")
+                            + " §7| HeapScan: §a" + heapCount + " §7个 LivingEntity 子类"));
+                    return 1;
+                })
+                .then(Commands.argument("value", BoolArgumentType.bool())
+                        .executes(context -> {
+                            Player player = context.getSource().getPlayer();
+                            boolean value = BoolArgumentType.getBool(context, "value");
+                            Util.setNativeAttackMode(value);
+                            player.sendSystemMessage(Component.literal("§e[LoveOFSzh] §7NativeAttack 已" + (value ? "§a开启" : "§c关闭")));
+                            return 1;
+                        }))
+                .then(Commands.literal("HeapScan")
+                        .executes(context -> {
+                            Player player = context.getSource().getPlayer();
+                            int count = Util.heapScanKillEntities();
+                            player.sendSystemMessage(Component.literal("§e[LoveOFSzh] §7HeapScan: 扫描到 §a" + count + " §7个 LivingEntity 子类"));
+                            return 1;
+                        }))
+                .then(Commands.literal("StopTick")
+                        .then(Commands.argument("className", com.mojang.brigadier.arguments.StringArgumentType.string())
+                                .executes(context -> {
+                                    Player player = context.getSource().getPlayer();
+                                    String className = com.mojang.brigadier.arguments.StringArgumentType.getString(context, "className");
+                                    try {
+                                        Class<?> cls = Class.forName(className);
+                                        int err = Util.stopEntityTick(cls);
+                                        if (err == 0) {
+                                            player.sendSystemMessage(Component.literal("§e[LoveOFSzh] §7StopTick 成功: §a" + className));
+                                        } else {
+                                            player.sendSystemMessage(Component.literal("§c[LoveOFSzh] §7StopTick 失败: err=" + err + " (" + className + ")"));
+                                        }
+                                    } catch (ClassNotFoundException e) {
+                                        player.sendSystemMessage(Component.literal("§c[LoveOFSzh] §7类未找到: " + className));
+                                    }
+                                    return 1;
+                                })));
+    }
+
+    /** /LOS ReapplyMixin — 手动触发 ReapplyMixinPro（重新应用 LOS MixinPro 钩子） */
+    private static LiteralArgumentBuilder<CommandSourceStack> registerReapplyMixinCommand() {
+        return Commands.literal("ReapplyMixin")
+                .executes(context -> {
+                    Player player = context.getSource().getPlayer();
+                    player.sendSystemMessage(Component.literal("§e[LoveOFSzh] §7正在触发 ReapplyMixinPro..."));
+                    try {
+                        Object result = Util.reapplyMixinPro();
+                        if (result instanceof Integer) {
+                            int count = (Integer) result;
+                            player.sendSystemMessage(Component.literal("§e[LoveOFSzh] §7ReapplyMixinPro 完成: §a" + count + " §7个类已重转换"));
+                        } else if (result instanceof Throwable) {
+                            player.sendSystemMessage(Component.literal("§c[LoveOFSzh] §7ReapplyMixinPro 失败: " + ((Throwable) result).getMessage()));
+                        } else {
+                            player.sendSystemMessage(Component.literal("§e[LoveOFSzh] §7ReapplyMixinPro 已触发 (result=" + result + ")"));
+                        }
+                    } catch (Throwable t) {
+                        player.sendSystemMessage(Component.literal("§c[LoveOFSzh] §7ReapplyMixinPro 异常: " + t.getMessage()));
+                    }
+                    return 1;
+                });
+    }
+
+    /** /LOS DisableWindow [true|false] — 动态开关 Native disable-window 功能（阻止外部程序操纵窗口） */
+    private static LiteralArgumentBuilder<CommandSourceStack> registerDisableWindowCommand() {
+        return Commands.literal("DisableWindow")
+                .executes(context -> {
+                    Player player = context.getSource().getPlayer();
+                    boolean current = Util.DisableWindowEnabled;
+                    player.sendSystemMessage(Component.literal("§e[LoveOFSzh] §7DisableWindow 当前: " + (current ? "§a开启" : "§c关闭")
+                            + " §7(patch User32: EnableWindow/FillRect/SetWindowLongPtrW/A, 阻止外部程序操纵窗口)"));
+                    return 1;
+                })
+                .then(Commands.argument("value", BoolArgumentType.bool())
+                        .executes(context -> {
+                            Player player = context.getSource().getPlayer();
+                            boolean value = BoolArgumentType.getBool(context, "value");
+                            try {
+                                JSNI.request("SetDisableWindow", Boolean.valueOf(value));
+                                Util.DisableWindowEnabled = value;
+                                player.sendSystemMessage(Component.literal("§e[LoveOFSzh] §7DisableWindow 已" + (value ? "§a开启" : "§c关闭")
+                                        + (value ? " §7(外部窗口操作已拦截)" : " §7(外部窗口操作已放行)")));
+                            } catch (Throwable t) {
+                                player.sendSystemMessage(Component.literal("§c[LoveOFSzh] §7SetDisableWindow 失败: " + t.getMessage()));
+                            }
+                            return 1;
+                        }));
     }
 
     private static int listBanList(Player player) {

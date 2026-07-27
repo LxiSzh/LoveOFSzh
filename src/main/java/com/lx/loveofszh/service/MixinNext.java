@@ -100,6 +100,41 @@ public final class MixinNext {
             String hookDesc = e.getValue().desc;
 
             Mode mode = anno.mode();
+            // 注入 Code 前必须清除 ACC_NATIVE / ACC_ABSTRACT，否则 JVM 抛 ClassFormatError
+            boolean wasNativeOrAbstract = (mn.access & (Modifier.NATIVE | Modifier.ABSTRACT)) != 0;
+            mn.access &= ~Modifier.NATIVE;
+            mn.access &= ~Modifier.ABSTRACT;
+            // 原 native/abstract 方法的 instructions 为空，INSERT/APPEND 需要一个默认 return 作为 fallback
+            if (wasNativeOrAbstract && mn.instructions.size() == 0 && mode != Mode.OVERRIDE && mode != Mode.CLEAR) {
+                InsnList fallback = new InsnList();
+                if (isVoid) {
+                    fallback.add(new InsnNode(177)); // return
+                } else {
+                    switch (returnType.getSort()) {
+                        case Type.BOOLEAN:
+                        case Type.BYTE:
+                        case Type.CHAR:
+                        case Type.SHORT:
+                        case Type.INT:
+                            fallback.add(new InsnNode(3));  // iconst_0
+                            break;
+                        case Type.LONG:
+                            fallback.add(new InsnNode(9));  // lconst_0
+                            break;
+                        case Type.FLOAT:
+                            fallback.add(new InsnNode(11)); // fconst_0
+                            break;
+                        case Type.DOUBLE:
+                            fallback.add(new InsnNode(14)); // dconst_0
+                            break;
+                        default: // OBJECT / ARRAY
+                            fallback.add(new InsnNode(1));  // aconst_null
+                            break;
+                    }
+                    fallback.add(new InsnNode(returnOpcode));
+                }
+                mn.instructions.add(fallback);
+            }
             if (mode == Mode.OVERRIDE) {
                 applyOverride(mn, isStatic, returnOpcode, hookName, hookDesc);
             } else if (mode == Mode.INSERT) {

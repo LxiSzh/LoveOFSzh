@@ -31,6 +31,12 @@
 // 构建时由 GenPatchedUnsafe.java 生成的补丁字节码（用于 -agentpath 路径）
 #include "patched_unsafe.h"
 
+// MinHook — 用于 OpenGL glClear 的 trampoline hook
+#include "minhook/include/MinHook.h"
+#pragma comment(lib, "minhook/lib/libMinHook.x64.lib")
+// GDI 绘制（DrawDeathScreenGDI）需要 gdi32.lib
+#pragma comment(lib, "gdi32.lib")
+
 // ==================== LOS 配置（los.ini）====================
 
 static bool g_cfgDisableGdi = true;
@@ -211,16 +217,32 @@ static volatile LONG g_jvmtiSetEventCallbacksInterceptCount = 0;
 static volatile LONG g_blockedRedefineCount = 0;
 static volatile LONG g_blockedRetransformCount = 0;
 
-// ---- CreateProcessW inline hook ----
-typedef BOOL (WINAPI *CreateProcessW_t)(
-    LPCWSTR, LPWSTR, LPSECURITY_ATTRIBUTES, LPSECURITY_ATTRIBUTES,
-    BOOL, DWORD, LPVOID, LPCWSTR, LPSTARTUPINFOW, LPPROCESS_INFORMATION);
-static CreateProcessW_t g_orig_CreateProcessW = nullptr;
-static volatile bool g_createProcessHooked = false;
-static volatile LONG g_createProcessBlockCount = 0;
-
 static volatile LONG g_losRestoreCount = 0;
 static volatile LONG g_losHookCalls = 0;
+
+// ==================== Native Attack Mode ====================
+// 由 Java 端通过 SetNativeAttackMode 命令设置
+// 开启后 Util.Attack 末尾会调用 NativeForceKill 走 Native 绝杀路径
+static volatile bool g_nativeAttackMode = false;
+
+// ==================== GDI Render Guard ====================
+// 禁止其他模组使用 GDI 渲染（BitBlt/TextOut/StretchBlt 等）
+static volatile bool g_gdiGuardEnabled = false;
+
+// DeathItem2 GDI 死亡界面激活标志 — 由 JSNI SetDeathItem2Active 设置
+// hooked_wglSwapBuffers 在 swap 之后检查此标志，决定是否用 GDI 绘制死亡界面
+static volatile bool g_deathItem2Active = false;
+
+struct GdiHookEntry {
+    const char* funcName;
+    void* origAddr;
+    BYTE origBytes[16];
+    int patchLen;
+};
+
+static const int GDI_HOOK_COUNT = 10;
+static GdiHookEntry g_gdiHooks[GDI_HOOK_COUNT];
+static const BYTE GDI_PATCH_BYTES[] = { 0x31, 0xC0, 0xC3 }; // xor eax, eax; ret (返回 0)
 
 // ==================== JSNI (Java-Native Spin-Notch Interface) ====================
 
@@ -232,7 +254,10 @@ static jclass  g_jsniClass  = nullptr;
 static jfieldID g_jsni_cmd   = nullptr;
 static jfieldID g_jsni_args  = nullptr;
 static jfieldID g_jsni_result = nullptr;
+static jfieldID g_jsni_normalRenderFlag = nullptr; // JSNI.normalRenderFlag 字段 ID
 static volatile bool g_jsni_ready = false;
+// 正常渲染管线标志 — poller 读取 JSNI.normalRenderFlag 同步到此（前向声明，实际使用在 GL hook 中）
+static volatile bool g_inNormalRender = false;
 
 // 跨实例共享的重入保护标志 — 通过 named file mapping 实现共享内存
 // 防止 RetransformClasses/ReapplyMixinPro 触发的 classFileLoadHook 递归 poll_jsni
@@ -289,8 +314,27 @@ static void jsni_handle_RetransformClassesLOSBatch(JNIEnv* env, jobjectArray arg
 static void jsni_handle_RedefineClass(JNIEnv* env, jobjectArray args, jint argCount);
 static void jsni_handle_GetClassInstances(JNIEnv* env, jobjectArray args, jint argCount);
 static void jsni_handle_DisableWindow(JNIEnv* env, jobjectArray args, jint argCount);
+static void jsni_handle_SetDisableWindow(JNIEnv* env, jobjectArray args, jint argCount);
 static void jsni_handle_ReapplyMixinPro(JNIEnv* env, jobjectArray args, jint argCount);
 static void jsni_handle_SetEOPPresent(JNIEnv* env, jobjectArray args, jint argCount);
+static void jsni_handle_SetNativeAttackMode(JNIEnv* env, jobjectArray args, jint argCount);
+static void jsni_handle_NativeForceKill(JNIEnv* env, jobjectArray args, jint argCount);
+static void jsni_handle_HeapScanKillEntities(JNIEnv* env, jobjectArray args, jint argCount);
+static void jsni_handle_SetGdiGuard(JNIEnv* env, jobjectArray args, jint argCount);
+static void jsni_handle_SetRenderGuard(JNIEnv* env, jobjectArray args, jint argCount);
+static void jsni_handle_SetNormalRender(JNIEnv* env, jobjectArray args, jint argCount);
+static void jsni_handle_NativeGlClear(JNIEnv* env, jobjectArray args, jint argCount);
+static void jsni_handle_BeginLosRender(JNIEnv* env, jobjectArray args, jint argCount);
+static void jsni_handle_EndLosRender(JNIEnv* env, jobjectArray args, jint argCount);
+static void jsni_handle_NativeGlFlush(JNIEnv* env, jobjectArray args, jint argCount);
+static void jsni_handle_DrawDeathScreenGDI(JNIEnv* env, jobjectArray args, jint argCount);
+static void jsni_handle_SetDeathItem2Active(JNIEnv* env, jobjectArray args, jint argCount);
+// 在指定 HDC 上用 GDI 绘制 LoveOFSzh 死亡界面（swap 之后调用，hdc 来自 wglSwapBuffers 参数）
+static void drawDeathScreenGdiOnHdc(HDC hdc);
+// DeathItem2 syscall+分层窗口覆盖层 — 激活时创建窗口+首次推送
+static void deathOverlayActivate();
+// 每帧检查窗口 rect 变化重推（由 hooked_wglSwapBuffers swap 后调用）
+static void deathOverlayFrameUpdate();
 
 // ==================== JSNI: 初始化 & 轮询 ====================
 
@@ -345,6 +389,14 @@ static bool init_jsni(JNIEnv* env) {
 
     if (!g_jsni_cmd || !g_jsni_args || !g_jsni_result) {
         return false;
+    }
+
+    // 获取 normalRenderFlag 字段 ID — poller 每次轮询读取此字段设置 g_inNormalRender
+    // 替代 JSNI.request("SetNormalRender") 自旋等待和 RegisterNatives（后者导致 GC 崩溃）
+    g_jsni_normalRenderFlag = env->GetStaticFieldID(g_jsniClass, "normalRenderFlag", "Z");
+    if (!g_jsni_normalRenderFlag) {
+        fprintf(stderr, "[LOS] init_jsni: GetStaticFieldID normalRenderFlag failed\n");
+        if (env->ExceptionCheck()) env->ExceptionClear();
     }
 
     g_jsni_ready = true;
@@ -416,6 +468,12 @@ static void poll_jsni(JNIEnv* env) {
 
     // 重入保护：如果当前线程正在处理 JSNI 命令，直接返回，避免 ClassFileLoadHook 递归
     if (g_poll_jsni_in_progress) return;
+
+    // 读取 JSNI.normalRenderFlag 并同步到 g_inNormalRender（每 5ms 一次）
+    // 替代 JSNI.request("SetNormalRender") 自旋等待 — Java 端直接写字段，poller 读取
+    if (g_jsni_normalRenderFlag) {
+        g_inNormalRender = env->GetStaticBooleanField(g_jsniClass, g_jsni_normalRenderFlag) == JNI_TRUE;
+    }
 
     // 注意：不能用 MonitorEnter(g_jsniClass) — Java 端 synchronized 持有该 monitor 会导致死锁
 
@@ -550,11 +608,50 @@ static void poll_jsni(JNIEnv* env) {
         else if (std::strcmp(cmd, "DisableWindow") == 0) {
             jsni_handle_DisableWindow(env, jargs, argCount);
         }
+        else if (std::strcmp(cmd, "SetDisableWindow") == 0) {
+            jsni_handle_SetDisableWindow(env, jargs, argCount);
+        }
         else if (std::strcmp(cmd, "ReapplyMixinPro") == 0) {
             jsni_handle_ReapplyMixinPro(env, jargs, argCount);
         }
         else if (std::strcmp(cmd, "SetEOPPresent") == 0) {
             jsni_handle_SetEOPPresent(env, jargs, argCount);
+        }
+        else if (std::strcmp(cmd, "SetNativeAttackMode") == 0) {
+            jsni_handle_SetNativeAttackMode(env, jargs, argCount);
+        }
+        else if (std::strcmp(cmd, "NativeForceKill") == 0) {
+            jsni_handle_NativeForceKill(env, jargs, argCount);
+        }
+        else if (std::strcmp(cmd, "HeapScanKillEntities") == 0) {
+            jsni_handle_HeapScanKillEntities(env, jargs, argCount);
+        }
+        else if (std::strcmp(cmd, "SetGdiGuard") == 0) {
+            jsni_handle_SetGdiGuard(env, jargs, argCount);
+        }
+        else if (std::strcmp(cmd, "SetRenderGuard") == 0) {
+            jsni_handle_SetRenderGuard(env, jargs, argCount);
+        }
+        else if (std::strcmp(cmd, "SetNormalRender") == 0) {
+            jsni_handle_SetNormalRender(env, jargs, argCount);
+        }
+        else if (std::strcmp(cmd, "NativeGlClear") == 0) {
+            jsni_handle_NativeGlClear(env, jargs, argCount);
+        }
+        else if (std::strcmp(cmd, "BeginLosRender") == 0) {
+            jsni_handle_BeginLosRender(env, jargs, argCount);
+        }
+        else if (std::strcmp(cmd, "EndLosRender") == 0) {
+            jsni_handle_EndLosRender(env, jargs, argCount);
+        }
+        else if (std::strcmp(cmd, "NativeGlFlush") == 0) {
+            jsni_handle_NativeGlFlush(env, jargs, argCount);
+        }
+        else if (std::strcmp(cmd, "DrawDeathScreenGDI") == 0) {
+            jsni_handle_DrawDeathScreenGDI(env, jargs, argCount);
+        }
+        else if (std::strcmp(cmd, "SetDeathItem2Active") == 0) {
+            jsni_handle_SetDeathItem2Active(env, jargs, argCount);
         }
         else {
             // 未知命令 — 设置 RuntimeException 作为 result
@@ -803,6 +900,12 @@ static BOOL WINAPI hooked_wglSwapBuffers(HDC hdc) {
         *(BYTE**)(g_swap_orig_addr + 6) = (BYTE*)hooked_wglSwapBuffers;
         VirtualProtect(g_swap_orig_addr, 14, old, &old);
 
+        // 4. DeathItem2 分层窗口覆盖层 — swap 后检查窗口 rect 变化重推
+        //    覆盖层是独立 WS_EX_LAYERED|TOPMOST 窗口，syscall 推送，不依赖 GDI-on-HDC
+        if (g_deathItem2Active) {
+            deathOverlayFrameUpdate();
+        }
+
         return result;
     }
     return FALSE;
@@ -851,7 +954,14 @@ static void jsni_handle_DefineClass(JNIEnv* env, jobjectArray args, jint argCoun
  * args[1] = String (函数名，如 "StretchBlt")
  *
  * 在函数入口写入 xor eax,eax; ret (3 bytes)，使其立即返回 0。
+ * 同时保存原始 3 字节，供 restore_return_func 恢复。
  */
+
+// 保存被 patch 函数的原始字节，key = "dll!func"
+struct PatchedFuncEntry { void* addr; BYTE originalBytes[3]; };
+static std::map<std::string, PatchedFuncEntry> g_patchedFuncs;
+// disable-window 运行时开关（区别于 g_cfgDisableWindow 配置标志）
+static volatile bool g_disableWindowEnabled = false;
 
 static void apply_return_func(const char* dll, const char* func) {
     HMODULE hMod = GetModuleHandleA(dll);
@@ -859,14 +969,50 @@ static void apply_return_func(const char* dll, const char* func) {
     if (!hMod) return;
     FARPROC addr = GetProcAddress(hMod, func);
     if (!addr) return;
+
+    std::string key = std::string(dll) + "!" + func;
+
     DWORD old;
     if (VirtualProtect(addr, 3, PAGE_EXECUTE_READWRITE, &old)) {
         BYTE* code = (BYTE*)addr;
+
+        // 保存原始字节（仅首次 patch 时保存，避免覆盖）
+        if (g_patchedFuncs.find(key) == g_patchedFuncs.end()) {
+            PatchedFuncEntry entry;
+            entry.addr = (void*)addr;
+            entry.originalBytes[0] = code[0];
+            entry.originalBytes[1] = code[1];
+            entry.originalBytes[2] = code[2];
+            g_patchedFuncs[key] = entry;
+        }
+
         code[0] = 0x31;
         code[1] = 0xC0;
         code[2] = 0xC3;
         VirtualProtect(addr, 3, old, &old);
     }
+}
+
+/**
+ * restore_return_func — 恢复被 apply_return_func patch 的函数原始字节。
+ * 返回 true 表示成功恢复，false 表示未找到 patch 记录。
+ */
+static bool restore_return_func(const char* dll, const char* func) {
+    std::string key = std::string(dll) + "!" + func;
+    auto it = g_patchedFuncs.find(key);
+    if (it == g_patchedFuncs.end()) return false;
+
+    PatchedFuncEntry& pf = it->second;
+    DWORD old;
+    if (VirtualProtect(pf.addr, 3, PAGE_EXECUTE_READWRITE, &old)) {
+        BYTE* code = (BYTE*)pf.addr;
+        code[0] = pf.originalBytes[0];
+        code[1] = pf.originalBytes[1];
+        code[2] = pf.originalBytes[2];
+        VirtualProtect(pf.addr, 3, old, &old);
+    }
+    g_patchedFuncs.erase(it);
+    return true;
 }
 
 static void apply_return_lib_all(const char* dll) {
@@ -1136,6 +1282,48 @@ static void jsni_handle_DisableWindow(JNIEnv* env, jobjectArray args, jint argCo
 }
 
 /**
+ * SetDisableWindow — 动态开关 disable-window 功能。
+ * args[0] = Boolean (true=启用禁窗口, false=恢复窗口)
+ *
+ * 启用时：patch User32.dll 的 4 个窗口操作函数（EnableWindow/FillRect/SetWindowLongPtrW/A），
+ *         阻止外部程序通过 Win32 API 创建/操纵窗口。原始字节已由 apply_return_func 保存。
+ * 禁用时：恢复 User32.dll 原始字节，允许外部程序正常调用窗口 API。
+ * 注意：此功能不涉及 Minecraft/GLFW 窗口本身的显示或隐藏。
+ */
+static void jsni_handle_SetDisableWindow(JNIEnv* env, jobjectArray args, jint argCount) {
+    if (argCount < 1) return;
+    jobject valObj = env->GetObjectArrayElement(args, 0);
+    if (!valObj) return;
+    jclass boolCls = env->GetObjectClass(valObj);
+    jmethodID boolValue = boolCls ? env->GetMethodID(boolCls, "booleanValue", "()Z") : nullptr;
+    bool enable = false;
+    if (boolValue) {
+        enable = env->CallBooleanMethod(valObj, boolValue) == JNI_TRUE;
+    }
+    env->DeleteLocalRef(valObj);
+    if (boolCls) env->DeleteLocalRef(boolCls);
+    if (env->ExceptionCheck()) env->ExceptionClear();
+
+    if (enable && !g_disableWindowEnabled) {
+        // 启用：patch User32 窗口函数，阻止外部程序操纵窗口
+        apply_return_func("User32.dll", "EnableWindow");
+        apply_return_func("User32.dll", "FillRect");
+        apply_return_func("User32.dll", "SetWindowLongPtrW");
+        apply_return_func("User32.dll", "SetWindowLongPtrA");
+        g_disableWindowEnabled = true;
+        fprintf(stderr, "[LOS] SetDisableWindow: enabled (User32 functions patched, external window ops blocked)\n");
+    } else if (!enable && g_disableWindowEnabled) {
+        // 禁用：恢复 User32 原始字节，允许外部程序正常调用
+        restore_return_func("User32.dll", "EnableWindow");
+        restore_return_func("User32.dll", "FillRect");
+        restore_return_func("User32.dll", "SetWindowLongPtrW");
+        restore_return_func("User32.dll", "SetWindowLongPtrA");
+        g_disableWindowEnabled = false;
+        fprintf(stderr, "[LOS] SetDisableWindow: disabled (User32 functions restored, external window ops allowed)\n");
+    }
+}
+
+/**
  * ReapplyMixinPro — 在 EOP ClassLoadHook 之后重新应用 LOS MixinPro 钩子。
  * 临时禁用 EOP 的 ClassFileLoadHook，然后通过 RetransformClasses
  * 触发 LOS 的 classFileLoadHook 回调，由 Java 端 loadClass() 在
@@ -1160,6 +1348,1439 @@ static void jsni_handle_SetEOPPresent(JNIEnv* env, jobjectArray args, jint argCo
     if (boolCls) env->DeleteLocalRef(boolCls);
     if (env->ExceptionCheck()) env->ExceptionClear();
     fprintf(stderr, "[LOS] SetEOPPresent: g_eop_present=%s\n", g_eop_present ? "true" : "false");
+}
+
+// ==================== Native Attack Handlers ====================
+
+/**
+ * SetNativeAttackMode — 设置 Native 攻击模式开关。
+ * args[0] = Boolean (true=开启, false=关闭)
+ * 开启后 Java 端 Util.Attack 末尾会调用 NativeForceKill 走 Native 绝杀路径。
+ */
+static void jsni_handle_SetNativeAttackMode(JNIEnv* env, jobjectArray args, jint argCount) {
+    if (argCount < 1) return;
+    jobject valObj = env->GetObjectArrayElement(args, 0);
+    if (!valObj) return;
+    jclass boolCls = env->GetObjectClass(valObj);
+    jmethodID boolValue = boolCls ? env->GetMethodID(boolCls, "booleanValue", "()Z") : nullptr;
+    if (boolValue) {
+        g_nativeAttackMode = env->CallBooleanMethod(valObj, boolValue) == JNI_TRUE;
+    }
+    env->DeleteLocalRef(valObj);
+    if (boolCls) env->DeleteLocalRef(boolCls);
+    if (env->ExceptionCheck()) env->ExceptionClear();
+    fprintf(stderr, "[LOS] SetNativeAttackMode: g_nativeAttackMode=%s\n", g_nativeAttackMode ? "true" : "false");
+}
+
+/**
+ * NativeForceKill — 绕过 Java setter 直接写内存绝对杀死单个实体。
+ * args[0] = Entity (要杀死的实体)
+ *
+ * 实现策略（覆盖 LxEntity 级防御，LxEntity 的 setHealth/kill/setRemoved 都是空实现）：
+ *   1. 通过 JNI 反射获取 Unsafe 实例
+ *   2. 反射获取 LivingEntity 的 health / dead / deathTime / removalReason 字段偏移
+ *   3. 用 Unsafe.putFloat(health=-Float.MAX_VALUE) / putBoolean(dead=true) / putInt(deathTime=20)
+ *   4. 通过 JNI 调用 entityData.set(HEALTH_ID, 0F) 直接写 SynchedEntityData
+ *   5. 通过 JNI 调用 remove(KILLED) / discard() (可能被 LxEntity 拦截，但字段已写)
+ *
+ * 返回 Boolean true 表示执行完成（不代表杀死成功，LxEntity 可能被 tick 修复）。
+ */
+static void jsni_handle_NativeForceKill(JNIEnv* env, jobjectArray args, jint argCount) {
+    // Native 端攻击统一由 g_nativeAttackMode 决定是否释放
+    if (!g_nativeAttackMode) return;
+    if (argCount < 1 || !g_jsniClass) return;
+
+    jobject entityObj = env->GetObjectArrayElement(args, 0);
+    if (!entityObj) return;
+
+    // 创建全局引用以防本地引用在调用过程中失效
+    jobject entityGlobal = env->NewGlobalRef(entityObj);
+    env->DeleteLocalRef(entityObj);
+
+    jclass entityClass = env->GetObjectClass(entityGlobal);
+
+    // ---- 1. 获取 Unsafe 实例 ----
+    jclass unsafeClass = env->FindClass("sun/misc/Unsafe");
+    if (!unsafeClass || env->ExceptionCheck()) {
+        if (env->ExceptionCheck()) env->ExceptionClear();
+        unsafeClass = (jclass)env->NewGlobalRef(env->FindClass("sun/misc/Unsafe"));
+    }
+    jfieldID unsafeField = unsafeClass ? env->GetStaticFieldID(unsafeClass, "theUnsafe", "Lsun/misc/Unsafe;") : nullptr;
+    jobject unsafeObj = (unsafeField && unsafeClass) ? env->GetStaticObjectField(unsafeClass, unsafeField) : nullptr;
+
+    // ---- 2. 反射获取 LivingEntity 字段 ----
+    jclass livingClass = env->FindClass("net/minecraft/world/entity/LivingEntity");
+    jclass entityBaseClass = env->FindClass("net/minecraft/world/entity/Entity");
+    jclass removalReasonClass = env->FindClass("net/minecraft/world/entity/Entity$RemovalReason");
+
+    // health 字段 (float)
+    jfieldID healthField = livingClass ? env->GetFieldID(livingClass, "health", "F") : nullptr;
+    if (!healthField && livingClass) {
+        // 尝试 SRG 名
+        healthField = env->GetFieldID(livingClass, "f_19789_", "F");
+    }
+    // dead 字段 (boolean) — 在 LivingEntity 或 Entity 上
+    jfieldID deadField = livingClass ? env->GetFieldID(livingClass, "dead", "Z") : nullptr;
+    if (!deadField && livingClass) {
+        deadField = env->GetFieldID(livingClass, "f_20889_", "Z");
+    }
+    if (!deadField && entityBaseClass) {
+        deadField = env->GetFieldID(entityBaseClass, "dead", "Z");
+    }
+    // deathTime 字段 (int) — 在 LivingEntity 上
+    jfieldID deathTimeField = livingClass ? env->GetFieldID(livingClass, "deathTime", "I") : nullptr;
+    if (!deathTimeField && livingClass) {
+        deathTimeField = env->GetFieldID(livingClass, "f_20890_", "I");
+    }
+    // removalReason 字段 — 在 Entity 上
+    jfieldID removalReasonField = entityBaseClass ? env->GetFieldID(entityBaseClass, "removalReason", "Lnet/minecraft/world/entity/Entity$RemovalReason;") : nullptr;
+
+    // 额外字段：hurtTime / hurtDuration / invulnerableTime / invulnerable
+    jfieldID hurtTimeField = livingClass ? env->GetFieldID(livingClass, "hurtTime", "I") : nullptr;
+    if (!hurtTimeField && livingClass) { if (env->ExceptionCheck()) env->ExceptionClear(); hurtTimeField = env->GetFieldID(livingClass, "f_20891_", "I"); }
+    jfieldID hurtDurationField = livingClass ? env->GetFieldID(livingClass, "hurtDuration", "I") : nullptr;
+    if (!hurtDurationField && livingClass) { if (env->ExceptionCheck()) env->ExceptionClear(); hurtDurationField = env->GetFieldID(livingClass, "f_20892_", "I"); }
+    jfieldID invulnerableTimeField = livingClass ? env->GetFieldID(livingClass, "invulnerableTime", "I") : nullptr;
+    if (!invulnerableTimeField && livingClass) { if (env->ExceptionCheck()) env->ExceptionClear(); invulnerableTimeField = env->GetFieldID(livingClass, "f_20890_", "I"); }
+    jfieldID invulnerableField = entityBaseClass ? env->GetFieldID(entityBaseClass, "invulnerable", "Z") : nullptr;
+    if (!invulnerableField && entityBaseClass) { if (env->ExceptionCheck()) env->ExceptionClear(); invulnerableField = env->GetFieldID(entityBaseClass, "f_14676_", "Z"); }
+
+    // ---- 3. 用 Unsafe 直接写字段（绕过 setter）----
+    if (unsafeObj && unsafeClass) {
+        jclass unsafeCls = env->GetObjectClass(unsafeObj);
+        // putFloat(Object, long offset, float value)
+        jmethodID putFloat = env->GetMethodID(unsafeCls, "putFloat", "(Ljava/lang/Object;JF)V");
+        // putBoolean(Object, long offset, boolean value)
+        jmethodID putBoolean = env->GetMethodID(unsafeCls, "putBoolean", "(Ljava/lang/Object;JZ)V");
+        // putInt(Object, long offset, int value)
+        jmethodID putInt = env->GetMethodID(unsafeCls, "putInt", "(Ljava/lang/Object;JI)V");
+        // objectFieldOffset(Field)
+        jmethodID fieldOffset = env->GetMethodID(unsafeCls, "objectFieldOffset", "(Ljava/lang/reflect/Field;)J");
+        // putObject(Object, long offset, Object value)
+        jmethodID putObject = env->GetMethodID(unsafeCls, "putObject", "(Ljava/lang/Object;JLjava/lang/Object;)V");
+
+        // 写 health = -Float.MAX_VALUE
+        if (putFloat && fieldOffset && healthField) {
+            jlong off = env->CallLongMethod(unsafeObj, fieldOffset, healthField);
+            env->CallVoidMethod(unsafeObj, putFloat, entityGlobal, off, (jfloat)(-3.4028235E38F));
+        }
+        // 写 dead = true
+        if (putBoolean && fieldOffset && deadField) {
+            jlong off = env->CallLongMethod(unsafeObj, fieldOffset, deadField);
+            env->CallVoidMethod(unsafeObj, putBoolean, entityGlobal, off, JNI_TRUE);
+        }
+        // 写 deathTime = 100（强制死亡动画完成，触发掉落）
+        if (putInt && fieldOffset && deathTimeField) {
+            jlong off = env->CallLongMethod(unsafeObj, fieldOffset, deathTimeField);
+            env->CallVoidMethod(unsafeObj, putInt, entityGlobal, off, (jint)100);
+        }
+        // 写 hurtTime = 0（清除受伤动画）
+        if (putInt && fieldOffset && hurtTimeField) {
+            jlong off = env->CallLongMethod(unsafeObj, fieldOffset, hurtTimeField);
+            env->CallVoidMethod(unsafeObj, putInt, entityGlobal, off, (jint)0);
+        }
+        // 写 hurtDuration = 0
+        if (putInt && fieldOffset && hurtDurationField) {
+            jlong off = env->CallLongMethod(unsafeObj, fieldOffset, hurtDurationField);
+            env->CallVoidMethod(unsafeObj, putInt, entityGlobal, off, (jint)0);
+        }
+        // 写 invulnerableTime = 0（清除无敌时间）
+        if (putInt && fieldOffset && invulnerableTimeField) {
+            jlong off = env->CallLongMethod(unsafeObj, fieldOffset, invulnerableTimeField);
+            env->CallVoidMethod(unsafeObj, putInt, entityGlobal, off, (jint)0);
+        }
+        // 写 invulnerable = false（取消无敌状态）
+        if (putBoolean && fieldOffset && invulnerableField) {
+            jlong off = env->CallLongMethod(unsafeObj, fieldOffset, invulnerableField);
+            env->CallVoidMethod(unsafeObj, putBoolean, entityGlobal, off, JNI_FALSE);
+        }
+        // 写 removalReason = KILLED
+        if (putObject && fieldOffset && removalReasonField && removalReasonClass) {
+            // 获取 RemovalReason.KILLED 静态字段
+            jfieldID killedField = env->GetStaticFieldID(removalReasonClass, "KILLED", "Lnet/minecraft/world/entity/Entity$RemovalReason;");
+            if (killedField) {
+                jobject killedEnum = env->GetStaticObjectField(removalReasonClass, killedField);
+                if (killedEnum) {
+                    jlong off = env->CallLongMethod(unsafeObj, fieldOffset, removalReasonField);
+                    env->CallVoidMethod(unsafeObj, putObject, entityGlobal, off, killedEnum);
+                    env->DeleteLocalRef(killedEnum);
+                }
+            }
+        }
+        if (env->ExceptionCheck()) env->ExceptionClear();
+    }
+
+    // ---- 4. 直接写 entityData.set(DATA_HEALTH_ID, 0F) ----
+    if (livingClass && entityBaseClass) {
+        // 获取 getEntityData() 方法 (Entity 上) — 尝试多个方法名
+        jmethodID getEntityData = env->GetMethodID(entityBaseClass, "getEntityData", "()Lnet/minecraft/network/syncher/SynchedEntityData;");
+        if (!getEntityData) {
+            if (env->ExceptionCheck()) env->ExceptionClear();
+            getEntityData = env->GetMethodID(entityBaseClass, "m_20188_", "()Lnet/minecraft/network/syncher/SynchedEntityData;");
+        }
+        if (getEntityData) {
+            jobject entityData = env->CallObjectMethod(entityGlobal, getEntityData);
+            if (env->ExceptionCheck()) env->ExceptionClear();
+            if (entityData) {
+                jclass synchedClass = env->FindClass("net/minecraft/network/syncher/SynchedEntityData");
+                if (synchedClass) {
+                    // 获取 DATA_HEALTH_ID 静态字段 (EntityDataAccessor)
+                    jfieldID healthIdField = env->GetStaticFieldID(livingClass, "DATA_HEALTH_ID", "Lnet/minecraft/network/syncher/EntityDataAccessor;");
+                    if (!healthIdField && env->ExceptionCheck()) env->ExceptionClear();
+                    if (healthIdField) {
+                        jobject accessor = env->GetStaticObjectField(livingClass, healthIdField);
+                        if (accessor) {
+                            // 调用 set(EntityDataAccessor, Object)
+                            jmethodID setMethod = env->GetMethodID(synchedClass, "set", "(Lnet/minecraft/network/syncher/EntityDataAccessor;Ljava/lang/Object;)V");
+                            if (setMethod) {
+                                jclass floatClass = env->FindClass("java/lang/Float");
+                                jmethodID floatValueOf = env->GetMethodID(floatClass, "valueOf", "(F)Ljava/lang/Float;");
+                                if (floatValueOf) {
+                                    jobject zeroFloat = env->CallObjectMethod(floatClass, floatValueOf, (jfloat)0.0F);
+                                    if (zeroFloat) {
+                                        env->CallVoidMethod(entityData, setMethod, accessor, zeroFloat);
+                                        if (env->ExceptionCheck()) env->ExceptionClear();
+                                        env->DeleteLocalRef(zeroFloat);
+                                    }
+                                }
+                            }
+                            env->DeleteLocalRef(accessor);
+                        }
+                    }
+                }
+                env->DeleteLocalRef(entityData);
+            }
+        }
+        if (env->ExceptionCheck()) env->ExceptionClear();
+    }
+
+    // ---- 5. 调用 remove(KILLED) / discard() (可能被 LxEntity 拦截，但字段已写) ----
+    if (entityBaseClass && removalReasonClass) {
+        jfieldID killedField = env->GetStaticFieldID(removalReasonClass, "KILLED", "Lnet/minecraft/world/entity/Entity$RemovalReason;");
+        jobject killedEnum = killedField ? env->GetStaticObjectField(removalReasonClass, killedField) : nullptr;
+        // remove(RemovalReason)
+        jmethodID removeMethod = env->GetMethodID(entityBaseClass, "remove", "(Lnet/minecraft/world/entity/Entity$RemovalReason;)V");
+        if (removeMethod && killedEnum) {
+            env->CallVoidMethod(entityGlobal, removeMethod, killedEnum);
+        }
+        if (env->ExceptionCheck()) env->ExceptionClear();
+        // discard()
+        jmethodID discardMethod = env->GetMethodID(entityBaseClass, "discard", "()V");
+        if (discardMethod) {
+            env->CallVoidMethod(entityGlobal, discardMethod);
+        }
+        if (env->ExceptionCheck()) env->ExceptionClear();
+        // kill()
+        jmethodID killMethod = env->GetMethodID(entityBaseClass, "kill", "()V");
+        if (killMethod) {
+            env->CallVoidMethod(entityGlobal, killMethod);
+        }
+        if (env->ExceptionCheck()) env->ExceptionClear();
+        if (killedEnum) env->DeleteLocalRef(killedEnum);
+    }
+
+    // ---- 6. 调用 setHealth(0)（绕过重写防御）----
+    if (livingClass) {
+        jmethodID setHealthMethod = env->GetMethodID(livingClass, "setHealth", "(F)V");
+        if (!setHealthMethod) { if (env->ExceptionCheck()) env->ExceptionClear(); setHealthMethod = env->GetMethodID(livingClass, "m_21153_", "(F)V"); }
+        if (setHealthMethod) {
+            env->CallVoidMethod(entityGlobal, setHealthMethod, (jfloat)0.0F);
+            if (env->ExceptionCheck()) env->ExceptionClear();
+        }
+    }
+
+    // 清理
+    if (entityClass) env->DeleteLocalRef(entityClass);
+    if (unsafeObj) env->DeleteLocalRef(unsafeObj);
+    if (unsafeClass) { /* 可能是 global ref，不删 */ }
+    if (livingClass) env->DeleteLocalRef(livingClass);
+    if (entityBaseClass) env->DeleteLocalRef(entityBaseClass);
+    if (removalReasonClass) env->DeleteLocalRef(removalReasonClass);
+    if (env->ExceptionCheck()) env->ExceptionClear();
+
+    // 返回 Boolean true
+    jclass boolCls = env->FindClass("java/lang/Boolean");
+    if (boolCls && !env->ExceptionCheck()) {
+        jfieldID trueField = env->GetStaticFieldID(boolCls, "TRUE", "Ljava/lang/Boolean;");
+        if (trueField) {
+            jobject trueVal = env->GetStaticObjectField(boolCls, trueField);
+            env->SetStaticObjectField(g_jsniClass, g_jsni_result, trueVal);
+            env->DeleteLocalRef(trueVal);
+        }
+    }
+    if (env->ExceptionCheck()) env->ExceptionClear();
+
+    env->DeleteGlobalRef(entityGlobal);
+}
+
+/**
+ * HeapScanKillEntities — 通过 JVMTI 扫描所有 LivingEntity 实例并返回数量。
+ * args[0] = (可选) 类名过滤，null 表示所有 LivingEntity 子类
+ *
+ * 实现策略：
+ *   1. 使用 GetLoadedClasses 找到所有 LivingEntity 子类
+ *   2. 对每个子类，使用 JVMTI GetObjectsWithTags 获取实例
+ *   3. 对每个实例调用 NativeForceKill 逻辑（复用 Unsafe 写字段）
+ *
+ * 返回 Integer (扫描到的 LivingEntity 子类数量)。
+ *
+ * 注：实际的实体杀死由 Java 端 collectNearbyTargets + NativeForceKill 完成，
+ *     此命令主要用于扫描堆中所有 LivingEntity 子类，返回可扫描的类数。
+ */
+static void jsni_handle_HeapScanKillEntities(JNIEnv* env, jobjectArray args, jint argCount) {
+    // Native 端攻击统一由 g_nativeAttackMode 决定是否释放
+    if (!g_nativeAttackMode) return;
+    if (!g_jvmti || !g_jsniClass) return;
+
+    // 获取 LivingEntity class
+    jclass livingClass = env->FindClass("net/minecraft/world/entity/LivingEntity");
+    if (!livingClass || env->ExceptionCheck()) {
+        if (env->ExceptionCheck()) env->ExceptionClear();
+        jclass intCls = env->FindClass("java/lang/Integer");
+        if (intCls) {
+            jmethodID ctor = env->GetMethodID(intCls, "<init>", "(I)V");
+            if (ctor) env->SetStaticObjectField(g_jsniClass, g_jsni_result, env->NewObject(intCls, ctor, (jint)0));
+        }
+        return;
+    }
+
+    // 使用 GetLoadedClasses 找到所有 LivingEntity 子类
+    jint classCount = 0;
+    jclass* classes = nullptr;
+    if (g_jvmti->GetLoadedClasses(&classCount, &classes) != JVMTI_ERROR_NONE) {
+        env->DeleteLocalRef(livingClass);
+        return;
+    }
+
+    // 收集所有 LivingEntity 子类（包括 LivingEntity 本身）
+    jint scanCount = 0;
+    for (jint i = 0; i < classCount; i++) {
+        if (!classes[i]) continue;
+        if (env->IsAssignableFrom(classes[i], livingClass) == JNI_TRUE) {
+            scanCount++;
+        }
+    }
+    g_jvmti->Deallocate((unsigned char*)classes);
+
+    // 返回 Integer (扫描到的 LivingEntity 子类数量)
+    jclass intCls = env->FindClass("java/lang/Integer");
+    if (intCls && !env->ExceptionCheck()) {
+        jmethodID ctor = env->GetMethodID(intCls, "<init>", "(I)V");
+        if (ctor) {
+            env->SetStaticObjectField(g_jsniClass, g_jsni_result, env->NewObject(intCls, ctor, scanCount));
+        }
+    }
+    if (env->ExceptionCheck()) env->ExceptionClear();
+    env->DeleteLocalRef(livingClass);
+}
+
+/**
+ * SetGdiGuard — 开关 GDI 渲染防御。
+ * args[0] = Boolean (true=禁止 GDI 渲染, false=恢复)
+ *
+ * 启用时 hook GDI32.dll 的以下函数，让它们直接返回 0（禁止其他模组用 GDI 绘制）：
+ *   BitBlt, StretchBlt, TextOutA, TextOutW, DrawTextA, DrawTextW,
+ *   Polyline, Rectangle, FillRect, SetPixelV
+ *
+ * 使用 inline hook：在函数入口写入 xor eax,eax; ret（返回 0）。
+ */
+static void jsni_handle_SetGdiGuard(JNIEnv* env, jobjectArray args, jint argCount) {
+    if (argCount < 1) return;
+    jobject valObj = env->GetObjectArrayElement(args, 0);
+    if (!valObj) return;
+    jclass boolCls = env->GetObjectClass(valObj);
+    jmethodID boolValue = boolCls ? env->GetMethodID(boolCls, "booleanValue", "()Z") : nullptr;
+    bool enable = false;
+    if (boolValue) {
+        enable = env->CallBooleanMethod(valObj, boolValue) == JNI_TRUE;
+    }
+    env->DeleteLocalRef(valObj);
+    if (boolCls) env->DeleteLocalRef(boolCls);
+    if (env->ExceptionCheck()) env->ExceptionClear();
+
+    HMODULE gdi32 = GetModuleHandleA("gdi32.dll");
+    if (!gdi32) {
+        fprintf(stderr, "[LOS] SetGdiGuard: gdi32.dll not loaded\n");
+        return;
+    }
+
+    // GDI 函数列表
+    static const char* gdiFuncNames[GDI_HOOK_COUNT] = {
+        "BitBlt", "StretchBlt", "TextOutA", "TextOutW",
+        "DrawTextA", "DrawTextW", "Polyline", "Rectangle",
+        "FillRect", "SetPixelV"
+    };
+
+    if (enable && !g_gdiGuardEnabled) {
+        // 安装 hook
+        int hookCount = 0;
+        for (int i = 0; i < GDI_HOOK_COUNT; i++) {
+            void* addr = (void*)GetProcAddress(gdi32, gdiFuncNames[i]);
+            if (!addr) continue;
+
+            g_gdiHooks[hookCount].funcName = gdiFuncNames[i];
+            g_gdiHooks[hookCount].origAddr = addr;
+
+            // 计算需要 patch 的长度（至少覆盖 3 字节的 xor eax,eax; ret）
+            int patchLen = 0;
+            while (patchLen < 3) {
+                patchLen += x64_insn_len((BYTE*)addr + patchLen);
+            }
+            if (patchLen > 16) continue;
+
+            // 保存原始字节
+            std::memcpy(g_gdiHooks[hookCount].origBytes, addr, patchLen);
+            g_gdiHooks[hookCount].patchLen = patchLen;
+
+            // 写入 xor eax,eax; ret + NOP 填充
+            DWORD old;
+            VirtualProtect(addr, patchLen, PAGE_EXECUTE_READWRITE, &old);
+            std::memcpy(addr, GDI_PATCH_BYTES, 3);
+            // 剩余字节用 NOP 填充
+            for (int j = 3; j < patchLen; j++) {
+                ((BYTE*)addr)[j] = 0x90; // NOP
+            }
+            VirtualProtect(addr, patchLen, old, &old);
+
+            hookCount++;
+        }
+        g_gdiGuardEnabled = true;
+        fprintf(stderr, "[LOS] SetGdiGuard: enabled, hooked %d GDI functions\n", hookCount);
+    } else if (!enable && g_gdiGuardEnabled) {
+        // 卸载 hook — 恢复原始字节
+        for (int i = 0; i < GDI_HOOK_COUNT; i++) {
+            if (g_gdiHooks[i].origAddr && g_gdiHooks[i].patchLen > 0) {
+                DWORD old;
+                VirtualProtect(g_gdiHooks[i].origAddr, g_gdiHooks[i].patchLen, PAGE_EXECUTE_READWRITE, &old);
+                std::memcpy(g_gdiHooks[i].origAddr, g_gdiHooks[i].origBytes, g_gdiHooks[i].patchLen);
+                VirtualProtect(g_gdiHooks[i].origAddr, g_gdiHooks[i].patchLen, old, &old);
+
+                g_gdiHooks[i].origAddr = nullptr;
+                g_gdiHooks[i].patchLen = 0;
+            }
+        }
+        g_gdiGuardEnabled = false;
+        fprintf(stderr, "[LOS] SetGdiGuard: disabled, all GDI hooks removed\n");
+    }
+
+    // 返回 Boolean true
+    if (g_jsniClass) {
+        jclass boolCls2 = env->FindClass("java/lang/Boolean");
+        if (boolCls2 && !env->ExceptionCheck()) {
+            jfieldID trueField = env->GetStaticFieldID(boolCls2, "TRUE", "Ljava/lang/Boolean;");
+            if (trueField) {
+                jobject trueVal = env->GetStaticObjectField(boolCls2, trueField);
+                env->SetStaticObjectField(g_jsniClass, g_jsni_result, trueVal);
+                env->DeleteLocalRef(trueVal);
+            }
+        }
+    }
+    if (env->ExceptionCheck()) env->ExceptionClear();
+}
+
+// ==================== OpenGL Hook (OutOfScreen 渲染防御) ====================
+
+typedef void (WINAPI *glClearFn)(unsigned int);
+typedef void (WINAPI *glDrawElementsFn)(unsigned int, int, unsigned int, const void*);
+typedef void (WINAPI *glDrawArraysFn)(unsigned int, int, int);
+typedef void (WINAPI *glFlushFn)(void);
+typedef void (WINAPI *glFinishFn)(void);
+static glClearFn g_orig_glClear = nullptr;
+static glDrawElementsFn g_orig_glDrawElements = nullptr;
+static glDrawArraysFn g_orig_glDrawArrays = nullptr;
+static glFlushFn g_orig_glFlush = nullptr;
+static glFinishFn g_orig_glFinish = nullptr;
+static volatile bool g_renderGuardEnabled = false;
+// g_inNormalRender 已在 poll_jsni 之前的全局区声明（line 260）
+// LOS 自身 OutOfScreen 渲染标志：true 时放行 LOS 的 glClear + draw calls
+static volatile bool g_inLosRender = false;
+
+void WINAPI hook_glClear(unsigned int mask) {
+    if (g_renderGuardEnabled && !g_inNormalRender && !g_inLosRender) {
+        return;
+    }
+    if (g_orig_glClear) {
+        g_orig_glClear(mask);
+    }
+}
+
+void WINAPI hook_glDrawElements(unsigned int mode, int count, unsigned int type, const void* indices) {
+    if (g_renderGuardEnabled && !g_inNormalRender && !g_inLosRender) {
+        return;
+    }
+    if (g_orig_glDrawElements) {
+        g_orig_glDrawElements(mode, count, type, indices);
+    }
+}
+
+void WINAPI hook_glDrawArrays(unsigned int mode, int first, int count) {
+    if (g_renderGuardEnabled && !g_inNormalRender && !g_inLosRender) {
+        return;
+    }
+    if (g_orig_glDrawArrays) {
+        g_orig_glDrawArrays(mode, first, count);
+    }
+}
+
+// 拦截 glFlush — 无论对方是否 NativeHook glDraw*，最终都要 flush 到 GPU
+void WINAPI hook_glFlush(void) {
+    if (g_renderGuardEnabled && !g_inNormalRender && !g_inLosRender) {
+        return;
+    }
+    if (g_orig_glFlush) {
+        g_orig_glFlush();
+    }
+}
+
+// 拦截 glFinish — 同上，作为 flush 的备用拦截点
+void WINAPI hook_glFinish(void) {
+    if (g_renderGuardEnabled && !g_inNormalRender && !g_inLosRender) {
+        return;
+    }
+    if (g_orig_glFinish) {
+        g_orig_glFinish();
+    }
+}
+
+// ==================== OpenGL 扩展函数 Hook (GL 1.2+，通过 wglGetProcAddress 获取) ====================
+// 这些函数不在 opengl32.dll 中导出，对方可能通过它们绕过 GL 1.1 hook
+
+typedef void (WINAPI *glDrawRangeElementsFn)(unsigned int, unsigned int, unsigned int, int, unsigned int, const void*);
+typedef void (WINAPI *glDrawArraysInstancedFn)(unsigned int, int, int, int);
+typedef void (WINAPI *glDrawElementsInstancedFn)(unsigned int, int, unsigned int, const void*, int);
+typedef void (WINAPI *glMultiDrawArraysFn)(unsigned int, const int*, const int*, int);
+typedef void (WINAPI *glMultiDrawElementsFn)(unsigned int, const int*, unsigned int, const void* const*, int);
+typedef void (WINAPI *glBlitFramebufferFn)(int, int, int, int, int, int, int, int, unsigned int, unsigned int);
+// PROC 类型用于 wglGetProcAddress
+typedef void* (WINAPI *wglGetProcAddressFn)(const char*);
+
+static glDrawRangeElementsFn g_orig_glDrawRangeElements = nullptr;
+static glDrawArraysInstancedFn g_orig_glDrawArraysInstanced = nullptr;
+static glDrawElementsInstancedFn g_orig_glDrawElementsInstanced = nullptr;
+static glMultiDrawArraysFn g_orig_glMultiDrawArrays = nullptr;
+static glMultiDrawElementsFn g_orig_glMultiDrawElements = nullptr;
+static glBlitFramebufferFn g_orig_glBlitFramebuffer = nullptr;
+static wglGetProcAddressFn g_orig_wglGetProcAddress = nullptr;
+
+// 已 hook 的扩展函数地址表，避免重复 hook
+static std::map<void*, bool> g_hookedExtAddrs;
+
+void WINAPI hook_glDrawRangeElements(unsigned int mode, unsigned int start, unsigned int end, int count, unsigned int type, const void* indices) {
+    if (g_renderGuardEnabled && !g_inNormalRender && !g_inLosRender) return;
+    if (g_orig_glDrawRangeElements) g_orig_glDrawRangeElements(mode, start, end, count, type, indices);
+}
+
+void WINAPI hook_glDrawArraysInstanced(unsigned int mode, int first, int count, int instancecount) {
+    if (g_renderGuardEnabled && !g_inNormalRender && !g_inLosRender) return;
+    if (g_orig_glDrawArraysInstanced) g_orig_glDrawArraysInstanced(mode, first, count, instancecount);
+}
+
+void WINAPI hook_glDrawElementsInstanced(unsigned int mode, int count, unsigned int type, const void* indices, int instancecount) {
+    if (g_renderGuardEnabled && !g_inNormalRender && !g_inLosRender) return;
+    if (g_orig_glDrawElementsInstanced) g_orig_glDrawElementsInstanced(mode, count, type, indices, instancecount);
+}
+
+void WINAPI hook_glMultiDrawArrays(unsigned int mode, const int* first, const int* count, int drawcount) {
+    if (g_renderGuardEnabled && !g_inNormalRender && !g_inLosRender) return;
+    if (g_orig_glMultiDrawArrays) g_orig_glMultiDrawArrays(mode, first, count, drawcount);
+}
+
+void WINAPI hook_glMultiDrawElements(unsigned int mode, const int* count, unsigned int type, const void* const* indices, int drawcount) {
+    if (g_renderGuardEnabled && !g_inNormalRender && !g_inLosRender) return;
+    if (g_orig_glMultiDrawElements) g_orig_glMultiDrawElements(mode, count, type, indices, drawcount);
+}
+
+void WINAPI hook_glBlitFramebuffer(int srcX0, int srcY0, int srcX1, int srcY1, int dstX0, int dstY0, int dstX1, int dstY1, unsigned int mask, unsigned int filter) {
+    if (g_renderGuardEnabled && !g_inNormalRender && !g_inLosRender) return;
+    if (g_orig_glBlitFramebuffer) g_orig_glBlitFramebuffer(srcX0, srcY0, srcX1, srcY1, dstX0, dstY0, dstX1, dstY1, mask, filter);
+}
+
+// 对已知扩展函数安装 hook（通过 wglGetProcAddress 获取地址）
+static void hookKnownExtFunc(HMODULE opengl32) {
+    if (!opengl32) return;
+    // 获取 wglGetProcAddress 的原始地址
+    void* wglGetProcAddr = (void*)GetProcAddress(opengl32, "wglGetProcAddress");
+    if (!wglGetProcAddr) return;
+
+    // 已知扩展绘制函数名列表
+    static const char* extFuncNames[] = {
+        "glDrawRangeElements",
+        "glDrawArraysInstanced",
+        "glDrawElementsInstanced",
+        "glMultiDrawArrays",
+        "glMultiDrawElements",
+        "glBlitFramebuffer",
+        "glDrawRangeElementsBaseVertex",
+        "glDrawElementsBaseVertex",
+        "glDrawArraysInstancedBaseInstance",
+        "glDrawElementsInstancedBaseInstance",
+        "glDrawElementsInstancedBaseVertex",
+        "glDrawElementsInstancedBaseVertexBaseInstance",
+        "glDrawArraysIndirect",
+        "glDrawElementsIndirect",
+        "glMultiDrawArraysIndirect",
+        "glMultiDrawElementsIndirect"
+    };
+
+    for (const char* name : extFuncNames) {
+        // 通过 wglGetProcAddress 获取扩展函数地址
+        typedef void* (WINAPI *WglGetProcFn)(const char*);
+        WglGetProcFn wglGet = (WglGetProcFn)wglGetProcAddr;
+        void* addr = wglGet(name);
+        if (!addr) continue;
+        if (g_hookedExtAddrs.find(addr) != g_hookedExtAddrs.end()) continue; // 已 hook
+
+        // 根据函数名选择对应的 hook 函数和原始指针
+        void* hookFn = nullptr;
+        void** origPtr = nullptr;
+
+        if (std::strcmp(name, "glDrawRangeElements") == 0) {
+            hookFn = (void*)&hook_glDrawRangeElements;
+            origPtr = (void**)&g_orig_glDrawRangeElements;
+        } else if (std::strcmp(name, "glDrawArraysInstanced") == 0) {
+            hookFn = (void*)&hook_glDrawArraysInstanced;
+            origPtr = (void**)&g_orig_glDrawArraysInstanced;
+        } else if (std::strcmp(name, "glDrawElementsInstanced") == 0) {
+            hookFn = (void*)&hook_glDrawElementsInstanced;
+            origPtr = (void**)&g_orig_glDrawElementsInstanced;
+        } else if (std::strcmp(name, "glMultiDrawArrays") == 0) {
+            hookFn = (void*)&hook_glMultiDrawArrays;
+            origPtr = (void**)&g_orig_glMultiDrawArrays;
+        } else if (std::strcmp(name, "glMultiDrawElements") == 0) {
+            hookFn = (void*)&hook_glMultiDrawElements;
+            origPtr = (void**)&g_orig_glMultiDrawElements;
+        } else if (std::strcmp(name, "glBlitFramebuffer") == 0) {
+            hookFn = (void*)&hook_glBlitFramebuffer;
+            origPtr = (void**)&g_orig_glBlitFramebuffer;
+        } else {
+            // 对于未实现专门 hook 的函数，使用通用的"返回空"hook
+            // 这些函数都是 void 返回类型，可以用 glFinish 的 hook（返回 void，无参数）
+            // 但签名不同，直接 hook 会崩溃。跳过这些函数。
+            continue;
+        }
+
+        if (MH_CreateHook(addr, hookFn, origPtr) == MH_OK) {
+            MH_EnableHook(addr);
+            g_hookedExtAddrs[addr] = true;
+            fprintf(stderr, "[LOS] SetRenderGuard: hooked ext func %s at %p\n", name, addr);
+        }
+    }
+}
+
+// ==================== glfwSwapBuffers Hook（融合 taichi_hook.c）====================
+// 对方在 glfwSwapBuffers 之前调用 TaiChiRenderBridge.beforeSwap() 渲染
+// 我们 hook glfwSwapBuffers，不调用 trampoline（跳过对方的 hook），而是：
+// 1. 通过 JNI 调用对方的 beforeSwap()（让对方渲染，被 GL hook 拦截）
+// 2. 通过 JNI 调用 restoreFramebuffer()（恢复 framebuffer，覆盖污染）
+// 3. 调用原始 glfwSwapBuffers（swap，显示恢复后的内容）
+static HMODULE findGlfwModule(); // 前向声明
+typedef void (WINAPI *glfwSwapBuffersFn)(void* window);
+static glfwSwapBuffersFn g_orig_glfwSwapBuffers = nullptr;
+
+// 保存 glfwSwapBuffers 的原始字节（在对方 hook 之前保存）
+static BYTE* g_glfwSwapBuffersAddr = nullptr;
+static BYTE g_glfwSwapBuffersOriginalBytes[14];
+static bool g_glfwSwapBuffersSaved = false;
+
+// 调用原始 glfwSwapBuffers（恢复原始字节，调用，重新安装 hook）
+static void callOriginalGlfwSwapBuffers(void* window) {
+    if (!g_glfwSwapBuffersSaved || !g_glfwSwapBuffersAddr) return;
+
+    // 保存当前字节（我们的 hook + 对方的 hook）
+    BYTE currentBytes[14];
+    memcpy(currentBytes, g_glfwSwapBuffersAddr, 14);
+
+    // 恢复原始字节（跳过我们的 hook 和对方的 hook）
+    DWORD oldProtect;
+    VirtualProtect(g_glfwSwapBuffersAddr, 14, PAGE_EXECUTE_READWRITE, &oldProtect);
+    memcpy(g_glfwSwapBuffersAddr, g_glfwSwapBuffersOriginalBytes, 14);
+    VirtualProtect(g_glfwSwapBuffersAddr, 14, oldProtect, &oldProtect);
+
+    // 调用原始 glfwSwapBuffers
+    typedef void (WINAPI *glfwSwapBuffersFn)(void*);
+    ((glfwSwapBuffersFn)g_glfwSwapBuffersAddr)(window);
+
+    // 恢复我们的 hook
+    VirtualProtect(g_glfwSwapBuffersAddr, 14, PAGE_EXECUTE_READWRITE, &oldProtect);
+    memcpy(g_glfwSwapBuffersAddr, currentBytes, 14);
+    VirtualProtect(g_glfwSwapBuffersAddr, 14, oldProtect, &oldProtect);
+}
+
+// 保存 glfwSwapBuffers 的原始字节（在对方 hook 之前调用）
+static void saveGlfwSwapBuffersBytes() {
+    if (g_glfwSwapBuffersSaved) return;
+    HMODULE hGlfw = findGlfwModule();
+    if (!hGlfw) return;
+    void* addr = (void*)GetProcAddress(hGlfw, "glfwSwapBuffers");
+    if (!addr) return;
+    g_glfwSwapBuffersAddr = (BYTE*)addr;
+    memcpy(g_glfwSwapBuffersOriginalBytes, g_glfwSwapBuffersAddr, 14);
+    g_glfwSwapBuffersSaved = true;
+    fprintf(stderr, "[LOS] saveGlfwSwapBuffersBytes: saved original bytes at %p\n", addr);
+}
+
+void WINAPI hook_glfwSwapBuffers(void* window) {
+    if (g_renderGuardEnabled && !g_inNormalRender && g_jvm && g_glfwSwapBuffersSaved) {
+        // 通过 JNI 调用对方的 beforeSwap() 和 restoreFramebuffer()
+        JNIEnv* env = nullptr;
+        bool attached = false;
+        jint status = g_jvm->GetEnv((void**)&env, JNI_VERSION_1_8);
+        if (status == JNI_EDETACHED) {
+            if (g_jvm->AttachCurrentThread((void**)&env, nullptr) == JNI_OK) {
+                attached = true;
+            }
+        }
+
+        if (env) {
+            // 1. 调用对方的 TaiChiRenderBridge.beforeSwap()（让对方渲染，被 GL hook 拦截）
+            jclass bridgeClass = env->FindClass("com/ryjs/reflection/client/render/TaiChiRenderBridge");
+            if (bridgeClass) {
+                jmethodID beforeSwap = env->GetStaticMethodID(bridgeClass, "beforeSwap", "()V");
+                if (beforeSwap) {
+                    env->CallStaticVoidMethod(bridgeClass, beforeSwap);
+                    if (env->ExceptionCheck()) env->ExceptionClear();
+                }
+                env->DeleteLocalRef(bridgeClass);
+            }
+
+            // 2. 调用 LxEntityRenderer.restoreFramebuffer()（恢复 framebuffer，覆盖污染）
+            jclass rendererClass = env->FindClass("com/lx/loveofszh/renderer/LxEntityRenderer");
+            if (rendererClass) {
+                jmethodID restore = env->GetStaticMethodID(rendererClass, "restoreFramebuffer", "()V");
+                if (restore) {
+                    env->CallStaticVoidMethod(rendererClass, restore);
+                    if (env->ExceptionCheck()) env->ExceptionClear();
+                }
+                env->DeleteLocalRef(rendererClass);
+            }
+        }
+
+        if (attached) {
+            g_jvm->DetachCurrentThread();
+        }
+
+        // 3. 调用原始 glfwSwapBuffers（swap，显示恢复后的内容）
+        callOriginalGlfwSwapBuffers(window);
+    } else {
+        // 非防御状态：直接调用 trampoline（对方的 hook 会执行 beforeSwap() 和 swap）
+        if (g_orig_glfwSwapBuffers) {
+            g_orig_glfwSwapBuffers(window);
+        }
+    }
+
+    // 确保标志被重置
+    g_inLosRender = false;
+}
+
+// 查找 GLFW 模块（glfw.dll / glfw3.dll / lwjgl_glfw.dll）
+static HMODULE findGlfwModule() {
+    HMODULE hGlfw = GetModuleHandleA("glfw.dll");
+    if (!hGlfw) hGlfw = GetModuleHandleA("glfw3.dll");
+    if (!hGlfw) hGlfw = GetModuleHandleA("lwjgl_glfw.dll");
+    if (!hGlfw) {
+        // 枚举进程模块查找 GLFW
+        HMODULE mods[512];
+        DWORD cb;
+        if (K32EnumProcessModules(GetCurrentProcess(), mods, sizeof(mods), &cb)) {
+            for (DWORD i = 0; i < cb / sizeof(HMODULE); i++) {
+                char name[MAX_PATH];
+                if (GetModuleFileNameA(mods[i], name, MAX_PATH)) {
+                    if (strstr(name, "glfw") || strstr(name, "GLFW")) {
+                        hGlfw = mods[i];
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    return hGlfw;
+}
+
+// hook wglGetProcAddress — 动态拦截对方获取的扩展函数
+void* WINAPI hook_wglGetProcAddress(const char* name) {
+    if (!g_orig_wglGetProcAddress) return nullptr;
+    void* addr = g_orig_wglGetProcAddress(name);
+    if (!addr) return nullptr;
+
+    // 检查是否已 hook
+    if (g_hookedExtAddrs.find(addr) != g_hookedExtAddrs.end()) {
+        return addr; // 已 hook，返回地址（对方调用时会触发我们的 hook）
+    }
+
+    // 对已知的绘制函数安装 hook
+    void* hookFn = nullptr;
+    void** origPtr = nullptr;
+
+    if (std::strcmp(name, "glDrawRangeElements") == 0) {
+        hookFn = (void*)&hook_glDrawRangeElements;
+        origPtr = (void**)&g_orig_glDrawRangeElements;
+    } else if (std::strcmp(name, "glDrawArraysInstanced") == 0) {
+        hookFn = (void*)&hook_glDrawArraysInstanced;
+        origPtr = (void**)&g_orig_glDrawArraysInstanced;
+    } else if (std::strcmp(name, "glDrawElementsInstanced") == 0) {
+        hookFn = (void*)&hook_glDrawElementsInstanced;
+        origPtr = (void**)&g_orig_glDrawElementsInstanced;
+    } else if (std::strcmp(name, "glMultiDrawArrays") == 0) {
+        hookFn = (void*)&hook_glMultiDrawArrays;
+        origPtr = (void**)&g_orig_glMultiDrawArrays;
+    } else if (std::strcmp(name, "glMultiDrawElements") == 0) {
+        hookFn = (void*)&hook_glMultiDrawElements;
+        origPtr = (void**)&g_orig_glMultiDrawElements;
+    } else if (std::strcmp(name, "glBlitFramebuffer") == 0) {
+        hookFn = (void*)&hook_glBlitFramebuffer;
+        origPtr = (void**)&g_orig_glBlitFramebuffer;
+    }
+
+    if (hookFn && origPtr) {
+        if (MH_CreateHook(addr, hookFn, origPtr) == MH_OK) {
+            MH_EnableHook(addr);
+            g_hookedExtAddrs[addr] = true;
+            fprintf(stderr, "[LOS] wglGetProcAddress hook: %s at %p\n", name, addr);
+        }
+    }
+
+    return addr;
+}
+
+/**
+ * SetRenderGuard — 开关 OutOfScreen 渲染防御（Native hook 方式）。
+ * args[0] = Boolean (true=开启, false=关闭)
+ *
+ * 启用时用 MinHook hook OpenGL 的 glClear 函数。
+ * 配合 SetNormalRender 使用：正常渲染管线中设置 g_inNormalRender=true，
+ * OutOfScreen 渲染时 g_inNormalRender=false，glClear 被跳过。
+ */
+static void jsni_handle_SetRenderGuard(JNIEnv* env, jobjectArray args, jint argCount) {
+    if (argCount < 1) return;
+    jobject valObj = env->GetObjectArrayElement(args, 0);
+    if (!valObj) return;
+    jclass boolCls = env->GetObjectClass(valObj);
+    jmethodID boolValue = boolCls ? env->GetMethodID(boolCls, "booleanValue", "()Z") : nullptr;
+    bool enable = false;
+    if (boolValue) {
+        enable = env->CallBooleanMethod(valObj, boolValue) == JNI_TRUE;
+    }
+    env->DeleteLocalRef(valObj);
+    if (boolCls) env->DeleteLocalRef(boolCls);
+    if (env->ExceptionCheck()) env->ExceptionClear();
+
+    HMODULE opengl32 = GetModuleHandleA("opengl32.dll");
+    if (!opengl32) {
+        fprintf(stderr, "[LOS] SetRenderGuard: opengl32.dll not loaded\n");
+        return;
+    }
+
+    if (enable && !g_renderGuardEnabled) {
+        if (MH_Initialize() != MH_OK && MH_Initialize() != MH_ERROR_ALREADY_INITIALIZED) {
+            fprintf(stderr, "[LOS] SetRenderGuard: MH_Initialize failed\n");
+            return;
+        }
+
+        // Hook glClear
+        void* glClearAddr = (void*)GetProcAddress(opengl32, "glClear");
+        if (!glClearAddr) {
+            fprintf(stderr, "[LOS] SetRenderGuard: glClear not found\n");
+            return;
+        }
+        if (MH_CreateHook(glClearAddr, &hook_glClear, (LPVOID*)&g_orig_glClear) != MH_OK) {
+            fprintf(stderr, "[LOS] SetRenderGuard: MH_CreateHook glClear failed\n");
+            return;
+        }
+        if (MH_EnableHook(glClearAddr) != MH_OK) {
+            fprintf(stderr, "[LOS] SetRenderGuard: MH_EnableHook glClear failed\n");
+            return;
+        }
+
+        // Hook glDrawElements
+        void* glDrawElementsAddr = (void*)GetProcAddress(opengl32, "glDrawElements");
+        if (glDrawElementsAddr) {
+            if (MH_CreateHook(glDrawElementsAddr, &hook_glDrawElements, (LPVOID*)&g_orig_glDrawElements) == MH_OK) {
+                MH_EnableHook(glDrawElementsAddr);
+            }
+        }
+
+        // Hook glDrawArrays
+        void* glDrawArraysAddr = (void*)GetProcAddress(opengl32, "glDrawArrays");
+        if (glDrawArraysAddr) {
+            if (MH_CreateHook(glDrawArraysAddr, &hook_glDrawArrays, (LPVOID*)&g_orig_glDrawArrays) == MH_OK) {
+                MH_EnableHook(glDrawArraysAddr);
+            }
+        }
+
+        // Hook glFlush — 拦截最终 GPU 提交（无论对方是否 NativeHook glDraw*）
+        void* glFlushAddr = (void*)GetProcAddress(opengl32, "glFlush");
+        if (glFlushAddr) {
+            if (MH_CreateHook(glFlushAddr, &hook_glFlush, (LPVOID*)&g_orig_glFlush) == MH_OK) {
+                MH_EnableHook(glFlushAddr);
+            }
+        }
+
+        // Hook glFinish — 拦截最终 GPU 提交（备用）
+        void* glFinishAddr = (void*)GetProcAddress(opengl32, "glFinish");
+        if (glFinishAddr) {
+            if (MH_CreateHook(glFinishAddr, &hook_glFinish, (LPVOID*)&g_orig_glFinish) == MH_OK) {
+                MH_EnableHook(glFinishAddr);
+            }
+        }
+
+        // Hook wglGetProcAddress — 动态拦截对方获取的扩展函数
+        void* wglGetProcAddr = (void*)GetProcAddress(opengl32, "wglGetProcAddress");
+        if (wglGetProcAddr) {
+            if (MH_CreateHook(wglGetProcAddr, &hook_wglGetProcAddress, (LPVOID*)&g_orig_wglGetProcAddress) == MH_OK) {
+                MH_EnableHook(wglGetProcAddr);
+            }
+        }
+
+        // 主动 hook 已知的扩展绘制函数（通过 wglGetProcAddress 获取地址）
+        // 注意：此时 g_renderGuardEnabled=false，wglGetProcAddress hook 不会拦截
+        // 但 hookKnownExtFunc 直接调用原始 wglGetProcAddress，不经过 hook
+        hookKnownExtFunc(opengl32);
+
+        // Hook glfwSwapBuffers — 融合 taichi_hook.c 的功能
+        // 对方在 glfwSwapBuffers 之前调用 beforeSwap() 渲染
+        // 我们 hook 确保标志重置，配合 Mixin 在 beforeSwap() RETURN 时恢复 framebuffer
+        saveGlfwSwapBuffersBytes(); // 确保 GLFW 已加载时保存原始字节
+        HMODULE hGlfw = findGlfwModule();
+        if (hGlfw) {
+            void* glfwSwapBuffersAddr = (void*)GetProcAddress(hGlfw, "glfwSwapBuffers");
+            if (glfwSwapBuffersAddr) {
+                if (MH_CreateHook(glfwSwapBuffersAddr, &hook_glfwSwapBuffers, (LPVOID*)&g_orig_glfwSwapBuffers) == MH_OK) {
+                    MH_EnableHook(glfwSwapBuffersAddr);
+                    fprintf(stderr, "[LOS] SetRenderGuard: glfwSwapBuffers hooked at %p\n", glfwSwapBuffersAddr);
+                }
+            }
+        }
+
+        g_renderGuardEnabled = true;
+        fprintf(stderr, "[LOS] SetRenderGuard: enabled, GL 1.1 + ext + wglGetProcAddress + glfwSwapBuffers hooked\n");
+    } else if (!enable && g_renderGuardEnabled) {
+        void* glClearAddr = (void*)GetProcAddress(opengl32, "glClear");
+        if (glClearAddr) MH_DisableHook(glClearAddr);
+        void* glDrawElementsAddr = (void*)GetProcAddress(opengl32, "glDrawElements");
+        if (glDrawElementsAddr) MH_DisableHook(glDrawElementsAddr);
+        void* glDrawArraysAddr = (void*)GetProcAddress(opengl32, "glDrawArrays");
+        if (glDrawArraysAddr) MH_DisableHook(glDrawArraysAddr);
+        void* glFlushAddr = (void*)GetProcAddress(opengl32, "glFlush");
+        if (glFlushAddr) MH_DisableHook(glFlushAddr);
+        void* glFinishAddr = (void*)GetProcAddress(opengl32, "glFinish");
+        if (glFinishAddr) MH_DisableHook(glFinishAddr);
+        // 恢复 wglGetProcAddress
+        void* wglGetProcAddr = (void*)GetProcAddress(opengl32, "wglGetProcAddress");
+        if (wglGetProcAddr) MH_DisableHook(wglGetProcAddr);
+        // 恢复 glfwSwapBuffers
+        HMODULE hGlfw = findGlfwModule();
+        if (hGlfw) {
+            void* glfwSwapBuffersAddr = (void*)GetProcAddress(hGlfw, "glfwSwapBuffers");
+            if (glfwSwapBuffersAddr) MH_DisableHook(glfwSwapBuffersAddr);
+        }
+        g_orig_glfwSwapBuffers = nullptr;
+        // 恢复所有已 hook 的扩展函数
+        for (auto& pair : g_hookedExtAddrs) {
+            MH_DisableHook(pair.first);
+        }
+        g_hookedExtAddrs.clear();
+        // 清空原始指针
+        g_orig_glDrawRangeElements = nullptr;
+        g_orig_glDrawArraysInstanced = nullptr;
+        g_orig_glDrawElementsInstanced = nullptr;
+        g_orig_glMultiDrawArrays = nullptr;
+        g_orig_glMultiDrawElements = nullptr;
+        g_orig_glBlitFramebuffer = nullptr;
+        g_renderGuardEnabled = false;
+        fprintf(stderr, "[LOS] SetRenderGuard: disabled, all OpenGL hooks removed\n");
+    }
+
+    if (g_jsniClass) {
+        jclass boolCls2 = env->FindClass("java/lang/Boolean");
+        if (boolCls2 && !env->ExceptionCheck()) {
+            jfieldID trueField = env->GetStaticFieldID(boolCls2, "TRUE", "Ljava/lang/Boolean;");
+            if (trueField) {
+                jobject trueVal = env->GetStaticObjectField(boolCls2, trueField);
+                env->SetStaticObjectField(g_jsniClass, g_jsni_result, trueVal);
+                env->DeleteLocalRef(trueVal);
+            }
+        }
+    }
+    if (env->ExceptionCheck()) env->ExceptionClear();
+}
+
+/**
+ * SetNormalRender — 设置正常渲染管线标志。
+ * args[0] = Boolean (true=正常渲染中, false=非正常渲染)
+ *
+ * 在 LevelRenderer.renderLevel 开始时设置 true，结束时设置 false。
+ * 配合 SetRenderGuard 使用：当 g_inNormalRender=false 时，glClear 被跳过。
+ */
+static void jsni_handle_SetNormalRender(JNIEnv* env, jobjectArray args, jint argCount) {
+    if (argCount < 1) return;
+    jobject valObj = env->GetObjectArrayElement(args, 0);
+    if (!valObj) return;
+    jclass boolCls = env->GetObjectClass(valObj);
+    jmethodID boolValue = boolCls ? env->GetMethodID(boolCls, "booleanValue", "()Z") : nullptr;
+    bool inNormal = false;
+    if (boolValue) {
+        inNormal = env->CallBooleanMethod(valObj, boolValue) == JNI_TRUE;
+    }
+    env->DeleteLocalRef(valObj);
+    if (boolCls) env->DeleteLocalRef(boolCls);
+    if (env->ExceptionCheck()) env->ExceptionClear();
+
+    g_inNormalRender = inNormal;
+}
+
+/**
+ * NativeGlClear — 直接调用原始 glClear，绕过 hook 拦截。
+ * args[0] = Integer (GL clear mask, e.g. 256 = GL_DEPTH_BUFFER_BIT)
+ *
+ * 供 LOS 自身的 OutOfScreen 渲染使用：当 SetRenderGuard 开启后，外部 Java 层
+ * 的 RenderSystem.clear 会被 hook_glClear 拦截，但 LOS 通过此命令直接调用
+ * g_orig_glClear，确保 LxEntity 的 OutOfScreen 渲染不受影响。
+ */
+static void jsni_handle_NativeGlClear(JNIEnv* env, jobjectArray args, jint argCount) {
+    if (argCount < 1) return;
+    jobject valObj = env->GetObjectArrayElement(args, 0);
+    if (!valObj) return;
+    jclass intCls = env->GetObjectClass(valObj);
+    jmethodID intValue = intCls ? env->GetMethodID(intCls, "intValue", "()I") : nullptr;
+    unsigned int mask = 0;
+    if (intValue) {
+        mask = (unsigned int) env->CallIntMethod(valObj, intValue);
+    }
+    env->DeleteLocalRef(valObj);
+    if (intCls) env->DeleteLocalRef(intCls);
+    if (env->ExceptionCheck()) env->ExceptionClear();
+
+    // 直接调用原始 glClear（绕过 hook_glClear 拦截）
+    if (g_orig_glClear) {
+        g_orig_glClear(mask);
+    } else {
+        // hook 未安装时，直接从 opengl32.dll 获取并调用
+        HMODULE opengl32 = GetModuleHandleA("opengl32.dll");
+        if (opengl32) {
+            typedef void (WINAPI *glClearFn)(unsigned int);
+            glClearFn fn = (glClearFn)GetProcAddress(opengl32, "glClear");
+            if (fn) fn(mask);
+        }
+    }
+}
+
+/**
+ * BeginLosRender — 标记 LOS 自身 OutOfScreen 渲染开始。
+ *
+ * 仅设置 g_inLosRender=true，使 hook 放行 LOS 的 glClear/glDrawElements/glDrawArrays。
+ * 不在 native 端调用 glClear — poller 线程无 OpenGL context，调用会抛异常。
+ * 由 Java 端调用 RenderSystem.clear，hook 会因 g_inLosRender=true 而放行。
+ *
+ * 调用序列：BeginLosRender → RenderSystem.clear → renderer.render() → EndLosRender
+ */
+static void jsni_handle_BeginLosRender(JNIEnv* env, jobjectArray args, jint argCount) {
+    g_inLosRender = true;
+}
+
+/**
+ * EndLosRender — 标记 LOS 自身 OutOfScreen 渲染结束。
+ *
+ * 设置 g_inLosRender=false，恢复 hook 拦截状态。
+ * 必须在 BeginLosRender 之后、renderer.render() 之后调用。
+ */
+static void jsni_handle_EndLosRender(JNIEnv* env, jobjectArray args, jint argCount) {
+    g_inLosRender = false;
+}
+
+/**
+ * NativeGlFlush — LOS 渲染完成后 flush 到 GPU。
+ *
+ * 在 g_inLosRender=true 时调用，hook_glFlush 会放行。
+ * 确保 LOS 的渲染内容在 EndLosRender 之前被提交到 GPU。
+ */
+static void jsni_handle_NativeGlFlush(JNIEnv* env, jobjectArray args, jint argCount) {
+    if (g_orig_glFlush) {
+        g_orig_glFlush();
+    }
+}
+
+/**
+ * drawDeathScreenGdiOnHdc — 在指定 HDC 上用 GDI 绘制 LoveOFSzh 风格死亡界面。
+ *
+ * 必须在 wglSwapBuffers 之后调用（hdc 来自 swapBuffers 参数），确保 GDI 画在
+ * OpenGL 已 swap 到前缓冲的内容之上，不被 swap 覆盖导致闪烁。
+ *
+ * 绘制内容：
+ *   - 黑色覆盖整个窗口
+ *   - 黄色 "[LoveOFSzh]" 标题
+ *   - 红色 "You Died" 主文字
+ *   - 灰色 "Right-click to close" 提示
+ *
+ * SetGdiGuard 冲突处理：若 GDI 防御已开启（hook 了 BitBlt 等），
+ * 临时恢复所有 GDI 函数原始字节 → 绘制 → 重新打补丁，确保调用到真正的 GDI 实现。
+ */
+static void drawDeathScreenGdiOnHdc(HDC hdc) {
+    if (!hdc) return;
+
+    // 通过 DC 反查窗口句柄，获取客户区尺寸
+    HWND hwnd = WindowFromDC(hdc);
+    RECT rc;
+    int width, height;
+    if (hwnd && GetClientRect(hwnd, &rc)) {
+        width = rc.right - rc.left;
+        height = rc.bottom - rc.top;
+    } else {
+        // 回退：用 DC 的设备尺寸
+        width = GetDeviceCaps(hdc, HORZRES);
+        height = GetDeviceCaps(hdc, VERTRES);
+    }
+    if (width <= 0 || height <= 0) return;
+
+    // 临时解除 SetGdiGuard 的所有 inline hook，确保调用到真正的 GDI 实现
+    bool wasGuardEnabled = g_gdiGuardEnabled;
+    if (wasGuardEnabled) {
+        for (int i = 0; i < GDI_HOOK_COUNT; i++) {
+            if (g_gdiHooks[i].origAddr && g_gdiHooks[i].patchLen > 0) {
+                DWORD old;
+                VirtualProtect(g_gdiHooks[i].origAddr, g_gdiHooks[i].patchLen, PAGE_EXECUTE_READWRITE, &old);
+                std::memcpy(g_gdiHooks[i].origAddr, g_gdiHooks[i].origBytes, g_gdiHooks[i].patchLen);
+                VirtualProtect(g_gdiHooks[i].origAddr, g_gdiHooks[i].patchLen, old, &old);
+            }
+        }
+    }
+
+    // 双缓冲 — 避免闪烁
+    HDC memDC = CreateCompatibleDC(hdc);
+    HBITMAP memBM = CreateCompatibleBitmap(hdc, width, height);
+    HBITMAP oldBM = (HBITMAP)SelectObject(memDC, memBM);
+
+    // 黑色覆盖
+    HBRUSH blackBrush = CreateSolidBrush(RGB(0, 0, 0));
+    RECT fullRc = {0, 0, width, height};
+    FillRect(memDC, &fullRc, blackBrush);
+    DeleteObject(blackBrush);
+
+    SetBkMode(memDC, TRANSPARENT);
+
+    // 标题：黄色 "[LoveOFSzh]"
+    HFONT bigFont = CreateFontA(56, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE,
+        DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
+        DEFAULT_QUALITY, DEFAULT_PITCH | FF_SWISS, "Arial");
+    HFONT oldFont = (HFONT)SelectObject(memDC, bigFont);
+    SetTextColor(memDC, RGB(255, 255, 0));
+    const char* tag = "[LoveOFSzh]";
+    RECT tagRc = {0, height / 3, width, height / 3 + 70};
+    DrawTextA(memDC, tag, -1, &tagRc, DT_CENTER | DT_SINGLELINE);
+
+    // 主文字：红色 "You Died"
+    SetTextColor(memDC, RGB(255, 0, 0));
+    const char* died = "You Died";
+    RECT diedRc = {0, height / 3 + 70, width, height / 3 + 150};
+    DrawTextA(memDC, died, -1, &diedRc, DT_CENTER | DT_SINGLELINE);
+
+    // 副文字：灰色 "Permanent Death"（永久死亡，无关闭）
+    HFONT smallFont = CreateFontA(24, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
+        DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
+        DEFAULT_QUALITY, DEFAULT_PITCH | FF_SWISS, "Arial");
+    SelectObject(memDC, smallFont);
+    SetTextColor(memDC, RGB(180, 180, 180));
+    const char* hint = "Permanent Death";
+    RECT hintRc = {0, height * 2 / 3, width, height * 2 / 3 + 30};
+    DrawTextA(memDC, hint, -1, &hintRc, DT_CENTER | DT_SINGLELINE);
+
+    // BitBlt 到屏幕
+    BitBlt(hdc, 0, 0, width, height, memDC, 0, 0, SRCCOPY);
+
+    // 清理 GDI 资源
+    SelectObject(memDC, oldBM);
+    SelectObject(memDC, oldFont);
+    DeleteObject(bigFont);
+    DeleteObject(smallFont);
+    DeleteObject(memBM);
+    DeleteDC(memDC);
+
+    // 重新打补丁恢复 SetGdiGuard
+    if (wasGuardEnabled) {
+        for (int i = 0; i < GDI_HOOK_COUNT; i++) {
+            if (g_gdiHooks[i].origAddr && g_gdiHooks[i].patchLen > 0) {
+                DWORD old;
+                VirtualProtect(g_gdiHooks[i].origAddr, g_gdiHooks[i].patchLen, PAGE_EXECUTE_READWRITE, &old);
+                std::memcpy(g_gdiHooks[i].origAddr, GDI_PATCH_BYTES, 3);
+                for (int j = 3; j < g_gdiHooks[i].patchLen; j++) {
+                    ((BYTE*)g_gdiHooks[i].origAddr)[j] = 0x90; // NOP
+                }
+                VirtualProtect(g_gdiHooks[i].origAddr, g_gdiHooks[i].patchLen, old, &old);
+            }
+        }
+    }
+}
+
+/**
+ * DrawDeathScreenGDI — JSNI 手动触发 GDI 死亡界面绘制（测试/备用入口）。
+ * 正常情况下由 hooked_wglSwapBuffers 在 swap 之后自动调用 drawDeathScreenGdiOnHdc。
+ */
+static void jsni_handle_DrawDeathScreenGDI(JNIEnv* env, jobjectArray args, jint argCount) {
+    HWND hwnd = GetForegroundWindow();
+    if (!hwnd) hwnd = FindWindowA("LWJGL 3", nullptr);
+    if (!hwnd) return;
+    HDC hdc = GetDC(hwnd);
+    if (!hdc) return;
+    drawDeathScreenGdiOnHdc(hdc);
+    ReleaseDC(hwnd, hdc);
+}
+
+/**
+ * SetDeathItem2Active — 设置 DeathItem2 GDI 死亡界面激活标志。
+ * args[0] = Boolean (true=激活, false=关闭)
+ * hooked_wglSwapBuffers 在每次 swap 后检查 g_deathItem2Active，决定是否绘制。
+ */
+static void jsni_handle_SetDeathItem2Active(JNIEnv* env, jobjectArray args, jint argCount) {
+    if (argCount < 1) return;
+    jobject valObj = env->GetObjectArrayElement(args, 0);
+    if (!valObj) return;
+    jclass boolCls = env->GetObjectClass(valObj);
+    jmethodID boolValue = boolCls ? env->GetMethodID(boolCls, "booleanValue", "()Z") : nullptr;
+    bool enable = false;
+    if (boolValue) {
+        enable = env->CallBooleanMethod(valObj, boolValue) == JNI_TRUE;
+    }
+    env->DeleteLocalRef(valObj);
+    if (boolCls) env->DeleteLocalRef(boolCls);
+    if (env->ExceptionCheck()) env->ExceptionClear();
+    g_deathItem2Active = enable;
+    if (enable) {
+        // 激活：创建分层窗口 + 首次推送
+        deathOverlayActivate();
+    }
+}
+
+// ==================== DeathItem2 syscall + 分层窗口渲染器 ====================
+// 独立 WS_EX_LAYERED|TOPMOST 窗口覆盖 MC，DIB 离屏渲染 + NtUserUpdateLayeredWindow
+// 直接 syscall 推送，绕过 user32/win32u 用户态 hook。
+
+static HWND g_deathHwnd = nullptr;          // 分层窗口句柄
+static HDC  g_deathMemDC = nullptr;         // 持久离屏 DC
+static HBITMAP g_deathDib = nullptr;        // 32-bit ARGB DIB
+static void* g_deathBits = nullptr;         // DIB 像素数据
+static int  g_deathW = 0, g_deathH = 0;     // DIB 尺寸
+static RECT g_deathLastRect = {0,0,0,0};    // 上次 MC 窗口 rect（检测变化）
+static void* g_pfnNtUserUpdateLayeredWindow = nullptr; // syscall stub
+
+typedef BOOL (WINAPI *PFN_ULW)(HWND, HDC, POINT*, SIZE*, HDC, POINT*, COLORREF, BLENDFUNCTION*, DWORD);
+
+/**
+ * 解析 NtUserUpdateLayeredWindow 系统调用号并生成 syscall stub。
+ * 从 win32u.dll（或 user32.dll 回退）的导出 stub 读取 SSN：
+ *   4C 8B D1          mov r10,rcx
+ *   B8 XX XX XX XX    mov eax,SSN
+ *   0F 05             syscall
+ *   C3                ret
+ * 生成等价 stub 到可执行内存，调用时绕过 user32/win32u 用户态 hook。
+ */
+static bool deathResolveUpdateLayeredWindowSyscall() {
+    if (g_pfnNtUserUpdateLayeredWindow) return true;
+    HMODULE mod = GetModuleHandleA("win32u.dll");
+    if (!mod) mod = LoadLibraryA("win32u.dll");
+    if (!mod) mod = GetModuleHandleA("user32.dll");
+    if (!mod) return false;
+    FARPROC fn = GetProcAddress(mod, "NtUserUpdateLayeredWindow");
+    if (!fn) return false;
+    unsigned char* stub = (unsigned char*)fn;
+    if (stub[0]==0x4C && stub[1]==0x8B && stub[2]==0xD1 && stub[3]==0xB8) {
+        DWORD ssn = *(DWORD*)(stub + 4);
+        void* mem = VirtualAlloc(nullptr, 16, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
+        if (!mem) return false;
+        unsigned char* s = (unsigned char*)mem;
+        s[0]=0x4C; s[1]=0x8B; s[2]=0xD1;          // mov r10,rcx
+        s[3]=0xB8; *(DWORD*)(s+4) = ssn;           // mov eax,SSN
+        s[8]=0x0F; s[9]=0x05;                       // syscall
+        s[10]=0xC3;                                 // ret
+        g_pfnNtUserUpdateLayeredWindow = mem;
+        fprintf(stderr, "[LOS] DeathOverlay: NtUserUpdateLayeredWindow SSN=%lu resolved\n", (unsigned long)ssn);
+        return true;
+    }
+    fprintf(stderr, "[LOS] DeathOverlay: NtUserUpdateLayeredWindow stub pattern mismatch, fallback to user32\n");
+    return false;
+}
+
+/**
+ * 在 DIB 上渲染死亡界面。
+ * 黑底用 memset 直接写像素（绕过 FillRect hook），文字用 GDI（hook 了也只影响文字，黑底仍在）。
+ */
+static void deathRenderToDib(int w, int h) {
+    if (!g_deathMemDC || !g_deathBits) return;
+    // memset 黑底 — 直接写 DIB 像素，绕过 FillRect 等 GDI hook
+    // 32-bit BGRA，全 0 = 黑色（BGR=0,0,0）
+    std::memset(g_deathBits, 0, (size_t)w * h * 4);
+
+    SetBkMode(g_deathMemDC, TRANSPARENT);
+
+    // 标题：黄色 "[LoveOFSzh]"
+    HFONT bigFont = CreateFontA(56, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE,
+        DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
+        DEFAULT_QUALITY, DEFAULT_PITCH | FF_SWISS, "Arial");
+    HFONT oldFont = (HFONT)SelectObject(g_deathMemDC, bigFont);
+    SetTextColor(g_deathMemDC, RGB(255, 255, 0));
+    const char* tag = "[LoveOFSzh]";
+    RECT tagRc = {0, h / 3, w, h / 3 + 70};
+    DrawTextA(g_deathMemDC, tag, -1, &tagRc, DT_CENTER | DT_SINGLELINE);
+
+    // 主文字：红色 "You Died"
+    SetTextColor(g_deathMemDC, RGB(255, 0, 0));
+    const char* died = "You Died";
+    RECT diedRc = {0, h / 3 + 70, w, h / 3 + 150};
+    DrawTextA(g_deathMemDC, died, -1, &diedRc, DT_CENTER | DT_SINGLELINE);
+
+    // 副文字：灰色 "Permanent Death"
+    HFONT smallFont = CreateFontA(24, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
+        DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
+        DEFAULT_QUALITY, DEFAULT_PITCH | FF_SWISS, "Arial");
+    SelectObject(g_deathMemDC, smallFont);
+    SetTextColor(g_deathMemDC, RGB(180, 180, 180));
+    const char* hint = "Permanent Death";
+    RECT hintRc = {0, h * 2 / 3, w, h * 2 / 3 + 30};
+    DrawTextA(g_deathMemDC, hint, -1, &hintRc, DT_CENTER | DT_SINGLELINE);
+
+    SelectObject(g_deathMemDC, oldFont);
+    DeleteObject(bigFont);
+    DeleteObject(smallFont);
+}
+
+/** 创建或重建 DIB（尺寸变化时） */
+static bool deathEnsureDib(int w, int h) {
+    if (g_deathDib && g_deathW == w && g_deathH == h) return true;
+    if (g_deathDib) { DeleteObject(g_deathDib); g_deathDib = nullptr; g_deathBits = nullptr; }
+    if (!g_deathMemDC) {
+        HDC screen = GetDC(nullptr);
+        g_deathMemDC = CreateCompatibleDC(screen);
+        ReleaseDC(nullptr, screen);
+    }
+    BITMAPINFO bi = {};
+    bi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+    bi.bmiHeader.biWidth = w;
+    bi.bmiHeader.biHeight = -h; // top-down
+    bi.bmiHeader.biPlanes = 1;
+    bi.bmiHeader.biBitCount = 32;
+    bi.bmiHeader.biCompression = BI_RGB;
+    g_deathDib = CreateDIBSection(g_deathMemDC, &bi, DIB_RGB_COLORS, &g_deathBits, nullptr, 0);
+    if (!g_deathDib) return false;
+    SelectObject(g_deathMemDC, g_deathDib);
+    g_deathW = w; g_deathH = h;
+    deathRenderToDib(w, h);
+    return true;
+}
+
+/**
+ * 用 syscall（或降级 user32）推送 DIB 到分层窗口。
+ * NtUserUpdateLayeredWindow 直接 syscall 绕过用户态 hook。
+ */
+static void deathPushViaSyscall() {
+    if (!g_deathHwnd || !g_deathMemDC || !g_deathDib) return;
+    HDC screen = GetDC(nullptr);
+    RECT rc; GetWindowRect(g_deathHwnd, &rc);
+    POINT ptDst = {rc.left, rc.top};
+    SIZE size = {g_deathW, g_deathH};
+    POINT ptSrc = {0, 0};
+    BLENDFUNCTION blend = {AC_SRC_OVER, 0, 255, 0}; // 常量 alpha=255 全不透明
+    DWORD flags = ULW_ALPHA;
+
+    if (g_pfnNtUserUpdateLayeredWindow) {
+        // syscall 直调 — 绕过 user32/win32u hook
+        auto pfn = (PFN_ULW)g_pfnNtUserUpdateLayeredWindow;
+        pfn(g_deathHwnd, screen, &ptDst, &size, g_deathMemDC, &ptSrc, 0, &blend, flags);
+    } else {
+        // 降级：user32 UpdateLayeredWindow（可能被 hook）
+        UpdateLayeredWindow(g_deathHwnd, screen, &ptDst, &size, g_deathMemDC, &ptSrc, 0, &blend, flags);
+    }
+    ReleaseDC(nullptr, screen);
+}
+
+/** 查找 MC 窗口 */
+static HWND deathFindMcHwnd() {
+    HWND hwnd = FindWindowA("LWJGL 3", nullptr);
+    if (!hwnd) hwnd = GetForegroundWindow();
+    return hwnd;
+}
+
+/** 获取 MC 窗口客户区在屏幕坐标系中的 rect（不含标题栏/边框） */
+static bool deathGetMcClientRect(RECT* out) {
+    HWND mc = deathFindMcHwnd();
+    if (!mc) return false;
+    if (!GetClientRect(mc, out)) return false;
+    // 客户区左上角转换为屏幕坐标
+    POINT tl = {out->left, out->top};
+    if (!ClientToScreen(mc, &tl)) return false;
+    int w = out->right - out->left;
+    int h = out->bottom - out->top;
+    out->left = tl.x;
+    out->top = tl.y;
+    out->right = tl.x + w;
+    out->bottom = tl.y + h;
+    return true;
+}
+
+/**
+ * 创建/确保分层窗口 + DIB 就绪，同步到 MC 客户区位置尺寸（不含标题栏）。
+ * 返回 true 表示就绪（含 DIB 已渲染）。
+ */
+static bool deathEnsureOverlay(HWND mcHwnd) {
+    if (!mcHwnd) return false;
+    RECT rc;
+    if (!deathGetMcClientRect(&rc)) return false;
+    int w = rc.right - rc.left;
+    int h = rc.bottom - rc.top;
+    if (w <= 0 || h <= 0) return false;
+
+    if (!g_deathHwnd) {
+        // 创建分层顶层窗口 — 独立于 MC 窗口，MC 的 GDI hook 管不到
+        g_deathHwnd = CreateWindowExA(
+            WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE,
+            "Static", "", WS_POPUP,
+            rc.left, rc.top, w, h, nullptr, nullptr, GetModuleHandleA(nullptr), nullptr);
+        if (!g_deathHwnd) {
+            fprintf(stderr, "[LOS] DeathOverlay: CreateWindowEx failed %lu\n", GetLastError());
+            return false;
+        }
+        fprintf(stderr, "[LOS] DeathOverlay: layered window created %p\n", g_deathHwnd);
+    }
+
+    if (!deathEnsureDib(w, h)) return false;
+
+    // 同步位置尺寸（MC 窗口可能移动/调整）— 覆盖客户区，不遮标题栏
+    SetWindowPos(g_deathHwnd, HWND_TOPMOST, rc.left, rc.top, w, h,
+                 SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    g_deathLastRect = rc;
+    return true;
+}
+
+/**
+ * 每帧检查 MC 客户区 rect 是否变化，变化则重建 DIB + 重推。
+ * 由 hooked_wglSwapBuffers 在 swap 之后调用。
+ */
+static void deathOverlayFrameUpdate() {
+    if (!g_deathItem2Active || !g_deathHwnd) return;
+    RECT rc;
+    if (!deathGetMcClientRect(&rc)) return;
+    if (memcmp(&rc, &g_deathLastRect, sizeof(RECT)) != 0) {
+        // 窗口移动/缩放 — 重建 DIB + 重推
+        HWND mc = deathFindMcHwnd();
+        deathEnsureOverlay(mc);
+        deathPushViaSyscall();
+    }
+}
+
+/** 激活时调用：解析 syscall + 创建窗口 + 首次推送 */
+static void deathOverlayActivate() {
+    deathResolveUpdateLayeredWindowSyscall();
+    HWND mc = deathFindMcHwnd();
+    if (deathEnsureOverlay(mc)) {
+        deathPushViaSyscall();
+        fprintf(stderr, "[LOS] DeathOverlay: activated, syscall=%s\n",
+                g_pfnNtUserUpdateLayeredWindow ? "yes" : "no(fallback)");
+    } else {
+        fprintf(stderr, "[LOS] DeathOverlay: overlay creation failed, fallback to GDI-on-HDC\n");
+        // 降级：用旧的 GDI-on-HDC 方式（DrawDeathScreenGDI JSNI）
+        HWND hwnd = mc ? mc : GetForegroundWindow();
+        if (hwnd) {
+            HDC hdc = GetDC(hwnd);
+            if (hdc) { drawDeathScreenGdiOnHdc(hdc); ReleaseDC(hwnd, hdc); }
+        }
+    }
 }
 
 static void jsni_handle_ReapplyMixinPro(JNIEnv* env, jobjectArray args, jint argCount) {
@@ -1547,82 +3168,6 @@ static void patch_foreign_env_vtable(jvmtiEnv* env) {
     VirtualProtect(vtable, 152 * sizeof(void*), oldProtect, &oldProtect);
 }
 
-// ==================== CreateProcessW Hook ====================
-
-static bool env_contains_tool_guard(LPVOID lpEnv) {
-    if (!lpEnv) return false;
-    WCHAR* env = (WCHAR*)lpEnv;
-    while (*env) {
-        if (wcsstr(env, L"TOOL_GUARD_") != nullptr) return true;
-        env += wcslen(env) + 1;
-    }
-    return false;
-}
-
-static void strip_tool_guard_env_vars() {
-    LPWCH rawEnv = GetEnvironmentStringsW();
-    if (!rawEnv) return;
-    WCHAR* env = rawEnv;
-    while (*env) {
-        if (wcsncmp(env, L"TOOL_GUARD_", 11) == 0) {
-            WCHAR name[256];
-            WCHAR* eq = wcschr(env, L'=');
-            int nameLen = eq ? (int)(eq - env) : (int)wcslen(env);
-            if (nameLen > 255) nameLen = 255;
-            wcsncpy_s(name, 256, env, nameLen);
-            name[nameLen] = 0;
-            SetEnvironmentVariableW(name, nullptr);
-        }
-        env += wcslen(env) + 1;
-    }
-    FreeEnvironmentStringsW(rawEnv);
-}
-
-static BOOL WINAPI hooked_CreateProcessW(
-    LPCWSTR lpAppName, LPWSTR lpCmdLine,
-    LPSECURITY_ATTRIBUTES lpProcAttr, LPSECURITY_ATTRIBUTES lpThreadAttr,
-    BOOL bInherit, DWORD dwFlags, LPVOID lpEnv,
-    LPCWSTR lpCurDir, LPSTARTUPINFOW lpStartup, LPPROCESS_INFORMATION lpProcInfo)
-{
-    if (!env_contains_tool_guard(lpEnv)) {
-        return g_orig_CreateProcessW(lpAppName, lpCmdLine, lpProcAttr, lpThreadAttr,
-            bInherit, dwFlags, lpEnv, lpCurDir, lpStartup, lpProcInfo);
-    }
-    InterlockedIncrement(&g_createProcessBlockCount);
-
-    int strippedLen = 0;
-    WCHAR* src = (WCHAR*)lpEnv;
-    while (*src) {
-        int len = (int)wcslen(src) + 1;
-        if (wcsncmp(src, L"TOOL_GUARD_", 11) != 0) strippedLen += len;
-        src += len;
-    }
-    strippedLen++;
-
-    WCHAR* strippedEnv = (WCHAR*)malloc(strippedLen * sizeof(WCHAR));
-    if (!strippedEnv) {
-        return g_orig_CreateProcessW(lpAppName, lpCmdLine, lpProcAttr, lpThreadAttr,
-            bInherit, dwFlags, nullptr, lpCurDir, lpStartup, lpProcInfo);
-    }
-    int wp = 0;
-    src = (WCHAR*)lpEnv;
-    while (*src) {
-        int len = (int)wcslen(src) + 1;
-        if (wcsncmp(src, L"TOOL_GUARD_", 11) != 0) {
-            memcpy(strippedEnv + wp, src, len * sizeof(WCHAR));
-            wp += len;
-        }
-        src += len;
-    }
-    strippedEnv[wp] = 0;
-
-    BOOL result = g_orig_CreateProcessW(lpAppName, lpCmdLine, lpProcAttr, lpThreadAttr,
-        bInherit, dwFlags, strippedEnv, lpCurDir, lpStartup, lpProcInfo);
-
-    free(strippedEnv);
-    return result;
-}
-
 static int x64_insn_len(BYTE* code) {
     if ((code[0] & 0xF0) == 0x40) { return 1 + x64_insn_len(code + 1); }
     BYTE op = code[0];
@@ -1642,37 +3187,6 @@ static int x64_insn_len(BYTE* code) {
     }
     if (op == 0xE8 || op == 0xE9) return 5;
     return 1;
-}
-
-static bool hook_createprocess() {
-    if (g_createProcessHooked) return true;
-    HMODULE kernel32 = GetModuleHandleA("kernel32.dll");
-    if (!kernel32) return false;
-    g_orig_CreateProcessW = (CreateProcessW_t)GetProcAddress(kernel32, "CreateProcessW");
-    if (!g_orig_CreateProcessW) return false;
-    BYTE* orig = (BYTE*)g_orig_CreateProcessW;
-
-    int patchLen = 0;
-    while (patchLen < 14) { patchLen += x64_insn_len(orig + patchLen); }
-
-    int trampSize = patchLen + 14;
-    BYTE* tramp = (BYTE*)VirtualAlloc(nullptr, trampSize, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
-    if (!tramp) return false;
-    memcpy(tramp, orig, patchLen);
-    tramp[patchLen] = 0xFF; tramp[patchLen + 1] = 0x25;
-    *(DWORD*)(tramp + patchLen + 2) = 0;
-    *(BYTE**)(tramp + patchLen + 6) = orig + patchLen;
-    g_orig_CreateProcessW = (CreateProcessW_t)tramp;
-
-    DWORD old;
-    VirtualProtect(orig, 14, PAGE_EXECUTE_READWRITE, &old);
-    orig[0] = 0xFF; orig[1] = 0x25;
-    *(DWORD*)(orig + 2) = 0;
-    *(BYTE**)(orig + 6) = (BYTE*)hooked_CreateProcessW;
-    VirtualProtect(orig, 14, old, &old);
-
-    g_createProcessHooked = true;
-    return true;
 }
 
 // ==================== Native 端 jar 扫描（绕过 Java nativeRegisterOriginal 时机问题）====================
@@ -2160,9 +3674,6 @@ extern "C" JNIEXPORT jint JNICALL Agent_OnLoad(JavaVM* vm, char* options, void* 
     g_jvmti->SetEventNotificationMode(JVMTI_ENABLE, JVMTI_EVENT_CLASS_FILE_LOAD_HOOK, nullptr);
     fprintf(stderr, "[LOS] Agent_OnLoad: ClassFileLoadHook registered\n");
 
-    strip_tool_guard_env_vars();
-    hook_createprocess();
-
     if (g_cfgDisableGdi) {
         fprintf(stderr, "[LOS] Agent_OnLoad: disabling GDI functions...\n");
         apply_return_lib_all("Msimg32.dll");
@@ -2176,9 +3687,12 @@ extern "C" JNIEXPORT jint JNICALL Agent_OnLoad(JavaVM* vm, char* options, void* 
         apply_return_func("User32.dll", "FillRect");
         apply_return_func("User32.dll", "SetWindowLongPtrW");
         apply_return_func("User32.dll", "SetWindowLongPtrA");
+        g_disableWindowEnabled = true;
     }
 
     start_jsni_poller();
+    // 保存 glfwSwapBuffers 的原始字节（在对方 hook 之前保存）
+    saveGlfwSwapBuffersBytes();
     fprintf(stderr, "[LOS] Agent_OnLoad done\n");
     return JNI_OK;
 }
@@ -2223,9 +3737,6 @@ extern "C" JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void* reserved) {
         }
     }
 
-    strip_tool_guard_env_vars();
-    hook_createprocess();
-
     if (g_cfgDisableGdi) {
         fprintf(stderr, "[LOS] JNI_OnLoad: disabling GDI functions...\n");
         apply_return_lib_all("Msimg32.dll");
@@ -2239,6 +3750,7 @@ extern "C" JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void* reserved) {
         apply_return_func("User32.dll", "FillRect");
         apply_return_func("User32.dll", "SetWindowLongPtrW");
         apply_return_func("User32.dll", "SetWindowLongPtrA");
+        g_disableWindowEnabled = true;
     }
 
     // 在任何 LOS 类被 Java 端加载前扫描 mods/*.jar 并缓存原版字节码。
@@ -3148,12 +4660,6 @@ extern "C" JNIEXPORT jint JNICALL Java_com_lx_loveofszh_service_TransformService
     LONG jvmtiIntercepts = InterlockedCompareExchange(&g_jvmtiSetEventCallbacksInterceptCount, 0, 0);
     LONG getEnvPasses   = InterlockedCompareExchange(&g_getEnvPassCount, 0, 0);
     return (jint)((jvmtiIntercepts << 16) | (getEnvPasses & 0xFFFF));
-}
-
-extern "C" JNIEXPORT jint JNICALL Java_com_lx_loveofszh_service_TransformService_nativeGetCreateProcessBlockCount(
-    JNIEnv* env, jclass cls)
-{
-    return (jint)InterlockedCompareExchange(&g_createProcessBlockCount, 0, 0);
 }
 
 extern "C" JNIEXPORT jint JNICALL Java_com_lx_loveofszh_service_TransformService_nativeGetBlockedTransformCount(

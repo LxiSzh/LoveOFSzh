@@ -13,6 +13,7 @@ public class LOSTap {
                 tabData.accept(LOSItems.LOVEOFSZH.get());
                 tabData.accept(LOSItems.DEATHITEM.get());
                 tabData.accept(LOSItems.DEATHITEM1.get());
+                tabData.accept(LOSItems.DEATHITEM2.get());
                 tabData.accept(LOSItems.SET_HEALTH_ITEM.get());
                 tabData.accept(LOSItems.TEST_ATTACK_ITEM.get());
                 tabData.accept(LOSItems.LX_ENTITY_SPAWN_EGG.get());

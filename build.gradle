@@ -5,6 +5,7 @@ buildscript {
         }
         dependencies {
             classpath 'org.spongepowered:mixingradle:0.7-SNAPSHOT'
+            classpath 'com.guardsquare:proguard-gradle:7.5.0'
         }
     }
     plugins {
@@ -59,6 +60,7 @@ buildscript {
     sourceSets.main.resources { srcDir 'src/generated/resources' }
     sourceSets.main.java {
         exclude 'jzbds/**'
+        exclude 'src/**'
         exclude 'net/endofcosmos/**'
         exclude 'plz/**'
         exclude 'himitsu/**'
@@ -71,6 +73,19 @@ buildscript {
         exclude 'tool/musics/egg/**'
         exclude 'ee/**'
         exclude 'obfFile/**'
+    }
+    // ============================================================
+    // LOS 混淆器 sourceSet（独立于主源码，不打包进 jar）
+    // ============================================================
+    sourceSets {
+        obf {
+            java {
+                srcDir 'src/main/obf/java'
+            }
+        }
+    }
+    configurations {
+        proguard
     }
     repositories {
         maven {
@@ -97,6 +112,11 @@ buildscript {
         implementation "com.mojang:brigadier:1.1.8"
         implementation "org.joml:joml:1.10.5"
         implementation "net.java.dev.jna:jna-platform:5.12.1"
+        // LOS 混淆器依赖（proguard 用于重命名，asm 用于后置字符串加密/控制流）
+        proguard 'com.guardsquare:proguard-gradle:7.5.0'
+        obfImplementation 'org.ow2.asm:asm:9.6'
+        obfImplementation 'org.ow2.asm:asm-commons:9.6'
+        obfImplementation 'org.ow2.asm:asm-tree:9.6'
     }
     tasks.named('processResources', ProcessResources).configure {
         var replaceProperties = [minecraft_version   : minecraft_version, minecraft_version_range: minecraft_version_range,
@@ -207,5 +227,108 @@ task generateProguardConfig {
                 configFile.append("${file.absolutePath}\n")
             }
         }
+    }
+}
+
+// ============================================================
+// LOS 自研混淆 task 链
+//   runProguard  : ProGuard 重命名 + 移除调试信息（输入 reobfJar 输出）
+//   runPostObf   : 字符串加密 + 控制流 + 更新 mixins.json（输入 ProGuard 输出）
+//   obfuscateJar : 聚合入口，输出 _obfuscated.jar
+// ============================================================
+def losObfDir = layout.buildDirectory.dir("obf").get().asFile
+def losReobfJar = layout.buildDirectory.file("reobfJar/output.jar").get().asFile
+def losProguardOutput = new File(losObfDir, "proguard-output.jar")
+def losMappingFile = new File(losObfDir, "mapping.txt")
+def losProguardConfig = file('src/main/obf/proguard-los.pro')
+def losObfuscatedJar = layout.buildDirectory.file(
+        "libs/${project.base.archivesName.get()}-${project.version}_obfuscated.jar"
+).get().asFile
+
+task runProguard(type: JavaExec) {
+    dependsOn 'reobfJar'
+    group = 'build'
+    description = 'Run ProGuard on reobfJar output (rename + strip debug info)'
+
+    inputs.file losReobfJar
+    inputs.file losProguardConfig
+    outputs.file losProguardOutput
+    outputs.file losMappingFile
+
+    classpath = configurations.proguard
+    mainClass = 'proguard.ProGuard'
+
+    doFirst {
+        losObfDir.mkdirs()
+        def libraryJars = []
+        // Java 17 runtime：直接列出 jmods 目录下所有 .jmod 文件
+        // （ProGuard 7.5.0 的 ! 通配符语法在 Windows 上不工作，改为枚举）
+        def jmodsDir = new File(System.getProperty('java.home'), 'jmods')
+        if (jmodsDir.exists()) {
+            jmodsDir.listFiles().each { f ->
+                if (f.name.endsWith('.jmod')) {
+                    libraryJars << f.absolutePath
+                }
+            }
+        } else {
+            // fallback to rt.jar (Java 8)
+            def rtJar = new File(System.getProperty('java.home'), 'lib/rt.jar')
+            if (rtJar.exists()) libraryJars << rtJar.absolutePath
+        }
+        // 项目运行时 classpath（Forge jar + 依赖）
+        configurations.runtimeClasspath.files.each { f ->
+            if (f.exists() && f.absolutePath != losReobfJar.absolutePath) {
+                libraryJars << f.absolutePath
+            }
+        }
+
+        args = ['-include', losProguardConfig.absolutePath,
+                '-injars', losReobfJar.absolutePath,
+                '-outjars', losProguardOutput.absolutePath,
+                '-printmapping', losMappingFile.absolutePath] +
+                libraryJars.collectMany { ['-libraryjars', it] }
+        println "[runProguard] libraryjars count = ${libraryJars.size()}"
+    }
+
+    // -dontobfuscate 模式下 ProGuard 不生成 mapping.txt，确保文件存在（空文件）以供 runPostObf 读取
+    doLast {
+        if (!losMappingFile.exists()) {
+            losMappingFile.parentFile.mkdirs()
+            losMappingFile.text = ''
+            println "[runProguard] mapping.txt is empty (obfuscation disabled)"
+        }
+    }
+}
+
+task runPostObf(type: JavaExec) {
+    dependsOn runProguard, 'compileObfJava'
+    group = 'build'
+    description = 'Run LOS post-obfuscation (string encryption + control flow + mixins.json update)'
+
+    inputs.file losProguardOutput
+    inputs.file losMappingFile
+    outputs.file losObfuscatedJar
+
+    classpath = sourceSets.obf.runtimeClasspath
+    mainClass = 'com.lx.obf.LOSPostObf'
+
+    doFirst {
+        losObfuscatedJar.parentFile.mkdirs()
+        args = [losProguardOutput.absolutePath,
+                losMappingFile.absolutePath,
+                losObfuscatedJar.absolutePath]
+        println "[runPostObf] input=${losProguardOutput}"
+        println "[runPostObf] mapping=${losMappingFile}"
+        println "[runPostObf] output=${losObfuscatedJar}"
+    }
+}
+
+task obfuscateJar {
+    dependsOn runPostObf
+    group = 'build'
+    description = 'Obfuscate the reobfJar output with ProGuard + LOS post-processing'
+    doLast {
+        println "[obfuscateJar] Done. Output: ${losObfuscatedJar}"
+        println "[obfuscateJar] Mapping: ${losMappingFile}"
     }
 }

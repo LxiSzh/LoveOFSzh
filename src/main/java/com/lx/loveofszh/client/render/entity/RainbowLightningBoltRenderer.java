@@ -1,9 +1,11 @@
 package com.lx.loveofszh.client.render.entity;
 import com.lx.loveofszh.client.render.cosmic.LOSRenderTypes;
 import com.lx.loveofszh.client.render.cosmic.LOSShaders;
+import com.lx.loveofszh.client.render.postprocess.LOSMaskRenderer;
 import com.lx.loveofszh.entity.RainbowLightningBolt;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
@@ -17,6 +19,7 @@ import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
 import org.joml.Matrix4f;
+import java.util.List;
 @OnlyIn(Dist.CLIENT)
 public class RainbowLightningBoltRenderer extends EntityRenderer<RainbowLightningBolt> {
     private static final float STAR_WIDTH = 0.91F;
@@ -41,6 +44,7 @@ public class RainbowLightningBoltRenderer extends EntityRenderer<RainbowLightnin
         }
         float timeOffset = (float) (System.currentTimeMillis() % 2000L) / 2000.0F;
         VertexConsumer vertexconsumer = buffer.getBuffer(RenderType.lightning());
+        List<LOSMaskRenderer.ColorVertex> sourceVertices = LOSMaskRenderer.colorVertices();
         Matrix4f matrix4f = poseStack.last().pose();
         for (int j = 0; j < 4; j++) {
             RandomSource randomsource1 = RandomSource.create(lightning.seed);
@@ -73,13 +77,14 @@ public class RainbowLightningBoltRenderer extends EntityRenderer<RainbowLightnin
                     if (k == 0) {
                         f11 *= (j1 - 1.0F) * 0.1F + 1.0F;
                     }
-                    quadRainbow(matrix4f, vertexconsumer, f2, f3, j1, f4, f5, f10, f11, timeOffset, false, false, true, false);
-                    quadRainbow(matrix4f, vertexconsumer, f2, f3, j1, f4, f5, f10, f11, timeOffset, true, false, true, true);
-                    quadRainbow(matrix4f, vertexconsumer, f2, f3, j1, f4, f5, f10, f11, timeOffset, true, true, false, true);
-                    quadRainbow(matrix4f, vertexconsumer, f2, f3, j1, f4, f5, f10, f11, timeOffset, false, true, false, false);
+                    quadRainbow(matrix4f, vertexconsumer, sourceVertices, f2, f3, j1, f4, f5, f10, f11, timeOffset, false, false, true, false);
+                    quadRainbow(matrix4f, vertexconsumer, sourceVertices, f2, f3, j1, f4, f5, f10, f11, timeOffset, true, false, true, true);
+                    quadRainbow(matrix4f, vertexconsumer, sourceVertices, f2, f3, j1, f4, f5, f10, f11, timeOffset, true, true, false, true);
+                    quadRainbow(matrix4f, vertexconsumer, sourceVertices, f2, f3, j1, f4, f5, f10, f11, timeOffset, false, true, false, false);
                 }
             }
         }
+        LOSMaskRenderer.recordColor(VertexFormat.Mode.QUADS, sourceVertices, matrix4f);
         renderCosmicStars(poseStack, buffer, afloat, afloat1, f, f1, lightning.seed);
     }
     @Override
@@ -175,6 +180,7 @@ public class RainbowLightningBoltRenderer extends EntityRenderer<RainbowLightnin
     private static void quadRainbow(
             Matrix4f matrix4f,
             VertexConsumer vertexconsumer,
+            List<LOSMaskRenderer.ColorVertex> sourceVertices,
             float f2, float f3, int j1,
             float f4, float f5,
             float f10, float f11,
@@ -185,19 +191,22 @@ public class RainbowLightningBoltRenderer extends EntityRenderer<RainbowLightnin
         float y2 = (j1 + 1) * 16;
         float[] color1 = getGradientColor(y1, totalHeight, timeOffset);
         float[] color2 = getGradientColor(y2, totalHeight, timeOffset);
-        vertexconsumer.vertex(matrix4f, f2 + (b1 ? f11 : -f11), y1, f3 + (b2 ? f11 : -f11))
-                .color(color1[0], color1[1], color1[2], 0.5F)
-                .endVertex();
-        vertexconsumer.vertex(matrix4f, f4 + (b1 ? f10 : -f10), y2, f5 + (b2 ? f10 : -f10))
-                .color(color2[0], color2[1], color2[2], 0.5F)
-                .endVertex();
-        vertexconsumer.vertex(matrix4f, f4 + (b3 ? f10 : -f10), y2, f5 + (b4 ? f10 : -f10))
-                .color(color2[0], color2[1], color2[2], 0.5F)
-                .endVertex();
-        vertexconsumer.vertex(matrix4f, f2 + (b3 ? f11 : -f11), y1, f3 + (b4 ? f11 : -f11))
-                .color(color1[0], color1[1], color1[2], 0.5F)
-                .endVertex();
+        emitRainbowVertex(matrix4f, vertexconsumer, sourceVertices,
+                f2 + (b1 ? f11 : -f11), y1, f3 + (b2 ? f11 : -f11), color1);
+        emitRainbowVertex(matrix4f, vertexconsumer, sourceVertices,
+                f4 + (b1 ? f10 : -f10), y2, f5 + (b2 ? f10 : -f10), color2);
+        emitRainbowVertex(matrix4f, vertexconsumer, sourceVertices,
+                f4 + (b3 ? f10 : -f10), y2, f5 + (b4 ? f10 : -f10), color2);
+        emitRainbowVertex(matrix4f, vertexconsumer, sourceVertices,
+                f2 + (b3 ? f11 : -f11), y1, f3 + (b4 ? f11 : -f11), color1);
     }
+    private static void emitRainbowVertex(Matrix4f matrix, VertexConsumer consumer,
+                                           List<LOSMaskRenderer.ColorVertex> sourceVertices,
+                                           float x, float y, float z, float[] color) {
+        consumer.vertex(matrix, x, y, z).color(color[0], color[1], color[2], 0.5F).endVertex();
+        LOSMaskRenderer.addColorVertex(sourceVertices, x, y, z, color[0], color[1], color[2], 0.5F);
+    }
+
     private static float[] getGradientColor(float y, float totalHeight, float timeOffset) {
         float progress = y / totalHeight;
         progress = 1.0F - progress;

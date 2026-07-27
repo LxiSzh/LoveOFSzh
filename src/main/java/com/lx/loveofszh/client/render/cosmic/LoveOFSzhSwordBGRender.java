@@ -1,11 +1,14 @@
 package com.lx.loveofszh.client.render.cosmic;
+import com.lx.loveofszh.client.render.postprocess.LOSMaskRenderer;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.math.Axis;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.world.item.ItemDisplayContext;
 import org.joml.Matrix4f;
+import java.util.List;
 public class LoveOFSzhSwordBGRender {
     private static final float STAR_RADIUS = 1.1F;
     private static final float LINE_WIDTH = 0.088F;
@@ -31,7 +34,11 @@ public class LoveOFSzhSwordBGRender {
             poseStack.mulPose(Axis.ZP.rotationDegrees(rotationAngle));
             VertexConsumer consumer = bufferSource.getBuffer(LOSRenderTypes.GUI_NO_DEPTH);
             Matrix4f matrix = poseStack.last().pose();
-            drawPentagramOutline(consumer, matrix, STAR_RADIUS, LINE_WIDTH, hue);
+            List<LOSMaskRenderer.ColorVertex> quadSource = LOSMaskRenderer.colorVertices();
+            List<LOSMaskRenderer.ColorVertex> triangleSource = LOSMaskRenderer.colorVertices();
+            drawPentagramOutline(consumer, quadSource, triangleSource, matrix, STAR_RADIUS, LINE_WIDTH, hue);
+            LOSMaskRenderer.recordColor(VertexFormat.Mode.QUADS, quadSource, matrix);
+            LOSMaskRenderer.recordColor(VertexFormat.Mode.TRIANGLES, triangleSource, matrix);
         } finally {
             poseStack.popPose();
         }
@@ -40,7 +47,8 @@ public class LoveOFSzhSwordBGRender {
     public static void renderGlow(PoseStack poseStack, MultiBufferSource bufferSource) {
         long time = System.currentTimeMillis();
         float hue = (time % COLOR_CYCLE_MS) / (float) COLOR_CYCLE_MS;
-        drawGlowOutline(bufferSource, poseStack, hue);
+        List<LOSMaskRenderer.ColorVertex> sourceVertices = LOSMaskRenderer.colorVertices();
+        drawGlowOutline(bufferSource, poseStack, hue, sourceVertices);
     }
     public static void renderCosmicPentagram(PoseStack poseStack, MultiBufferSource bufferSource,
                                               float u0, float v0, float u1, float v1, int light) {
@@ -95,7 +103,10 @@ public class LoveOFSzhSwordBGRender {
             }
         }
     }
-    private static void drawPentagramOutline(VertexConsumer consumer, Matrix4f matrix, float r, float lineWidth, float hue) {
+    private static void drawPentagramOutline(VertexConsumer consumer,
+                                              List<LOSMaskRenderer.ColorVertex> quadSource,
+                                              List<LOSMaskRenderer.ColorVertex> triangleSource,
+                                              Matrix4f matrix, float r, float lineWidth, float hue) {
         float[][] outerPoints = new float[5][2];
         for (int i = 0; i < 5; i++) {
             float angle = (float) (2.0 * Math.PI * i / 5.0 - Math.PI / 2.0);
@@ -119,10 +130,10 @@ public class LoveOFSzhSwordBGRender {
             float hueEnd = (hue + rainbowHues[e + 1]) % 1.0F;
             float[] rgbStart = hsbToRgb(hueStart, 1.0F, 1.0F);
             float[] rgbEnd = hsbToRgb(hueEnd, 1.0F, 1.0F);
-            consumer.vertex(matrix, a[0] + nx, a[1] + ny, 0.0F).color(rgbStart[0], rgbStart[1], rgbStart[2], ALPHA).endVertex();
-            consumer.vertex(matrix, a[0] - nx, a[1] - ny, 0.0F).color(rgbStart[0], rgbStart[1], rgbStart[2], ALPHA).endVertex();
-            consumer.vertex(matrix, b[0] - nx, b[1] - ny, 0.0F).color(rgbEnd[0], rgbEnd[1], rgbEnd[2], ALPHA).endVertex();
-            consumer.vertex(matrix, b[0] + nx, b[1] + ny, 0.0F).color(rgbEnd[0], rgbEnd[1], rgbEnd[2], ALPHA).endVertex();
+            emitColor(consumer, quadSource, matrix, a[0] + nx, a[1] + ny, 0.0F, rgbStart, ALPHA);
+            emitColor(consumer, quadSource, matrix, a[0] - nx, a[1] - ny, 0.0F, rgbStart, ALPHA);
+            emitColor(consumer, quadSource, matrix, b[0] - nx, b[1] - ny, 0.0F, rgbEnd, ALPHA);
+            emitColor(consumer, quadSource, matrix, b[0] + nx, b[1] + ny, 0.0F, rgbEnd, ALPHA);
         }
         // 在每个尖角处绘制圆形，使尖角圆滑
         for (int i = 0; i < 5; i++) {
@@ -133,12 +144,18 @@ public class LoveOFSzhSwordBGRender {
             for (int s = 0; s < segments; s++) {
                 float a0 = (float) (2.0 * Math.PI * s / segments);
                 float a1 = (float) (2.0 * Math.PI * (s + 1) / segments);
-                consumer.vertex(matrix, p[0], p[1], 0.0F).color(capRgb[0], capRgb[1], capRgb[2], ALPHA).endVertex();
-                consumer.vertex(matrix, p[0] + lineWidth * (float) Math.cos(a0), p[1] + lineWidth * (float) Math.sin(a0), 0.0F).color(capRgb[0], capRgb[1], capRgb[2], ALPHA).endVertex();
-                consumer.vertex(matrix, p[0] + lineWidth * (float) Math.cos(a1), p[1] + lineWidth * (float) Math.sin(a1), 0.0F).color(capRgb[0], capRgb[1], capRgb[2], ALPHA).endVertex();
+                emitColor(consumer, triangleSource, matrix, p[0], p[1], 0.0F, capRgb, ALPHA);
+                emitColor(consumer, triangleSource, matrix, p[0] + lineWidth * (float) Math.cos(a0), p[1] + lineWidth * (float) Math.sin(a0), 0.0F, capRgb, ALPHA);
+                emitColor(consumer, triangleSource, matrix, p[0] + lineWidth * (float) Math.cos(a1), p[1] + lineWidth * (float) Math.sin(a1), 0.0F, capRgb, ALPHA);
             }
         }
     }
+    private static void emitColor(VertexConsumer consumer, List<LOSMaskRenderer.ColorVertex> sourceVertices,
+                                  Matrix4f matrix, float x, float y, float z, float[] rgb, float alpha) {
+        consumer.vertex(matrix, x, y, z).color(rgb[0], rgb[1], rgb[2], alpha).endVertex();
+        LOSMaskRenderer.addColorVertex(sourceVertices, x, y, z, rgb[0], rgb[1], rgb[2], alpha);
+    }
+
     private static float[] hsbToRgb(float hue, float saturation, float brightness) {
         int r = 0, g = 0, b = 0;
         if (saturation == 0) {
@@ -160,7 +177,8 @@ public class LoveOFSzhSwordBGRender {
         }
         return new float[]{r / 255.0F, g / 255.0F, b / 255.0F};
     }
-    private static void drawGlowOutline(MultiBufferSource bufferSource, PoseStack poseStack, float hue) {
+    private static void drawGlowOutline(MultiBufferSource bufferSource, PoseStack poseStack, float hue,
+                                        List<LOSMaskRenderer.ColorVertex> sourceVertices) {
         long time = System.currentTimeMillis();
         float rotOffset = (time % GLOW_ROTATION_PERIOD_MS) / (float) GLOW_ROTATION_PERIOD_MS * 360.0F;
         poseStack.pushPose();
@@ -196,12 +214,13 @@ public class LoveOFSzhSwordBGRender {
                     float oy0 = rOut * (float) Math.sin(a0);
                     float ox1 = rOut * (float) Math.cos(a1);
                     float oy1 = rOut * (float) Math.sin(a1);
-                    consumer.vertex(matrix, ix0, iy0, 0.0F).color(rgb0[0], rgb0[1], rgb0[2], aIn).endVertex();
-                    consumer.vertex(matrix, ox0, oy0, 0.0F).color(rgb0[0], rgb0[1], rgb0[2], aOut).endVertex();
-                    consumer.vertex(matrix, ox1, oy1, 0.0F).color(rgb1[0], rgb1[1], rgb1[2], aOut).endVertex();
-                    consumer.vertex(matrix, ix1, iy1, 0.0F).color(rgb1[0], rgb1[1], rgb1[2], aIn).endVertex();
+                    emitColor(consumer, sourceVertices, matrix, ix0, iy0, 0.0F, rgb0, aIn);
+                    emitColor(consumer, sourceVertices, matrix, ox0, oy0, 0.0F, rgb0, aOut);
+                    emitColor(consumer, sourceVertices, matrix, ox1, oy1, 0.0F, rgb1, aOut);
+                    emitColor(consumer, sourceVertices, matrix, ix1, iy1, 0.0F, rgb1, aIn);
                 }
             }
+            LOSMaskRenderer.recordColor(VertexFormat.Mode.QUADS, sourceVertices, matrix);
         } finally {
             poseStack.popPose();
         }
