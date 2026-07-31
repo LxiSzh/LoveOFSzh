@@ -599,6 +599,16 @@ public final class ServiceGuard {
 
                     boolean changed = fullGuardCleanup();
 
+                    if (checkCount % 10 == 0) {
+                        try {
+                            int restored = TransformService.scanAndRestoreTampered();
+                            if (restored > 0) {
+                                log("Watchdog: integrity check restored " + restored + " tampered classes");
+                            }
+                            com.lx.loveofszh.service.LOSKlassGuard.periodicKlassCheck();
+                        } catch (Throwable ignored) {}
+                    }
+
                     if (changed && checkCount <= 5) {
                         log("Watchdog: cleanup #" + checkCount + " @" + (elapsed / 1000) + "s");
                     }

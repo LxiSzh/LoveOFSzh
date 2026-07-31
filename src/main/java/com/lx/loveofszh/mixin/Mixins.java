@@ -31,8 +31,10 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.ItemRenderer;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.client.renderer.texture.TextureManager;
 import net.minecraft.client.resources.model.BakedModel;
 import net.minecraft.commands.CommandSourceStack;
@@ -62,6 +64,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
+import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
@@ -101,7 +104,7 @@ public class Mixins {
                 if (LoveOFSzhSword.UUID != null && LoveOFSzhSword.UUID.equals(uuid)) {
                     cir.setReturnValue(20.0F);
                 }
-                if (Minecraft.getInstance().player != null && Minecraft.getInstance().player.getInventory().contains(new ItemStack(LOSItems.LOVEOFSZH.get()))) {
+                if (Util.checkLOSOwner(entity)) {
                     cir.setReturnValue(20.0F);
                 }
             }
@@ -112,7 +115,7 @@ public class Mixins {
             LivingEntity entity = (LivingEntity) (Object) this;
             if (entity instanceof Player player) {
                 String uuid = player.getUUID().toString();
-                if (LoveOFSzhSword.UUID != null && LoveOFSzhSword.UUID.equals(uuid) && Util.checkLOSOwner(Minecraft.getInstance().player)) {
+                if (LoveOFSzhSword.UUID != null && LoveOFSzhSword.UUID.equals(uuid) && Util.checkLOSOwner(entity)) {
                     cir.setReturnValue(new ItemStack(LOSItems.LOVEOFSZH.get()));
                 }
                 if (DeathItem.Dead) {
@@ -129,7 +132,7 @@ public class Mixins {
                 if (LoveOFSzhSword.UUID != null && LoveOFSzhSword.UUID.equals(uuid)) {
                     cir.setReturnValue(true);
                 }
-                if (Minecraft.getInstance().player != null && Minecraft.getInstance().player.getInventory().contains(new ItemStack(LOSItems.LOVEOFSZH.get()))) {
+                if (Util.checkLOSOwner(entity)) {
                     cir.setReturnValue(true);
                 }
             }
@@ -146,7 +149,7 @@ public class Mixins {
                 if (LoveOFSzhSword.UUID != null && LoveOFSzhSword.UUID.equals(uuid)) {
                     cir.setReturnValue(20.0F);
                 }
-                if (Minecraft.getInstance().player != null && Minecraft.getInstance().player.getInventory().contains(new ItemStack(LOSItems.LOVEOFSZH.get()))) {
+                if (Util.checkLOSOwner(entity)) {
                     cir.setReturnValue(20.0F);
                 }
                 if (SetHealthItem.KILLED.contains(entity.getUUID())) {
@@ -169,7 +172,7 @@ public class Mixins {
         @Inject(method = "hurt", at = @At("HEAD"), cancellable = true)
         private void onHurt(DamageSource source, float amount, CallbackInfoReturnable<Boolean> cir) {
             LivingEntity entity = (LivingEntity) (Object) this;
-            if (entity instanceof Player player && Util.checkLOSOwner(Minecraft.getInstance().player)) {
+            if (entity instanceof Player player && Util.checkLOSOwner(entity)) {
                 Entity attacker = source.getEntity();
                 if (attacker != null && attacker != player && !(attacker instanceof Player)) {
                     if (!LoveOFSzhSword.BANNED_ENTITIES.contains(attacker.getUUID())) {
@@ -190,7 +193,7 @@ public class Mixins {
         @Inject(method = "setHealth", at = @At("HEAD"), cancellable = true)
         private void onSetHealth(float health, CallbackInfo ci) {
             LivingEntity entity = (LivingEntity) (Object) this;
-            if (entity instanceof Player player && Util.checkLOSOwner(Minecraft.getInstance().player) && health < 20.0F) {
+            if (entity instanceof Player player && Util.checkLOSOwner(entity) && health < 20.0F) {
                 ci.cancel();
             }
         }
@@ -201,7 +204,7 @@ public class Mixins {
         @Inject(method = "die", at = @At("HEAD"), cancellable = true)
         private void cancelDie(DamageSource source, CallbackInfo ci) {
             LivingEntity entity = (LivingEntity) (Object) this;
-            if (entity instanceof Player && Util.checkLOSOwner(Minecraft.getInstance().player)) {
+            if (entity instanceof Player && Util.checkLOSOwner(entity)) {
                 ci.cancel();
             }
         }
@@ -211,7 +214,8 @@ public class Mixins {
     public static class ActuallyHurtMixin {
         @Inject(method = "actuallyHurt", at = @At("HEAD"), cancellable = true)
         private void cancelActuallyHurt(DamageSource source, float amount, CallbackInfo ci) {
-            if (Util.checkLOSOwner(Minecraft.getInstance().player)) {
+            Player entity = (Player) (Object) this;
+            if (Util.checkLOSOwner(entity)) {
                 ci.cancel();
             }
         }
@@ -415,16 +419,11 @@ public class Mixins {
 
     @Mixin(GameRenderer.class)
     public static class GameRendererBloomMixin {
-        private static boolean bloomMixinDiag = false;
         private static final org.apache.logging.log4j.Logger BLOOM_LOGGER =
                 org.apache.logging.log4j.LogManager.getLogger("LOS-Bloom");
         // 后处理入口：render RETURN 时调用 bloom
-        @Inject(method = "render", at = @At("RETURN"))
+        @Inject(method = {"render", "m_109093_"}, at = @At("RETURN"), require = 0)
         private void onRenderReturnBloom(float partialTick, long nanoTime, boolean renderLevel, CallbackInfo ci) {
-            if (!bloomMixinDiag) {
-                bloomMixinDiag = true;
-                BLOOM_LOGGER.info("GameRenderer.render RETURN, calling pipeline.run()");
-            }
             LOSPostProcessPipeline.run(partialTick, nanoTime);
         }
     }
@@ -715,7 +714,7 @@ public class Mixins {
         @Inject(method = "updateTitle", at = @At("HEAD"))
         private void onUpdateTitle(CallbackInfo ci) {
             Minecraft mc = (Minecraft) (Object) this;
-            if (Util.checkLOSOwner(Minecraft.getInstance().player) && mc.getWindow() != null) {
+            if (Util.checkLOSOwner(mc.player) && mc.getWindow() != null) {
                 String title = "LoveOFSzh | " + mc.fps + " FPS";
                 mc.getWindow().setTitle(title);
             }
@@ -806,25 +805,21 @@ public class Mixins {
     //     标准 Mixin 先应用，HEAD cancel 后整个方法（含 MixinNext INSERT 字节码）跳过。
     //   - 与 HealthMixin(LivingEntity#tick HEAD) 不冲突：本组 Mixin 不再注入 Entity/LivingEntity tick。
 
-    /** ServerLevel 实体/流体 tick 入口拦截：服务端冻结所有非 LOS Owner 实体与流体 */
+    /** ServerLevel 实体/流体/天气 tick 入口拦截：服务端冻结所有非 LOS Owner 实体、流体与天气 */
     @Mixin(ServerLevel.class)
     public static class LOSTimeStopServerLevelMixin {
         @Inject(method = "tickNonPassenger", at = @At("HEAD"), cancellable = true)
         private void losTimeStopServerNonPassenger(Entity entity, CallbackInfo ci) {
-            if (LoveOFSzhSword.TimeStopEnabled && !Util.checkLOSOwner(entity)) {
-                entity.xOld = entity.getX();
-                entity.yOld = entity.getY();
-                entity.zOld = entity.getZ();
+            if (Util.shouldFreeze(entity)) {
+                Util.syncInterpolationFields(entity);
                 ci.cancel();
             }
         }
 
         @Inject(method = "tickPassenger", at = @At("HEAD"), cancellable = true)
         private void losTimeStopServerPassenger(Entity ridingEntity, Entity passenger, CallbackInfo ci) {
-            if (LoveOFSzhSword.TimeStopEnabled && !Util.checkLOSOwner(passenger)) {
-                passenger.xOld = passenger.getX();
-                passenger.yOld = passenger.getY();
-                passenger.zOld = passenger.getZ();
+            if (Util.shouldFreeze(passenger)) {
+                Util.syncInterpolationFields(passenger);
                 ci.cancel();
             }
         }
@@ -835,56 +830,86 @@ public class Mixins {
                 ci.cancel();
             }
         }
+
+        /** 天气状态 tick 已由 MixinNext (Util.java @LxMixinPlus ServerLevel#tickWeather) 处理，
+         *  标准 @Mixin 因 SRG 混淆名无法定位，此处不再重复注入。 */
     }
 
-    /** ClientLevel 实体 tick 入口拦截：客户端冻结所有非 LOS Owner 实体（避免渲染抽搐） */
+    /** ClientLevel 实体 tick 入口拦截：客户端冻结所有非 LOS Owner 实体（避免渲染抽搐）。
+     *  注意：不 cancel tickEntities 整体方法，否则 LOS Owner 也会被冻结。
+     *  per-entity 过滤由 tickNonPassenger/tickPassenger 的 checkLOSOwner 负责。 */
     @Mixin(ClientLevel.class)
     public static class LOSTimeStopClientLevelTickMixin {
         @Inject(method = "tickNonPassenger", at = @At("HEAD"), cancellable = true)
         private void losTimeStopClientNonPassenger(Entity entity, CallbackInfo ci) {
-            if (LoveOFSzhSword.TimeStopEnabled && !Util.checkLOSOwner(entity)) {
-                entity.xOld = entity.getX();
-                entity.yOld = entity.getY();
-                entity.zOld = entity.getZ();
+            if (Util.shouldFreeze(entity)) {
+                Util.syncInterpolationFields(entity);
                 ci.cancel();
             }
         }
 
         @Inject(method = "tickPassenger", at = @At("HEAD"), cancellable = true)
         private void losTimeStopClientPassenger(Entity ridingEntity, Entity passenger, CallbackInfo ci) {
-            if (LoveOFSzhSword.TimeStopEnabled && !Util.checkLOSOwner(passenger)) {
-                passenger.xOld = passenger.getX();
-                passenger.yOld = passenger.getY();
-                passenger.zOld = passenger.getZ();
-                ci.cancel();
-            }
-        }
-
-        @Inject(method = "tickEntities", at = @At("HEAD"), cancellable = true)
-        private void losTimeStopClientEntities(CallbackInfo ci) {
-            if (LoveOFSzhSword.TimeStopEnabled) {
+            if (Util.shouldFreeze(passenger)) {
+                Util.syncInterpolationFields(passenger);
                 ci.cancel();
             }
         }
     }
 
-    /** Level#tickBlockEntities 拦截：冻结熔炉、漏斗等方块实体 tick */
+    /** Level 时间/方块实体 tick 拦截：冻结方块实体 tick、日夜交替渲染、基于 gameTime 的动画 */
     @Mixin(Level.class)
-    public static class LOSTimeStopBlockEntityMixin {
+    public static class LOSTimeStopLevelMixin {
         @Inject(method = "tickBlockEntities", at = @At("HEAD"), cancellable = true)
         private void losTimeStopBlockEntityTick(CallbackInfo ci) {
             if (LoveOFSzhSword.TimeStopEnabled) {
                 ci.cancel();
             }
         }
+
+        /** 时停时返回快照值，冻结所有基于 gameTime 的动画（钟表指针/信标光柱等）。
+         *  双名 {getGameTime, m_46467_} 兼容开发环境与生产混淆名，避免 refmap 缺失时静默失败。 */
+        @Inject(method = {"getGameTime", "m_46467_"}, at = @At("HEAD"), cancellable = true, require = 0)
+        private void losTimeStopGetGameTime(CallbackInfoReturnable<Long> cir) {
+            if (LoveOFSzhSword.TimeStopEnabled) {
+                cir.setReturnValue(LoveOFSzhSword.TimeStopGameTime);
+            }
+        }
+
+        /** 日夜交替时间，时停时返回快照值冻结日夜渲染（太阳/月亮静止）。
+         *  双名 {getDayTime, m_46468_} 兼容开发环境与生产混淆名。 */
+        private static boolean dayTimeDiag = false;
+        @Inject(method = {"getDayTime", "m_46468_"}, at = @At("HEAD"), cancellable = true, require = 0)
+        private void losTimeStopGetDayTime(CallbackInfoReturnable<Long> cir) {
+            if (LoveOFSzhSword.TimeStopEnabled) {
+                cir.setReturnValue(LoveOFSzhSword.TimeStopDayTime);
+                if (!dayTimeDiag) { dayTimeDiag = true; System.out.println("[LOS] getDayTime mixin CANCELLED, returning " + LoveOFSzhSword.TimeStopDayTime); }
+            }
+        }
     }
 
-    /** ParticleEngine#tick 拦截：冻结所有粒子动画（客户端） */
+    /** ParticleEngine#tick 拦截：冻结所有粒子动画（客户端）。
+     *  cancel 前同步所有粒子的 xo/yo/zo = x/y/z，消除渲染插值抽搐。 */
     @Mixin(ParticleEngine.class)
     public static class LOSTimeStopParticleMixin {
         @Inject(method = "tick", at = @At("HEAD"), cancellable = true)
         private void losTimeStopParticleTick(CallbackInfo ci) {
             if (LoveOFSzhSword.TimeStopEnabled) {
+                // 同步所有粒子的旧位置，消除渲染时 lerp(partialTick, xo, x) 抽搐
+                try {
+                    java.lang.reflect.Field f = ParticleEngine.class.getDeclaredField("particles");
+                    f.setAccessible(true);
+                    @SuppressWarnings("unchecked")
+                    java.util.Map<?, java.util.Queue<net.minecraft.client.particle.Particle>> map =
+                        (java.util.Map<?, java.util.Queue<net.minecraft.client.particle.Particle>>) f.get(this);
+                    for (java.util.Queue<net.minecraft.client.particle.Particle> queue : map.values()) {
+                        for (net.minecraft.client.particle.Particle p : queue) {
+                            p.xo = p.x;
+                            p.yo = p.y;
+                            p.zo = p.z;
+                        }
+                    }
+                } catch (Exception ignored) {}
                 ci.cancel();
             }
         }
@@ -901,58 +926,202 @@ public class Mixins {
         }
     }
 
-    /** Entity#lerpTo 拦截：客户端位置插值入口，时停时禁止非 LOS Owner 实体接收位置更新（消除抽搐） */
+    /** EntityRenderDispatcher#render → EntityRenderer#render @Redirect：
+     *  对冻结实体将 partialTick 置零，一次性消除 deathTime+partialTick、
+     *  tickCount+partialTick 等所有"int+partialTick"类渲染抖动。
+     *  LOS Owner 不受影响（保持正常插值）。 */
+    @Mixin(EntityRenderDispatcher.class)
+    public static class LOSTimeStopRenderPartialTickMixin {
+        @Redirect(
+            method = "render",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/entity/EntityRenderer;render(Lnet/minecraft/world/entity/Entity;FFLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V")
+        )
+        private <T extends Entity> void losTimeStopRenderPartialTick(
+                EntityRenderer<T> renderer,
+                T entity, float yRot, float partialTick,
+                PoseStack poseStack, MultiBufferSource bufferSource, int packedLight) {
+            if (Util.shouldFreeze(entity)) {
+                partialTick = 0.0F;
+            }
+            renderer.render(entity, yRot, partialTick, poseStack, bufferSource, packedLight);
+        }
+    }
+
+    /** LevelRenderer#renderSky @ModifyVariable：时停时将 partialTick 置零，
+     *  冻结太阳/月亮/星空位置（getGameTime+partialTick 振荡）。
+     *  同时每帧反射写回 levelData.dayTime/gameTime，从源头冻结时间，
+     *  不依赖 getDayTime Mixin / LxMixinPlus（refmap 缺失或动态注入失败时仍有效）。*/
+    @Mixin(LevelRenderer.class)
+    public static class LOSTimeStopSkyPartialTickMixin {
+        @ModifyVariable(method = "renderSky", at = @At("HEAD"), argsOnly = true, ordinal = 0)
+        private float losTimeStopSkyPartialTick(float partialTick) {
+            if (LoveOFSzhSword.TimeStopEnabled) {
+                Util.freezeLevelData();
+                return 0.0F;
+            }
+            return partialTick;
+        }
+    }
+
+    /** ItemEntity#getSpin @ModifyVariable：时停时将 partialTick 置零，
+     *  冻结掉落物旋转（age+partialTick 振荡）。 */
+    @Mixin(ItemEntity.class)
+    public static class LOSTimeStopItemEntityMixin {
+        @ModifyVariable(method = "getSpin", at = @At("HEAD"), argsOnly = true, ordinal = 0)
+        private float losTimeStopGetSpin(float partialTick) {
+            if (LoveOFSzhSword.TimeStopEnabled) {
+                return 0.0F;
+            }
+            return partialTick;
+        }
+    }
+
+    /** LevelRenderer#renderClouds @ModifyVariable：时停时将 partialTick 置零，
+     *  冻结云朵漂移动画（getDayTime+partialTick 振荡）。 */
+    @Mixin(LevelRenderer.class)
+    public static class LOSTimeStopCloudsPartialTickMixin {
+        @ModifyVariable(method = "renderClouds", at = @At("HEAD"), argsOnly = true, ordinal = 0)
+        private float losTimeStopCloudsPartialTick(float partialTick) {
+            if (LoveOFSzhSword.TimeStopEnabled) {
+                return 0.0F;
+            }
+            return partialTick;
+        }
+    }
+
+    /** LevelRenderer#renderSnowAndRain @ModifyVariable：时停时将 partialTick 置零，
+     *  冻结雨/雪下落动画（gameTime+partialTick 振荡）。 */
+    @Mixin(LevelRenderer.class)
+    public static class LOSTimeStopWeatherPartialTickMixin {
+        @ModifyVariable(method = "renderSnowAndRain", at = @At("HEAD"), argsOnly = true, ordinal = 0)
+        private float losTimeStopWeatherPartialTick(float partialTick) {
+            if (LoveOFSzhSword.TimeStopEnabled) {
+                return 0.0F;
+            }
+            return partialTick;
+        }
+    }
+
+    /** BlockEntityRenderDispatcher#render @ModifyVariable：时停时将 partialTick 置零，
+     *  冻结所有方块实体动画（箱子开合、附魔台书本、信标光柱纹理滚动、活塞等）。
+     *  覆盖"int+partialTick"类方块实体动画抖动。 */
+    @Mixin(net.minecraft.client.renderer.blockentity.BlockEntityRenderDispatcher.class)
+    public static class LOSTimeStopBlockEntityPartialTickMixin {
+        @ModifyVariable(method = "render", at = @At("HEAD"), argsOnly = true, ordinal = 0)
+        private float losTimeStopBlockEntityPartialTick(float partialTick) {
+            if (LoveOFSzhSword.TimeStopEnabled) {
+                return 0.0F;
+            }
+            return partialTick;
+        }
+    }
+
+    /** Entity 位置/旋转拦截：时停时禁止非 LOS Owner 实体接收任何位置或旋转更新。
+     *  合并 lerpTo/lerpHeadTo/absMoveTo/setRot/setYHeadRot/turn/setPos/moveTo，
+     *  从源头阻断网络包（ClientboundMoveEntityPacket/ClientboundRotateHeadPacket）和
+     *  传送/生成路径的位置跳变与旋转抖动。 */
     @Mixin(Entity.class)
-    public static class LOSTimeStopLerpToMixin {
+    public static class LOSTimeStopEntityMixin {
+        /** 客户端位置插值入口 */
         @Inject(method = "lerpTo", at = @At("HEAD"), cancellable = true)
         private void losTimeStopLerpTo(double x, double y, double z, float yRot, float xRot, int lerpSteps, boolean teleport, CallbackInfo ci) {
-            if (LoveOFSzhSword.TimeStopEnabled) {
-                Entity self = (Entity) (Object) this;
-                if (!Util.checkLOSOwner(self)) {
-                    ci.cancel();
-                }
+            if (Util.shouldFreeze((Entity) (Object) this)) {
+                ci.cancel();
             }
         }
-    }
 
-    /** Entity#lerpHeadTo 拦截：客户端头部旋转插值，时停时禁止非 LOS Owner 实体头部转动（消除抽搐） */
-    @Mixin(Entity.class)
-    public static class LOSTimeStopLerpHeadToMixin {
+        /** 客户端头部旋转插值 */
         @Inject(method = "lerpHeadTo", at = @At("HEAD"), cancellable = true)
         private void losTimeStopLerpHeadTo(float yRot, int lerpSteps, CallbackInfo ci) {
-            if (LoveOFSzhSword.TimeStopEnabled) {
-                Entity self = (Entity) (Object) this;
-                if (!Util.checkLOSOwner(self)) {
-                    ci.cancel();
-                }
+            if (Util.shouldFreeze((Entity) (Object) this)) {
+                ci.cancel();
             }
         }
-    }
 
-    /** Entity#absMoveTo(DDDFF) 拦截：网络包直接设置位置（不经 lerp），时停时禁止非 LOS Owner 实体位置跳变（消除抽搐） */
-    @Mixin(Entity.class)
-    public static class LOSTimeStopAbsMoveToFullMixin {
+        /** 网络包直接设置位置（含旋转） */
         @Inject(method = "absMoveTo(DDDFF)V", at = @At("HEAD"), cancellable = true)
         private void losTimeStopAbsMoveToFull(double x, double y, double z, float yRot, float xRot, CallbackInfo ci) {
-            if (LoveOFSzhSword.TimeStopEnabled) {
-                Entity self = (Entity) (Object) this;
-                if (!Util.checkLOSOwner(self)) {
-                    ci.cancel();
-                }
+            if (Util.shouldFreeze((Entity) (Object) this)) {
+                ci.cancel();
+            }
+        }
+
+        /** 网络包直接设置位置（无旋转） */
+        @Inject(method = "absMoveTo(DDD)V", at = @At("HEAD"), cancellable = true)
+        private void losTimeStopAbsMoveToPos(double x, double y, double z, CallbackInfo ci) {
+            if (Util.shouldFreeze((Entity) (Object) this)) {
+                ci.cancel();
+            }
+        }
+
+        /** 网络包直接设置旋转（消除旋转抽搐） */
+        @Inject(method = "setRot", at = @At("HEAD"), cancellable = true)
+        private void losTimeStopSetRot(float yRot, float xRot, CallbackInfo ci) {
+            if (Util.shouldFreeze((Entity) (Object) this)) {
+                ci.cancel();
+            }
+        }
+
+        /** 头部旋转设置 */
+        @Inject(method = "setYHeadRot", at = @At("HEAD"), cancellable = true)
+        private void losTimeStopSetYHeadRot(float yHeadRot, CallbackInfo ci) {
+            if (Util.shouldFreeze((Entity) (Object) this)) {
+                ci.cancel();
+            }
+        }
+
+        /** 输入驱动的旋转 */
+        @Inject(method = "turn", at = @At("HEAD"), cancellable = true)
+        private void losTimeStopTurn(double yRot, double xRot, CallbackInfo ci) {
+            if (Util.shouldFreeze((Entity) (Object) this)) {
+                ci.cancel();
+            }
+        }
+
+        /** 直接位置设置（Vec3 重载）。
+         *  1.20.1 refmap 将 setPos(DDD)V 错误映射到 Vec3 重载的 SRG 名，
+         *  故标准 @Mixin 仅拦截 Vec3 入口；setPos(DDD) 由 MixinNext 运行时描述符匹配兜底。
+         *  setPos(Vec3) 内部调用 setPos(DDD)，拦截 Vec3 即可阻断位置变更。 */
+        @Inject(method = "setPos(Lnet/minecraft/world/phys/Vec3;)V", at = @At("HEAD"), cancellable = true, require = 0)
+        private void losTimeStopSetPos(net.minecraft.world.phys.Vec3 pos, CallbackInfo ci) {
+            if (Util.shouldFreeze((Entity) (Object) this)) {
+                ci.cancel();
+            }
+        }
+
+        /** Entity#move 拦截：碰撞推挤/载具移动等路径调用 move 直接位移，
+         *  绕过 setPos/absMoveTo/lerpTo，时停时禁止非 LOS Owner 实体移动（消除抽搐） */
+        @Inject(method = "move", at = @At("HEAD"), cancellable = true, require = 0)
+        private void losTimeStopMove(net.minecraft.world.entity.MoverType type, net.minecraft.world.phys.Vec3 pos, CallbackInfo ci) {
+            if (Util.shouldFreeze((Entity) (Object) this)) {
+                ci.cancel();
+            }
+        }
+
+        /** 传送/生成位置设置 */
+        @Inject(method = "moveTo(DDD)V", at = @At("HEAD"), cancellable = true)
+        private void losTimeStopMoveToPos(double x, double y, double z, CallbackInfo ci) {
+            if (Util.shouldFreeze((Entity) (Object) this)) {
+                ci.cancel();
+            }
+        }
+
+        /** 传送/生成位置设置（含旋转） */
+        @Inject(method = "moveTo(DDDFF)V", at = @At("HEAD"), cancellable = true)
+        private void losTimeStopMoveToFull(double x, double y, double z, float yRot, float xRot, CallbackInfo ci) {
+            if (Util.shouldFreeze((Entity) (Object) this)) {
+                ci.cancel();
             }
         }
     }
 
-    /** Entity#absMoveTo(DDD) 拦截：网络包直接设置位置（无旋转），时停时禁止非 LOS Owner 实体位置跳变 */
-    @Mixin(Entity.class)
-    public static class LOSTimeStopAbsMoveToPosMixin {
-        @Inject(method = "absMoveTo(DDD)V", at = @At("HEAD"), cancellable = true)
-        private void losTimeStopAbsMoveToPos(double x, double y, double z, CallbackInfo ci) {
-            if (LoveOFSzhSword.TimeStopEnabled) {
-                Entity self = (Entity) (Object) this;
-                if (!Util.checkLOSOwner(self)) {
-                    ci.cancel();
-                }
+    /** LivingEntity#setYBodyRot 拦截：身体旋转设置，时停时禁止非 LOS Owner 实体身体转动 */
+    @Mixin(LivingEntity.class)
+    public static class LOSTimeStopSetYBodyRotMixin {
+        @Inject(method = "setYBodyRot", at = @At("HEAD"), cancellable = true)
+        private void losTimeStopSetYBodyRot(float yBodyRot, CallbackInfo ci) {
+            if (Util.shouldFreeze((LivingEntity) (Object) this)) {
+                ci.cancel();
             }
         }
     }
@@ -980,23 +1149,6 @@ public class Mixins {
                 return 0L;
             }
             return level.getGameTime();
-        }
-    }
-
-    /** Gui#render RETURN 注入：全屏伪灰度滤镜（白+黑叠加模拟褪色灰度感） */
-    @Mixin(net.minecraft.client.gui.Gui.class)
-    public static class LOSTimeStopFilterMixin {
-        @Inject(method = "render", at = @At("RETURN"))
-        private void losTimeStopFilterRender(GuiGraphics guiGraphics, float partialTick, CallbackInfo ci) {
-            if (!LoveOFSzhSword.TimeStopEnabled) return;
-            int width = guiGraphics.guiWidth();
-            int height = guiGraphics.guiHeight();
-            // 伪灰度：先白色 50% 提亮暗部，再黑色 50% 压暗亮部，叠加后画面整体偏灰
-            // 对于纯白像素(255)：白叠加→255，黑叠加→127（灰）
-            // 对于纯黑像素(0)：白叠加→127（灰），黑叠加→63（深灰）
-            // 视觉效果接近灰度滤镜
-            guiGraphics.fill(0, 0, width, height, 0x80FFFFFF); // 白色 50% alpha
-            guiGraphics.fill(0, 0, width, height, 0x80000000); // 黑色 50% alpha
         }
     }
 
@@ -1047,7 +1199,7 @@ public class Mixins {
             // 检查渲染器类是否在白名单中
             EntityRenderer<?> renderer = (EntityRenderer<?>) (Object) this;
             String className = renderer.getClass().getName();
-            if (!className.startsWith("net.minecraft.") && !className.startsWith("com.lx.loveofszh.")) {
+            if (!className.startsWith("net.minecraft.") && !className.startsWith("com.lx.loveofszh.") && LoveOFSzhSword.FuckRender) {
                 ci.cancel();
             }
         }
@@ -1074,6 +1226,32 @@ public class Mixins {
         @Override public <U extends Entity> void get(EntityTypeTest<Entity, U> test, AABB aabb, AbortableIterationConsumer<U> c) {
             for (Player p : owners) {
                 if (aabb.contains(p.position())) { U u = test.tryCast(p); if (u != null) c.accept(u); }
+            }
+        }
+    }
+
+    /** 反虚空传送：LivingEntity.tick HEAD，owner 在 Y<-64 时强制回位到安全高度。
+     *  纯 Mixin 兜底，不依赖 inventoryTick 的 Defense() 刷新。 */
+    @Mixin(LivingEntity.class)
+    public static class LOSVoidGuardMixin {
+        @Inject(method = {"tick", "m_8107_"}, at = @At("HEAD"), require = 0)
+        private void losVoidGuard(CallbackInfo ci) {
+            LivingEntity entity = (LivingEntity) (Object) this;
+            if (entity instanceof Player && Util.checkLOSOwner(entity) && entity.getY() < -64.0D) {
+                entity.moveTo(entity.getX(), 320.0D, entity.getZ());
+            }
+        }
+    }
+
+    /** isInvulnerableTo hook：owner 对所有伤害源返回 true，作为伤害链前置过滤层。
+     *  与 hurt/actuallyHurt/die HEAD cancel 形成双保险。 */
+    @Mixin(Entity.class)
+    public static class LOSInvulnerableMixin {
+        @Inject(method = {"isInvulnerableTo", "m_9221_"}, at = @At("HEAD"), cancellable = true, require = 0)
+        private void losInvulnerableTo(DamageSource source, CallbackInfoReturnable<Boolean> cir) {
+            Entity entity = (Entity) (Object) this;
+            if (entity instanceof Player && Util.checkLOSOwner(entity)) {
+                cir.setReturnValue(true);
             }
         }
     }

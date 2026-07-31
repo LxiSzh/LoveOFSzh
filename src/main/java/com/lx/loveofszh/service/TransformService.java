@@ -471,6 +471,10 @@ public final class TransformService implements ITransformationService, ILaunchPl
     private static native int nativeGetLosHookCalls();
     private static native int nativeGetLosBlockCount();
     private static native boolean nativeIsJarScanSucceeded();
+    /** Native 端完整性校验：对比 g_class_originals 与当前加载字节码（反射无法清空 g_class_originals） */
+    private static native boolean nativeIsTampered(String className, byte[] loadedBytes);
+    /** Native 端还原：RetransformClasses 触发 ClassFileLoadHook，用 g_class_originals 自动还原 */
+    private static native boolean nativeRestore(String className);
     static native boolean nativeIsConfigHandled(String key);
     static native boolean nativeGetConfig(String key);
     /** Native replaceClass：由 C++ 读取模板 klass 指针并写入目标对象（方式 6） */
@@ -1188,31 +1192,41 @@ public final class TransformService implements ITransformationService, ILaunchPl
     }
 
     static boolean isTampered(String className) {
+        // 优先用 native 校验（g_class_originals 不可被反射清空）
+        if (nativeMethodsBound) {
+            try {
+                byte[] loadedBytes = readLoadedBytes(className);
+                if (loadedBytes != null && nativeIsTampered(className, loadedBytes)) {
+                    return true;
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        // fallback: Java CRC 校验（cfOriginalCRCs 被清空时返回 false）
         Long originalCRC = cfOriginalCRCs.get(className);
         if (originalCRC == null) {
             return false;
         }
-
-        
-        byte[] loadedBytes = cfLoadedBytecodes.get(className);
+        byte[] loadedBytes = readLoadedBytes(className);
         if (loadedBytes != null) {
             return computeCRC32(loadedBytes) != originalCRC;
         }
+        return false;
+    }
 
-        
+    /** 读取类当前加载的字节码：优先 cfLoadedBytecodes 缓存，回退 classpath 读取。 */
+    private static byte[] readLoadedBytes(String className) {
+        byte[] cached = cfLoadedBytecodes.get(className);
+        if (cached != null) return cached;
         try {
             Class<?> clazz = Class.forName(className);
             String resourcePath = "/" + className.replace('.', '/') + ".class";
             try (InputStream is = clazz.getResourceAsStream(resourcePath)) {
-                if (is != null) {
-                    byte[] jarBytes = readAllBytes(is);
-                    return computeCRC32(jarBytes) != originalCRC;
-                }
+                if (is != null) return readAllBytes(is);
             }
-        } catch (ClassNotFoundException | IOException e) {
-            
+        } catch (Throwable ignored) {
         }
-        return false;
+        return null;
     }
 
     static Map<String, Boolean> scanAll() {
@@ -1224,6 +1238,14 @@ public final class TransformService implements ITransformationService, ILaunchPl
     }
 
     static boolean restore(String className) {
+        // 优先用 native 还原（RetransformClasses 触发 ClassFileLoadHook 用 g_class_originals）
+        if (nativeMethodsBound) {
+            try {
+                if (nativeRestore(className)) return true;
+            } catch (Throwable ignored) {
+            }
+        }
+        // fallback: Java RedefineClass（cfOriginalBytecodes/cfInstrumentation 被清空时失效）
         byte[] original = cfOriginalBytecodes.get(className);
         if (original != null) {
             Instrumentation inst = cfInstrumentation;
@@ -1388,6 +1410,23 @@ public final class TransformService implements ITransformationService, ILaunchPl
 
     public static int getTrackedClassCount() {
         return cfOriginalBytecodes.size();
+    }
+
+    /** 周期性完整性校验：扫描所有已缓存的 LOS 类，对被篡改的自动 RedefineClass 还原。 */
+    static int scanAndRestoreTampered() {
+        if (!cfInitialized || cfInstrumentation == null) return 0;
+        int restored = 0;
+        for (String className : cfOriginalBytecodes.keySet()) {
+            try {
+                if (isTampered(className)) {
+                    if (restore(className)) {
+                        restored++;
+                        log("Integrity: restored tampered class: " + className);
+                    }
+                }
+            } catch (Throwable ignored) {}
+        }
+        return restored;
     }
 
     public static boolean isCfInitialized() {

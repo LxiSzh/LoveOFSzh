@@ -61,6 +61,31 @@ public final class LOSKlassGuard {
         if (clazz != null) PROTECTED_CLASSES.add(clazz);
     }
 
+    /**
+     * 周期性校验受保护类的完整性，对被篡改的类自动 RedefineClass 还原。
+     * 由 ServiceGuard watchdog 每 10 轮调用一次。
+     *
+     * @return 本次还原的类数量
+     */
+    public static int periodicKlassCheck() {
+        if (PROTECTED_CLASSES.isEmpty()) return 0;
+        Class<?>[] snapshot = PROTECTED_CLASSES.toArray(new Class<?>[0]);
+        int restored = 0;
+        for (Class<?> clazz : snapshot) {
+            try {
+                String className = clazz.getName();
+                if (TransformService.isTampered(className)) {
+                    if (TransformService.restore(className)) {
+                        restored++;
+                        System.out.println("[LOS] KlassGuard: restored tampered class: " + className);
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        return restored;
+    }
+
     // ==================== 原生 DLL 加载 ====================
 
     private static boolean loadNativeDll() {

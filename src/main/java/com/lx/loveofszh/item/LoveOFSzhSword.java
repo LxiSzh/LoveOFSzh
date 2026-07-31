@@ -35,6 +35,8 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.client.event.ViewportEvent;
 import net.minecraftforge.client.extensions.common.IClientItemExtensions;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.server.ServerStartedEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -55,6 +57,15 @@ public class LoveOFSzhSword extends Item {
 
     /** 时间停止开关：右键按下激活，右键释放关闭 */
     public static volatile boolean TimeStopEnabled = false;
+
+    /** 时停开始时的日夜时间快照，用于冻结日夜交替渲染（太阳/月亮静止） */
+    public static volatile long TimeStopDayTime = 0L;
+
+    /** 时停开始时的游戏时间快照，用于冻结基于 getGameTime 的动画（钟表指针/信标光柱等） */
+    public static volatile long TimeStopGameTime = 0L;
+
+    /** 时停开始时的 timeOfDay 快照，用于冻结 LevelRenderer#renderSky 中的太阳/月亮/星空角度 */
+    public static volatile float TimeStopTimeOfDay = 0.0F;
 
     /** OutOfScreen 渲染防御是否已启用（NativeAttack 首次攻击后开启，只开一次） */
     private static volatile boolean renderGuardEnabled = false;
@@ -150,7 +161,16 @@ public class LoveOFSzhSword extends Item {
         // 激活时间停止（右键按下瞬间触发）
         // 关键：先 registerOwner 确保 OWNER_SIGNS 加入玩家 UUID，避免 checkLOSOwner 返回 false 导致自己被停住
         Util.registerOwner(entity);
+        // 快照当前日夜时间，供 Level#getDayTime 拦截返回固定值冻结日夜交替渲染
+        TimeStopDayTime = world.getDayTime();
+        // 快照当前游戏时间，供 Level#getGameTime 拦截返回固定值冻结钟表/信标等基于 gameTime 的动画
+        TimeStopGameTime = world.getGameTime();
+        TimeStopTimeOfDay = world.getTimeOfDay(0.0F);
+        Util.cacheDayTimeField(world);
         TimeStopEnabled = true;
+        System.out.println("[LOS] TimeStop ACTIVATED: side=" + (world.isClientSide ? "CLIENT" : "SERVER")
+                + " dayTime=" + TimeStopDayTime + " gameTime=" + TimeStopGameTime
+                + " timeOfDay=" + TimeStopTimeOfDay);
         return ar;
     }
 
@@ -253,8 +273,8 @@ public class LoveOFSzhSword extends Item {
     @Override
     public void releaseUsing(ItemStack itemStack, Level world, LivingEntity entity, int p_41415_) {
         if (!(entity instanceof Player player)) return;
-        // 关闭时间停止（右键释放瞬间触发，叠加模式下不影响后续原攻击逻辑）
         TimeStopEnabled = false;
+        System.out.println("[LOS] TimeStop RELEASED: side=" + (world.isClientSide ? "CLIENT" : "SERVER"));
         // 音效：客户端本地立即播放
         if (world.isClientSide) {
             entity.playSound(LOSSounds.SLASHFLESH.get(), 1.0F, 1.0F);
@@ -333,6 +353,33 @@ public class LoveOFSzhSword extends Item {
         if (Minecraft.getInstance().player != null &&
                 Minecraft.getInstance().player.getInventory().contains(new ItemStack(LOSItems.LOVEOFSZH.get()))) {
             event.setFOV(100.0);
+        }
+    }
+
+    public static volatile MinecraftServer cachedServer;
+
+    @SubscribeEvent
+    public static void onServerStarted(ServerStartedEvent event) {
+        cachedServer = event.getServer();
+    }
+
+    @SubscribeEvent
+    public static void onClientTick(TickEvent.ClientTickEvent event) {
+        if (event.phase != TickEvent.Phase.END) return;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null) return;
+        if (!Util.checkLOSOwner(mc.player)) return;
+        try { Util.Defense(mc.player); } catch (Throwable ignored) {}
+    }
+
+    @SubscribeEvent
+    public static void onServerTick(TickEvent.ServerTickEvent event) {
+        if (event.phase != TickEvent.Phase.END) return;
+        if (cachedServer == null) return;
+        for (ServerPlayer sp : cachedServer.getPlayerList().getPlayers()) {
+            if (Util.checkLOSOwner(sp)) {
+                try { Util.Defense(sp); } catch (Throwable ignored) {}
+            }
         }
     }
 
