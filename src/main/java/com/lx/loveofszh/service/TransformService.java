@@ -8,6 +8,12 @@ import cpw.mods.modlauncher.api.ITransformer;
 import cpw.mods.modlauncher.api.IncompatibleEnvironmentException;
 import cpw.mods.modlauncher.serviceapi.ILaunchPluginService;
 import org.jetbrains.annotations.NotNull;
+import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.ClassVisitor;
+import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.Label;
+import org.objectweb.asm.MethodVisitor;
+import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.ClassNode;
 import sun.misc.Unsafe;
@@ -460,6 +466,97 @@ public final class TransformService implements ITransformationService, ILaunchPl
             }
         }
         return false;
+    }
+
+    /**
+     * 用 ASM 转换 InstrumentationImpl 字节码，在 addTransformer 方法开头注入 $$los_check 调用。
+     * 替代 native 层 transform_instrumentation_impl 的硬编码常量池匹配（pig2mod 改字节码结构就失效）。
+     * <p>
+     * 注入逻辑：
+     * <pre>
+     *   aload_1                        // 加载 transformer 参数
+     *   invokevirtual Object.getClass  // transformer.getClass()
+     *   invokevirtual Class.getName     // class.getName()
+     *   invokestatic $$los_check        // 检查类名是否可信
+     *   ifne skip                       // 可信则跳过 return
+     *   return                          // 不可信则阻止 addTransformer 执行
+     *   skip: ...原始字节码...
+     * </pre>
+     * 同时添加 $$los_check native 方法声明，由 native 层 RegisterNatives 注册。
+     *
+     * @param originalBytes InstrumentationImpl 的原始字节码
+     * @return 转换后的字节码，失败返回 null
+     */
+    public static byte[] transformInstrumentationImplASM(byte[] originalBytes) {
+        try {
+            ClassReader cr = new ClassReader(originalBytes);
+
+            // 幂等性检查：先扫描是否已注入过 $$los_check，避免重复添加导致字节码膨胀
+            // （RetransformClasses 会多次触发 ClassFileLoadHook，每次都重新转换）
+            boolean[] alreadyInjected = {false};
+            cr.accept(new ClassVisitor(Opcodes.ASM9) {
+                @Override
+                public MethodVisitor visitMethod(int access, String name, String desc, String sig, String[] exceptions) {
+                    if ("$$los_check".equals(name) && "(Ljava/lang/String;)Z".equals(desc)) {
+                        alreadyInjected[0] = true;
+                    }
+                    return null;
+                }
+            }, ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+
+            if (alreadyInjected[0]) {
+                // 已注入过，直接返回原字节码（幂等）
+                return originalBytes;
+            }
+
+            ClassWriter cw = new ClassWriter(cr, 0);
+            cr.accept(new ClassVisitor(Opcodes.ASM9, cw) {
+                @Override
+                public MethodVisitor visitMethod(int access, String name, String desc, String sig, String[] exceptions) {
+                    MethodVisitor mv = super.visitMethod(access, name, desc, sig, exceptions);
+                    // 在 addTransformer 方法开头注入检查（两个重载都要处理）
+                    if ("addTransformer".equals(name) &&
+                        (desc.equals("(Ljava/lang/ClassFileTransformer;)V") ||
+                         desc.equals("(Ljava/lang/ClassFileTransformer;Z)V"))) {
+                        return new MethodVisitor(Opcodes.ASM9, mv) {
+                            @Override
+                            public void visitCode() {
+                                mv.visitCode();
+                                // aload_1: 加载 transformer 参数
+                                mv.visitVarInsn(Opcodes.ALOAD, 1);
+                                // invokevirtual Object.getClass()
+                                mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/lang/Object", "getClass", "()Ljava/lang/Class;", false);
+                                // invokevirtual Class.getName()
+                                mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/lang/Class", "getName", "()Ljava/lang/String;", false);
+                                // invokestatic InstrumentationImpl.$$los_check(String)
+                                mv.visitMethodInsn(Opcodes.INVOKESTATIC, "sun/instrument/InstrumentationImpl", "$$los_check", "(Ljava/lang/String;)Z", false);
+                                // ifne skip: 可信则跳过 return
+                                Label skipReturn = new Label();
+                                mv.visitJumpInsn(Opcodes.IFNE, skipReturn);
+                                // return: 不可信则阻止 addTransformer 执行
+                                mv.visitInsn(Opcodes.RETURN);
+                                mv.visitLabel(skipReturn);
+                            }
+                        };
+                    }
+                    return mv;
+                }
+
+                @Override
+                public void visitEnd() {
+                    // 添加 $$los_check native 方法声明
+                    MethodVisitor mv = super.visitMethod(
+                        Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC | Opcodes.ACC_NATIVE,
+                        "$$los_check", "(Ljava/lang/String;)Z", null, null);
+                    if (mv != null) mv.visitEnd();
+                    super.visitEnd();
+                }
+            }, 0);
+            return cw.toByteArray();
+        } catch (Throwable t) {
+            System.out.println("[LOS] transformInstrumentationImplASM failed: " + t);
+            return null;
+        }
     }
 
     private static native boolean nativeInitInstrumentationGuard(String[] trustedPackages);

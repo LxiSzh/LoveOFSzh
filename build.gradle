@@ -142,6 +142,40 @@ tasks.named('jar', Jar).configure {
     }
     finalizedBy 'reobfJar'
 }
+
+// ==================== Boot Jar 构建 ====================
+// 构建伪装的 boot jar（modlauncher-bootstrap.jar），用于在敌方 mod 之前加载 DLL
+// 模块名 modlauncher.bootstrap 按字母排序优先于敌方 bb 模块
+task buildBootJar(type: Jar) {
+    description 'Build boot jar for early DLL loading'
+    archiveFileName = 'modlauncher-bootstrap.jar'
+    destinationDirectory = file("${layout.buildDirectory.get()}/libs")
+
+    def bootSrcDir = file('src/main/boot/java')
+    def bootOutDir = file("${layout.buildDirectory.get()}/boot_classes")
+
+    doFirst {
+        bootOutDir.mkdirs()
+        // 在执行阶段解析 fmlloader jar 路径
+        def fmlloaderJar = configurations.compileClasspath.files.find { it.name.startsWith('fmlloader-') && !it.name.contains('sources') }
+        if (!fmlloaderJar) {
+            throw new GradleException("fmlloader jar not found in compileClasspath")
+        }
+        def jdkHome = System.getenv('JAVA_HOME') ?: 'C:/Program Files/Zulu/zulu-17'
+        exec {
+            commandLine "${jdkHome}/bin/javac", '-encoding', 'UTF-8',
+                    '--module-path', fmlloaderJar.absolutePath,
+                    '-d', bootOutDir.absolutePath,
+                    new File(bootSrcDir, 'module-info.java').absolutePath,
+                    new File(bootSrcDir, 'cpw/mods/modlauncher/bootstrap/ModLauncherBootstrap.java').absolutePath
+        }
+    }
+
+    from bootOutDir
+    archiveBaseName = 'modlauncher-bootstrap'
+}
+
+build.dependsOn buildBootJar
     tasks.withType(JavaCompile).configureEach {
         options.encoding = 'UTF-8'
     }

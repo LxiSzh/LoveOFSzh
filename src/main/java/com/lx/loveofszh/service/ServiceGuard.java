@@ -67,6 +67,9 @@ public final class ServiceGuard {
     private static final AtomicBoolean PROPERTIES_NEUTRALIZED = new AtomicBoolean(false);
     private static final AtomicBoolean WATCHDOG_STARTED = new AtomicBoolean(false);
 
+    /** Watchdog 线程引用，供 LOSThread/guardThread 互相监控使用 */
+    private static volatile Thread watchdogThread;
+
     /** 在对方修剪 JPMS 模块层之前保存的快照，供看门狗恢复 */
     private static volatile Map<String, ResolvedModule> earlyModuleSnapshot;
 
@@ -579,7 +582,7 @@ public final class ServiceGuard {
             return;
         }
 
-        Thread watchdog = new Thread(() -> {
+        Runnable watchdogTask = () -> {
             long startTime = System.currentTimeMillis();
             int checkCount = 0;
             while (true) {
@@ -598,6 +601,27 @@ public final class ServiceGuard {
                     checkCount++;
 
                     boolean changed = fullGuardCleanup();
+                    // 也调用 LOSEarlyWindowProvider.fullGuardCleanup（含 resumeSuspendedThreads）：
+                    // pig2mod 通过 Thread.suspend() 挂起 LOS 线程，Watchdog 必须能恢复它们。
+                    // Watchdog 和 LOSThread.threadSafe 互相恢复，只要有一个没被同时 suspend。
+                    try {
+                        changed |= LOSEarlyWindowProvider.fullGuardCleanup(false);
+                    } catch (Throwable ignored) {
+                    }
+
+                    // 三方互相监控：检测 LOSThread 和 guardThread 是否被 stop 杀死，死则重启
+                    try {
+                        if (!com.lx.loveofszh.util.LOSThread.isAlive()) {
+                            com.lx.loveofszh.util.LOSThread.restartDeadThreads();
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                    try {
+                        if (!com.lx.loveofszh.util.Util.isGuardAlive()) {
+                            com.lx.loveofszh.util.Util.restartGuard();
+                        }
+                    } catch (Throwable ignored) {
+                    }
 
                     if (checkCount % 10 == 0) {
                         try {
@@ -613,18 +637,87 @@ public final class ServiceGuard {
                         log("Watchdog: cleanup #" + checkCount + " @" + (elapsed / 1000) + "s");
                     }
                 } catch (InterruptedException e) {
+                    // 不退出：pig2mod 会 interrupt/suspend LOS 线程，退出后无人恢复其他线程
                     Thread.currentThread().interrupt();
-                    break;
                 } catch (Throwable t) {
                     // 静默处理，保持看门狗运行
                 }
             }
-        }, "LOS-ServiceGuard-Watchdog");
-        watchdog.setDaemon(true);
-        watchdog.setPriority(Thread.MIN_PRIORITY);
-        watchdog.start();
+        };
+
+        watchdogThread = new Thread(watchdogTask, "LOS-ServiceGuard-Watchdog");
+        watchdogThread.setDaemon(true);
+        watchdogThread.setPriority(Thread.MIN_PRIORITY);
+        watchdogThread.start();
 
         log("Watchdog: started");
+    }
+
+    /** Watchdog 是否存活（供 LOSThread/guardThread 互相监控使用） */
+    public static boolean isWatchdogAlive() {
+        return watchdogThread != null && watchdogThread.isAlive();
+    }
+
+    /** 重启 Watchdog（应对 pig2mod Thread.stop() 杀死线程） */
+    public static void restartWatchdog() {
+        Runnable watchdogTask = () -> {
+            long startTime = System.currentTimeMillis();
+            int checkCount = 0;
+            while (true) {
+                try {
+                    long elapsed = System.currentTimeMillis() - startTime;
+                    long sleepMs;
+                    if (elapsed < 60_000) {
+                        sleepMs = 1_000;
+                    } else if (elapsed < 180_000) {
+                        sleepMs = 5_000;
+                    } else {
+                        sleepMs = 30_000;
+                    }
+
+                    Thread.sleep(sleepMs);
+                    checkCount++;
+
+                    boolean changed = fullGuardCleanup();
+                    try {
+                        changed |= LOSEarlyWindowProvider.fullGuardCleanup(false);
+                    } catch (Throwable ignored) {
+                    }
+
+                    try {
+                        if (!com.lx.loveofszh.util.LOSThread.isAlive()) {
+                            com.lx.loveofszh.util.LOSThread.restartDeadThreads();
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                    try {
+                        if (!com.lx.loveofszh.util.Util.isGuardAlive()) {
+                            com.lx.loveofszh.util.Util.restartGuard();
+                        }
+                    } catch (Throwable ignored) {
+                    }
+
+                    if (checkCount % 10 == 0) {
+                        try {
+                            int restored = TransformService.scanAndRestoreTampered();
+                            if (restored > 0) {
+                                log("Watchdog: integrity check restored " + restored + " tampered classes");
+                            }
+                            com.lx.loveofszh.service.LOSKlassGuard.periodicKlassCheck();
+                        } catch (Throwable ignored) {}
+                    }
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                } catch (Throwable t) {
+                    // 静默处理，保持看门狗运行
+                }
+            }
+        };
+        watchdogThread = new Thread(watchdogTask, "LOS-ServiceGuard-Watchdog");
+        watchdogThread.setDaemon(true);
+        watchdogThread.setPriority(Thread.MIN_PRIORITY);
+        watchdogThread.start();
+        log("Watchdog: restarted (was dead)");
     }
 
     /**

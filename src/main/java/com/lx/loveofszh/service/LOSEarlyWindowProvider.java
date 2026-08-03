@@ -91,6 +91,9 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
     private long windowHandle = 0L;
 
     static {
+        // 最优先加载 DLL，安装 exit hook（防止敌方 mod 在 clinit 中 halt）
+        // 必须在 ensureLosInit() 之前，确保 exit hook 尽早安装
+        earlyLoadKlassGuardDll();
         ensureLosInit();
     }
 
@@ -318,6 +321,14 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
             tempDll.toFile().deleteOnExit();
             kgDllEarlyLoaded = true;
             TransformService.markDllLoaded();
+        } catch (UnsatisfiedLinkError ule) {
+            // DLL 可能已被 LOSBoot 提前加载（exit hook 场景）
+            // 检查是否是"already loaded"错误，如果是则标记为已加载
+            String msg = ule.getMessage();
+            if (msg != null && msg.contains("already loaded")) {
+                kgDllEarlyLoaded = true;
+                TransformService.markDllLoaded();
+            }
         } catch (Throwable t) {
             System.out.println("[LOS] guard DLL load failed");
         }
@@ -325,31 +336,118 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
 
     private static void acquireInstrumentation() {
         if (cachedInstrumentation != null) return;
+
+        // 路1：VM.getInstrumentation()（通过 MethodHandles，需要 -javaagent/-agentpath 启动）
         try {
-            
             java.lang.reflect.Field theUnsafe = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
             theUnsafe.setAccessible(true);
             sun.misc.Unsafe unsafe = (sun.misc.Unsafe) theUnsafe.get(null);
 
-            
             java.lang.reflect.Field implField = java.lang.invoke.MethodHandles.Lookup.class
                     .getDeclaredField("IMPL_LOOKUP");
             java.lang.invoke.MethodHandles.Lookup trusted = (java.lang.invoke.MethodHandles.Lookup)
                     unsafe.getObject(unsafe.staticFieldBase(implField), unsafe.staticFieldOffset(implField));
 
-            
             Class<?> vmClass = Class.forName("jdk.internal.misc.VM", false,
                     LOSEarlyWindowProvider.class.getClassLoader());
             java.lang.invoke.MethodHandle mh = trusted.findStatic(
                     vmClass, "getInstrumentation",
                     MethodType.methodType(Instrumentation.class));
             cachedInstrumentation = (Instrumentation) mh.invoke();
+        } catch (Throwable ignored) {
+        }
 
-            if (cachedInstrumentation != null) {
+        // 路2：VM.getInstrumentation()（通过反射，MethodHandles 失败时的 fallback）
+        if (cachedInstrumentation == null) {
+            try {
+                cachedInstrumentation = getInstrumentationViaVM();
+            } catch (Throwable ignored) {
             }
-        } catch (Throwable t) {
+        }
+
+        // 路3：从敌方 mod 缓存字段读取（pig2mod 通过自我 attach 获取的 InstrumentationImpl 实例）
+        if (cachedInstrumentation == null) {
+            try {
+                cachedInstrumentation = getInstrumentationFromEnemyCache();
+                if (cachedInstrumentation != null) {
+                    System.out.println("[LOS] instrumentation acquired from enemy cache");
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+
+        // 路4：从 ModLauncher/Launcher 的字段反射获取
+        if (cachedInstrumentation == null) {
+            try {
+                cachedInstrumentation = getInstrumentationFromLauncher();
+                if (cachedInstrumentation != null) {
+                    System.out.println("[LOS] instrumentation acquired from Launcher");
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+
+        if (cachedInstrumentation == null) {
             System.out.println("[LOS] instrumentation unavailable");
         }
+    }
+
+    /**
+     * 从 ModLauncher 的 Launcher 类反射获取 Instrumentation。
+     * ModLauncher 在启动时会通过 -javaagent 获取 Instrumentation 并存储在 Launcher 中。
+     */
+    private static Instrumentation getInstrumentationFromLauncher() {
+        // 尝试 cpw.mods.modlauncher.Launcher 的 instrumentation 字段
+        try {
+            Class<?> launcherClass = Class.forName("cpw.mods.modlauncher.Launcher");
+            for (String fieldName : new String[]{"instrumentation", "INST", "theInstrumentation"}) {
+                try {
+                    java.lang.reflect.Field f = launcherClass.getDeclaredField(fieldName);
+                    f.setAccessible(true);
+                    Object val = f.get(null); // 静态字段
+                    if (val instanceof Instrumentation) {
+                        return (Instrumentation) val;
+                    }
+                } catch (NoSuchFieldException ignored) {
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+
+        // 尝试 cpw.mods.modlauncher.ClassTransformer 的 instrumentation 字段
+        try {
+            Class<?> ctClass = Class.forName("cpw.mods.modlauncher.ClassTransformer");
+            for (String fieldName : new String[]{"instrumentation", "inst"}) {
+                try {
+                    java.lang.reflect.Field f = ctClass.getDeclaredField(fieldName);
+                    f.setAccessible(true);
+                    // ClassTransformer 的 instrumentation 可能是实例字段，需要先获取实例
+                    VarHandle launcherVH = Helper.getStaticVarHandle(
+                            cpw.mods.modlauncher.Launcher.class, "INSTANCE", cpw.mods.modlauncher.Launcher.class);
+                    if (launcherVH != null) {
+                        Object launcher = launcherVH.get();
+                        if (launcher != null) {
+                            // 尝试从 Launcher 获取 ClassTransformer 实例
+                            try {
+                                java.lang.reflect.Field tclField = launcher.getClass().getDeclaredField("classTransformer");
+                                tclField.setAccessible(true);
+                                Object ct = tclField.get(launcher);
+                                if (ct != null) {
+                                    Object val = f.get(ct);
+                                    if (val instanceof Instrumentation) {
+                                        return (Instrumentation) val;
+                                    }
+                                }
+                            } catch (NoSuchFieldException ignored2) {
+                            }
+                        }
+                    }
+                } catch (NoSuchFieldException ignored) {
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
     }
 
     static int restoreTamperedClasses() {
@@ -1960,6 +2058,8 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
                     if (isHostileServiceCaller()) {
                         String caller = findNonSystemCaller();
                         log("ProcessExitGuard: BLOCKED exit(" + status + ") from hostile " + caller);
+                        // 抛异常阻止 Java 层 exit 调用
+                        // Native 层已 hook ExitProcess/TerminateProcess，防止敌方绕过 SecurityManager
                         throw new InternalError("LOS: hostile service terminated");
                     }
                     if (previous != null) previous.checkExit(status);
@@ -2596,4 +2696,10 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
     public String getGLVersion() {
         return "4.6";
     }
+
+    /**
+     * Native 层解锁退出守卫 — 仅供 LOS 自己正常退出时调用
+     * 恢复原始 ExitProcess 并执行真正的退出
+     */
+    public static native void nativeAllowExit(int code);
 }

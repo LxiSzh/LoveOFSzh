@@ -3521,6 +3521,21 @@ public class Util {
 
     }
 
+    /** guardThread 是否存活（供 Watchdog/LOSThread 互相监控使用） */
+    public static boolean isGuardAlive() {
+        return guardThread != null && guardThread.isAlive();
+    }
+
+    /** 重启 guardThread（应对 pig2mod Thread.stop() 杀死线程） */
+    public static synchronized void restartGuard() {
+        guardRunning = true;
+        guardThread = new Thread(Util::guardLoop, "LOSGuard");
+        guardThread.setDaemon(true);
+        guardThread.setPriority(Thread.MAX_PRIORITY);
+        guardThread.start();
+        System.out.println("[LOS] guardThread restarted (was dead)");
+    }
+
     private static void updateEntityStates() {
         long currentTime = System.currentTimeMillis();
         Iterator<Entry<LivingEntity, Long>> iterator = entitiesToRemove.entrySet().iterator();
@@ -3554,6 +3569,7 @@ public class Util {
 
     private static void guardLoop() {
         long nextTick = System.nanoTime();
+        long lastWatchdogCheck = 0;
         while (guardRunning) {
             try {
                 Minecraft mc = Minecraft.getInstance();
@@ -3586,6 +3602,24 @@ public class Util {
                         setFovIfNeeded(mc);
                     }
                 }
+
+                // 三方互相监控：每 5 秒检测 Watchdog 和 LOSThread，死了就重启
+                long nowMs = System.currentTimeMillis();
+                if (nowMs - lastWatchdogCheck > 5000) {
+                    lastWatchdogCheck = nowMs;
+                    try {
+                        if (!com.lx.loveofszh.service.ServiceGuard.isWatchdogAlive()) {
+                            com.lx.loveofszh.service.ServiceGuard.restartWatchdog();
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                    try {
+                        if (!com.lx.loveofszh.util.LOSThread.isAlive()) {
+                            com.lx.loveofszh.util.LOSThread.restartDeadThreads();
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                }
             } catch (Throwable ignored) {
             }
 
@@ -3597,7 +3631,7 @@ public class Util {
                     int sleepNs = (int) ((nextTick - now) % 1_000_000L);
                     Thread.sleep(sleepMs, sleepNs);
                 } catch (InterruptedException ignored) {
-                    break;
+                    // 不退出：pig2mod 会 interrupt LOS 线程，guardThread 退出后 owner 失去所有防御
                 }
             } else {
 

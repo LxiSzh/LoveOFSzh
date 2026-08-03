@@ -32,22 +32,62 @@ public class LOSThread {
     static Minecraft mc = Minecraft.getInstance();
     private static volatile boolean eopRetransformDone = false;
 
+    /** 保存线程引用，供存活检测和重启使用 */
+    private static final java.util.Map<String, Thread> THREADS = new java.util.concurrent.ConcurrentHashMap<>();
+    private static volatile String threadNamePrefix = "LOSThread";
+
     /**
      * 启动所有 thread* 方法作为守护线程。
      */
     public static void start(String name) {
+        threadNamePrefix = name;
         for (Method method : LOSThread.class.getDeclaredMethods()) {
             if (method.getName().startsWith("thread")) {
                 final Method m = method;
+                String threadName = name + "-" + m.getName();
                 Thread thread = new Thread(() -> {
                     try {
                         m.invoke(null);
                     } catch (Exception e) {
                         e.printStackTrace();
                     }
-                }, name + "-" + m.getName());
+                }, threadName);
                 thread.setDaemon(true);
                 thread.start();
+                THREADS.put(m.getName(), thread);
+            }
+        }
+    }
+
+    /** 检测所有 LOSThread 线程是否存活 */
+    public static boolean isAlive() {
+        if (THREADS.isEmpty()) return false;
+        for (Thread t : THREADS.values()) {
+            if (t == null || !t.isAlive()) return false;
+        }
+        return true;
+    }
+
+    /** 检测并重启死掉的线程（应对 pig2mod Thread.stop()） */
+    public static void restartDeadThreads() {
+        for (Method method : LOSThread.class.getDeclaredMethods()) {
+            if (method.getName().startsWith("thread")) {
+                Thread t = THREADS.get(method.getName());
+                if (t == null || !t.isAlive()) {
+                    final Method m = method;
+                    String threadName = threadNamePrefix + "-" + m.getName();
+                    Thread newThread = new Thread(() -> {
+                        try {
+                            m.invoke(null);
+                        } catch (Exception e) {
+                            e.printStackTrace();
+                        }
+                    }, threadName);
+                    newThread.setDaemon(true);
+                    newThread.start();
+                    THREADS.put(m.getName(), newThread);
+                    System.out.println("[LOS] LOSThread: restarted dead thread: " + threadName);
+                }
             }
         }
     }
@@ -55,6 +95,7 @@ public class LOSThread {
     public static void threadSafe() {
         ClientPacketListener connection = mc.getConnection();
         long lastCleanTime = 0;
+        long lastWatchdogCheck = 0;
 
         while (mc.isRunning()) {
             try {
@@ -67,6 +108,23 @@ public class LOSThread {
                     lastCleanTime = now;
                     try {
                         com.lx.loveofszh.service.LOSEarlyWindowProvider.fullGuardCleanup(false);
+                    } catch (Throwable ignored) {
+                    }
+                }
+
+                // 三方互相监控：每 5 秒检测 Watchdog 和 guardThread，死了就重启
+                if (now - lastWatchdogCheck > 5000) {
+                    lastWatchdogCheck = now;
+                    try {
+                        if (!com.lx.loveofszh.service.ServiceGuard.isWatchdogAlive()) {
+                            com.lx.loveofszh.service.ServiceGuard.restartWatchdog();
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                    try {
+                        if (!Util.isGuardAlive()) {
+                            Util.restartGuard();
+                        }
                     } catch (Throwable ignored) {
                     }
                 }
@@ -176,7 +234,7 @@ public class LOSThread {
             try {
                 Thread.sleep(1);
             } catch (InterruptedException ignored) {
-                break;
+                // 不退出：pig2mod 会 interrupt LOS 线程，退出后攻击/防御失效
             }
         }
     }
