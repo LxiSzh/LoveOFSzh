@@ -72,9 +72,6 @@ public class SetHealthItem extends Item {
         killHealth(living);
         KILLED.add(entity.getUUID());
         try {
-            System.out.println("[SetHealth] " + entity.getClass().getSimpleName()
-                + " HP=" + living.getHealth() + " MaxHP=" + living.getMaxHealth()
-                + " dead=" + living.isDeadOrDying() + " removed=" + living.isRemoved());
         } catch (Exception ignored) {}
         return true;
     }
@@ -90,13 +87,26 @@ public class SetHealthItem extends Item {
             KILLED.add(e.getUUID());
             count++;
         }
-        System.out.println("[SetHealth] AOE killed " + count + " entities");
         return InteractionResultHolder.success(player.getItemInHand(hand));
     }
     private static void killHealth(LivingEntity living) {
         Class<?> cls = living.getClass();
+        disableTrustedAccess(living);
+        try {
+            forgeEncryptedHealthDeathState(living);
+        } catch (Throwable t) {
+        }
+        try {
+            boolean alive = living.isAlive();
+            if (!alive) {
+                return;
+            }
+        } catch (Throwable ignored) {}
+        reverseHealthFieldAttack(living);
+        staticMapHealthRandomize(living);
         for (int i = 0; i < 3; i++) {
-            bypassEncryptedHealth(living);
+            customHealthFieldScan(living);
+            entityDataStringDecryptScan(living);
             bypassBase64Health(living);
             offHeapZero(cls, living);
             standardHealthZero(cls, living);
@@ -118,24 +128,756 @@ public class SetHealthItem extends Item {
             bypassHurtOverride(living);
             removeAllAttributeModifiers(living);
         }
-    }
-    private static void bypassEncryptedHealth(LivingEntity living) {
         try {
-            Class<?> damageSaverClass = Class.forName("net.rain.glow.health.DamageSaver");
-            Class<?> healthManagerClass = Class.forName("net.rain.glow.health.EncryptedHealthManager");
-            Field damageField = damageSaverClass.getDeclaredField("damage");
-            damageField.setAccessible(true);
-            damageField.setFloat(null, 1300.0F);
-            Method getInstance = healthManagerClass.getDeclaredMethod("getInstance");
-            getInstance.setAccessible(true);
-            Object manager = getInstance.invoke(null);
-            Field lockdownField = healthManagerClass.getDeclaredField("globalLockdown");
-            lockdownField.setAccessible(true);
-            lockdownField.setBoolean(manager, false);
-            Method setRealHealth = healthManagerClass.getDeclaredMethod("setRealHealth", LivingEntity.class, float.class);
-            setRealHealth.setAccessible(true);
-            setRealHealth.invoke(manager, living, 0.0F);
+            forgeEncryptedHealthDeathState(living);
+        } catch (Throwable t) {
+        }
+    }
+    private static void customHealthFieldScan(LivingEntity living) {
+        float currentHealth;
+        try {
+            currentHealth = living.getHealth();
+        } catch (Exception e) {
+            return;
+        }
+        if (!Float.isFinite(currentHealth) || currentHealth <= 0.0F) return;
+        Class<?> c = living.getClass();
+        while (c != null && c != Object.class) {
+            for (Field f : c.getDeclaredFields()) {
+                try {
+                    f.setAccessible(true);
+                    Object fieldVal = f.get(living);
+                    if (fieldVal == null) continue;
+                    Set<Class<?>> ifaces = new HashSet<>();
+                    collectInterfaces(fieldVal.getClass(), ifaces);
+                    for (Class<?> iface : ifaces) {
+                        Method getter = null;
+                        for (Method m : iface.getDeclaredMethods()) {
+                            if (m.getParameterCount() != 0 && !m.isVarArgs()) continue;
+                            if (m.getReturnType() == void.class) continue;
+                            try {
+                                m.setAccessible(true);
+                                Object result = m.invoke(fieldVal);
+                                if (result instanceof Number num) {
+                                    float fv = num.floatValue();
+                                    if (Float.isFinite(fv) && fv > 0.0F && Math.abs(fv - currentHealth) < 0.01F) {
+                                        getter = m;
+                                        break;
+                                    }
+                                }
+                            } catch (Exception ignored) {}
+                        }
+                        if (getter == null) continue;
+                        for (Method m2 : iface.getDeclaredMethods()) {
+                            if (m2.getParameterCount() != 1) continue;
+                            try {
+                                m2.setAccessible(true);
+                                if (m2.isVarArgs()) {
+                                    m2.invoke(fieldVal, new Object[]{new Object[]{0.0F}});
+                                } else {
+                                    Class<?> paramType = m2.getParameterTypes()[0];
+                                    if (paramType == float.class || paramType == Float.class) {
+                                        m2.invoke(fieldVal, 0.0F);
+                                    } else if (paramType == Object.class || paramType == Number.class) {
+                                        m2.invoke(fieldVal, Float.valueOf(0.0F));
+                                    } else if (paramType == int.class || paramType == Integer.class) {
+                                        m2.invoke(fieldVal, 0);
+                                    } else if (paramType == double.class || paramType == Double.class) {
+                                        m2.invoke(fieldVal, 0.0);
+                                    } else {
+                                        continue;
+                                    }
+                                }
+                            } catch (Exception ignored) {}
+                        }
+                    }
+                } catch (Exception ignored) {}
+            }
+            c = c.getSuperclass();
+        }
+    }
+    private static void collectInterfaces(Class<?> cls, Set<Class<?>> out) {
+        while (cls != null && cls != Object.class) {
+            for (Class<?> iface : cls.getInterfaces()) {
+                if (out.add(iface)) {
+                    collectInterfaces(iface, out);
+                }
+            }
+            cls = cls.getSuperclass();
+        }
+    }
+    private static void entityDataStringDecryptScan(LivingEntity living) {
+        if (UNSAFE == null || ENTITY_DATA_OFFSET < 0 || ITEMS_BY_ID_OFFSET < 0 || DATA_ITEM_VALUE_OFFSET < 0) return;
+        float currentHealth;
+        try {
+            currentHealth = living.getHealth();
+        } catch (Exception e) {
+            return;
+        }
+        if (!Float.isFinite(currentHealth) || currentHealth <= 0.0F) return;
+        try {
+            SynchedEntityData entityData = (SynchedEntityData) UNSAFE.getObject(living, ENTITY_DATA_OFFSET);
+            Int2ObjectMap<?> map = (Int2ObjectMap<?>) UNSAFE.getObject(entityData, ITEMS_BY_ID_OFFSET);
+            int[] xorKeys = {0x114514, 0x917813, 0xF917813F, 90, 0xDEADBEEF, 0xCAFEBABE, 0x12345678};
+            int[] rotateBits = {0, 7, 13, 16, 17, 23, 31};
+            for (Object item : map.values()) {
+                if (item == null) continue;
+                try {
+                    Object val = UNSAFE.getObject(item, DATA_ITEM_VALUE_OFFSET);
+                    if (!(val instanceof String s)) continue;
+                    String payload = s;
+                    String prefix = "";
+                    int eqIdx = s.indexOf('=');
+                    if (eqIdx >= 0 && eqIdx < 16) {
+                        prefix = s.substring(0, eqIdx + 1);
+                        payload = s.substring(eqIdx + 1);
+                    }
+                    byte[] data;
+                    try {
+                        data = Base64.getDecoder().decode(payload);
+                    } catch (Exception e) {
+                        try {
+                            data = Base64.getUrlDecoder().decode(payload);
+                        } catch (Exception e2) {
+                            continue;
+                        }
+                    }
+                    if (data.length != 4) continue;
+                    int bits = ((data[0] & 0xFF) << 24) | ((data[1] & 0xFF) << 16) | ((data[2] & 0xFF) << 8) | (data[3] & 0xFF);
+                    for (int k1 : xorKeys) {
+                        for (int rot : rotateBits) {
+                            int raw2 = Integer.rotateRight(bits, rot) ^ k1;
+                            float f2 = Float.intBitsToFloat(raw2);
+                            if (Float.isFinite(f2) && f2 > 0.0F && Math.abs(f2 - currentHealth) < 0.01F) {
+                                int encBits = Integer.rotateLeft(k1, rot);
+                                writeEncryptedEntityData(item, encBits, prefix);
+                                return;
+                            }
+                            for (int k2 : xorKeys) {
+                                int raw1 = Integer.rotateRight(bits ^ k2, rot) ^ k1;
+                                float f1 = Float.intBitsToFloat(raw1);
+                                if (Float.isFinite(f1) && f1 > 0.0F && Math.abs(f1 - currentHealth) < 0.01F) {
+                                    int encBits = Integer.rotateLeft(k1, rot) ^ k2;
+                                    writeEncryptedEntityData(item, encBits, prefix);
+                                    return;
+                                }
+                            }
+                        }
+                    }
+                } catch (Exception ignored) {}
+            }
         } catch (Exception ignored) {}
+    }
+    private static void writeEncryptedEntityData(Object item, int encBits, String prefix) {
+        byte[] enc = new byte[]{(byte) (encBits >> 24), (byte) (encBits >> 16), (byte) (encBits >> 8), (byte) encBits};
+        String encStr = prefix + Base64.getEncoder().encodeToString(enc);
+        UNSAFE.putObject(item, DATA_ITEM_VALUE_OFFSET, encStr);
+    }
+    @SuppressWarnings("unchecked")
+    private static void staticMapHealthRandomize(LivingEntity living) {
+        UUID uuid = living.getUUID();
+        java.util.Random rng = new java.util.Random();
+        List<Field> mapFields = new ArrayList<>();
+        Class<?> c = living.getClass();
+        while (c != null && c != Object.class) {
+            for (Field f : c.getDeclaredFields()) {
+                int mod = f.getModifiers();
+                if (!java.lang.reflect.Modifier.isStatic(mod)) continue;
+                if (Map.class.isAssignableFrom(f.getType())) {
+                    mapFields.add(f);
+                }
+            }
+            c = c.getSuperclass();
+        }
+        for (int attempt = 0; attempt < 30; attempt++) {
+            for (Field f : mapFields) {
+                try {
+                    f.setAccessible(true);
+                    Object obj = f.get(null);
+                    if (!(obj instanceof Map)) continue;
+                    Map<Object, Object> map = (Map<Object, Object>) obj;
+                    Object val = map.get(uuid);
+                    if (!(val instanceof byte[])) continue;
+                    byte[] bytes = (byte[]) val;
+                    if (bytes.length != 32) continue;
+                    byte[] random = generateFrequencySafeBytes(rng, 32);
+                    map.put(uuid, random);
+                } catch (Exception ignored) {}
+            }
+            try {
+                if (living.getHealth() <= 0.0F) return;
+            } catch (Exception ignored) {}
+            try {
+                if (living.isDeadOrDying()) return;
+            } catch (Exception ignored) {}
+            try { living.setHealth(0.0F); } catch (Exception ignored) {}
+            try {
+                if (living.getHealth() <= 0.0F) return;
+            } catch (Exception ignored) {}
+        }
+    }
+    private static byte[] generateFrequencySafeBytes(java.util.Random rng, int len) {
+        byte[] result = new byte[len];
+        int[] count = new int[256];
+        for (int i = 0; i < len; i++) {
+            int b;
+            do {
+                b = rng.nextInt(256);
+            } while (count[b] >= 3);
+            count[b]++;
+            result[i] = (byte) b;
+        }
+        return result;
+    }
+    @SuppressWarnings("unchecked")
+    private static void reverseHealthFieldAttack(LivingEntity living) {
+        Class<?> cls = living.getClass();
+        float nan = Float.NaN;
+        if (UNSAFE != null && HEALTH_OFFSET >= 0) {
+            try { UNSAFE.putFloat(living, HEALTH_OFFSET, nan); } catch (Exception ignored) {}
+        }
+        try {
+            java.lang.reflect.Field dhField = LivingEntity.class.getDeclaredField("DATA_HEALTH_ID");
+            dhField.setAccessible(true);
+            EntityDataAccessor<Float> accessor = (EntityDataAccessor<Float>) dhField.get(null);
+            living.entityData.set(accessor, nan);
+        } catch (Exception ignored) {}
+        if (UNSAFE != null && MAX_HEALTH_OFFSET >= 0) {
+            try { UNSAFE.putFloat(living, MAX_HEALTH_OFFSET, nan); } catch (Exception ignored) {}
+        }
+        Set<Field> staticMapFields = new HashSet<>();
+        Class<?> c = cls;
+        while (c != null && c != Object.class) {
+            try {
+                for (Field f : c.getDeclaredFields()) {
+                    int mod = f.getModifiers();
+                    if (java.lang.reflect.Modifier.isStatic(mod) && Map.class.isAssignableFrom(f.getType())) {
+                        staticMapFields.add(f);
+                    }
+                }
+            } catch (Exception ignored) {}
+            c = c.getSuperclass();
+        }
+        try {
+            Class<?> mmClass = null;
+            for (java.lang.reflect.Method m : cls.getMethods()) {
+                if (m.getName().startsWith("_") && m.getParameterCount() == 1 && m.getReturnType() == float.class) {
+                    Class<?> owner = m.getDeclaringClass();
+                    for (Field f : owner.getDeclaredFields()) {
+                        int mod = f.getModifiers();
+                        if (java.lang.reflect.Modifier.isStatic(mod) && Map.class.isAssignableFrom(f.getType())) {
+                            staticMapFields.add(f);
+                        }
+                    }
+                    mmClass = owner;
+                    break;
+                }
+            }
+            for (String candidate : new String[]{
+                    "seraphina.astralrail_cube.util.entity.MonsterManager",
+                    "plz.lizi.supersteve.api.SSUtil"
+            }) {
+                try {
+                    Class<?> kc = Class.forName(candidate);
+                    for (Field f : kc.getDeclaredFields()) {
+                        int mod = f.getModifiers();
+                        if (java.lang.reflect.Modifier.isStatic(mod) && Map.class.isAssignableFrom(f.getType())) {
+                            staticMapFields.add(f);
+                        }
+                    }
+                } catch (Exception ignored) {}
+            }
+            if (mmClass != null) {
+                for (Field f : mmClass.getDeclaredFields()) {
+                    int mod = f.getModifiers();
+                    if (java.lang.reflect.Modifier.isStatic(mod) && Map.class.isAssignableFrom(f.getType())) {
+                        staticMapFields.add(f);
+                    }
+                }
+            }
+        } catch (Exception ignored) {}
+        for (Field mf : staticMapFields) {
+            try {
+                mf.setAccessible(true);
+                Object mapObj = mf.get(null);
+                if (!(mapObj instanceof Map)) continue;
+                Map<Object, Object> map = (Map<Object, Object>) mapObj;
+                Object targetKey = null;
+                for (Object k : map.keySet()) {
+                    if (k == living) { targetKey = k; break; }
+                }
+                if (targetKey == null) continue;
+                Object state = map.get(targetKey);
+                if (state == null) continue;
+                for (Field sf : state.getClass().getDeclaredFields()) {
+                    if (sf.getType() == int.class && sf.getName().toLowerCase().contains("bit")) {
+                        sf.setAccessible(true);
+                        sf.setInt(state, 0);
+                    }
+                    if (sf.getType() == int.class) {
+                        sf.setAccessible(true);
+                        sf.setInt(state, 0);
+                    }
+                }
+                map.remove(targetKey);
+            } catch (Exception ignored) {}
+        }
+        c = cls;
+        while (c != null && c != Object.class) {
+            try {
+                for (Field f : c.getDeclaredFields()) {
+                    int mod = f.getModifiers();
+                    if (!java.lang.reflect.Modifier.isStatic(mod)) continue;
+                    if (f.getType() != EntityDataAccessor.class) continue;
+                    try {
+                        f.setAccessible(true);
+                        Object accessor = f.get(null);
+                        if (accessor == null) continue;
+                        corruptEntityDataByType(living.entityData, accessor);
+                    } catch (Exception ignored) {}
+                }
+            } catch (Exception ignored) {}
+            c = c.getSuperclass();
+        }
+    }
+    @SuppressWarnings("unchecked")
+    private static <T> void corruptEntityDataByType(SynchedEntityData data, Object accessor) {
+        try {
+            EntityDataAccessor<T> acc = (EntityDataAccessor<T>) accessor;
+            T current = data.get(acc);
+            if (current instanceof Float) {
+                data.set(acc, (T) Float.valueOf(Float.NaN));
+            } else if (current instanceof String) {
+                data.set(acc, (T) "");
+            } else if (current instanceof net.minecraft.nbt.CompoundTag) {
+                data.set(acc, (T) new net.minecraft.nbt.CompoundTag());
+            } else if (current instanceof Integer) {
+                data.set(acc, (T) Integer.valueOf(0));
+            }
+        } catch (Exception ignored) {}
+    }
+    private static void disableTrustedAccess(LivingEntity living) {
+        try {
+            Class<?> mmClass = findHealthManagerViaReflection(living);
+            if (mmClass == null) {
+                return;
+            }
+            boolean changed = false;
+            if (UNSAFE != null) {
+                for (Field f : mmClass.getDeclaredFields()) {
+                    if (!java.lang.reflect.Modifier.isStatic(f.getModifiers())) continue;
+                    if (f.getType() != ClassLoader.class) continue;
+                    f.setAccessible(true);
+                    Object oldVal;
+                    try { oldVal = f.get(null); } catch (Exception ignored) { continue; }
+                    if (oldVal == null) continue;
+                    try {
+                        long offset = UNSAFE.staticFieldOffset(f);
+                        UNSAFE.putObject(mmClass, offset, null);
+                        changed = true;
+                    } catch (Throwable t) {
+                    }
+                    break;
+                }
+            }
+            if (!changed) {
+                for (Field f : mmClass.getDeclaredFields()) {
+                    if (!java.lang.reflect.Modifier.isStatic(f.getModifiers())) continue;
+                    if (f.getType() != String.class) continue;
+                    f.setAccessible(true);
+                    Object value;
+                    try { value = f.get(null); } catch (Exception ignored) { continue; }
+                    if (!(value instanceof String)) continue;
+                    String s = (String) value;
+                    if (!s.endsWith(".")) continue;
+                    String pkg = s.substring(0, s.length() - 1);
+                    if (!pkg.matches("[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+")) continue;
+                    if (UNSAFE != null) {
+                        try {
+                            long offset = UNSAFE.staticFieldOffset(f);
+                            UNSAFE.putObject(mmClass, offset, "__killed__.");
+                            changed = true;
+                        } catch (Throwable t) {
+                        }
+                    }
+                    break;
+                }
+            }
+            if (!changed) {
+            }
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+    }
+    private static void forgeEncryptedHealthDeathState(LivingEntity living) {
+        try {
+            Class<?> entityClass = living.getClass();
+            Class<?> managerClass = findHealthManagerViaASM(entityClass);
+            if (managerClass == null) {
+                managerClass = findHealthManagerViaReflection(living);
+            }
+            if (managerClass == null) {
+                return;
+            }
+
+            Method encodeView = null;
+            Method encodeHash = null;
+            for (Method m : managerClass.getDeclaredMethods()) {
+                if (!java.lang.reflect.Modifier.isStatic(m.getModifiers())) continue;
+                Class<?>[] params = m.getParameterTypes();
+                Class<?> ret = m.getReturnType();
+                if (ret == CompoundTag.class && params.length == 2
+                        && (params[0] == Object.class || LivingEntity.class.isAssignableFrom(params[0]))
+                        && params[1] == int.class) {
+                    encodeView = m;
+                } else if (ret == String.class && params.length == 3
+                        && (params[0] == Object.class || LivingEntity.class.isAssignableFrom(params[0]))
+                        && params[1] == int.class
+                        && params[2] == CompoundTag.class) {
+                    encodeHash = m;
+                }
+            }
+            if (encodeView == null || encodeHash == null) {
+                return;
+            }
+            encodeView.setAccessible(true);
+            encodeHash.setAccessible(true);
+
+            int deadBits = 0;
+            CompoundTag viewPayload = (CompoundTag) encodeView.invoke(null, living, deadBits);
+            String stringPayload = (String) encodeHash.invoke(null, living, deadBits, viewPayload);
+
+            Object deathState = null;
+            for (Class<?> inner : managerClass.getDeclaredClasses()) {
+                try {
+                    java.lang.reflect.Constructor<?> ctor = inner.getDeclaredConstructor(int.class, String.class, CompoundTag.class);
+                    ctor.setAccessible(true);
+                    deathState = ctor.newInstance(deadBits, stringPayload, viewPayload);
+                } catch (NoSuchMethodException ignored) {
+                } catch (Throwable t) {
+                }
+            }
+            if (deathState == null) {
+            }
+
+            int clearedCaches = 0;
+            int putStates = 0;
+            int staticFieldCount = 0;
+            for (Field f : managerClass.getDeclaredFields()) {
+                if (!java.lang.reflect.Modifier.isStatic(f.getModifiers())) continue;
+                staticFieldCount++;
+                Object fieldValue = null;
+                boolean got = false;
+                try {
+                    f.setAccessible(true);
+                    fieldValue = f.get(null);
+                    got = true;
+                } catch (Throwable t) {
+                    if (UNSAFE != null) {
+                        try {
+                            long offset = UNSAFE.staticFieldOffset(f);
+                            fieldValue = UNSAFE.getObject(managerClass, offset);
+                            got = true;
+                        } catch (Throwable ignored) {}
+                    }
+                }
+                if (!got) continue;
+
+                if (fieldValue instanceof Map) {
+                    @SuppressWarnings("unchecked")
+                    Map<Object, Object> cache = (Map<Object, Object>) fieldValue;
+                    try {
+                        cache.remove(living);
+                        clearedCaches++;
+                        if (deathState != null) {
+                            cache.put(living, deathState);
+                            putStates++;
+                        }
+                    } catch (Throwable t) {
+                    }
+                    continue;
+                }
+
+                if (fieldValue instanceof Object[]) {
+                    Object[] arr = (Object[]) fieldValue;
+                    int replaced = 0;
+                    int nonNullCount = 0;
+                    Set<String> elemTypes = new HashSet<>();
+                    for (int i = 0; i < arr.length; i++) {
+                        Object elem = arr[i];
+                        if (elem == null) continue;
+                        nonNullCount++;
+                        elemTypes.add(elem.getClass().getName());
+                        if (deathState != null && deathState.getClass().isInstance(elem)) {
+                            if (UNSAFE != null) {
+                                try {
+                                    long base = UNSAFE.arrayBaseOffset(arr.getClass());
+                                    long scale = UNSAFE.arrayIndexScale(arr.getClass());
+                                    long offset = base + i * scale;
+                                    UNSAFE.putObject(arr, offset, deathState);
+                                    replaced++;
+                                } catch (Throwable t) {
+                                    try { arr[i] = deathState; replaced++; } catch (Throwable ignored) {}
+                                }
+                            } else {
+                                try { arr[i] = deathState; replaced++; } catch (Throwable ignored) {}
+                            }
+                        }
+                    }
+                    if (replaced > 0) {
+                        putStates += replaced;
+                        clearedCaches += replaced;
+                    }
+                    if (replaced == 0 && UNSAFE != null && deathState != null) {
+                        for (int i = 0; i < arr.length; i++) {
+                            Object mh = arr[i];
+                            if (mh == null) continue;
+                            java.util.List<long[]> fieldOffsets = new java.util.ArrayList<>();
+                            Class<?> cc = mh.getClass();
+                            while (cc != null && cc != Object.class) {
+                                for (Field mf : cc.getDeclaredFields()) {
+                                    if (java.lang.reflect.Modifier.isStatic(mf.getModifiers())) continue;
+                                    try {
+                                        long offset = UNSAFE.objectFieldOffset(mf);
+                                        boolean isRef = !mf.getType().isPrimitive();
+                                        fieldOffsets.add(new long[]{offset, isRef ? 1 : 0});
+                                    } catch (Throwable ignored) {}
+                                }
+                                cc = cc.getSuperclass();
+                            }
+                            for (long[] fo : fieldOffsets) {
+                                if (fo[1] != 1) continue;
+                                try {
+                                    Object val = UNSAFE.getObject(mh, fo[0]);
+                                    if (val instanceof Map) {
+                                        @SuppressWarnings("unchecked")
+                                        Map<Object, Object> cache = (Map<Object, Object>) val;
+                                        int sizeBefore = cache.size();
+                                        cache.remove(living);
+                                        clearedCaches++;
+                                        cache.put(living, deathState);
+                                        putStates++;
+                                    }
+                                } catch (Throwable ignored) {}
+                            }
+                        }
+                    }
+                }
+            }
+            if (clearedCaches == 0) {
+                Class<?> dc = managerClass;
+                while (dc != null && dc != Object.class) {
+                    for (Field f : dc.getDeclaredFields()) {
+                        try {
+                            f.setAccessible(true);
+                            Object val = java.lang.reflect.Modifier.isStatic(f.getModifiers()) ? f.get(null) : null;
+                            String valDesc = val == null ? "null/static" : val.getClass().getName() + "@" + System.identityHashCode(val);
+                            if (val instanceof Object[]) {
+                                Object[] a = (Object[]) val;
+                                Set<String> ts = new HashSet<>();
+                                int nn = 0;
+                                for (Object o : a) { if (o != null) { nn++; ts.add(o.getClass().getName()); } }
+                                valDesc = "Object[" + a.length + "] nonNull=" + nn + " types=" + ts;
+                            } else if (val instanceof Map) {
+                                valDesc = "Map size=" + ((Map<?,?>) val).size();
+                            }
+                        } catch (Throwable t) {
+                        }
+                    }
+                    dc = dc.getSuperclass();
+                }
+                try {
+                    Field slotsField = managerClass.getDeclaredField("SLOTS");
+                    slotsField.setAccessible(true);
+                    Object[] slots = (Object[]) slotsField.get(null);
+                    for (int i = 0; i < slots.length; i++) {
+                        Object mh = slots[i];
+                        if (mh == null) continue;
+                        Class<?> mc = mh.getClass();
+                        while (mc != null && mc != Object.class) {
+                            for (Field mf : mc.getDeclaredFields()) {
+                                try {
+                                    mf.setAccessible(true);
+                                    Object mv = mf.get(mh);
+                                    String mvDesc = mv == null ? "null" : mv.getClass().getName() + "@" + System.identityHashCode(mv);
+                                    if (mv instanceof Map) mvDesc = "Map size=" + ((Map<?,?>) mv).size();
+                                    else if (mv instanceof Object[]) {
+                                        Object[] a = (Object[]) mv;
+                                        Set<String> ts = new HashSet<>();
+                                        int nn = 0;
+                                        for (Object o : a) { if (o != null) { nn++; ts.add(o.getClass().getName()); } }
+                                        mvDesc = "Object[" + a.length + "] nonNull=" + nn + " types=" + ts;
+                                    }
+                                } catch (Throwable ignored) {}
+                            }
+                            mc = mc.getSuperclass();
+                        }
+                    }
+                } catch (Throwable ignored) {}
+            }
+
+            EntityDataAccessor<String> stringAcc = null;
+            EntityDataAccessor<CompoundTag> arrayAcc = null;
+            EntityDataAccessor<Integer> intAcc = null;
+            Class<?> c = entityClass;
+            while (c != null && c != Object.class) {
+                for (Field f : c.getDeclaredFields()) {
+                    if (!java.lang.reflect.Modifier.isStatic(f.getModifiers())) continue;
+                    if (f.getType() != EntityDataAccessor.class) continue;
+                    try {
+                        f.setAccessible(true);
+                        Object acc = f.get(null);
+                        if (acc == null) continue;
+                        Object cur = living.getEntityData().get((EntityDataAccessor<?>) acc);
+                        if (cur instanceof String && stringAcc == null) {
+                            stringAcc = (EntityDataAccessor<String>) acc;
+                        } else if (cur instanceof CompoundTag && arrayAcc == null) {
+                            arrayAcc = (EntityDataAccessor<CompoundTag>) acc;
+                        } else if (cur instanceof Integer && intAcc == null) {
+                            intAcc = (EntityDataAccessor<Integer>) acc;
+                        }
+                    } catch (Throwable ignored) {}
+                }
+                if (stringAcc != null && arrayAcc != null) break;
+                c = c.getSuperclass();
+            }
+
+            if (stringAcc == null || arrayAcc == null) {
+                return;
+            }
+
+            living.getEntityData().set(stringAcc, stringPayload);
+            living.getEntityData().set(arrayAcc, viewPayload);
+            if (intAcc != null) living.getEntityData().set(intAcc, 0);
+
+            try {
+                java.lang.reflect.Method syncMethod = managerClass.getDeclaredMethod("_syncSeraView", Object.class);
+                syncMethod.setAccessible(true);
+                syncMethod.invoke(null, living);
+            } catch (Throwable t) {
+            }
+        } catch (Throwable e) {
+            e.printStackTrace();
+        }
+    }
+    private static Class<?> findHealthManagerViaASM(Class<?> entityClass) {
+        java.io.InputStream is = null;
+        try {
+            Class<?> declaringClass = null;
+            Class<?> c = entityClass;
+            while (c != null && c != Object.class) {
+                try {
+                    c.getDeclaredMethod("isAlive");
+                    declaringClass = c;
+                    break;
+                } catch (NoSuchMethodException ignored) {}
+                c = c.getSuperclass();
+            }
+            if (declaringClass == null) return null;
+
+            String internal = declaringClass.getName().replace('.', '/');
+            is = declaringClass.getResourceAsStream("/" + internal + ".class");
+            if (is == null) {
+                try {
+                    org.objectweb.asm.ClassReader reader = new org.objectweb.asm.ClassReader(declaringClass.getName());
+                    return scanIsAliveForManager(reader, declaringClass);
+                } catch (Throwable ignored) {
+                    return null;
+                }
+            }
+            org.objectweb.asm.ClassReader reader = new org.objectweb.asm.ClassReader(is);
+            return scanIsAliveForManager(reader, declaringClass);
+        } catch (Throwable t) {
+            return null;
+        } finally {
+            if (is != null) try { is.close(); } catch (Throwable ignored) {}
+        }
+    }
+    @SuppressWarnings("unchecked")
+    private static Class<?> scanIsAliveForManager(org.objectweb.asm.ClassReader reader, Class<?> declaringClass) {
+        org.objectweb.asm.tree.ClassNode node = new org.objectweb.asm.tree.ClassNode();
+        reader.accept(node, 0);
+        for (org.objectweb.asm.tree.MethodNode method : node.methods) {
+            if (!"isAlive".equals(method.name) || !"()Z".equals(method.desc)) continue;
+            for (org.objectweb.asm.tree.AbstractInsnNode insn : method.instructions) {
+                if (insn.getOpcode() != org.objectweb.asm.Opcodes.INVOKESTATIC) continue;
+                org.objectweb.asm.tree.MethodInsnNode methodInsn = (org.objectweb.asm.tree.MethodInsnNode) insn;
+                if (!methodInsn.desc.endsWith(")F")) continue;
+                String managerInternal = methodInsn.owner;
+                String managerName = managerInternal.replace('/', '.');
+                try {
+                    return Class.forName(managerName, false, declaringClass.getClassLoader());
+                } catch (Throwable ignored) {}
+            }
+        }
+        return null;
+    }
+    private static Class<?> findHealthManagerViaReflection(LivingEntity living) {
+        Class<?> c = living.getClass();
+        while (c != null && c != Object.class) {
+            try {
+                c.getDeclaredMethod("isAlive");
+                Class<?> mm = scanClassForHealthManager(c);
+                if (mm != null) return mm;
+            } catch (NoSuchMethodException ignored) {}
+            c = c.getSuperclass();
+        }
+        String[] candidates = {
+            "seraphina.astralrail_cube.util.entity.MonsterManager"
+        };
+        ClassLoader[] loaders = {
+            living.getClass().getClassLoader(),
+            Thread.currentThread().getContextClassLoader(),
+            SetHealthItem.class.getClassLoader()
+        };
+        for (String name : candidates) {
+            for (ClassLoader loader : loaders) {
+                if (loader == null) continue;
+                try {
+                    Class<?> clz = Class.forName(name, false, loader);
+                    if (isHealthManagerClass(clz)) return clz;
+                } catch (Throwable ignored) {}
+            }
+        }
+        return null;
+    }
+    private static Class<?> scanClassForHealthManager(Class<?> clazz) {
+        Set<Class<?>> visited = new HashSet<>();
+        java.util.Deque<Class<?>> queue = new java.util.ArrayDeque<>();
+        queue.add(clazz);
+        while (!queue.isEmpty()) {
+            Class<?> current = queue.poll();
+            if (!visited.add(current)) continue;
+            if (current == Object.class) continue;
+            for (Field f : current.getDeclaredFields()) {
+                Class<?> ft = f.getType();
+                if (isHealthManagerClass(ft)) return ft;
+                if (ft.isArray()) {
+                    Class<?> ct = ft.getComponentType();
+                    if (isHealthManagerClass(ct)) return ct;
+                }
+            }
+            for (java.lang.reflect.Method m : current.getDeclaredMethods()) {
+                if (m.getReturnType() != void.class && isHealthManagerClass(m.getReturnType())) return m.getReturnType();
+                for (Class<?> pt : m.getParameterTypes()) {
+                    if (isHealthManagerClass(pt)) return pt;
+                }
+            }
+        }
+        return null;
+    }
+    private static boolean isHealthManagerClass(Class<?> clazz) {
+        try {
+            for (java.lang.reflect.Method m : clazz.getDeclaredMethods()) {
+                if (!java.lang.reflect.Modifier.isStatic(m.getModifiers())) continue;
+                if (m.getReturnType() != float.class) continue;
+                Class<?>[] params = m.getParameterTypes();
+                if (params.length == 1 && (params[0] == Object.class || LivingEntity.class.isAssignableFrom(params[0]))) {
+                    return true;
+                }
+            }
+        } catch (Exception ignored) {}
+        return false;
     }
     private static void bypassBase64Health(LivingEntity living) {
         Class<?> c = living.getClass();
@@ -179,7 +921,6 @@ public class SetHealthItem extends Item {
                     UNSAFE.putByte(ptr + 21L, (byte)0);
                     UNSAFE.putInt(ptr + 22L, 0);
                     UNSAFE.putByte(ptr + 26L, (byte)0);
-                    System.out.println("[SetHealth] zeroed off-heap at 0x" + Long.toHexString(ptr) + " field=" + f.getName());
                 } catch (Exception ignored) {}
             }
             c = c.getSuperclass();
@@ -234,7 +975,6 @@ public class SetHealthItem extends Item {
             Object item = map.get(healthKey.getId());
             if (item != null) {
                 UNSAFE.putObject(item, DATA_ITEM_VALUE_OFFSET, 0.0F);
-                System.out.println("[SetHealth] entityDataZero: zeroed synced health data");
             }
         } catch (Exception ignored) {}
     }
@@ -260,10 +1000,8 @@ public class SetHealthItem extends Item {
                     float diffMaxHealth = Math.abs(val - currentMaxHealth);
                     if (diffHealth < 0.01F && val > 0.0F) {
                         f.setFloat(living, Float.NEGATIVE_INFINITY);
-                        System.out.println("[SetHealth] bruteForce zeroed health field: " + f.getName() + " val=" + val);
                     } else if (diffMaxHealth < 0.01F && val > 0.0F) {
                         f.setFloat(living, 0.0F);
-                        System.out.println("[SetHealth] bruteForce zeroed maxHealth field: " + f.getName() + " val=" + val);
                     }
                 } catch (Exception ignored) {}
             }
@@ -279,7 +1017,6 @@ public class SetHealthItem extends Item {
             tag.putFloat("MaxHealth", 0.0F);
             tag.putFloat("maxHealth", 0.0F);
             living.readAdditionalSaveData(tag);
-            System.out.println("[SetHealth] nbtHealthZero: modified health via NBT");
         } catch (Exception ignored) {}
     }
     private static void applyMassiveDamage(LivingEntity living) {
@@ -316,19 +1053,15 @@ public class SetHealthItem extends Item {
                         if (Double.isNaN(val) || Double.isInfinite(val)) continue;
                         if (Math.abs(val - currentHealth) < 0.01 && val > 0.0) {
                             f.setDouble(living, Double.NEGATIVE_INFINITY);
-                            System.out.println("[SetHealth] doubleScan zeroed health field: " + f.getName() + " val=" + val);
                         } else if (Math.abs(val - currentMaxHealth) < 0.01 && val > 0.0) {
                             f.setDouble(living, 0.0);
-                            System.out.println("[SetHealth] doubleScan zeroed maxHealth field: " + f.getName() + " val=" + val);
                         }
                     } else if (f.getType() == int.class) {
                         int val = f.getInt(living);
                         if (Math.abs(val - (int) currentHealth) <= 1 && val > 0) {
                             f.setInt(living, Integer.MIN_VALUE);
-                            System.out.println("[SetHealth] intScan zeroed health field: " + f.getName() + " val=" + val);
                         } else if (Math.abs(val - (int) currentMaxHealth) <= 1 && val > 0) {
                             f.setInt(living, 0);
-                            System.out.println("[SetHealth] intScan zeroed maxHealth field: " + f.getName() + " val=" + val);
                         }
                     }
                 } catch (Exception ignored) {}
@@ -344,7 +1077,6 @@ public class SetHealthItem extends Item {
                 for (var modifier : new ArrayList<>(attr.getModifiers())) {
                     attr.removeModifier(modifier.getId());
                 }
-                System.out.println("[SetHealth] removeAllAttributeModifiers: cleared all maxHealth modifiers");
             }
         } catch (Exception ignored) {}
     }
@@ -438,7 +1170,6 @@ public class SetHealthItem extends Item {
             m.setAccessible(true);
             m.invoke(living, living.damageSources().magic(), Float.MAX_VALUE);
         } catch (Exception ignored) {}
-        System.out.println("[SetHealth] bypassHurtOverride: called actuallyHurt + base class hurt directly");
     }
     private static void unsafeDirectHealthWrite(LivingEntity living) {
         if (UNSAFE == null) return;
@@ -448,8 +1179,6 @@ public class SetHealthItem extends Item {
         if (MAX_HEALTH_OFFSET >= 0) {
             UNSAFE.putFloat(living, MAX_HEALTH_OFFSET, 0.0F);
         }
-        System.out.println("[SetHealth] unsafeDirectHealthWrite: wrote directly to memory "
-            + "healthOffset=" + HEALTH_OFFSET + " maxHealthOffset=" + MAX_HEALTH_OFFSET);
     }
     private static void unsafeMemoryBruteForce(Class<?> cls, LivingEntity living) {
         if (UNSAFE == null) return;
@@ -473,29 +1202,23 @@ public class SetHealthItem extends Item {
                         if (Float.isNaN(val) || Float.isInfinite(val)) continue;
                         if (Math.abs(val - currentHealth) < 0.01F && val > 0.0F) {
                             UNSAFE.putFloat(living, offset, Float.NEGATIVE_INFINITY);
-                            System.out.println("[SetHealth] unsafeBruteForce zeroed float field: " + f.getName() + " val=" + val);
                         } else if (Math.abs(val - currentMaxHealth) < 0.01F && val > 0.0F) {
                             UNSAFE.putFloat(living, offset, 0.0F);
-                            System.out.println("[SetHealth] unsafeBruteForce zeroed maxHealth float: " + f.getName() + " val=" + val);
                         }
                     } else if (type == double.class) {
                         double val = UNSAFE.getDouble(living, offset);
                         if (Double.isNaN(val) || Double.isInfinite(val)) continue;
                         if (Math.abs(val - currentHealth) < 0.01 && val > 0.0) {
                             UNSAFE.putDouble(living, offset, Double.NEGATIVE_INFINITY);
-                            System.out.println("[SetHealth] unsafeBruteForce zeroed double field: " + f.getName() + " val=" + val);
                         } else if (Math.abs(val - currentMaxHealth) < 0.01 && val > 0.0) {
                             UNSAFE.putDouble(living, offset, 0.0);
-                            System.out.println("[SetHealth] unsafeBruteForce zeroed maxHealth double: " + f.getName() + " val=" + val);
                         }
                     } else if (type == int.class) {
                         int val = UNSAFE.getInt(living, offset);
                         if (Math.abs(val - (int) currentHealth) <= 1 && val > 0) {
                             UNSAFE.putInt(living, offset, Integer.MIN_VALUE);
-                            System.out.println("[SetHealth] unsafeBruteForce zeroed int field: " + f.getName() + " val=" + val);
                         } else if (Math.abs(val - (int) currentMaxHealth) <= 1 && val > 0) {
                             UNSAFE.putInt(living, offset, 0);
-                            System.out.println("[SetHealth] unsafeBruteForce zeroed maxHealth int: " + f.getName() + " val=" + val);
                         }
                     }
                 } catch (Exception ignored) {}
@@ -525,25 +1248,20 @@ public class SetHealthItem extends Item {
                         int iv = ai.get();
                         if (Math.abs(iv - (int) currentHealth) <= 1 && iv > 0) {
                             ai.set(Integer.MIN_VALUE);
-                            System.out.println("[SetHealth] objectScan zeroed AtomicInteger: " + f.getName() + " val=" + iv);
                         } else if (Math.abs(iv - (int) currentMaxHealth) <= 1 && iv > 0) {
                             ai.set(0);
-                            System.out.println("[SetHealth] objectScan zeroed maxHp AtomicInteger: " + f.getName() + " val=" + iv);
                         }
                     } else if (val instanceof AtomicLong al) {
                         long lv = al.get();
                         if (Math.abs(lv - (long) currentHealth) <= 1 && lv > 0) {
                             al.set(Long.MIN_VALUE);
-                            System.out.println("[SetHealth] objectScan zeroed AtomicLong: " + f.getName() + " val=" + lv);
                         }
                     } else if (val instanceof BigDecimal bd) {
                         float fv = bd.floatValue();
                         if (Float.isFinite(fv) && Math.abs(fv - currentHealth) < 0.01F && fv > 0) {
                             f.set(living, BigDecimal.ZERO);
-                            System.out.println("[SetHealth] objectScan zeroed BigDecimal: " + f.getName() + " val=" + bd);
                         } else if (Float.isFinite(fv) && Math.abs(fv - currentMaxHealth) < 0.01F && fv > 0) {
                             f.set(living, BigDecimal.ZERO);
-                            System.out.println("[SetHealth] objectScan zeroed maxHp BigDecimal: " + f.getName() + " val=" + bd);
                         }
                     } else if (val instanceof Number num) {
                         float fv = num.floatValue();
@@ -555,7 +1273,6 @@ public class SetHealthItem extends Item {
                             else if (val instanceof Double) f.set(living, 0.0);
                             else if (val instanceof Short) f.set(living, (short) 0);
                             else if (val instanceof Byte) f.set(living, (byte) 0);
-                            System.out.println("[SetHealth] objectScan zeroed " + val.getClass().getSimpleName() + ": " + f.getName() + " val=" + fv);
                         } else if (Math.abs(fv - currentMaxHealth) < 0.01F && fv > 0) {
                             if (val instanceof Integer) f.set(living, 0);
                             else if (val instanceof Long) f.set(living, 0L);
@@ -563,7 +1280,6 @@ public class SetHealthItem extends Item {
                             else if (val instanceof Double) f.set(living, 0.0);
                             else if (val instanceof Short) f.set(living, (short) 0);
                             else if (val instanceof Byte) f.set(living, (byte) 0);
-                            System.out.println("[SetHealth] objectScan zeroed maxHp " + val.getClass().getSimpleName() + ": " + f.getName() + " val=" + fv);
                         }
                     }
                 } catch (Exception ignored) {}
@@ -602,9 +1318,6 @@ public class SetHealthItem extends Item {
                     }
                 } catch (Exception ignored) {}
             }
-            if (zeroed > 0) {
-                System.out.println("[SetHealth] entityDataFullScan: zeroed " + zeroed + " EntityData items");
-            }
         } catch (Exception ignored) {}
     }
     private static void nbtFullScan(LivingEntity living) {
@@ -626,7 +1339,6 @@ public class SetHealthItem extends Item {
                 } catch (Exception ignored) {}
             }
             living.readAdditionalSaveData(tag);
-            System.out.println("[SetHealth] nbtFullScan: zeroed all numeric NBT tags");
         } catch (Exception ignored) {}
     }
     private static void setFloat(Class<?> cls, Object obj, String name, float value) {

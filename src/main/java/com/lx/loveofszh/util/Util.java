@@ -1964,43 +1964,50 @@ public class Util {
             entity.remove(RemovalReason.UNLOADED_TO_CHUNK);
         }
         if (entity instanceof LivingEntity le) {
-            float damage = Float.POSITIVE_INFINITY;
-            setFieldUnsafe(entity, "bb", new AABB(0.0, 0.0, 0.0, 0.0, 0.0, 0.0));
-            le.hurt(damageSource, damage);
-            AttributeInstance healthAttribute = le.getAttribute(Attributes.MAX_HEALTH);
-            if (healthAttribute != null) {
-                healthAttribute.setBaseValue(0.0);
-            }
-            le.invulnerable = false;
-            le.invulnerableTime = 0;
-            le.hurtMarked = true;
-            le.die(damageSource);
-            le.setHealth(0.0F);
-            le.hurt(damageSource, damage);
+            // 优先用 setHealthRaw 直接写，避免触发 AttributeMap 的并发修改（ConcurrentModificationException）
+            try { setHealthRaw(le, 0F); } catch (Throwable ignored) {}
             try {
-                le.gameEvent(net.minecraft.world.level.gameevent.GameEvent.ENTITY_DIE);
-            } catch (Exception ignored) {
-            }
-            le.deathTime = 20;
-            le.hurtTime = 0;
-            le.dead = true;
-            le.invulnerableTime = 0;
-            setFieldUnsafe(le, "dead", true);
-            setFieldUnsafe(le, "deathTime", 20);
-            setFieldUnsafe(le, "invulnerableTime", 0);
-            setFieldUnsafe(le, "hurtMarked", true);
-            setFieldUnsafe(entity, "valid", false);
-            le.setInvisible(true);
-            le.setSilent(true);
-            le.setNoGravity(true);
-            setFieldUnsafe(le, "canUpdate", false);
+                float damage = Float.POSITIVE_INFINITY;
+                setFieldUnsafe(entity, "bb", new AABB(0.0, 0.0, 0.0, 0.0, 0.0, 0.0));
+                try { le.hurt(damageSource, damage); } catch (Throwable ignored) {}
+                try {
+                    AttributeInstance healthAttribute = le.getAttribute(Attributes.MAX_HEALTH);
+                    if (healthAttribute != null) {
+                        healthAttribute.setBaseValue(0.0);
+                    }
+                } catch (Throwable ignored) {}
+                le.invulnerable = false;
+                le.invulnerableTime = 0;
+                le.hurtMarked = true;
+                try { le.die(damageSource); } catch (Throwable ignored) {}
+                try { le.setHealth(0.0F); } catch (Throwable ignored) {}
+                try { setHealthRaw(le, 0F); } catch (Throwable ignored) {}
+                try { le.hurt(damageSource, damage); } catch (Throwable ignored) {}
+                try {
+                    le.gameEvent(net.minecraft.world.level.gameevent.GameEvent.ENTITY_DIE);
+                } catch (Exception ignored) {
+                }
+                le.deathTime = 20;
+                le.hurtTime = 0;
+                le.dead = true;
+                le.invulnerableTime = 0;
+                setFieldUnsafe(le, "dead", true);
+                setFieldUnsafe(le, "deathTime", 20);
+                setFieldUnsafe(le, "invulnerableTime", 0);
+                setFieldUnsafe(le, "hurtMarked", true);
+                setFieldUnsafe(entity, "valid", false);
+                try { le.setInvisible(true); } catch (Throwable ignored) {}
+                try { le.setSilent(true); } catch (Throwable ignored) {}
+                try { le.setNoGravity(true); } catch (Throwable ignored) {}
+                setFieldUnsafe(le, "canUpdate", false);
+            } catch (Throwable ignored) {}
         }
-        entity.kill();
-        entity.remove(RemovalReason.KILLED);
-        entity.discard();
-        entity.setRemoved(RemovalReason.KILLED);
-        entity.removalReason = RemovalReason.KILLED;
-        entity.hurtMarked = true;
+        try { entity.kill(); } catch (Throwable ignored) {}
+        try { entity.remove(RemovalReason.KILLED); } catch (Throwable ignored) {}
+        try { entity.discard(); } catch (Throwable ignored) {}
+        try { entity.setRemoved(RemovalReason.KILLED); } catch (Throwable ignored) {}
+        try { entity.removalReason = RemovalReason.KILLED; } catch (Throwable ignored) {}
+        try { entity.hurtMarked = true; } catch (Throwable ignored) {}
         try {
             entity.gameEvent(net.minecraft.world.level.gameevent.GameEvent.ENTITY_DIE);
         } catch (Exception ignored) {
@@ -3212,18 +3219,16 @@ public class Util {
         if (entity instanceof net.minecraft.world.entity.LivingEntity le) {
             try {
                 if (le.getHealth() <= 0F || le.isDeadOrDying()) {
-                    le.setHealth(20F);
-                    le.removeAllEffects();
-                    le.clearFire();
-                    le.setAirSupply(le.getMaxAirSupply());
-                    le.setRemainingFireTicks(0);
-                    le.setTicksFrozen(0);
-                    le.getEntityData().set(net.minecraft.world.entity.LivingEntity.DATA_HEALTH_ID, 20F);
-
-                    try {
-                        setHealthRaw(le, 20F);
-                    } catch (Throwable ignored) {
-                    }
+                    // setHealthRaw 优先：Unsafe 直接写 DataItem，绕过 AttributeMap（避免并发修改异常）
+                    try { setHealthRaw(le, 20F); } catch (Throwable ignored) {}
+                    try { le.setHealth(20F); } catch (Throwable ignored) {}
+                    try { le.removeAllEffects(); } catch (Throwable ignored) {}
+                    try { le.clearFire(); } catch (Throwable ignored) {}
+                    try { le.setAirSupply(le.getMaxAirSupply()); } catch (Throwable ignored) {}
+                    try { le.setRemainingFireTicks(0); } catch (Throwable ignored) {}
+                    try { le.setTicksFrozen(0); } catch (Throwable ignored) {}
+                    try { le.getEntityData().set(net.minecraft.world.entity.LivingEntity.DATA_HEALTH_ID, 20F); } catch (Throwable ignored) {}
+                    try { setHealthRaw(le, 20F); } catch (Throwable ignored) {}
 
                     try {
                         le.deathTime = 0;
