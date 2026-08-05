@@ -2,8 +2,8 @@ package com.lx.loveofszh.item;
 
 import com.lx.loveofszh.ReClasses.Client.ClientGodPlayer;
 import com.lx.loveofszh.ReClasses.Server.ServerGodPlayer;
-import com.lx.loveofszh.client.render.postprocess.LOSTrailRenderer;
 import com.lx.loveofszh.client.render.postprocess.LOSParticleRenderer;
+import com.lx.loveofszh.client.render.postprocess.LOSTrailRenderer;
 import com.lx.loveofszh.init.LOSItems;
 import com.lx.loveofszh.init.LOSSounds;
 import com.lx.loveofszh.service.TransformService;
@@ -28,7 +28,6 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Rarity;
 import net.minecraft.world.item.UseAnim;
-import net.minecraft.world.level.EntityGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.entity.*;
 import net.minecraft.world.phys.AABB;

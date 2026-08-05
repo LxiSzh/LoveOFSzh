@@ -1,14 +1,16 @@
 package com.lx.loveofszh.client.render.cosmic;
+
 import com.lx.loveofszh.client.render.postprocess.LOSMaskRenderer;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.math.Axis;
 import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
 import net.minecraft.world.item.ItemDisplayContext;
 import org.joml.Matrix4f;
+
 import java.util.List;
+
 public class LoveOFSzhSwordBGRender {
     private static final float STAR_RADIUS = 1.1F;
     private static final float LINE_WIDTH = 0.088F;

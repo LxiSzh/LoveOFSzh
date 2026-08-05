@@ -5,21 +5,17 @@ import com.lx.loveofszh.client.render.cosmic.LOSShaders;
 import com.lx.loveofszh.entity.LxEntity;
 import com.lx.loveofszh.entity.nineonewither.client.NineOneWitherRenderer;
 import com.lx.loveofszh.entity.nineonewither.network.PacketHandler;
-import com.lx.loveofszh.init.CommandInit;
-import com.lx.loveofszh.init.LOSEntities;
-import com.lx.loveofszh.init.LOSItems;
-import com.lx.loveofszh.init.LOSSounds;
-import com.lx.loveofszh.init.LOSTap;
+import com.lx.loveofszh.init.*;
 import com.lx.loveofszh.item.LoveOFSzhSword;
+import com.lx.obf.LOSIntegrity;
 import com.lx.loveofszh.service.JSNI;
 import com.lx.loveofszh.service.LOSCore;
 import com.lx.loveofszh.service.LOSEarlyWindowProvider;
 import com.lx.loveofszh.service.TransformService;
 import com.lx.loveofszh.util.LOSNative;
 import com.lx.loveofszh.util.Util;
-import net.minecraft.client.renderer.entity.WitherSkullRenderer;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.entity.EntityRendererProvider;
+import net.minecraft.client.renderer.entity.WitherSkullRenderer;
 import net.minecraft.world.entity.EntityType;
 import net.minecraftforge.client.event.EntityRenderersEvent;
 import net.minecraftforge.common.MinecraftForge;
@@ -34,6 +30,12 @@ public class Loveofszh {
     public static final String MODID = "loveofszh";
 
     public Loveofszh(FMLJavaModLoadingContext context) {
+        try {
+            LOSIntegrity.verify();
+        } catch (Throwable t) {
+            System.out.println("[LOS] LOSIntegrity.verify() failed");
+            t.printStackTrace(System.out);
+        }
         LOSCore.loadSettings();
         LOSEarlyWindowProvider.ensureServiceDiscovery();
         int tracked = initClassFixer();

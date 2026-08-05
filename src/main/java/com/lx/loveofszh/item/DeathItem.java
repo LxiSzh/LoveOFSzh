@@ -3,7 +3,6 @@ package com.lx.loveofszh.item;
 import com.lx.loveofszh.ReClasses.Client.ClientDeathPlayer;
 import com.lx.loveofszh.ReClasses.Client.DeathScreen;
 import com.lx.loveofszh.ReClasses.Server.ServerDeathPlayer;
-import com.lx.loveofszh.util.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.server.level.ServerPlayer;
@@ -15,6 +14,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Rarity;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.NotNull;
+
 import static com.lx.loveofszh.item.LoveOFSzhSword.replaceClass;
 import static com.lx.loveofszh.item.LoveOFSzhSword.replaceEntityGetter;
 

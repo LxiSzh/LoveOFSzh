@@ -1,16 +1,18 @@
 package com.lx.loveofszh.entity;
+
 import net.minecraft.util.AbortableIterationConsumer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
-import com.lx.loveofszh.entity.nineonewither.NinetyOneWither;
 import net.minecraft.world.level.entity.EntityTypeTest;
 import net.minecraft.world.level.entity.LevelEntityGetter;
 import net.minecraft.world.phys.AABB;
 import org.jetbrains.annotations.Nullable;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Consumer;
+
 public class LxFilterEntityGetter implements LevelEntityGetter<Entity> {
     private final LevelEntityGetter<Entity> delegate;
     public LxFilterEntityGetter(LevelEntityGetter<Entity> delegate) {
