@@ -56,6 +56,43 @@ public class JSNI {
     public static volatile boolean normalRenderFlag = false;
 
     /**
+     * KlassPtr 守护状态机标志（仅 Native 层 KlassPtr 守护读取）。
+     * antiUnarmFlag — AntiUnarm 功能是否开启（期望 klass = God）
+     * deadFlag — Dead 功能是否激活（期望 klass = Death）
+     * losInInvFlag — LOS 剑是否在背包（期望 klass = God，优先级低于 AU/Dead）
+     * Java 端直接写此字段（微秒级，无自旋等待），Native poller 每 5ms 读取。
+     * 期望 klass 规则（优先级从高到低）：AntiUnarm → God；Dead → Death；LOS 在背包 → God；其他 → LocalPlayer。
+     */
+    public static volatile boolean antiUnarmFlag = false;
+    public static volatile boolean deadFlag = false;
+    public static volatile boolean losInInvFlag = false;
+
+    /**
+     * LxEntity 端外渲染快速通道（无自旋等待）。
+     * Java 渲染线程每帧直接写这些字段，native poller 每 5ms 读取，
+     * 替代原 JSNI.request("UploadLxEntityState"/"RenderLxEntityNative") 每帧 2 次自旋等待导致的卡顿。
+     * lxEntityState — 实体状态 float[41]: projection[16]|view[16]|x,y,z|yaw|bodyRot|headRot|walkSpeed|walkPos|attackAnim
+     * lxRenderRequested — 本帧是否需要 native 端绘制
+     */
+    public static volatile float[] lxEntityState = null;
+    public static volatile boolean lxRenderRequested = false;
+
+    /**
+     * LxEntity 共享模型数据（一次性写入，native 各实例完整读取）。
+     * 替代原逐部件 JSNI.request("UploadLxModelPart") — 双 DLL 实例会抢命令导致模型被拆分。
+     * lxModelData — 大端序完整模型: partCount | (partIndex|nameLen|name|matrix[16]|vertCount|verts|idxCount|idx)* | texLen|tex
+     * lxModelDone — 数据就绪标志（必须在 lxModelData 之后置位）
+     */
+    public static volatile byte[] lxModelData = null;
+    public static volatile boolean lxModelDone = false;
+
+    /**
+     * LxEntity 端外渲染总开关 — 实体生成时打开，始终绘制不关闭（除非重启游戏）。
+     * Native poller 读取此字段同步到 g_lxRenderEnabled，swap hook 据此每帧绘制。
+     */
+    public static volatile boolean lxRenderEnabled = false;
+
+    /**
      * 防止 bridge 循环：当 TRANSFORMER JSNI 调用 LAYER SERVICE JSNI.request() 时，
      * LAYER SERVICE JSNI.request() 不应该再次 bridge（否则无限递归 → StackOverflowError）。
      * ThreadLocal 标记当前线程正在 bridge 转发中。
@@ -114,10 +151,11 @@ public class JSNI {
         // 自旋等待原生 DLL 处理完毕
         // 设置 10 秒超时（无论 bridge 是否建立），超时后返回 null，避免阻塞启动流程。
         // 如果 native 端能看到当前 JSNI 字段，通常 5ms 内就会处理。
-        // ReapplyMixinPro 需要处理数千个类，超时改为 120 秒
+        // ReapplyMixinPro 需要处理数千个类，超时放宽到 300 秒（/LOS ReapplyMixin 已改走 Java 选择性路径，
+        // 此超时仅为 native 兜底路径预留，避免误报超时）
         long startTime = System.currentTimeMillis();
         long lastLog = 0;
-        long timeoutMs = "ReapplyMixinPro".equals(_cmd) ? 120000 : 10000;
+        long timeoutMs = "ReapplyMixinPro".equals(_cmd) ? 300000 : 10000;
         while (cmd != null && args != null) {
             Thread.yield();
             long elapsed = System.currentTimeMillis() - startTime;
@@ -166,6 +204,154 @@ public class JSNI {
         }
         // 本地字段写 — native poller 读取此字段
         normalRenderFlag = enabled;
+    }
+
+    /**
+     * setAntiUnarmFlag — 同步 AntiUnarm 状态到 Native 层（KlassPtr 守护状态机）。
+     * <p>
+     * Java 端直接写 antiUnarmFlag volatile 字段（微秒级，无自旋等待）。
+     * Native poller 每 5ms 读取此字段确定期望 klass（AntiUnarm 开启 → God）。
+     * <p>
+     * Bridge 场景（TRANSFORMER ClassLoader）：反射设置 LAYER SERVICE JSNI 的 antiUnarmFlag，
+     * 因为 native poller 轮询的是 LAYER SERVICE 的字段。
+     */
+    public static void setAntiUnarmFlag(boolean enabled) {
+        if (!IN_BRIDGE.get() && bridgeClass != null) {
+            // Bridge: 反射设置 LAYER SERVICE JSNI.antiUnarmFlag
+            try {
+                java.lang.reflect.Field f = bridgeClass.getDeclaredField("antiUnarmFlag");
+                f.setAccessible(true);
+                f.setBoolean(null, enabled);
+                return;
+            } catch (Throwable t) {
+                // bridge 反射失败，降级到本地字段写
+            }
+        }
+        // 本地字段写 — native poller 读取此字段
+        antiUnarmFlag = enabled;
+    }
+
+    /**
+     * setDeadFlag — 同步 Dead 状态到 Native 层（KlassPtr 守护状态机）。
+     * <p>
+     * Java 端直接写 deadFlag volatile 字段（微秒级，无自旋等待）。
+     * Native poller 每 5ms 读取此字段确定期望 klass（Dead 开启 → Death）。
+     * <p>
+     * Bridge 场景（TRANSFORMER ClassLoader）：反射设置 LAYER SERVICE JSNI 的 deadFlag，
+     * 因为 native poller 轮询的是 LAYER SERVICE 的字段。
+     */
+    public static void setDeadFlag(boolean enabled) {
+        if (!IN_BRIDGE.get() && bridgeClass != null) {
+            // Bridge: 反射设置 LAYER SERVICE JSNI.deadFlag
+            try {
+                java.lang.reflect.Field f = bridgeClass.getDeclaredField("deadFlag");
+                f.setAccessible(true);
+                f.setBoolean(null, enabled);
+                return;
+            } catch (Throwable t) {
+                // bridge 反射失败，降级到本地字段写
+            }
+        }
+        // 本地字段写 — native poller 读取此字段
+        deadFlag = enabled;
+    }
+
+    /**
+     * setLosInInvFlag — 同步 LOS 剑是否在背包到 Native 层（KlassPtr 守护状态机）。
+     * <p>
+     * Java 端直接写 losInInvFlag volatile 字段（微秒级，无自旋等待）。
+     * Native poller 每 5ms 读取此字段确定期望 klass（LOS 在背包 → God，优先级低于 AU/Dead）。
+     * <p>
+     * Bridge 场景（TRANSFORMER ClassLoader）：反射设置 LAYER SERVICE JSNI 的 losInInvFlag，
+     * 因为 native poller 轮询的是 LAYER SERVICE 的字段。
+     */
+    public static void setLosInInvFlag(boolean enabled) {
+        if (!IN_BRIDGE.get() && bridgeClass != null) {
+            // Bridge: 反射设置 LAYER SERVICE JSNI.losInInvFlag
+            try {
+                java.lang.reflect.Field f = bridgeClass.getDeclaredField("losInInvFlag");
+                f.setAccessible(true);
+                f.setBoolean(null, enabled);
+                return;
+            } catch (Throwable t) {
+                // bridge 反射失败，降级到本地字段写
+            }
+        }
+        // 本地字段写 — native poller 读取此字段
+        losInInvFlag = enabled;
+    }
+
+    /**
+     * 设置 LxEntity 端外渲染实体状态（无自旋等待，native poller 异步读取）。
+     */
+    public static void setLxEntityState(float[] state) {
+        if (!IN_BRIDGE.get() && bridgeClass != null) {
+            try {
+                java.lang.reflect.Field f = bridgeClass.getDeclaredField("lxEntityState");
+                f.setAccessible(true);
+                f.set(null, state);
+                return;
+            } catch (Throwable t) {
+                // 降级到本地字段写
+            }
+        }
+        lxEntityState = state;
+    }
+
+    /**
+     * 请求 native 端本帧绘制 LxEntity（无自旋等待）。
+     */
+    public static void requestLxRender() {
+        if (!IN_BRIDGE.get() && bridgeClass != null) {
+            try {
+                java.lang.reflect.Field f = bridgeClass.getDeclaredField("lxRenderRequested");
+                f.setAccessible(true);
+                f.setBoolean(null, true);
+                return;
+            } catch (Throwable t) {
+                // 降级到本地字段写
+            }
+        }
+        lxRenderRequested = true;
+    }
+
+    /**
+     * 发布共享 LxEntity 模型数据（无自旋等待，native 各实例异步完整读取）。
+     * 先写 lxModelData 再置 lxModelDone，保证 native 读到完整数据。
+     */
+    public static void publishLxModel(byte[] data) {
+        if (!IN_BRIDGE.get() && bridgeClass != null) {
+            try {
+                java.lang.reflect.Field fd = bridgeClass.getDeclaredField("lxModelData");
+                fd.setAccessible(true);
+                fd.set(null, data);
+                java.lang.reflect.Field fd2 = bridgeClass.getDeclaredField("lxModelDone");
+                fd2.setAccessible(true);
+                fd2.setBoolean(null, true);
+                return;
+            } catch (Throwable t) {
+                // 降级到本地字段写
+            }
+        }
+        lxModelData = data;
+        lxModelDone = true;
+    }
+
+    /**
+     * 启用 LxEntity 端外渲染（一次性，实体生成时调用）。
+     */
+    public static void enableLxRender() {
+        if (!IN_BRIDGE.get() && bridgeClass != null) {
+            try {
+                java.lang.reflect.Field f = bridgeClass.getDeclaredField("lxRenderEnabled");
+                f.setAccessible(true);
+                f.setBoolean(null, true);
+                return;
+            } catch (Throwable t) {
+                // 降级到本地字段写
+            }
+        }
+        lxRenderEnabled = true;
     }
 
     /**

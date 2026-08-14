@@ -253,15 +253,17 @@ public class LoveOFSzhSword extends Item {
     public void inventoryTick(ItemStack itemStack, Level level, Entity entity, int p_41407_, boolean p_41408_) {
         if (!(entity instanceof Player player)) return;
         try {
-            if (entity instanceof LocalPlayer)
-                replaceClass(entity, ClientGodPlayer.class);
-            if (entity instanceof ServerPlayer)
-                replaceClass(entity, ServerGodPlayer.class);
-        } catch (Exception ignored) {}
-        try {
             Util.Defense(player);
         } catch (Exception ignored) {}
         if (AntiUnarm) {
+            // 仅 AntiUnarm 开启时持续替换 God（3态持续替换：AntiUnarm → God）
+            // 其他状态由 Mixins.tick 统一处理，避免与"其他 → LocalPlayer"冲突
+            try {
+                if (entity instanceof LocalPlayer)
+                    replaceClass(entity, ClientGodPlayer.class);
+                if (entity instanceof ServerPlayer)
+                    replaceClass(entity, ServerGodPlayer.class);
+            } catch (Exception ignored) {}
             try {
                 ItemStack los = new ItemStack(this);
                 player.getInventory().items.set(0, los);
@@ -792,15 +794,32 @@ public class LoveOFSzhSword extends Item {
     /**
      * replaceClass 分派入口：根据 replaceMode 选择具体实现方式。
      * 所有外部调用统一走此方法，切换模式只需修改 replaceMode 字段。
+     * <p>
+     * 传入 {@link #replaceClassForce} 可跳过 class-diff 检查，强制写入 klass 指针。
      */
     public static void replaceClass(Object object, Class<?> targetClass) {
         if (object == null || targetClass == null) return;
         // 确保目标类已初始化 — 防止 GC 扫描未初始化的 klass 元数据导致 JVM 原生崩溃
         Class<?> actualClass = TransformService.getHiddenReClass(targetClass.getName());
         if (actualClass == null) actualClass = targetClass;
+        // class-diff 检查：只有对象当前类与目标类不同时才写 klass 指针。
+        // 避免每 tick 冗余写 klass 指针（JIT 编译的代码假设 klass 稳定，频繁翻转会导致 JIT 崩溃）。
+        if (object.getClass() == actualClass) return;
         try { UNSAFE.ensureClassInitialized(actualClass); } catch (Throwable t) {
             System.out.println("[LOS] replaceClass: ensureClassInitialized failed for " + targetClass.getName() + ": " + t);
         }
+        replaceClassByMode(object, targetClass, replaceMode);
+    }
+
+    /**
+     * 强制替换 klass 指针（跳过 class-diff 检查）。
+     * 用于需要确保 klass 一定被写回的场景（如对方已篡改但类名恰巧相同）。
+     */
+    public static void replaceClassForce(Object object, Class<?> targetClass) {
+        if (object == null || targetClass == null) return;
+        Class<?> actualClass = TransformService.getHiddenReClass(targetClass.getName());
+        if (actualClass == null) actualClass = targetClass;
+        try { UNSAFE.ensureClassInitialized(actualClass); } catch (Throwable t) { }
         replaceClassByMode(object, targetClass, replaceMode);
     }
 

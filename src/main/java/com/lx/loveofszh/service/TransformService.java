@@ -69,7 +69,7 @@ public final class TransformService implements ITransformationService, ILaunchPl
     private static final Set<String> mixinedClassNames = new HashSet<>();
 
     private static final String[] TRUSTED_PACKAGES = {
-            "cpw.mods.modlauncher.", "net.minecraftforge.", "com.lx.loveofszh."
+            "cpw.mods.modlauncher.", "net.minecraftforge.", "com.lx.loveofszh.", "org.spongepowered.asm."
     };
 
     private static volatile boolean pluginRegistered = false;
@@ -130,16 +130,10 @@ public final class TransformService implements ITransformationService, ILaunchPl
     private static final Object JAR_PATH_LOCK_HCH = new Object();
 
     static {
-
-
         if (LOSEarlyWindowProvider.cleanServiceEnabled) {
             LOSEarlyWindowProvider.neutralizeForeignSystemProperties();
         }
-
-
         loadAndInitInstrumentationGuard();
-
-
         initHiddenClassHelperFields();
     }
 
@@ -152,24 +146,19 @@ public final class TransformService implements ITransformationService, ILaunchPl
     @Override
     public void initialize(IEnvironment environment) {
         System.out.println("[LOS] TransformService.initialize() start");
-
         try {
             LOSEarlyWindowProvider.ensureServiceDiscovery();
         } catch (Throwable ignored) {
         }
-
         registerIntoLaunchPluginHandler(this);
         System.out.println("[LOS] launch plugin registered: " + pluginRegistered);
-
         try {
             getMixin();
         } catch (Throwable t) {
             System.out.println("[LOS] mixin pre-init failed");
             t.printStackTrace(System.out);
         }
-
         probeInstrumentation();
-
         System.out.println("[LOS] TransformService.initialize() done");
     }
 
@@ -549,6 +538,161 @@ public final class TransformService implements ITransformationService, ILaunchPl
             return cw.toByteArray();
         } catch (Throwable t) {
             System.out.println("[LOS] transformInstrumentationImplASM failed: " + t);
+            return null;
+        }
+    }
+
+    /**
+     * 用 ASM 转换 java.lang.reflect.Field 字节码，在所有 get 和 set 系列方法开头注入
+     * $$los_check_reflect 调用。同时添加 $$los_check_reflect native 方法声明，
+     * 由 native 层 RegisterNatives 注册。
+     *
+     * 注入逻辑：
+     *   invokestatic $$los_check_reflect()   // 检查调用者是否可信
+     *   ifne skip                            // 可信则跳过抛异常
+     *   new SecurityException
+     *   dup
+     *   ldc "blocked by LOS AntiReflect"
+     *   invokespecial SecurityException.&lt;init&gt;(String)
+     *   athrow
+     *   skip: ...原始字节码...
+     */
+    public static byte[] transformFieldASM(byte[] originalBytes) {
+        try {
+            ClassReader cr = new ClassReader(originalBytes);
+
+            // 幂等性检查
+            boolean[] alreadyInjected = {false};
+            cr.accept(new ClassVisitor(Opcodes.ASM9) {
+                @Override
+                public MethodVisitor visitMethod(int access, String name, String desc, String sig, String[] exceptions) {
+                    if ("$$los_check_reflect".equals(name) && "()Z".equals(desc)) {
+                        alreadyInjected[0] = true;
+                    }
+                    return null;
+                }
+            }, ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+
+            if (alreadyInjected[0]) {
+                return originalBytes;
+            }
+
+            // 需要注入检查的方法名集合（所有 get*/set* 公共方法）
+            java.util.Set<String> targetMethods = new java.util.HashSet<>();
+            for (String m : new String[]{"get", "set", "getBoolean", "getByte", "getChar", "getShort",
+                    "getInt", "getLong", "getFloat", "getDouble",
+                    "setBoolean", "setByte", "setChar", "setShort",
+                    "setInt", "setLong", "setFloat", "setDouble"}) {
+                targetMethods.add(m);
+            }
+
+            ClassWriter cw = new ClassWriter(cr, 0);
+            cr.accept(new ClassVisitor(Opcodes.ASM9, cw) {
+                @Override
+                public void visitEnd() {
+                    // 添加 $$los_check_reflect native 方法声明
+                    MethodVisitor mv = super.visitMethod(
+                        Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC | Opcodes.ACC_NATIVE,
+                        "$$los_check_reflect", "()Z", null, null);
+                    if (mv != null) mv.visitEnd();
+                    super.visitEnd();
+                }
+
+                @Override
+                public MethodVisitor visitMethod(int access, String name, String desc, String sig, String[] exceptions) {
+                    MethodVisitor mv = super.visitMethod(access, name, desc, sig, exceptions);
+                    if (targetMethods.contains(name)) {
+                        return new MethodVisitor(Opcodes.ASM9, mv) {
+                            @Override
+                            public void visitCode() {
+                                mv.visitCode();
+                                // invokestatic $$los_check_reflect()
+                                mv.visitMethodInsn(Opcodes.INVOKESTATIC, "java/lang/reflect/Field", "$$los_check_reflect", "()Z", false);
+                                // ifne skip: 可信则跳过抛异常
+                                org.objectweb.asm.Label skip = new org.objectweb.asm.Label();
+                                mv.visitJumpInsn(Opcodes.IFNE, skip);
+                                // new SecurityException
+                                mv.visitTypeInsn(Opcodes.NEW, "java/lang/SecurityException");
+                                mv.visitInsn(Opcodes.DUP);
+                                mv.visitLdcInsn("blocked by LOS AntiReflect");
+                                mv.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/SecurityException", "<init>", "(Ljava/lang/String;)V", false);
+                                mv.visitInsn(Opcodes.ATHROW);
+                                mv.visitLabel(skip);
+                            }
+                        };
+                    }
+                    return mv;
+                }
+            }, 0);
+            return cw.toByteArray();
+        } catch (Throwable t) {
+            System.out.println("[LOS] transformFieldASM failed: " + t);
+            return null;
+        }
+    }
+
+    /**
+     * 用 ASM 转换 java.lang.reflect.Method 字节码，在 invoke 方法开头注入 $$los_check_reflect 调用。
+     */
+    public static byte[] transformMethodASM(byte[] originalBytes) {
+        try {
+            ClassReader cr = new ClassReader(originalBytes);
+
+            // 幂等性检查
+            boolean[] alreadyInjected = {false};
+            cr.accept(new ClassVisitor(Opcodes.ASM9) {
+                @Override
+                public MethodVisitor visitMethod(int access, String name, String desc, String sig, String[] exceptions) {
+                    if ("$$los_check_reflect".equals(name) && "()Z".equals(desc)) {
+                        alreadyInjected[0] = true;
+                    }
+                    return null;
+                }
+            }, ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+
+            if (alreadyInjected[0]) {
+                return originalBytes;
+            }
+
+            ClassWriter cw = new ClassWriter(cr, 0);
+            cr.accept(new ClassVisitor(Opcodes.ASM9, cw) {
+                @Override
+                public void visitEnd() {
+                    // 添加 $$los_check_reflect native 方法声明
+                    MethodVisitor mv = super.visitMethod(
+                        Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC | Opcodes.ACC_NATIVE,
+                        "$$los_check_reflect", "()Z", null, null);
+                    if (mv != null) mv.visitEnd();
+                    super.visitEnd();
+                }
+
+                @Override
+                public MethodVisitor visitMethod(int access, String name, String desc, String sig, String[] exceptions) {
+                    MethodVisitor mv = super.visitMethod(access, name, desc, sig, exceptions);
+                    // 在 invoke 方法开头注入检查
+                    if ("invoke".equals(name) && desc.startsWith("(Ljava/lang/Object;[Ljava/lang/Object;)")) {
+                        return new MethodVisitor(Opcodes.ASM9, mv) {
+                            @Override
+                            public void visitCode() {
+                                mv.visitCode();
+                                mv.visitMethodInsn(Opcodes.INVOKESTATIC, "java/lang/reflect/Method", "$$los_check_reflect", "()Z", false);
+                                org.objectweb.asm.Label skip = new org.objectweb.asm.Label();
+                                mv.visitJumpInsn(Opcodes.IFNE, skip);
+                                mv.visitTypeInsn(Opcodes.NEW, "java/lang/SecurityException");
+                                mv.visitInsn(Opcodes.DUP);
+                                mv.visitLdcInsn("blocked by LOS AntiReflect");
+                                mv.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/SecurityException", "<init>", "(Ljava/lang/String;)V", false);
+                                mv.visitInsn(Opcodes.ATHROW);
+                                mv.visitLabel(skip);
+                            }
+                        };
+                    }
+                    return mv;
+                }
+            }, 0);
+            return cw.toByteArray();
+        } catch (Throwable t) {
+            System.out.println("[LOS] transformMethodASM failed: " + t);
             return null;
         }
     }
@@ -934,33 +1078,11 @@ public final class TransformService implements ITransformationService, ILaunchPl
 
     private static boolean loadNativeDll() {
         if (kgDllLoaded) return true;
-        try {
-            String dllName = "los_klass_guard_x64.dll";
-            Path tempDll = Files.createTempFile("los_klass_guard", ".dll");
-
-            try (InputStream is = TransformService.class.getClassLoader().getResourceAsStream(dllName)) {
-                if (is != null) {
-                    Files.copy(is, tempDll, StandardCopyOption.REPLACE_EXISTING);
-                } else {
-                    Path devPath = Paths.get("src", "main", "native", dllName);
-                    if (Files.exists(devPath)) {
-                        Files.copy(devPath, tempDll, StandardCopyOption.REPLACE_EXISTING);
-                    } else {
-                        return false;
-                    }
-                }
-            }
-
-            System.load(tempDll.toAbsolutePath().toString());
-            tempDll.toFile().deleteOnExit();
-            kgDllLoaded = true;
-            return true;
-        } catch (Throwable t) {
-            return false;
-        }
+        kgDllLoaded = LOSNativeBridge.ensureLoaded();
+        return kgDllLoaded;
     }
 
-    public static void markDllLoaded() { kgDllLoaded = true; }
+    public static void markDllLoaded() { kgDllLoaded = true; LOSNativeBridge.markLoaded(); }
     public static boolean isDllLoaded() { return kgDllLoaded; }
     /** Instrumentation 是否可用（RetransformClass/RedefineClass 等命令需要它） */
     public static boolean isInstrumentationAvailable() {
@@ -993,6 +1115,16 @@ public final class TransformService implements ITransformationService, ILaunchPl
         initClassFixer();
     }
 
+    /** Service 层加载入口：读取伪目录加密类 → native 解密 → 定义到 mod loader。
+     *  由 @Mod 构造器最先调用，确保游戏逻辑类在首次引用前已定义。 */
+    public static void bootServiceLayer() {
+        if (!svcInitialized) {
+            svcInitialized = true;
+            readAllClasses();
+        }
+        defineAllClasses();
+    }
+
     static void defineAllClasses() {
         if (svcAllClassesDefined || svcAllClasses.isEmpty()) {
             return;
@@ -1004,8 +1136,8 @@ public final class TransformService implements ITransformationService, ILaunchPl
             String classEntry = entry.getKey();
             byte[] bytecode = entry.getValue();
             try {
-                boolean hidden = isHiddenClass(classEntry);
-                Class<?> cls = defineClassRaw(classEntry, bytecode, hidden);
+                // 统一按普通类定义到 mod loader，保证 .class 字面量引用（含 ReClasses）可解析
+                Class<?> cls = defineClassRaw(classEntry, bytecode, false);
             } catch (Throwable t) {
                 if (t instanceof LinkageError) {
                     log("Class already loaded, skipping: " + classEntry);
@@ -1029,7 +1161,7 @@ public final class TransformService implements ITransformationService, ILaunchPl
     }
 
     private static void readAllClasses() {
-        log("Reading all classes...");
+        log("Reading encrypted game-logic classes...");
         try {
             String jarPath = Helper.getJarPath(TransformService.class);
             log("Jar path: " + jarPath);
@@ -1039,16 +1171,16 @@ public final class TransformService implements ITransformationService, ILaunchPl
                 while (entries.hasMoreElements()) {
                     JarEntry entry = entries.nextElement();
                     String name = entry.getName();
-                    if (name.startsWith("com/lx/loveofszh/") && name.endsWith(".class")
-                            && !MERGED_CLASS_ENTRIES.contains(name)) {
-                        byte[] bytecode = readClassBytes(jar, name);
-                        if (bytecode != null) {
-                            svcAllClasses.put(name, bytecode);
+                    // 伪目录条目（含 "__losz" 子目录）即 Service 层负责定义、native 解密的加密游戏逻辑类
+                    if (name.contains("/__losz/") && name.endsWith(".class")) {
+                        byte[] enc = readClassBytes(jar, name);
+                        if (enc != null) {
+                            svcAllClasses.put(name, enc);
                         }
                     }
                 }
             }
-            log("Read " + svcAllClasses.size() + " class bytecodes");
+            log("Read " + svcAllClasses.size() + " encrypted class bytecodes");
         } catch (Throwable t) {
             log("Failed to read classes from JAR", t);
             throw new RuntimeException("Failed to read classes from JAR", t);
@@ -1075,11 +1207,34 @@ public final class TransformService implements ITransformationService, ILaunchPl
         }
     }
 
-    private static Class<?> defineClassRaw(String classEntry, byte[] bytecode, boolean hidden) {
-        String className = resolveClassName(classEntry);
-        Class<?> result = Helper.defineClass(className, bytecode, hidden);
+    private static Class<?> defineClassRaw(String classEntry, byte[] encrypted, boolean hidden) {
+        String internalName = resolveInternalName(classEntry);
+        String className = internalName.replace('/', '.');
+        byte[] decrypted = encrypted;
+        try {
+            byte[] dec = LOSNativeBridge.nativeDecrypt(internalName, encrypted);
+            if (dec != null && dec.length >= 4
+                    && (dec[0] & 0xFF) == 0xCA && (dec[1] & 0xFF) == 0xFE
+                    && (dec[2] & 0xFF) == 0xBA && (dec[3] & 0xFF) == 0xBE) {
+                decrypted = dec;
+            }
+        } catch (Throwable t) {
+            log("nativeDecrypt failed for " + classEntry + ": " + t);
+        }
+        Class<?> result = Helper.defineClass(className, decrypted, hidden);
         log((hidden ? "Hidden" : "Normal") + " class defined: " + classEntry);
         return result;
+    }
+
+    /** 从伪目录条目名还原内部类名（去掉 __losz 子目录与 .class 后缀） */
+    private static String resolveInternalName(String classEntry) {
+        if (classEntry.contains("/__losz/")) {
+            classEntry = classEntry.replace("/__losz/", "/");
+        }
+        if (classEntry.endsWith(".class")) {
+            classEntry = classEntry.substring(0, classEntry.length() - 6);
+        }
+        return classEntry;
     }
 
     private static boolean isHiddenClass(String classEntry) {
@@ -1135,10 +1290,23 @@ public final class TransformService implements ITransformationService, ILaunchPl
                 while (entries.hasMoreElements()) {
                     JarEntry entry = entries.nextElement();
                     String name = entry.getName();
+                    // 跳过伪目录条目（Service 层定义的加密游戏逻辑类，不走正常加载）
+                    if (name.contains("*/")) continue;
                     if (name.startsWith("com/lx/loveofszh/") && name.endsWith(".class")) {
                         byte[] bytecode = readEntry(jar, entry);
                         if (bytecode != null) {
                             String className = entryToClassName(name);
+                            // 服务层类(原名)已字节加密：native 解密后登记为原始字节码；
+                            // 引导类为明文，解密结果非 CAFEBABE 则保留原样。
+                            try {
+                                byte[] dec = LOSNativeBridge.nativeDecrypt(name.substring(0, name.length() - 6), bytecode);
+                                if (dec != null && dec.length >= 4
+                                        && (dec[0] & 0xFF) == 0xCA && (dec[1] & 0xFF) == 0xFE
+                                        && (dec[2] & 0xFF) == 0xBA && (dec[3] & 0xFF) == 0xBE) {
+                                    bytecode = dec;
+                                }
+                            } catch (Throwable ignored) {
+                            }
                             cfOriginalBytecodes.put(className, bytecode);
                             cfOriginalCRCs.put(className, computeCRC32(bytecode));
                             registerOriginalBytecode(className, bytecode);

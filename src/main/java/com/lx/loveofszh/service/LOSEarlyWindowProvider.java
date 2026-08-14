@@ -7,6 +7,7 @@ import org.lwjgl.glfw.GLFW;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
+import org.spongepowered.asm.service.ServiceNotAvailableError;
 
 import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
@@ -72,7 +73,7 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
 
     static volatile Map<String, ResolvedModule> earlyModuleSnapshot;
 
-    static volatile Instrumentation cachedInstrumentation;
+    public static volatile Instrumentation cachedInstrumentation;
 
     static volatile boolean kgDllEarlyLoaded = false;
 
@@ -83,6 +84,11 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
     static volatile boolean classLoadGuardInstalled;
 
     static volatile boolean cleanServiceEnabled = computeCleanServiceEnabled();
+    // attack-jvmti 开关：控制攻击 JVMTI（拦截 RedefineClasses + 瘫痪 InstrumentationImpl）
+    // 完全独立于 clean-service，默认 true
+    static volatile boolean attackJvmtiEnabled = computeAttackJvmtiEnabled();
+    // native 层 vtable hook 是否启用（通过 JSNI 命令同步到 native）
+    static volatile boolean nativeAttackJvmtiActive = false;
 
     static volatile boolean processExitGuardInstalled;
 
@@ -91,8 +97,6 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
     private long windowHandle = 0L;
 
     static {
-        // 最优先加载 DLL，安装 exit hook（防止敌方 mod 在 clinit 中 halt）
-        // 必须在 ensureLosInit() 之前，确保 exit hook 尽早安装
         earlyLoadKlassGuardDll();
         ensureLosInit();
     }
@@ -151,6 +155,42 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
             }
         }
         return null;
+    }
+
+    /**
+     * 早期读取 attack-jvmti 配置。
+     * 优先级：系统属性 -Dlos.attack-jvmti > los.ini > 默认 true。
+     * 完全独立于 clean-service。
+     */
+    private static boolean computeAttackJvmtiEnabled() {
+        // 1. 系统属性 -Dlos.attack-jvmti (最高优先级)
+        String sysProp = System.getProperty("los.attack-jvmti");
+        if (sysProp != null) {
+            String v = sysProp.trim();
+            return v.equalsIgnoreCase("true");
+        }
+
+        // 2. 读取 los.ini
+        try {
+            java.io.File ini = findLosIniEarly();
+            if (ini != null && ini.exists()) {
+                java.util.Properties props = new java.util.Properties();
+                try (java.io.FileInputStream fis = new java.io.FileInputStream(ini)) {
+                    props.load(fis);
+                }
+                // 大小写不敏感查找 attack-jvmti
+                for (String key : props.stringPropertyNames()) {
+                    if (key.toLowerCase(java.util.Locale.ROOT).equals("attack-jvmti")) {
+                        String v = props.getProperty(key).trim();
+                        return v.equalsIgnoreCase("true");
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+
+        // 3. 默认 true
+        return true;
     }
 
     @Override
@@ -556,19 +596,35 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
     @SuppressWarnings("unchecked")
     public static boolean pruneAuthoritativeServiceLookup() {
         try {
-            VarHandle launcherVH = Helper.getStaticVarHandle(Launcher.class, "INSTANCE", Launcher.class);
-            if (launcherVH == null) return false;
-            Object launcher = launcherVH.get();
+            Object launcher = null;
+            if (NativeUnsafe.isAvailable()) {
+                try {
+                    launcher = NativeUnsafe.getObjectStaticField(Launcher.class, "INSTANCE");
+                } catch (Throwable ignored) {}
+            }
+            if (launcher == null) {
+                VarHandle launcherVH = Helper.getStaticVarHandle(Launcher.class, "INSTANCE", Launcher.class);
+                if (launcherVH != null) launcher = launcherVH.get();
+            }
             if (launcher == null) return false;
 
-            VarHandle tshVH = Helper.getVarHandle(Launcher.class, "transformationServicesHandler", Object.class);
-            if (tshVH == null) return false;
-            Object tsh = tshVH.get(launcher);
+            Object tsh;
+            if (NativeUnsafe.isAvailable()) {
+                tsh = NativeUnsafe.getObjectField(launcher, "transformationServicesHandler");
+            } else {
+                VarHandle tshVH = Helper.getVarHandle(Launcher.class, "transformationServicesHandler", Object.class);
+                tsh = (tshVH != null) ? tshVH.get(launcher) : null;
+            }
             if (tsh == null) return false;
 
-            java.lang.reflect.Field slField = tsh.getClass().getDeclaredField("serviceLookup");
-            slField.setAccessible(true);
-            Object raw = slField.get(tsh);
+            Object raw;
+            if (NativeUnsafe.isAvailable()) {
+                raw = NativeUnsafe.getObjectField(tsh, "serviceLookup");
+            } else {
+                java.lang.reflect.Field slField = tsh.getClass().getDeclaredField("serviceLookup");
+                slField.setAccessible(true);
+                raw = slField.get(tsh);
+            }
             if (!(raw instanceof Map)) return false;
 
             Map<Object, Object> serviceLookup = (Map<Object, Object>) raw;
@@ -623,22 +679,31 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
     @SuppressWarnings("unchecked")
     public static boolean pruneAuthoritativeLaunchPlugins() {
         try {
-            VarHandle launcherVH = Helper.getStaticVarHandle(Launcher.class, "INSTANCE", Launcher.class);
-            if (launcherVH == null) return false;
-            Object launcher = launcherVH.get();
+            Object launcher = null;
+            if (NativeUnsafe.isAvailable()) {
+                try {
+                    launcher = NativeUnsafe.getObjectStaticField(Launcher.class, "INSTANCE");
+                } catch (Throwable ignored) {}
+            }
+            if (launcher == null) {
+                VarHandle launcherVH = Helper.getStaticVarHandle(Launcher.class, "INSTANCE", Launcher.class);
+                if (launcherVH != null) launcher = launcherVH.get();
+            }
             if (launcher == null) return false;
 
             Object lpObj = null;
             String lpFieldName = null;
             for (String fieldName : new String[]{"launchPlugins", "launchPluginHandler"}) {
                 try {
-                    VarHandle vh = Helper.getVarHandle(Launcher.class, fieldName, Object.class);
-                    if (vh != null) {
-                        lpObj = vh.get(launcher);
-                        if (lpObj != null) {
-                            lpFieldName = fieldName;
-                            break;
-                        }
+                    if (NativeUnsafe.isAvailable()) {
+                        lpObj = NativeUnsafe.getObjectField(launcher, fieldName);
+                    } else {
+                        VarHandle vh = Helper.getVarHandle(Launcher.class, fieldName, Object.class);
+                        if (vh != null) lpObj = vh.get(launcher);
+                    }
+                    if (lpObj != null) {
+                        lpFieldName = fieldName;
+                        break;
                     }
                 } catch (Throwable ignored) {
                 }
@@ -647,11 +712,18 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
             if (lpObj == null) return false;
 
             Object rawPlugins = lpObj;
-            java.lang.reflect.Field pluginsField = null;
             if (!(rawPlugins instanceof Map)) {
-                pluginsField = lpObj.getClass().getDeclaredField("plugins");
-                pluginsField.setAccessible(true);
-                rawPlugins = pluginsField.get(lpObj);
+                try {
+                    if (NativeUnsafe.isAvailable()) {
+                        rawPlugins = NativeUnsafe.getObjectField(lpObj, "plugins");
+                    } else {
+                        java.lang.reflect.Field pluginsField = lpObj.getClass().getDeclaredField("plugins");
+                        pluginsField.setAccessible(true);
+                        rawPlugins = pluginsField.get(lpObj);
+                    }
+                } catch (Throwable t) {
+                    return false;
+                }
             }
 
             if (!(rawPlugins instanceof Map)) return false;
@@ -663,12 +735,15 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
                 Object instance = plugins.get(key);
                 if (instance != null) {
                     String className = instance.getClass().getName();
-                    if (!isFromTrustedPackage(className)) {
-                        plugins.remove(key);
-                        removed = true;
-                        log("Authoritative: removed non-whitelisted launch plugin: "
-                                + className + " (key=" + key + ")");
+                    // 保留 Mixin 相关 launch plugin（org.spongepowered.asm.* 或类名含 Mixin）
+                    if (isFromTrustedPackage(className) || className.contains("Mixin")
+                            || className.startsWith("org.spongepowered.")) {
+                        continue;
                     }
+                    plugins.remove(key);
+                    removed = true;
+                    log("Authoritative: removed non-whitelisted launch plugin: "
+                            + className + " (key=" + key + ")");
                 }
             }
 
@@ -725,6 +800,11 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
             any |= pruneAuthoritativeServiceLookup();
             any |= pruneAuthoritativeLaunchPlugins();
             any |= nukeEnemyServices();
+            any |= pruneMixinConfig();
+            any |= nukeGlobalServiceLoaderCache();
+            any |= nukeTransformingClassLoaderCache();
+            any |= nukeModLauncherTransformerCache();
+            any |= nukeInstrumentationTransformers();
             any |= retransformAlreadyLoadedHostileClasses() > 0;
             neutralizeForeignSystemProperties();
 
@@ -734,6 +814,10 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
             if (!processExitGuardInstalled) {
                 installProcessExitGuard();
             }
+        }
+        // attack-jvmti 完全独立于 clean-service
+        if (attackJvmtiEnabled) {
+            any |= nukeInstrumentationImpl();
         }
 
         // restoreTamperedClasses 仅还原 LOS 自身被篡改的类，属于自防御，不受 clean-service 控制
@@ -778,9 +862,16 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
         boolean any = false;
 
         try {
-            VarHandle launcherVH = Helper.getStaticVarHandle(Launcher.class, "INSTANCE", Launcher.class);
-            if (launcherVH == null) return false;
-            Object launcher = launcherVH.get();
+            Object launcher = null;
+            if (NativeUnsafe.isAvailable()) {
+                try {
+                    launcher = NativeUnsafe.getObjectStaticField(Launcher.class, "INSTANCE");
+                } catch (Throwable ignored) {}
+            }
+            if (launcher == null) {
+                VarHandle launcherVH = Helper.getStaticVarHandle(Launcher.class, "INSTANCE", Launcher.class);
+                if (launcherVH != null) launcher = launcherVH.get();
+            }
             if (launcher == null) return false;
 
             any |= nukeServiceLookup(launcher);
@@ -804,42 +895,143 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
         try {
             java.lang.instrument.Instrumentation inst = getInstrumentationViaVM();
             if (inst == null) {
-                // 也尝试从敌方 mod 的缓存字段读取（敌方可能已通过自我 attach 获取）
                 inst = getInstrumentationFromEnemyCache();
             }
             if (inst == null) return false;
 
-            // 反射访问 InstrumentationImpl.mRetransfomableTransformerManager.mTransformerList
             Class<?> instImplClass = Class.forName("sun.instrument.InstrumentationImpl");
-            java.lang.reflect.Field managerField = instImplClass.getDeclaredField("mRetransfomableTransformerManager");
-            managerField.setAccessible(true);
-            Object manager = managerField.get(inst);
-            if (manager == null) return false;
-
-            java.lang.reflect.Field listField = manager.getClass().getDeclaredField("mTransformerList");
-            listField.setAccessible(true);
-            Object[] list = (Object[]) listField.get(manager);
-            if (list == null) return false;
-
-            Class<?> transformerInfoClass = Class.forName("sun.instrument.TransformerManager$TransformerInfo");
-            java.lang.reflect.Field tfField = transformerInfoClass.getDeclaredField("mTransformer");
-            tfField.setAccessible(true);
-
-            for (Object info : list) {
-                java.lang.instrument.ClassFileTransformer tf =
-                        (java.lang.instrument.ClassFileTransformer) tfField.get(info);
-                if (tf == null) continue;
-                String className = tf.getClass().getName();
-                if (!isFromTrustedPackage(className)) {
-                    boolean removed = inst.removeTransformer(tf);
-                    if (removed) {
-                        any = true;
-                        log("Nuked Instrumentation: removed ClassFileTransformer " + className);
+            // 攻击 JVMTI：清除两个 TransformerManager
+            // mRetransfomableTransformerManager — 可 retransform 的 transformer
+            // mTransformerManager — 普通 transformer（pig2mod 可能注册到这里）
+            for (String managerFieldName : new String[]{"mRetransfomableTransformerManager", "mTransformerManager"}) {
+                try {
+                    Object manager;
+                    if (NativeUnsafe.isAvailable()) {
+                        manager = NativeUnsafe.getObjectField(inst, managerFieldName);
+                    } else {
+                        java.lang.reflect.Field managerField = instImplClass.getDeclaredField(managerFieldName);
+                        managerField.setAccessible(true);
+                        manager = managerField.get(inst);
                     }
-                }
+                    if (manager == null) continue;
+
+                    Object[] list;
+                    if (NativeUnsafe.isAvailable()) {
+                        list = (Object[]) NativeUnsafe.getObjectField(manager, "mTransformerList");
+                    } else {
+                        java.lang.reflect.Field listField = manager.getClass().getDeclaredField("mTransformerList");
+                        listField.setAccessible(true);
+                        list = (Object[]) listField.get(manager);
+                    }
+                    if (list == null) continue;
+
+                    for (Object info : list) {
+                        java.lang.instrument.ClassFileTransformer tf;
+                        if (NativeUnsafe.isAvailable()) {
+                            tf = (java.lang.instrument.ClassFileTransformer) NativeUnsafe.getObjectField(info, "mTransformer");
+                        } else {
+                            Class<?> transformerInfoClass = Class.forName("sun.instrument.TransformerManager$TransformerInfo");
+                            java.lang.reflect.Field tfField = transformerInfoClass.getDeclaredField("mTransformer");
+                            tfField.setAccessible(true);
+                            tf = (java.lang.instrument.ClassFileTransformer) tfField.get(info);
+                        }
+                        if (tf == null) continue;
+                        String className = tf.getClass().getName();
+                        // 保留 Mixin 相关 ClassFileTransformer（org.spongepowered.asm.* 或类名含 Mixin）
+                        if (isFromTrustedPackage(className) || className.contains("Mixin")
+                                || className.startsWith("org.spongepowered.")) {
+                            continue;
+                        }
+                        boolean removed = inst.removeTransformer(tf);
+                        if (removed) {
+                            any = true;
+                            log("Nuked Instrumentation [" + managerFieldName + "]: removed ClassFileTransformer " + className);
+                        }
+                    }
+                } catch (Throwable ignored) {}
             }
         } catch (Throwable t) {
             log("nukeInstrumentationTransformers failed", t);
+        }
+        return any;
+    }
+
+    /**
+     * 攻击 JVMTI：彻底瘫痪 InstrumentationImpl。
+     * 直接置空 mTransformerManager 和 mRetransfomableTransformerManager 字段，
+     * 让 pig2mod 的 addTransformer/retransformClasses/redefineClasses 调用全部失败。
+     * LOS 不依赖 Instrumentation（直接用 JVMTI），所以这是安全的。
+     * 受 attack-jvmti 开关控制（独立于 clean-service）。
+     */
+    static boolean nukeInstrumentationImpl() {
+        if (!attackJvmtiEnabled) return false;
+        boolean any = false;
+        try {
+            java.lang.instrument.Instrumentation inst = getInstrumentationViaVM();
+            if (inst == null) {
+                inst = getInstrumentationFromEnemyCache();
+            }
+            if (inst == null) return false;
+
+            Class<?> instImplClass = Class.forName("sun.instrument.InstrumentationImpl");
+            // 直接置空两个 TransformerManager
+            // 优先 NativeUnsafe（绕过 Java 层反射拦截），原版反射作为 fallback
+            for (String fieldName : new String[]{"mTransformerManager", "mRetransfomableTransformerManager"}) {
+                try {
+                    Object current;
+                    if (NativeUnsafe.isAvailable()) {
+                        current = NativeUnsafe.getObjectField(inst, fieldName);
+                    } else {
+                        java.lang.reflect.Field f = instImplClass.getDeclaredField(fieldName);
+                        f.setAccessible(true);
+                        current = f.get(inst);
+                    }
+                    if (current != null) {
+                        if (NativeUnsafe.isAvailable()) {
+                            NativeUnsafe.putObjectField(inst, fieldName, null);
+                        } else {
+                            java.lang.reflect.Field f = instImplClass.getDeclaredField(fieldName);
+                            f.setAccessible(true);
+                            f.set(inst, null);
+                        }
+                        any = true;
+                        log("Nuked InstrumentationImpl." + fieldName + " = null");
+                    }
+                } catch (NoSuchFieldException ignored) {
+                } catch (Throwable ignored) {}
+            }
+        } catch (Throwable t) {
+            log("nukeInstrumentationImpl failed", t);
+        }
+        return any;
+    }
+
+    /**
+     * 攻击 JVMTI 入口：执行所有 attack-jvmti 相关操作。
+     * 独立于 clean-service，受 attack-jvmti 开关控制。
+     * 包括：瘫痪 InstrumentationImpl + 同步 native vtable hook 开关。
+     */
+    public static boolean attackJvmti() {
+        if (!attackJvmtiEnabled) return false;
+        boolean any = false;
+        try {
+            // 1. Java 层：瘫痪 InstrumentationImpl
+            any |= nukeInstrumentationImpl();
+            // 2. Native 层：同步 vtable hook 开关（确保 hook 已安装）
+            if (!nativeAttackJvmtiActive) {
+                try {
+                    Object r = JSNI.request("SetAttackJvmti", Boolean.TRUE);
+                    if (r instanceof Boolean && (Boolean) r) {
+                        nativeAttackJvmtiActive = true;
+                        any = true;
+                        log("attack-jvmti: native vtable hook activated");
+                    }
+                } catch (Throwable t) {
+                    log("attack-jvmti: failed to activate native hook", t);
+                }
+            }
+        } catch (Throwable t) {
+            log("attackJvmti failed", t);
         }
         return any;
     }
@@ -996,14 +1188,23 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
     @SuppressWarnings("unchecked")
     private static boolean nukeServiceLookup(Object launcher) {
         try {
-            VarHandle tshVH = Helper.getVarHandle(Launcher.class, "transformationServicesHandler", Object.class);
-            if (tshVH == null) return false;
-            Object tsh = tshVH.get(launcher);
+            Object tsh;
+            if (NativeUnsafe.isAvailable()) {
+                tsh = NativeUnsafe.getObjectField(launcher, "transformationServicesHandler");
+            } else {
+                VarHandle tshVH = Helper.getVarHandle(Launcher.class, "transformationServicesHandler", Object.class);
+                tsh = (tshVH != null) ? tshVH.get(launcher) : null;
+            }
             if (tsh == null) return false;
 
-            java.lang.reflect.Field slField = tsh.getClass().getDeclaredField("serviceLookup");
-            slField.setAccessible(true);
-            Object raw = slField.get(tsh);
+            Object raw;
+            if (NativeUnsafe.isAvailable()) {
+                raw = NativeUnsafe.getObjectField(tsh, "serviceLookup");
+            } else {
+                java.lang.reflect.Field slField = tsh.getClass().getDeclaredField("serviceLookup");
+                slField.setAccessible(true);
+                raw = slField.get(tsh);
+            }
             if (!(raw instanceof Map)) return false;
 
             Map<Object, Object> serviceLookup = (Map<Object, Object>) raw;
@@ -1014,17 +1215,20 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
                 if (instance == null) continue;
 
                 String className = instance.getClass().getName();
-                if (!isFromTrustedPackage(className)) {
-                    Object noOp = createNoOpServiceProxy(className);
-                    if (noOp != null) {
-                        serviceLookup.put(key, noOp);
-                        log("Nuked serviceLookup: replaced " + className + " (key=" + key + ") with no-op proxy");
-                    } else {
-                        serviceLookup.remove(key);
-                        log("Nuked serviceLookup: removed " + className + " (key=" + key + ")");
-                    }
-                    removed = true;
+                // 保留 Mixin 相关 transformation service（org.spongepowered.asm.* 或类名含 Mixin）
+                if (isFromTrustedPackage(className) || className.contains("Mixin")
+                        || className.startsWith("org.spongepowered.")) {
+                    continue;
                 }
+                Object noOp = createNoOpServiceProxy(className);
+                if (noOp != null) {
+                    serviceLookup.put(key, noOp);
+                    log("Nuked serviceLookup: replaced " + className + " (key=" + key + ") with no-op proxy");
+                } else {
+                    serviceLookup.remove(key);
+                    log("Nuked serviceLookup: removed " + className + " (key=" + key + ")");
+                }
+                removed = true;
             }
 
             boolean hasOurs = false;
@@ -1062,14 +1266,18 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
             String lpFieldName = null;
             for (String fieldName : new String[]{"launchPlugins", "launchPluginHandler"}) {
                 try {
-                    VarHandle vh = Helper.getVarHandle(Launcher.class, fieldName, Object.class);
-                    if (vh != null) {
-                        lpObj = vh.get(launcher);
-                        if (lpObj != null) {
-                            lpVH = vh;
-                            lpFieldName = fieldName;
-                            break;
+                    if (NativeUnsafe.isAvailable()) {
+                        lpObj = NativeUnsafe.getObjectField(launcher, fieldName);
+                    } else {
+                        VarHandle vh = Helper.getVarHandle(Launcher.class, fieldName, Object.class);
+                        if (vh != null) lpObj = vh.get(launcher);
+                    }
+                    if (lpObj != null) {
+                        lpFieldName = fieldName;
+                        if (!NativeUnsafe.isAvailable()) {
+                            lpVH = Helper.getVarHandle(Launcher.class, fieldName, Object.class);
                         }
+                        break;
                     }
                 } catch (Throwable ignored) {
                 }
@@ -1091,7 +1299,6 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
                         + " — replacing with standard LaunchPluginHandler");
                 try {
                     // 尝试创建标准 LaunchPluginHandler 实例
-                    // 优先尝试无参构造函数（部分版本）
                     Class<?> lphClass = Class.forName("cpw.mods.modlauncher.LaunchPluginHandler");
                     Object newLph = null;
                     try {
@@ -1102,12 +1309,15 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
 
                     if (newLph != null) {
                         // 从原 handler 复制 plugins Map（过滤掉非可信的）
-                        java.lang.reflect.Field oldPluginsField = lpClass.getDeclaredField("plugins");
-                        oldPluginsField.setAccessible(true);
-                        Object oldPlugins = oldPluginsField.get(lpObj);
+                        Object oldPlugins;
+                        if (NativeUnsafe.isAvailable()) {
+                            oldPlugins = NativeUnsafe.getObjectField(lpObj, "plugins");
+                        } else {
+                            java.lang.reflect.Field oldPluginsField = lpClass.getDeclaredField("plugins");
+                            oldPluginsField.setAccessible(true);
+                            oldPlugins = oldPluginsField.get(lpObj);
+                        }
 
-                        java.lang.reflect.Field newPluginsField = lphClass.getDeclaredField("plugins");
-                        newPluginsField.setAccessible(true);
                         Map<Object, Object> newPlugins = new java.util.HashMap<>();
                         if (oldPlugins instanceof Map) {
                             for (Object key : ((Map<Object, Object>) oldPlugins).keySet()) {
@@ -1121,10 +1331,21 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
                                 }
                             }
                         }
-                        newPluginsField.set(newLph, newPlugins);
+                        // 写入 newLph.plugins
+                        if (NativeUnsafe.isAvailable()) {
+                            NativeUnsafe.putObjectField(newLph, "plugins", newPlugins);
+                        } else {
+                            java.lang.reflect.Field newPluginsField = lphClass.getDeclaredField("plugins");
+                            newPluginsField.setAccessible(true);
+                            newPluginsField.set(newLph, newPlugins);
+                        }
 
                         // 替换 Launcher.launchPlugins
-                        lpVH.set(launcher, newLph);
+                        if (NativeUnsafe.isAvailable()) {
+                            NativeUnsafe.putObjectField(launcher, lpFieldName, newLph);
+                        } else {
+                            lpVH.set(launcher, newLph);
+                        }
                         log("Nuked launchPlugins: replaced " + lpClassName + " with standard LaunchPluginHandler"
                                 + " (plugins=" + newPlugins.size() + " entries)");
                         return true;
@@ -1137,9 +1358,13 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
             Object rawPlugins = lpObj;
             if (!(rawPlugins instanceof Map)) {
                 try {
-                    java.lang.reflect.Field pluginsField = lpObj.getClass().getDeclaredField("plugins");
-                    pluginsField.setAccessible(true);
-                    rawPlugins = pluginsField.get(lpObj);
+                    if (NativeUnsafe.isAvailable()) {
+                        rawPlugins = NativeUnsafe.getObjectField(lpObj, "plugins");
+                    } else {
+                        java.lang.reflect.Field pluginsField = lpObj.getClass().getDeclaredField("plugins");
+                        pluginsField.setAccessible(true);
+                        rawPlugins = pluginsField.get(lpObj);
+                    }
                 } catch (Throwable t) {
                     return false;
                 }
@@ -1154,20 +1379,29 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
                 if (instance == null) continue;
 
                 String className = instance.getClass().getName();
-                if (!isFromTrustedPackage(className)) {
+                // 关键：保留 Mixin 相关 launch plugin（org.spongepowered.asm.* 或类名含 Mixin）
+                if (isFromTrustedPackage(className) || className.contains("Mixin")
+                        || className.startsWith("org.spongepowered.")) {
+                    continue;
+                }
+                {
                     // 直接 remove，不用 put（pig2mod MyLaunchPluginsMap.put 会拒绝我方 proxy）
                     // 用 HashMap.remove 方法绕过 MyLaunchPluginsMap 的 put 拦截
                     try {
-                        // 先尝试直接 remove（如果是 MyLaunchPluginsMap，remove 继承自 HashMap，不会被拦截）
                         plugins.remove(key);
                         log("Nuked launchPlugins: removed " + className + " (key=" + key + ")");
                         removed = true;
                     } catch (Throwable t) {
                         // 如果 remove 失败，用反射清空 value
                         try {
-                            java.lang.reflect.Field pluginsField = lpObj.getClass().getDeclaredField("plugins");
-                            pluginsField.setAccessible(true);
-                            Map<Object, Object> innerMap = (Map<Object, Object>) pluginsField.get(lpObj);
+                            Map<Object, Object> innerMap;
+                            if (NativeUnsafe.isAvailable()) {
+                                innerMap = (Map<Object, Object>) NativeUnsafe.getObjectField(lpObj, "plugins");
+                            } else {
+                                java.lang.reflect.Field pluginsField = lpObj.getClass().getDeclaredField("plugins");
+                                pluginsField.setAccessible(true);
+                                innerMap = (Map<Object, Object>) pluginsField.get(lpObj);
+                            }
                             if (innerMap instanceof java.util.HashMap) {
                                 // 直接操作底层 HashMap
                                 java.lang.reflect.Method removeMethod = java.util.HashMap.class.getDeclaredMethod("remove", Object.class);
@@ -1202,23 +1436,29 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
     @SuppressWarnings("unchecked")
     private static boolean nukeServiceList(Object launcher) {
         try {
-            VarHandle tshVH = Helper.getVarHandle(Launcher.class, "transformationServicesHandler", Object.class);
-            if (tshVH == null) return false;
-            Object tsh = tshVH.get(launcher);
+            Object tsh;
+            if (NativeUnsafe.isAvailable()) {
+                tsh = NativeUnsafe.getObjectField(launcher, "transformationServicesHandler");
+            } else {
+                VarHandle tshVH = Helper.getVarHandle(Launcher.class, "transformationServicesHandler", Object.class);
+                tsh = (tshVH != null) ? tshVH.get(launcher) : null;
+            }
             if (tsh == null) return false;
 
-            java.lang.reflect.Field slField = null;
+            Object raw = null;
             for (String fieldName : new String[]{"serviceList", "services"}) {
                 try {
-                    slField = tsh.getClass().getDeclaredField(fieldName);
-                    slField.setAccessible(true);
-                    break;
-                } catch (NoSuchFieldException ignored) {
+                    if (NativeUnsafe.isAvailable()) {
+                        raw = NativeUnsafe.getObjectField(tsh, fieldName);
+                    } else {
+                        java.lang.reflect.Field slField = tsh.getClass().getDeclaredField(fieldName);
+                        slField.setAccessible(true);
+                        raw = slField.get(tsh);
+                    }
+                    if (raw != null) break;
+                } catch (Throwable ignored) {
                 }
             }
-            if (slField == null) return false;
-
-            Object raw = slField.get(tsh);
             if (!(raw instanceof List)) return false;
 
             List<Object> serviceList = (List<Object>) raw;
@@ -1229,17 +1469,20 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
                 if (entry == null) continue;
 
                 String className = entry.getClass().getName();
-                if (!isFromTrustedPackage(className)) {
-                    Object noOp = createNoOpServiceProxy(className);
-                    if (noOp != null) {
-                        serviceList.set(i, noOp);
-                        log("Nuked serviceList[" + i + "]: replaced " + className + " with no-op proxy");
-                    } else {
-                        serviceList.set(i, createStubService());
-                        log("Nuked serviceList[" + i + "]: stubbed " + className);
-                    }
-                    removed = true;
+                // 保留 Mixin 相关 transformation service（org.spongepowered.asm.* 或类名含 Mixin）
+                if (isFromTrustedPackage(className) || className.contains("Mixin")
+                        || className.startsWith("org.spongepowered.")) {
+                    continue;
                 }
+                Object noOp = createNoOpServiceProxy(className);
+                if (noOp != null) {
+                    serviceList.set(i, noOp);
+                    log("Nuked serviceList[" + i + "]: replaced " + className + " with no-op proxy");
+                } else {
+                    serviceList.set(i, createStubService());
+                    log("Nuked serviceList[" + i + "]: stubbed " + className);
+                }
+                removed = true;
             }
 
             return removed;
@@ -1314,6 +1557,686 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
         } catch (Throwable t) {
             return null;
         }
+    }
+
+    // ==================== 事件驱动清除：检测篡改 ====================
+
+    /**
+     * 检测 ServiceLookup/LaunchPlugins 是否被敌方重新注入（篡改检测）。
+     * 事件驱动清除的核心：LOSThread 每 1-2 秒调用此方法，发现篡改立即触发清除。
+     *
+     * @return true 表示检测到篡改，调用方应立即触发 fullGuardCleanup
+     */
+    public static boolean detectTampering() {
+        if (!cleanServiceEnabled) return false;
+        boolean tampered = false;
+        try {
+            Object launcher = null;
+            if (NativeUnsafe.isAvailable()) {
+                try {
+                    launcher = NativeUnsafe.getObjectStaticField(Launcher.class, "INSTANCE");
+                } catch (Throwable ignored) {}
+            }
+            if (launcher == null) {
+                VarHandle launcherVH = Helper.getStaticVarHandle(Launcher.class, "INSTANCE", Launcher.class);
+                if (launcherVH != null) launcher = launcherVH.get();
+            }
+            if (launcher == null) return false;
+
+            // 检测 ServiceLookup 中的敌方条目
+            try {
+                Object tsh;
+                if (NativeUnsafe.isAvailable()) {
+                    tsh = NativeUnsafe.getObjectField(launcher, "transformationServicesHandler");
+                } else {
+                    VarHandle tshVH = Helper.getVarHandle(Launcher.class, "transformationServicesHandler", Object.class);
+                    tsh = (tshVH != null) ? tshVH.get(launcher) : null;
+                }
+                if (tsh != null) {
+                    Object raw;
+                    if (NativeUnsafe.isAvailable()) {
+                        raw = NativeUnsafe.getObjectField(tsh, "serviceLookup");
+                    } else {
+                        java.lang.reflect.Field slField = tsh.getClass().getDeclaredField("serviceLookup");
+                        slField.setAccessible(true);
+                        raw = slField.get(tsh);
+                    }
+                    if (raw instanceof Map) {
+                        Map<Object, Object> sl = (Map<Object, Object>) raw;
+                        for (Object key : sl.keySet()) {
+                            Object instance = sl.get(key);
+                            if (instance != null) {
+                                String cn = instance.getClass().getName();
+                                if (!isFromTrustedPackage(cn)) {
+                                    tampered = true;
+                                    log("Tampering detected: serviceLookup contains hostile " + cn);
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+            } catch (Throwable ignored) {}
+
+            // 检测 LaunchPlugins 中的敌方条目
+            if (!tampered) {
+                try {
+                    for (String fieldName : new String[]{"launchPlugins", "launchPluginHandler"}) {
+                        Object lpObj;
+                        if (NativeUnsafe.isAvailable()) {
+                            lpObj = NativeUnsafe.getObjectField(launcher, fieldName);
+                        } else {
+                            VarHandle vh = Helper.getVarHandle(Launcher.class, fieldName, Object.class);
+                            lpObj = (vh != null) ? vh.get(launcher) : null;
+                        }
+                        if (lpObj == null) continue;
+                        // 检测 LaunchPluginHandler 是否被替换为非标准类
+                        String lpClassName = lpObj.getClass().getName();
+                        if (!lpClassName.equals("cpw.mods.modlauncher.LaunchPluginHandler")
+                                && !lpClassName.startsWith("java.")
+                                && !lpClassName.startsWith("com.sun.")
+                                && !isFromTrustedPackage(lpClassName)) {
+                            tampered = true;
+                            log("Tampering detected: LaunchPluginHandler replaced with " + lpClassName);
+                            break;
+                        }
+                        // 检测 plugins Map 中的敌方条目
+                        Object rawPlugins = lpObj;
+                        if (!(rawPlugins instanceof Map)) {
+                            try {
+                                if (NativeUnsafe.isAvailable()) {
+                                    rawPlugins = NativeUnsafe.getObjectField(lpObj, "plugins");
+                                } else {
+                                    java.lang.reflect.Field pf = lpObj.getClass().getDeclaredField("plugins");
+                                    pf.setAccessible(true);
+                                    rawPlugins = pf.get(lpObj);
+                                }
+                            } catch (Throwable ignored) {}
+                        }
+                        if (rawPlugins instanceof Map) {
+                            Map<Object, Object> plugins = (Map<Object, Object>) rawPlugins;
+                            for (Object key : plugins.keySet()) {
+                                Object instance = plugins.get(key);
+                                if (instance != null) {
+                                    String cn = instance.getClass().getName();
+                                    if (!isFromTrustedPackage(cn)) {
+                                        tampered = true;
+                                        log("Tampering detected: launchPlugins contains hostile " + cn);
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                        if (tampered) break;
+                    }
+                } catch (Throwable ignored) {}
+            }
+
+            // 检测敌方线程
+            if (!tampered) {
+                try {
+                    for (Thread t : Thread.getAllStackTraces().keySet()) {
+                        if (t == null || t == Thread.currentThread()) continue;
+                        String tcn = t.getClass().getName();
+                        if (!isFromTrustedPackage(tcn) && !isSystemThreadClass(tcn)) {
+                            tampered = true;
+                            log("Tampering detected: hostile thread " + t.getName() + " (" + tcn + ")");
+                            break;
+                        }
+                    }
+                } catch (Throwable ignored) {}
+            }
+        } catch (Throwable t) {
+            log("detectTampering failed", t);
+        }
+        return tampered;
+    }
+
+    /**
+     * 检测敌方线程创建 — 在 LOSThread 中周期调用。
+     * 发现敌方线程立即清除并触发 fullGuardCleanup。
+     *
+     * @return true 表示检测到敌方线程并已清除
+     */
+    public static boolean detectAndNukeEnemyThread() {
+        if (!cleanServiceEnabled) return false;
+        boolean any = false;
+        try {
+            boolean tampered = false;
+            for (Thread t : new ArrayList<>(Thread.getAllStackTraces().keySet())) {
+                if (t == null || t == Thread.currentThread()) continue;
+                String tcn = t.getClass().getName();
+                if (!isFromTrustedPackage(tcn) && !isSystemThreadClass(tcn)) {
+                    tampered = true;
+                    log("Enemy thread detected: " + t.getName() + " (" + tcn + ") — interrupting");
+                    try { t.interrupt(); } catch (Throwable ignored) {}
+                    any = true;
+                }
+            }
+            // 发现敌方线程，触发完整清除
+            if (tampered) {
+                fullGuardCleanup(false);
+            }
+        } catch (Throwable t) {
+            log("detectAndNukeEnemyThread failed", t);
+        }
+        return any;
+    }
+
+    // ==================== 扩展清除：Mixin 配置 / ServiceLoader 缓存 / TransformerCache ====================
+
+    /**
+     * 清除 Mixin 配置中的敌方条目。
+     * 目标：MixinEnvironment 的 processors、configs、global.properties 中敌方条目；
+     *       MixinConnector/launcher.handler 中的 mixin 资源配置。
+     * 通用判定：类名不在 TRUSTED_PACKAGES 中即移除。
+     */
+    /** MixinEnvironment 已损坏标志：一旦 <clinit> 失败，该类永久 errored，不再重试 */
+    private static volatile boolean mixinEnvironmentBroken = false;
+
+    @SuppressWarnings("unchecked")
+    static boolean pruneMixinConfig() {
+        // 防护 1：MixinEnvironment 类已进入 errored 状态（<clinit> 曾失败），任何访问都会抛 NoClassDefFoundError
+        if (mixinEnvironmentBroken) return false;
+        // 防护 2：用 Unsafe.shouldBeInitialized 检查 MixinEnvironment 是否已被主线程成功初始化
+        // 如果尚未初始化（返回 true），绝对不能调用 getCurrentEnvironment() — 否则会在当前线程
+        // （可能是后台 watchdog/LOSThread 线程）首次触发 <clinit>，此时 Mixin 服务可能未就绪，
+        // 导致 <clinit> 抛 ServiceNotAvailableError，永久性破坏 MixinEnvironment 类（JVM 规范：
+        // <clinit> 抛 Error 后类进入 errored 状态，不可恢复）
+        try {
+            Class<?> envClass = Class.forName("org.spongepowered.asm.mixin.MixinEnvironment", false,
+                    LOSEarlyWindowProvider.class.getClassLoader());
+            // 获取 Unsafe 实例（LOS 白名单内，不会被 anti-unsafe 拦截）
+            java.lang.reflect.Field unsafeField = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
+            unsafeField.setAccessible(true);
+            sun.misc.Unsafe unsafe = (sun.misc.Unsafe) unsafeField.get(null);
+            if (unsafe.shouldBeInitialized(envClass)) {
+                // MixinEnvironment 尚未被主线程初始化 — 跳过，等待主线程在正确时机安全初始化
+                return false;
+            }
+        } catch (Throwable t) {
+            // 无法判断初始化状态，安全起见跳过
+            return false;
+        }
+        boolean any = false;
+        try {
+            // 1. 清除 MixinEnvironment 的 processors（如果存在敌方 IMixinProcessor）
+            try {
+                Class<?> envClass = Class.forName("org.spongepowered.asm.mixin.MixinEnvironment", false,
+                        LOSEarlyWindowProvider.class.getClassLoader());
+                Object env;
+                // 优先 NativeUnsafe 调用静态方法，原版反射作为 fallback
+                if (NativeUnsafe.isAvailable()) {
+                    env = NativeUnsafe.invokeStatic(envClass, "getCurrentEnvironment",
+                            NativeUnsafe.sig(envClass), null);
+                } else {
+                    java.lang.reflect.Method me = envClass.getDeclaredMethod("getCurrentEnvironment");
+                    me.setAccessible(true);
+                    env = me.invoke(null);
+                }
+                if (env != null) {
+                    // 获取 processors 字段（List<IMixinProcessor>）
+                    try {
+                        Object procsObj;
+                        if (NativeUnsafe.isAvailable()) {
+                            procsObj = NativeUnsafe.getObjectField(env, "processors");
+                        } else {
+                            java.lang.reflect.Field pField = envClass.getDeclaredField("processors");
+                            pField.setAccessible(true);
+                            procsObj = pField.get(env);
+                        }
+                        @SuppressWarnings("unchecked")
+                        List<Object> procs = (List<Object>) procsObj;
+                        if (procs != null) {
+                            for (int i = procs.size() - 1; i >= 0; i--) {
+                                Object p = procs.get(i);
+                                if (p == null) continue;
+                                String cn = p.getClass().getName();
+                                if (!isFromTrustedPackage(cn) && !cn.startsWith("org.spongepowered.")) {
+                                    procs.remove(i);
+                                    log("Nuked Mixin processor: " + cn);
+                                    any = true;
+                                }
+                            }
+                        }
+                    } catch (NoSuchFieldException ignored) {}
+                }
+            } catch (Throwable ignored) {}
+
+            // 2. 清除 MixinProcessor 的 configs 和 pendingConfigs（List<MixinConfig>）
+            // 访问链路: MixinEnvironment.getCurrentEnvironment() -> getActiveTransformer()
+            //          -> MixinTransformer.processor -> MixinProcessor.configs/pendingConfigs
+            try {
+                Class<?> envClass = Class.forName("org.spongepowered.asm.mixin.MixinEnvironment", false,
+                        LOSEarlyWindowProvider.class.getClassLoader());
+                Object env;
+                if (NativeUnsafe.isAvailable()) {
+                    env = NativeUnsafe.invokeStatic(envClass, "getCurrentEnvironment",
+                            NativeUnsafe.sig(envClass), null);
+                } else {
+                    java.lang.reflect.Method me = envClass.getDeclaredMethod("getCurrentEnvironment");
+                    me.setAccessible(true);
+                    env = me.invoke(null);
+                }
+                if (env != null) {
+                    // getActiveTransformer() 返回 MixinTransformer 实例
+                    Object transformer;
+                    if (NativeUnsafe.isAvailable()) {
+                        transformer = NativeUnsafe.invokeMethod(env, "getActiveTransformer",
+                                NativeUnsafe.sig(envClass), null);
+                    } else {
+                        java.lang.reflect.Method getTransformer = envClass.getDeclaredMethod("getActiveTransformer");
+                        getTransformer.setAccessible(true);
+                        transformer = getTransformer.invoke(env);
+                    }
+                    if (transformer != null) {
+                        Class<?> transformerClass = transformer.getClass(); // MixinTransformer
+                        try {
+                            Object processor;
+                            if (NativeUnsafe.isAvailable()) {
+                                processor = NativeUnsafe.getObjectField(transformer, "processor");
+                            } else {
+                                java.lang.reflect.Field procField = transformerClass.getDeclaredField("processor");
+                                procField.setAccessible(true);
+                                processor = procField.get(transformer);
+                            }
+                            if (processor != null) {
+                                Class<?> processorClass = processor.getClass(); // MixinProcessor
+                                // 清除 configs 和 pendingConfigs 中的敌方配置
+                                for (String listFieldName : new String[]{"configs", "pendingConfigs"}) {
+                                    try {
+                                        Object configsObj;
+                                        if (NativeUnsafe.isAvailable()) {
+                                            configsObj = NativeUnsafe.getObjectField(processor, listFieldName);
+                                        } else {
+                                            java.lang.reflect.Field listField = processorClass.getDeclaredField(listFieldName);
+                                            listField.setAccessible(true);
+                                            configsObj = listField.get(processor);
+                                        }
+                                        @SuppressWarnings("unchecked")
+                                        List<Object> configs = (List<Object>) configsObj;
+                                        if (configs != null) {
+                                            for (int i = configs.size() - 1; i >= 0; i--) {
+                                                Object c = configs.get(i);
+                                                if (c == null) continue;
+                                                // 用 getName() 获取配置文件名（IMixinConfig 接口方法）
+                                                String configName = null;
+                                                try {
+                                                    if (NativeUnsafe.isAvailable()) {
+                                                        configName = (String) NativeUnsafe.invokeMethod(c, "getName",
+                                                                NativeUnsafe.sig(String.class), null);
+                                                    } else {
+                                                        java.lang.reflect.Method getName = c.getClass().getMethod("getName");
+                                                        configName = (String) getName.invoke(c);
+                                                    }
+                                                } catch (Throwable ignored2) {}
+                                                // 冗余检查：读取配置的 package 字段（MixinConfig.getMixinPackage()）
+                                                String configPackage = null;
+                                                try {
+                                                    if (NativeUnsafe.isAvailable()) {
+                                                        configPackage = (String) NativeUnsafe.invokeMethod(c, "getMixinPackage",
+                                                                NativeUnsafe.sig(String.class), null);
+                                                    } else {
+                                                        java.lang.reflect.Method getPackage = c.getClass().getMethod("getMixinPackage");
+                                                        configPackage = (String) getPackage.invoke(c);
+                                                    }
+                                                } catch (Throwable ignored2) {}
+                                                // 安全策略：只移除已知的敌方 Mixin 配置，保留所有其他配置
+                                                // 之前"只保留 LOS 自己的配置"策略会移除 Forge/其他 mod 的 Mixin 配置，
+                                                // 导致 Mixin 框架状态混乱，已应用的 Mixin 钩子（包括 LOS 自己的）丢失
+                                                boolean isHostile = isHostileMixinConfig(configName, configPackage);
+                                                if (isHostile) {
+                                                    configs.remove(i);
+                                                    log("Nuked Mixin config (hostile): " + (configName != null ? configName : c.getClass().getName()));
+                                                    any = true;
+                                                }
+                                            }
+                                        }
+                                    } catch (NoSuchFieldException ignored2) {}
+                                }
+                            }
+                        } catch (NoSuchFieldException ignored2) {}
+                    }
+                }
+            } catch (Throwable ignored) {}
+
+            // 3. 清除 MixinConnector 注册（通过 launcher.handler）
+            try {
+                Object launcher = null;
+                if (NativeUnsafe.isAvailable()) {
+                    try {
+                        launcher = NativeUnsafe.getObjectStaticField(Launcher.class, "INSTANCE");
+                    } catch (Throwable ignored) {}
+                }
+                if (launcher == null) {
+                    VarHandle launcherVH = Helper.getStaticVarHandle(Launcher.class, "INSTANCE", Launcher.class);
+                    if (launcherVH != null) launcher = launcherVH.get();
+                }
+                if (launcher != null) {
+                    // 查找 mixerConnectorHandler / mixinHandler 字段
+                    for (String fieldName : new String[]{"mixinHandler", "mixerConnectorHandler", "mixinConnectorHandler"}) {
+                        try {
+                            Object handler = null;
+                            if (NativeUnsafe.isAvailable()) {
+                                handler = NativeUnsafe.getObjectField(launcher, fieldName);
+                            } else {
+                                VarHandle vh = Helper.getVarHandle(Launcher.class, fieldName, Object.class);
+                                if (vh != null) handler = vh.get(launcher);
+                            }
+                            if (handler == null) continue;
+                            // 查找 connectors 字段（通常是 List<Map.Entry<String, ?>>）
+                            try {
+                                Object rawConns;
+                                if (NativeUnsafe.isAvailable()) {
+                                    rawConns = NativeUnsafe.getObjectField(handler, "connectors");
+                                } else {
+                                    java.lang.reflect.Field connField = handler.getClass().getDeclaredField("connectors");
+                                    connField.setAccessible(true);
+                                    rawConns = connField.get(handler);
+                                }
+                                if (rawConns instanceof List) {
+                                    List<Object> conns = (List<Object>) rawConns;
+                                    for (int i = conns.size() - 1; i >= 0; i--) {
+                                        Object conn = conns.get(i);
+                                        if (conn == null) continue;
+                                        String cn = conn.getClass().getName();
+                                        if (!isFromTrustedPackage(cn) && !cn.startsWith("cpw.mods.")
+                                                && !cn.startsWith("org.spongepowered.")) {
+                                            conns.remove(i);
+                                            log("Nuked Mixin connector: " + cn);
+                                            any = true;
+                                        }
+                                    }
+                                }
+                            } catch (Throwable ignored) {}
+                        } catch (Throwable ignored) {}
+                    }
+                }
+            } catch (Throwable ignored) {}
+        } catch (Throwable t) {
+            // 防护 3：MixinEnvironment.<clinit> 失败会导致该类永久 errored（JVM 规范）
+            // 一旦发生，设置标志位避免后续重试（重试只会重复抛 NoClassDefFoundError）
+            if (t instanceof ServiceNotAvailableError
+                    || t instanceof NoClassDefFoundError
+                    || (t.getCause() instanceof ServiceNotAvailableError)
+                    || (t.getCause() instanceof NoClassDefFoundError)) {
+                mixinEnvironmentBroken = true;
+                log("pruneMixinConfig: MixinEnvironment <clinit> failed, marked as broken — Mixin not ready yet, will skip future attempts");
+            } else {
+                log("pruneMixinConfig failed", t);
+            }
+        }
+        return any;
+    }
+
+    /**
+     * 清除全局 ServiceLoader 缓存。
+     * 目标：java.util.ServiceLoader$LazyClassPathLookup / LazyClassPathLookup 的缓存（providers map）
+     *       ServiceLoader 内部有一个全局缓存，强制下次重新加载。
+     * 通用判定：类名不在 TRUSTED_PACKAGES 中即移除。
+     */
+    @SuppressWarnings("unchecked")
+    static boolean nukeGlobalServiceLoaderCache() {
+        boolean any = false;
+        try {
+            // JDK 17 ServiceLoader 内部缓存：
+            //   - ServiceLoader.LazyClassPathLookup.cache (instance field, Map)
+            //   - 每个 ServiceLoader 实例的 providers 缓存
+            // 通过遍历所有已加载类中的 ServiceLoader 类型的静态字段，清除缓存
+
+            Class<?>[] allClasses;
+            try {
+                allClasses = LOSCore.getAllLoadedClasses();
+            } catch (Throwable t) {
+                return false;
+            }
+            if (allClasses == null) return false;
+
+            for (Class<?> cls : allClasses) {
+                if (cls == null) continue;  // getAllLoadedClasses 可能返回含 null 的数组
+                String clsName = cls.getName();
+                // 只扫描 com.lx, cpw.mods, net.minecraftforge, org.spongepowered 等可信类中的 ServiceLoader 缓存
+                // 避免扫描太多类
+                if (!clsName.startsWith("com.lx.")
+                        && !clsName.startsWith("cpw.mods.modlauncher.")
+                        && !clsName.startsWith("net.minecraftforge.")
+                        && !clsName.startsWith("org.spongepowered.")) {
+                    continue;
+                }
+                try {
+                    for (java.lang.reflect.Field f : cls.getDeclaredFields()) {
+                        int mods = f.getModifiers();
+                        if (!java.lang.reflect.Modifier.isStatic(mods)) continue;
+                        Class<?> ft = f.getType();
+                        // 检查是否是 ServiceLoader 类型
+                        if (!ServiceLoader.class.isAssignableFrom(ft)) continue;
+                        // 优先用 NativeUnsafe 读取静态字段，避免 setAccessible 被拦截
+                        ServiceLoader<?> sl;
+                        if (NativeUnsafe.isAvailable()) {
+                            sl = (ServiceLoader<?>) NativeUnsafe.getObjectStaticField(cls, f.getName());
+                        } else {
+                            f.setAccessible(true);
+                            sl = (ServiceLoader<?>) f.get(null);
+                        }
+                        if (sl == null) continue;
+                        try {
+                            sl.reload(); // 清除缓存
+                            log("Nuked ServiceLoader cache on " + clsName + "." + f.getName());
+                            any = true;
+                        } catch (Throwable ignored) {}
+                    }
+                } catch (Throwable ignored) {}
+            }
+
+            // 清除 ModLauncher TransformationServicesHandler.serviceLookup 中敌方 ServiceLoader 缓存
+            // （这个已经在 nukeServiceLookup 处理，这里补充清除 ServiceLoaderUtils 缓存）
+            try {
+                Object launcher = null;
+                if (NativeUnsafe.isAvailable()) {
+                    try {
+                        launcher = NativeUnsafe.getObjectStaticField(Launcher.class, "INSTANCE");
+                    } catch (Throwable ignored) {}
+                }
+                if (launcher == null) {
+                    VarHandle launcherVH = Helper.getStaticVarHandle(Launcher.class, "INSTANCE", Launcher.class);
+                    if (launcherVH != null) launcher = launcherVH.get();
+                }
+                if (launcher != null) {
+                    Object tsh;
+                    if (NativeUnsafe.isAvailable()) {
+                        tsh = NativeUnsafe.getObjectField(launcher, "transformationServicesHandler");
+                    } else {
+                        VarHandle tshVH = Helper.getVarHandle(Launcher.class, "transformationServicesHandler", Object.class);
+                        tsh = (tshVH != null) ? tshVH.get(launcher) : null;
+                    }
+                    if (tsh != null) {
+                        // ServiceLoaderUtils 没有实例字段，是工具类，无缓存
+                        // 但 TransformationServicesHandler 可能有 serviceLookup（已处理）
+                    }
+                }
+            } catch (Throwable ignored) {}
+        } catch (Throwable t) {
+            log("nukeGlobalServiceLoaderCache failed", t);
+        }
+        return any;
+    }
+
+    /**
+     * 清除 TransformingClassLoader.classCache。
+     * 目标：TransformingClassLoader 的 classCache（缓存变换后的类），强制重新加载被敌方篡改的类。
+     * 通用判定：清除所有非 LOS 类的缓存（让 ModLauncher 重新走 transform 管道）。
+     */
+    @SuppressWarnings("unchecked")
+    static boolean nukeTransformingClassLoaderCache() {
+        boolean any = false;
+        try {
+            // 遍历所有线程的 ContextClassLoader，找到 TransformingClassLoader
+            java.util.Set<ClassLoader> seen = new java.util.HashSet<>();
+            java.util.List<ClassLoader> tcls = new java.util.ArrayList<>();
+
+            // 从当前线程和所有线程收集 ClassLoader
+            for (Thread t : new ArrayList<>(Thread.getAllStackTraces().keySet())) {
+                try {
+                    ClassLoader cl = t.getContextClassLoader();
+                    if (cl != null) {
+                        ClassLoader cur = cl;
+                        while (cur != null && seen.add(cur)) {
+                            String cn = cur.getClass().getName();
+                            if (cn.contains("TransformingClassLoader") || cn.contains("ModuleClassLoader")) {
+                                tcls.add(cur);
+                            }
+                            cur = cur.getParent();
+                        }
+                    }
+                } catch (Throwable ignored) {}
+            }
+            // 加上 LOS 自己的 ClassLoader
+            ClassLoader losCl = LOSEarlyWindowProvider.class.getClassLoader();
+            ClassLoader cur = losCl;
+            while (cur != null && seen.add(cur)) {
+                String cn = cur.getClass().getName();
+                if (cn.contains("TransformingClassLoader") || cn.contains("ModuleClassLoader")) {
+                    tcls.add(cur);
+                }
+                cur = cur.getParent();
+            }
+
+            for (ClassLoader cl : tcls) {
+                try {
+                    // TransformingClassLoader 有多个可能的缓存字段：
+                    // - classCache (Map<String, Class<?>>)
+                    // - packageCache (Map)
+                    // - resourceCache (Map)
+                    for (String fieldName : new String[]{"classCache", "cache", "resourceCache", "packageCache"}) {
+                        try {
+                            Object raw;
+                            if (NativeUnsafe.isAvailable()) {
+                                raw = NativeUnsafe.getObjectField(cl, fieldName);
+                            } else {
+                                java.lang.reflect.Field f = cl.getClass().getDeclaredField(fieldName);
+                                f.setAccessible(true);
+                                raw = f.get(cl);
+                            }
+                            if (raw instanceof Map) {
+                                Map<String, ?> cache = (Map<String, ?>) raw;
+                                int sizeBefore = cache.size();
+                                if (sizeBefore > 0) {
+                                    // 保留 LOS + Mixin 修改过的类（net.minecraft./org.spongepowered./cpw.mods.），
+                                    // 清除其他（敌方注入的类缓存）
+                                    cache.entrySet().removeIf(e -> !isCacheKeySafe(String.valueOf(e.getKey())));
+                                    int sizeAfter = cache.size();
+                                    if (sizeAfter < sizeBefore) {
+                                        log("Nuked " + cl.getClass().getSimpleName() + "." + fieldName
+                                                + ": " + (sizeBefore - sizeAfter) + " entries removed");
+                                        any = true;
+                                    }
+                                }
+                            }
+                        } catch (Throwable ignored) {}
+                    }
+                } catch (Throwable ignored) {}
+            }
+        } catch (Throwable t) {
+            log("nukeTransformingClassLoaderCache failed", t);
+        }
+        return any;
+    }
+
+    /**
+     * 清除 ModLauncher TransformerCache。
+     * 目标：TransformerCache 的 cache 字段（缓存变换后的字节码），强制重新变换被敌方篡改的类。
+     * 通用判定：清除所有非 com.lx. 开头的缓存条目。
+     */
+    @SuppressWarnings("unchecked")
+    static boolean nukeModLauncherTransformerCache() {
+        boolean any = false;
+        try {
+            // 优先用 NativeUnsafe 读取静态字段 Launcher.INSTANCE
+            Object launcher = null;
+            if (NativeUnsafe.isAvailable()) {
+                try {
+                    launcher = NativeUnsafe.getObjectStaticField(Launcher.class, "INSTANCE");
+                } catch (Throwable ignored) {}
+            }
+            if (launcher == null) {
+                VarHandle launcherVH = Helper.getStaticVarHandle(Launcher.class, "INSTANCE", Launcher.class);
+                if (launcherVH == null) return false;
+                launcher = launcherVH.get();
+            }
+            if (launcher == null) return false;
+
+            // TransformerCache 存储在 TransformingClassLoader 中（transformerCache 字段）
+            // 或在 Launcher.transformerCache 字段
+            java.util.List<Object> targets = new java.util.ArrayList<>();
+
+            // 1. Launcher.transformerCache
+            try {
+                Object tc;
+                if (NativeUnsafe.isAvailable()) {
+                    tc = NativeUnsafe.getObjectField(launcher, "transformerCache");
+                } else {
+                    VarHandle vh = Helper.getVarHandle(Launcher.class, "transformerCache", Object.class);
+                    tc = (vh != null) ? vh.get(launcher) : null;
+                }
+                if (tc != null) targets.add(tc);
+            } catch (Throwable ignored) {}
+
+            // 2. TransformingClassLoader.transformerCache
+            try {
+                ClassLoader cl = LOSEarlyWindowProvider.class.getClassLoader();
+                while (cl != null) {
+                    if (cl.getClass().getName().contains("TransformingClassLoader")) {
+                        try {
+                            Object tc;
+                            if (NativeUnsafe.isAvailable()) {
+                                tc = NativeUnsafe.getObjectField(cl, "transformerCache");
+                            } else {
+                                java.lang.reflect.Field f = cl.getClass().getDeclaredField("transformerCache");
+                                f.setAccessible(true);
+                                tc = f.get(cl);
+                            }
+                            if (tc != null) targets.add(tc);
+                        } catch (Throwable ignored) {}
+                    }
+                    cl = cl.getParent();
+                }
+            } catch (Throwable ignored) {}
+
+            for (Object tc : targets) {
+                try {
+                    // TransformerCache 有一个 cache 字段（Map<String, byte[]>）
+                    for (String fieldName : new String[]{"cache", "classCache", "transformerCache"}) {
+                        try {
+                            Object raw;
+                            if (NativeUnsafe.isAvailable()) {
+                                raw = NativeUnsafe.getObjectField(tc, fieldName);
+                            } else {
+                                java.lang.reflect.Field f = tc.getClass().getDeclaredField(fieldName);
+                                f.setAccessible(true);
+                                raw = f.get(tc);
+                            }
+                            if (raw instanceof Map) {
+                                Map<String, ?> cache = (Map<String, ?>) raw;
+                                int sizeBefore = cache.size();
+                                if (sizeBefore > 0) {
+                                    // 保留 LOS + Mixin 修改过的类，清除其他
+                                    cache.entrySet().removeIf(e -> !isCacheKeySafe(String.valueOf(e.getKey())));
+                                    int sizeAfter = cache.size();
+                                    if (sizeAfter < sizeBefore) {
+                                        log("Nuked TransformerCache." + fieldName
+                                                + ": " + (sizeBefore - sizeAfter) + " entries removed");
+                                        any = true;
+                                    }
+                                }
+                            }
+                        } catch (Throwable ignored) {}
+                    }
+                } catch (Throwable ignored) {}
+            }
+        } catch (Throwable t) {
+            log("nukeModLauncherTransformerCache failed", t);
+        }
+        return any;
     }
 
     // ==================== 除根：对已加载敌方类执行 RetransformClass 热替换 ====================
@@ -1641,24 +2564,29 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
             Object lpObj = null;
             for (String fieldName : new String[]{"launchPlugins", "launchPluginHandler"}) {
                 try {
-                    VarHandle vh = Helper.getVarHandle(Launcher.class, fieldName, Object.class);
-                    if (vh != null) {
-                        lpObj = vh.get(launcher);
-                        if (lpObj != null) break;
+                    if (NativeUnsafe.isAvailable()) {
+                        lpObj = NativeUnsafe.getObjectField(launcher, fieldName);
+                    } else {
+                        VarHandle vh = Helper.getVarHandle(Launcher.class, fieldName, Object.class);
+                        if (vh != null) lpObj = vh.get(launcher);
                     }
+                    if (lpObj != null) break;
                 } catch (Throwable ignored) {
                 }
             }
 
             if (lpObj == null) return false;
 
-            java.lang.reflect.Field pluginsField = null;
             Object rawPlugins = lpObj;
             if (!(rawPlugins instanceof Map)) {
                 try {
-                    pluginsField = lpObj.getClass().getDeclaredField("plugins");
-                    pluginsField.setAccessible(true);
-                    rawPlugins = pluginsField.get(lpObj);
+                    if (NativeUnsafe.isAvailable()) {
+                        rawPlugins = NativeUnsafe.getObjectField(lpObj, "plugins");
+                    } else {
+                        java.lang.reflect.Field pluginsField = lpObj.getClass().getDeclaredField("plugins");
+                        pluginsField.setAccessible(true);
+                        rawPlugins = pluginsField.get(lpObj);
+                    }
                 } catch (Throwable t) {
                     return false;
                 }
@@ -1683,11 +2611,15 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
                     continue;
                 }
 
-                if (!isFromTrustedPackage(className)) {
-                    plugins.remove(key);
-                    removed = true;
-                    log("Nuked LaunchPluginHandler.plugins: removed " + className + " (key=" + key + ")");
+                // 保留 Mixin 相关 launch plugin（类名含 Mixin 或以 org.spongepowered. 开头）
+                if (isFromTrustedPackage(className) || className.contains("Mixin")
+                        || className.startsWith("org.spongepowered.")) {
+                    continue;
                 }
+
+                plugins.remove(key);
+                removed = true;
+                log("Nuked LaunchPluginHandler.plugins: removed " + className + " (key=" + key + ")");
             }
 
             return removed;
@@ -1700,14 +2632,18 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
     @SuppressWarnings("unchecked")
     private static boolean nukeClassTransformerPlugins(Object launcher) {
         try {
+            // 优先用 NativeUnsafe 读取 classTransformer 字段，不需要预先获取 Field 对象
+            boolean useReflect = !NativeUnsafe.isAvailable();
             java.lang.reflect.Field classTransformerField = null;
-            try {
-                Class<?> tclClass = Class.forName("cpw.mods.modlauncher.TransformingClassLoader");
-                classTransformerField = tclClass.getDeclaredField("classTransformer");
-                classTransformerField.setAccessible(true);
-            } catch (Throwable t) {
-                log("nukeClassTransformerPlugins: cannot find TransformingClassLoader.classTransformer field", t);
-                return false;
+            if (useReflect) {
+                try {
+                    Class<?> tclClass = Class.forName("cpw.mods.modlauncher.TransformingClassLoader");
+                    classTransformerField = tclClass.getDeclaredField("classTransformer");
+                    classTransformerField.setAccessible(true);
+                } catch (Throwable t) {
+                    log("nukeClassTransformerPlugins: cannot find TransformingClassLoader.classTransformer field", t);
+                    return false;
+                }
             }
 
             Object classTransformer = null;
@@ -1715,7 +2651,12 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
             ClassLoader cl = LOSEarlyWindowProvider.class.getClassLoader();
             while (cl != null) {
                 try {
-                    Object ct = classTransformerField.get(cl);
+                    Object ct;
+                    if (useReflect) {
+                        ct = classTransformerField.get(cl);
+                    } else {
+                        ct = NativeUnsafe.getObjectField(cl, "classTransformer");
+                    }
                     if (ct != null) {
                         classTransformer = ct;
                         break;
@@ -1727,11 +2668,18 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
 
             if (classTransformer == null) {
                 try {
-                    VarHandle tclVH = Helper.getVarHandle(Launcher.class, "classLoader", ClassLoader.class);
-                    if (tclVH != null) {
-                        ClassLoader launcherCL = (ClassLoader) tclVH.get(launcher);
-                        if (launcherCL != null) {
+                    ClassLoader launcherCL;
+                    if (NativeUnsafe.isAvailable()) {
+                        launcherCL = (ClassLoader) NativeUnsafe.getObjectField(launcher, "classLoader");
+                    } else {
+                        VarHandle tclVH = Helper.getVarHandle(Launcher.class, "classLoader", ClassLoader.class);
+                        launcherCL = (tclVH != null) ? (ClassLoader) tclVH.get(launcher) : null;
+                    }
+                    if (launcherCL != null) {
+                        if (useReflect) {
                             classTransformer = classTransformerField.get(launcherCL);
+                        } else {
+                            classTransformer = NativeUnsafe.getObjectField(launcherCL, "classTransformer");
                         }
                     }
                 } catch (Throwable ignored) {
@@ -1755,55 +2703,55 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
         boolean any = false;
 
         try {
-            java.lang.reflect.Field pluginHandlerField = null;
+            Object pluginHandler = null;
             for (String fieldName : new String[]{"pluginHandler", "launchPluginHandler"}) {
                 try {
-                    pluginHandlerField = classTransformer.getClass().getDeclaredField(fieldName);
-                    pluginHandlerField.setAccessible(true);
-                    break;
-                } catch (NoSuchFieldException ignored) {
+                    if (NativeUnsafe.isAvailable()) {
+                        pluginHandler = NativeUnsafe.getObjectField(classTransformer, fieldName);
+                    } else {
+                        java.lang.reflect.Field f = classTransformer.getClass().getDeclaredField(fieldName);
+                        f.setAccessible(true);
+                        pluginHandler = f.get(classTransformer);
+                    }
+                    if (pluginHandler != null) break;
+                } catch (Throwable ignored) {
                 }
             }
 
-            if (pluginHandlerField != null) {
-                Object pluginHandler = pluginHandlerField.get(classTransformer);
-                if (pluginHandler != null) {
-                    java.lang.reflect.Field pluginsField = null;
-                    try {
-                        pluginsField = pluginHandler.getClass().getDeclaredField("plugins");
-                        pluginsField.setAccessible(true);
-                    } catch (NoSuchFieldException ignored) {
-                    }
+            if (pluginHandler != null) {
+                Object rawPlugins;
+                if (NativeUnsafe.isAvailable()) {
+                    rawPlugins = NativeUnsafe.getObjectField(pluginHandler, "plugins");
+                } else {
+                    java.lang.reflect.Field pluginsField = pluginHandler.getClass().getDeclaredField("plugins");
+                    pluginsField.setAccessible(true);
+                    rawPlugins = pluginsField.get(pluginHandler);
+                }
+                if (rawPlugins instanceof Map) {
+                    Map<Object, Object> plugins = (Map<Object, Object>) rawPlugins;
+                    boolean removed = false;
+                    for (Object key : new ArrayList<>(plugins.keySet())) {
+                        Object instance = plugins.get(key);
+                        if (instance == null) continue;
 
-                    if (pluginsField != null) {
-                        Object rawPlugins = pluginsField.get(pluginHandler);
-                        if (rawPlugins instanceof Map) {
-                            Map<Object, Object> plugins = (Map<Object, Object>) rawPlugins;
-                            boolean removed = false;
-                            for (Object key : new ArrayList<>(plugins.keySet())) {
-                                Object instance = plugins.get(key);
-                                if (instance == null) continue;
+                        String className = instance.getClass().getName();
+                        String keyStr = key.toString().toLowerCase(Locale.ROOT).trim();
 
-                                String className = instance.getClass().getName();
-                                String keyStr = key.toString().toLowerCase(Locale.ROOT).trim();
+                        if (keyStr.startsWith("0_loveofszh") || keyStr.startsWith("mixin")
+                                || keyStr.startsWith("eventbus") || keyStr.startsWith("slf4jfixer")
+                                || keyStr.startsWith("object_holder_definalize") || keyStr.startsWith("runtime_enum_extender")
+                                || keyStr.startsWith("capability_token_subclass") || keyStr.startsWith("accesstransformer")
+                                || keyStr.startsWith("runtimedistcleaner") || keyStr.startsWith("fml")) {
+                            continue;
+                        }
 
-                                if (keyStr.startsWith("0_loveofszh") || keyStr.startsWith("mixin")
-                                        || keyStr.startsWith("eventbus") || keyStr.startsWith("slf4jfixer")
-                                        || keyStr.startsWith("object_holder_definalize") || keyStr.startsWith("runtime_enum_extender")
-                                        || keyStr.startsWith("capability_token_subclass") || keyStr.startsWith("accesstransformer")
-                                        || keyStr.startsWith("runtimedistcleaner") || keyStr.startsWith("fml")) {
-                                    continue;
-                                }
-
-                                if (!isFromTrustedPackage(className)) {
-                                    plugins.remove(key);
-                                    removed = true;
-                                    log("Nuked ClassTransformer.pluginHandler.plugins: removed " + className + " (key=" + key + ")");
-                                }
-                            }
-                            any |= removed;
+                        if (!isFromTrustedPackage(className)) {
+                            plugins.remove(key);
+                            removed = true;
+                            log("Nuked ClassTransformer.pluginHandler.plugins: removed " + className + " (key=" + key + ")");
                         }
                     }
+                    any |= removed;
                 }
             }
         } catch (Throwable t) {
@@ -1813,9 +2761,14 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
         try {
             for (String fieldName : new String[]{"transformers", "wrappers"}) {
                 try {
-                    java.lang.reflect.Field listField = classTransformer.getClass().getDeclaredField(fieldName);
-                    listField.setAccessible(true);
-                    Object rawList = listField.get(classTransformer);
+                    Object rawList;
+                    if (NativeUnsafe.isAvailable()) {
+                        rawList = NativeUnsafe.getObjectField(classTransformer, fieldName);
+                    } else {
+                        java.lang.reflect.Field listField = classTransformer.getClass().getDeclaredField(fieldName);
+                        listField.setAccessible(true);
+                        rawList = listField.get(classTransformer);
+                    }
                     if (rawList instanceof List) {
                         List<Object> list = (List<Object>) rawList;
                         boolean removed = false;
@@ -1823,15 +2776,19 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
                             Object entry = list.get(i);
                             if (entry == null) continue;
                             String className = entry.getClass().getName();
-                            if (!isFromTrustedPackage(className)) {
-                                list.remove(i);
-                                removed = true;
-                                log("Nuked ClassTransformer." + fieldName + "[" + i + "]: removed " + className);
+                            // 关键：保留 Mixin 相关 transformer（org.spongepowered.asm.mixin.*）
+                            // 即使 TRUSTED_PACKAGES 漏匹配，类名包含 Mixin 也跳过
+                            if (isFromTrustedPackage(className) || className.contains("Mixin")
+                                    || className.startsWith("org.spongepowered.")) {
+                                continue;
                             }
+                            list.remove(i);
+                            removed = true;
+                            log("Nuked ClassTransformer." + fieldName + "[" + i + "]: removed " + className);
                         }
                         any |= removed;
                     }
-                } catch (NoSuchFieldException ignored) {
+                } catch (Throwable ignored) {
                 }
             }
         } catch (Throwable t) {
@@ -1844,31 +2801,42 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
     @SuppressWarnings("unchecked")
     private static boolean nukeTransformStore(Object launcher) {
         try {
-            VarHandle tshVH = Helper.getVarHandle(Launcher.class, "transformationServicesHandler", Object.class);
-            if (tshVH == null) return false;
-            Object tsh = tshVH.get(launcher);
+            Object tsh;
+            if (NativeUnsafe.isAvailable()) {
+                tsh = NativeUnsafe.getObjectField(launcher, "transformationServicesHandler");
+            } else {
+                VarHandle tshVH = Helper.getVarHandle(Launcher.class, "transformationServicesHandler", Object.class);
+                tsh = (tshVH != null) ? tshVH.get(launcher) : null;
+            }
             if (tsh == null) return false;
 
-            java.lang.reflect.Field tsField = null;
+            Object transformStore = null;
             for (String fieldName : new String[]{"transformStore", "store"}) {
                 try {
-                    tsField = tsh.getClass().getDeclaredField(fieldName);
-                    tsField.setAccessible(true);
-                    break;
-                } catch (NoSuchFieldException ignored) {
+                    if (NativeUnsafe.isAvailable()) {
+                        transformStore = NativeUnsafe.getObjectField(tsh, fieldName);
+                    } else {
+                        java.lang.reflect.Field tsField = tsh.getClass().getDeclaredField(fieldName);
+                        tsField.setAccessible(true);
+                        transformStore = tsField.get(tsh);
+                    }
+                    if (transformStore != null) break;
+                } catch (Throwable ignored) {
                 }
             }
-            if (tsField == null) return false;
-
-            Object transformStore = tsField.get(tsh);
             if (transformStore == null) return false;
 
             boolean any = false;
 
             try {
-                java.lang.reflect.Field cntField = transformStore.getClass().getDeclaredField("classNeedsTransforming");
-                cntField.setAccessible(true);
-                Object rawSet = cntField.get(transformStore);
+                Object rawSet;
+                if (NativeUnsafe.isAvailable()) {
+                    rawSet = NativeUnsafe.getObjectField(transformStore, "classNeedsTransforming");
+                } else {
+                    java.lang.reflect.Field cntField = transformStore.getClass().getDeclaredField("classNeedsTransforming");
+                    cntField.setAccessible(true);
+                    rawSet = cntField.get(transformStore);
+                }
                 if (rawSet instanceof Set) {
                     Set<Object> classNeedsTransforming = (Set<Object>) rawSet;
                     int before = classNeedsTransforming.size();
@@ -1882,7 +2850,6 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
                         log("Nuked TransformStore.classNeedsTransforming: removed " + (before - classNeedsTransforming.size()) + " hostile entries");
                     }
                 }
-            } catch (NoSuchFieldException ignored) {
             } catch (Throwable t) {
                 log("nukeTransformStore: classNeedsTransforming cleanup failed", t);
             }
@@ -1890,9 +2857,14 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
             try {
                 for (String fieldName : new String[]{"transformers", "transformerMap"}) {
                     try {
-                        java.lang.reflect.Field mapField = transformStore.getClass().getDeclaredField(fieldName);
-                        mapField.setAccessible(true);
-                        Object rawMap = mapField.get(transformStore);
+                        Object rawMap;
+                        if (NativeUnsafe.isAvailable()) {
+                            rawMap = NativeUnsafe.getObjectField(transformStore, fieldName);
+                        } else {
+                            java.lang.reflect.Field mapField = transformStore.getClass().getDeclaredField(fieldName);
+                            mapField.setAccessible(true);
+                            rawMap = mapField.get(transformStore);
+                        }
                         if (rawMap instanceof Map) {
                             Map<Object, Object> map = (Map<Object, Object>) rawMap;
                             boolean removed = false;
@@ -1906,7 +2878,7 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
                             }
                             any |= removed;
                         }
-                    } catch (NoSuchFieldException ignored) {
+                    } catch (Throwable ignored) {
                     }
                 }
             } catch (Throwable t) {
@@ -2147,6 +3119,11 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
             return;
         }
 
+        // 捕获创建线程的 ClassLoader，显式设置到 watchdog 线程
+        // 否则 watchdog 线程可能继承错误的 ContextClassLoader，导致 MixinEnvironment.<clinit>
+        // 在错误的 classloader 下触发（找不到 ModLauncher 服务），永久性使 MixinEnvironment 类进入 errored 状态
+        final ClassLoader watchdogLoader = LOSEarlyWindowProvider.class.getClassLoader();
+
         Thread watchdog = new Thread(() -> {
             long startTime = System.currentTimeMillis();
             int checkCount = 0;
@@ -2184,6 +3161,7 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
         }, "LOS-ServiceGuard-Watchdog");
         watchdog.setDaemon(true);
         watchdog.setPriority(Thread.MIN_PRIORITY);
+        watchdog.setContextClassLoader(watchdogLoader);
         watchdog.start();
 
         log("Watchdog: started");
@@ -2464,6 +3442,37 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
         return false;
     }
 
+    /**
+     * 判断 Mixin 配置是否为已知的敌方配置。
+     * 安全策略：只移除明确已知的敌方 Mixin 配置，保留所有其他配置（包括 Forge/其他 mod 的）。
+     * 避免移除非敌方配置导致 Mixin 框架状态混乱、已应用的 Mixin 钩子丢失。
+     */
+    private static boolean isHostileMixinConfig(String configName, String configPackage) {
+        if (configName == null && configPackage == null) return false;
+        String name = configName != null ? configName.toLowerCase(Locale.ROOT) : "";
+        String pkg = configPackage != null ? configPackage.toLowerCase(Locale.ROOT) : "";
+        // 已知的敌方 Mixin 配置名/包名关键词
+        return name.contains("pig2") || name.contains("kakiku")
+                || name.contains("eop") || name.contains("endofplz")
+                || name.contains("tool_musics_egg") || name.contains("tool_guard")
+                || pkg.contains("pig2") || pkg.contains("kakiku")
+                || pkg.contains("eop") || pkg.contains("endofplz")
+                || pkg.contains("tool_musics_egg") || pkg.contains("tool_guard");
+    }
+
+    /**
+     * 判断缓存 key 是否安全（应保留，不清除）。
+     * 保留 LOS + Mixin 修改过的类（net.minecraft. + org.spongepowered. + cpw.mods.），
+     * 避免清除这些类缓存后 Mixin 钩子丢失。
+     */
+    static boolean isCacheKeySafe(String k) {
+        if (k == null) return false;
+        return k.startsWith("com.lx.") || k.startsWith("com/lx/")
+                || k.startsWith("net.minecraft.") || k.startsWith("net/minecraft/")
+                || k.startsWith("org.spongepowered.") || k.startsWith("org/spongepowered/")
+                || k.startsWith("cpw.mods.") || k.startsWith("cpw/mods/");
+    }
+
     @SuppressWarnings("unchecked")
     public static Map<String, ResolvedModule> snapshotModuleLayerConfigs() {
         Map<String, ResolvedModule> snapshot = new HashMap<>();
@@ -2695,6 +3704,26 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
     @Override
     public String getGLVersion() {
         return "4.6";
+    }
+
+    /**
+     * 原生层 ExitGuard 的回调：判断当前退出调用栈是否来自敌对服务。
+     * 原生 hook_JVM_Halt/hook_JVM_Exit 会回调此方法决定是拦截还是放行，
+     * 从而只阻止敌对退出、允许游戏正常退出（避免退出线程挂起）。
+     */
+    public static boolean nativeQueryHostileExit() {
+        try {
+            StackTraceElement[] stack = Thread.currentThread().getStackTrace();
+            for (StackTraceElement el : stack) {
+                String name = el.getClassName();
+                if (name == null) continue;
+                if (HOSTILE_SERVICE_CLASSES.contains(name.replace('.', '/'))) return true;
+                if (name.startsWith("kakiku.pig2mod.") || name.startsWith("net.star.")) return true;
+            }
+        } catch (Throwable t) {
+            // 判定失败默认放行，避免退出挂起
+        }
+        return false;
     }
 
     /**

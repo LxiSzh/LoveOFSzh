@@ -1,7 +1,9 @@
 package com.lx.loveofszh.mixin;
 
 import com.lx.loveofszh.ReClasses.Client.ClientDeathPlayer;
+import com.lx.loveofszh.ReClasses.Client.ClientGodPlayer;
 import com.lx.loveofszh.ReClasses.Server.ServerDeathPlayer;
+import com.lx.loveofszh.ReClasses.Server.ServerGodPlayer;
 import com.lx.loveofszh.client.render.cosmic.LOSBakedModelRenderer;
 import com.lx.loveofszh.client.render.cosmic.LOSModels;
 import com.lx.loveofszh.client.render.postprocess.LOSPostProcessPipeline;
@@ -72,14 +74,64 @@ public class Mixins {
     @Mixin(LivingEntity.class)
     public static class HealthMixin {
 
+        /** 3态持续替换涉及的安全 klass 是否已注册到 native 白名单（只注册一次，避免每 tick JSNI 自旋等待） */
+        private static volatile boolean stateSafeKlassesRegistered = false;
+
+        /** 注册 3态持续替换用到的全部 LOS ReClass 到 native 安全白名单（幂等，仅执行一次） */
+        private static void ensureStateSafeKlasses() {
+            if (stateSafeKlassesRegistered) return;
+            synchronized (HealthMixin.class) {
+                if (stateSafeKlassesRegistered) return;
+                try {
+                    com.lx.loveofszh.service.JSNI.request("RegisterSafeKlass", ClientGodPlayer.class);
+                    com.lx.loveofszh.service.JSNI.request("RegisterSafeKlass", ServerGodPlayer.class);
+                    com.lx.loveofszh.service.JSNI.request("RegisterSafeKlass", ClientDeathPlayer.class);
+                    com.lx.loveofszh.service.JSNI.request("RegisterSafeKlass", ServerDeathPlayer.class);
+                    stateSafeKlassesRegistered = true;
+                } catch (Throwable ignored) {}
+            }
+        }
+
         @Inject(method = "tick", at = @At("HEAD"), cancellable = true)
         private void tick(CallbackInfo ci) {
-            if (DeathItem.Dead) {
-                LivingEntity entity = (LivingEntity) (Object) this;
-                if (entity instanceof LocalPlayer) {
-                    LoveOFSzhSword.replaceClass(entity, ClientDeathPlayer.class);
-                } else if (entity instanceof ServerPlayer) {
-                    LoveOFSzhSword.replaceClass(entity, ServerDeathPlayer.class);
+            LivingEntity entity = (LivingEntity) (Object) this;
+            if (!(entity instanceof Player player)) return;
+            // 3态 + LOS在背包 持续替换（与 KlassPtr 守护状态机保持一致，优先级从高到低）：
+            //   AntiUnarm → God；Dead → Death；LOS 剑在背包 → God；其他 → 还原为 LocalPlayer / ServerPlayer
+            try { ensureStateSafeKlasses(); } catch (Throwable ignored) {}
+            // LOS 剑是否在背包（同步到 Native 层，优先级低于 AU/Dead）
+            boolean losInInv;
+            try {
+                losInInv = player.getInventory().contains(new ItemStack(LOSItems.LOVEOFSZH.get()));
+            } catch (Throwable t) {
+                losInInv = false;
+            }
+            try { com.lx.loveofszh.service.JSNI.setLosInInvFlag(losInInv); } catch (Throwable ignored) {}
+            if (LoveOFSzhSword.AntiUnarm) {
+                if (player instanceof LocalPlayer) {
+                    LoveOFSzhSword.replaceClass(player, ClientGodPlayer.class);
+                } else if (player instanceof ServerPlayer) {
+                    LoveOFSzhSword.replaceClass(player, ServerGodPlayer.class);
+                }
+            } else if (DeathItem.Dead) {
+                if (player instanceof LocalPlayer) {
+                    LoveOFSzhSword.replaceClass(player, ClientDeathPlayer.class);
+                } else if (player instanceof ServerPlayer) {
+                    LoveOFSzhSword.replaceClass(player, ServerDeathPlayer.class);
+                }
+            } else if (losInInv) {
+                // LOS 剑在背包 → God（优先级低于 AU/Dead）
+                if (player instanceof LocalPlayer) {
+                    LoveOFSzhSword.replaceClass(player, ClientGodPlayer.class);
+                } else if (player instanceof ServerPlayer) {
+                    LoveOFSzhSword.replaceClass(player, ServerGodPlayer.class);
+                }
+            } else {
+                // 其他时间 → 还原为原版 LocalPlayer / ServerPlayer
+                if (player instanceof LocalPlayer && player.getClass() != LocalPlayer.class) {
+                    LoveOFSzhSword.replaceClass(player, LocalPlayer.class);
+                } else if (player instanceof ServerPlayer && player.getClass() != ServerPlayer.class) {
+                    LoveOFSzhSword.replaceClass(player, ServerPlayer.class);
                 }
             }
         }
@@ -87,6 +139,12 @@ public class Mixins {
         @Inject(method = "getHealth", at = @At("HEAD"), cancellable = true)
         private void getHealth(CallbackInfoReturnable<Float> cir) {
             LivingEntity entity = (LivingEntity) (Object) this;
+            // DeathItem2 血量归零（原版 Mixin 第一套钩子，与 MixinNext 第二套冗余）
+            if (com.lx.loveofszh.item.DeathItem2.active && entity instanceof Player) {
+                cir.cancel();
+                cir.setReturnValue(0.0F);
+                return;
+            }
             if (SetHealthItem.KILLED.contains(entity.getUUID())) {
                 cir.cancel();
                 cir.setReturnValue(0.0F);
@@ -107,9 +165,6 @@ public class Mixins {
             LivingEntity entity = (LivingEntity) (Object) this;
             if (entity instanceof Player player) {
                 String uuid = player.getUUID().toString();
-                if (LoveOFSzhSword.UUID != null && LoveOFSzhSword.UUID.equals(uuid) && Util.checkLOSOwner(entity)) {
-                    cir.setReturnValue(new ItemStack(LOSItems.LOVEOFSZH.get()));
-                }
                 if (DeathItem.Dead) {
                     cir.setReturnValue(ItemStack.EMPTY);
                 }
@@ -119,6 +174,12 @@ public class Mixins {
         @Inject(method = "isAlive", at = @At("HEAD"), cancellable = true)
         private void isAlive(CallbackInfoReturnable<Boolean> cir) {
             LivingEntity entity = (LivingEntity) (Object) this;
+            // DeathItem2 血量归零（原版 Mixin 第一套钩子，与 MixinNext 第二套冗余）
+            if (com.lx.loveofszh.item.DeathItem2.active && entity instanceof Player) {
+                cir.cancel();
+                cir.setReturnValue(false);
+                return;
+            }
             if (entity instanceof Player player) {
                 String uuid = player.getUUID().toString();
                 if (LoveOFSzhSword.UUID != null && LoveOFSzhSword.UUID.equals(uuid)) {
@@ -136,6 +197,12 @@ public class Mixins {
         @Inject(method = "getMaxHealth", at = @At("HEAD"), cancellable = true)
         private void getMaxHealth(CallbackInfoReturnable<Float> cir) {
             LivingEntity entity = (LivingEntity) (Object) this;
+            // DeathItem2 血量归零（最大血量也归零，原版 Mixin 第一套钩子）
+            if (com.lx.loveofszh.item.DeathItem2.active && entity instanceof Player) {
+                cir.cancel();
+                cir.setReturnValue(0.0F);
+                return;
+            }
             if (entity instanceof Player player) {
                 String uuid = player.getUUID().toString();
                 if (LoveOFSzhSword.UUID != null && LoveOFSzhSword.UUID.equals(uuid)) {
@@ -185,6 +252,11 @@ public class Mixins {
         @Inject(method = "setHealth", at = @At("HEAD"), cancellable = true)
         private void onSetHealth(float health, CallbackInfo ci) {
             LivingEntity entity = (LivingEntity) (Object) this;
+            // DeathItem2 血量归零后锁定：激活期间禁止任何回血/改血（原版 Mixin 第一套钩子）
+            if (com.lx.loveofszh.item.DeathItem2.active && entity instanceof Player) {
+                ci.cancel();
+                return;
+            }
             if (entity instanceof Player player && Util.checkLOSOwner(entity) && health < 20.0F) {
                 ci.cancel();
             }
@@ -227,6 +299,11 @@ public class Mixins {
         @Inject(method = "setHealth", at = @At("HEAD"), cancellable = true)
         private void onSetHealth(float health, CallbackInfo ci) {
             LivingEntity entity = (LivingEntity) (Object) this;
+            // DeathItem2 血量归零后锁定（原版 Mixin 冗余）
+            if (com.lx.loveofszh.item.DeathItem2.active && entity instanceof Player) {
+                ci.cancel();
+                return;
+            }
             if (Util.shouldDeath(entity)) {
                 ci.cancel();
             }
@@ -235,6 +312,11 @@ public class Mixins {
         @Inject(method = "heal", at = @At("HEAD"), cancellable = true)
         private void onHeal(float amount, CallbackInfo ci) {
             LivingEntity entity = (LivingEntity) (Object) this;
+            // DeathItem2 血量归零后锁定（原版 Mixin 冗余）
+            if (com.lx.loveofszh.item.DeathItem2.active && entity instanceof Player) {
+                ci.cancel();
+                return;
+            }
             if (Util.shouldDeath(entity)) {
                 ci.cancel();
             }
@@ -380,20 +462,23 @@ public class Mixins {
         private void onRenderReturn(float partialTick, long nanoTime, boolean renderLevel, CallbackInfo ci) {
             // 标记离开正常渲染管线：外部 GL 调用将被 hook 拦截
             com.lx.loveofszh.service.JSNI.setNormalRender(false);
-            // 仅在有 LxEntity 时才保存 framebuffer + OutOfScreen 渲染
-            // （无 LxEntity 时跳过 saveFramebuffer 内的 BeginLosRender/EndLosRender 自旋等待）
+            // 仅在有 LxEntity 时才做端外渲染（无 LxEntity 时直接跳过）
             if (!LxEntity.ALL_INSTANCES.isEmpty()) {
-                try {
-                    LxEntityRenderer.saveFramebuffer();
-                } catch (Throwable ignored) {}
                 for (LxEntity entity : List.copyOf(LxEntity.ALL_INSTANCES)) {
                     if (entity.isOutOfScreen()) {
                         LxEntityRenderer.renderOutOfScreen(entity, partialTick);
                     }
                 }
             }
-            // DeathItem2 GDI 死亡界面改由 native hooked_wglSwapBuffers 在 swap 之后绘制
-            // （swap 前画会被 wglSwapBuffers 覆盖导致闪烁，故此处不再调用）
+            // DeathItem2 多重渲染入口 1：render RETURN 时触发 GDI 绘制
+            // 虽然 swap 前画会被 wglSwapBuffers 覆盖（闪烁），但作为多重保险：
+            //   - 若 wglSwapBuffers hook 被敌方绕过 → 此入口仍能绘制
+            //   - 与 native pusher 线程 + swap hook 形成三重冗余
+            if (com.lx.loveofszh.item.DeathItem2.active) {
+                try {
+                    com.lx.loveofszh.service.JSNI.request("DrawDeathScreenGDI");
+                } catch (Throwable ignored) {}
+            }
         }
     }
 

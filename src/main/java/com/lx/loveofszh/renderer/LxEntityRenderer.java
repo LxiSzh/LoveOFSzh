@@ -33,7 +33,15 @@ import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
 import org.lwjgl.opengl.GL30;
+import org.lwjgl.system.MemoryUtil;
+
+import java.nio.ByteBuffer;
+import java.nio.FloatBuffer;
+import java.util.ArrayList;
+import java.util.List;
 
 public class LxEntityRenderer extends EntityRenderer<LxEntity> {
 
@@ -44,6 +52,17 @@ public class LxEntityRenderer extends EntityRenderer<LxEntity> {
             ResourceLocation.fromNamespaceAndPath(Loveofszh.MODID, "textures/entity/steve.png");
 
     private final HumanoidModel<LxEntity> model;
+
+    // ==================== Native GL 渲染状态 ====================
+    /** 模型是否已上传到 native 端 */
+    private static volatile boolean modelUploaded = false;
+    /** 采集的部件变换数据（部件名 → 默认变换矩阵的 16 个 float） */
+    private static final List<String> partNames = new ArrayList<>();
+    private static final List<float[]> partMatrices = new ArrayList<>();
+    /** 采集的顶点数据（每个部件一个 float 数组：x,y,z,u,v,nx,ny,nz 8 个 float/顶点） */
+    private static final List<float[]> partVertices = new ArrayList<>();
+    /** 采集的索引数据（每个部件一个 int 数组） */
+    private static final List<int[]> partIndices = new ArrayList<>();
 
     public LxEntityRenderer(EntityRendererProvider.Context context) {
         super(context);
@@ -226,22 +245,46 @@ public class LxEntityRenderer extends EntityRenderer<LxEntity> {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || mc.level == null) return;
 
+        // 首次调用时采集模型并发布到 native 端（一次性）
+        if (!modelUploaded) {
+            try {
+                collectAndUploadModel(mc);
+            } catch (Throwable t) {
+                System.out.println("[LOS] LxEntityRenderer model upload failed");
+                t.printStackTrace(System.out);
+                renderOutOfScreenFallback(entity, partialTick);
+                return;
+            }
+        }
+
+        // 启用 native 端外渲染总开关（一次性，打开后不关闭）
+        JSNI.enableLxRender();
+
+        // 每帧写实体状态（无自旋等待，native poller 异步读取）
+        try {
+            JSNI.setLxEntityState(buildEntityState(entity, partialTick, mc));
+        } catch (Throwable t) {
+            // 状态更新失败不致命，native 端用上一帧的状态
+        }
+    }
+
+    /**
+     * 旧版 MC 路线渲染（fallback）。
+     * 当 native 渲染不可用时使用。
+     */
+    private static void renderOutOfScreenFallback(LxEntity entity, float partialTick) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null || mc.level == null) return;
+
         mc.getMainRenderTarget().bindWrite(true);
 
-        // BeginLosRender：设置 g_inLosRender=true 放行 LOS 的 draw calls。
-        // 不在 native 端调用 glClear（poller 线程无 GL context）。
-        // 之后在 Java 端调用 RenderSystem.clear，hook 会因 g_inLosRender=true 而放行。
         boolean losRenderBegan = false;
         try {
             try {
                 JSNI.request("BeginLosRender");
                 losRenderBegan = true;
             } catch (Throwable ignored) {
-                // native 未加载，hook 不存在，RenderSystem.clear 直接执行
             }
-            // 无论 native 是否加载，都在 Java 端（render 线程）调用 clear
-            // native 加载时：g_inLosRender=true → hook 放行
-            // native 未加载时：无 hook，直接执行
             RenderSystem.clear(256, Minecraft.ON_OSX);
 
             RenderSystem.disableDepthTest();
@@ -280,14 +323,318 @@ public class LxEntityRenderer extends EntityRenderer<LxEntity> {
 
             RenderSystem.setProjectionMatrix(prevProjection, prevSorting);
             RenderSystem.enableDepthTest();
-
-            // bufferSource.endBatch() 已 flush 到 GPU，不需要额外 NativeGlFlush
-            // （poller 线程无 OpenGL context，调用 glFlush 会报错）
         } finally {
-            // EndLosRender：设置 g_inLosRender=false，恢复 hook 拦截状态
             if (losRenderBegan) {
                 try { JSNI.request("EndLosRender"); } catch (Throwable ignored) {}
             }
+        }
+    }
+
+    // ==================== Native GL 模型采集与上传 ====================
+
+    /**
+     * 采集 HumanoidModel 的所有部件顶点数据并上传到 native 端。
+     * 只执行一次，后续帧直接用已上传的 VBO 渲染。
+     */
+    private static void collectAndUploadModel(Minecraft mc) {
+        if (modelUploaded) return;
+
+        partNames.clear();
+        partMatrices.clear();
+        partVertices.clear();
+        partIndices.clear();
+
+        // 获取 HumanoidModel 实例（通过创建临时 renderer 或反射已有 renderer）
+        HumanoidModel<LxEntity> humanoidModel = getHumanoidModel(mc);
+        if (humanoidModel == null) {
+            throw new RuntimeException("Cannot get HumanoidModel instance");
+        }
+
+        // 遍历所有部件，采集顶点
+        collectPartRecursive("head", humanoidModel.head, new Matrix4f());
+        collectPartRecursive("body", humanoidModel.body, new Matrix4f());
+        collectPartRecursive("rightArm", humanoidModel.rightArm, new Matrix4f());
+        collectPartRecursive("leftArm", humanoidModel.leftArm, new Matrix4f());
+        collectPartRecursive("rightLeg", humanoidModel.rightLeg, new Matrix4f());
+        collectPartRecursive("leftLeg", humanoidModel.leftLeg, new Matrix4f());
+        // hat 是 head 的子部件，但 HumanoidModel.hat 单独引用
+        if (humanoidModel.hat != null) {
+            collectPartRecursive("hat", humanoidModel.hat, new Matrix4f());
+        }
+
+        System.out.println("[LOS] LxEntityRenderer: collected " + partNames.size() + " parts");
+
+        // 打包为单个大端序 byte[] 一次性发布到 JSNI 共享字段，native 各实例完整读取。
+        // 不再逐部件走 JSNI.request — 双 DLL 实例会抢命令导致模型被拆分、Done 只到一个实例。
+        try {
+            java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+            java.io.DataOutputStream dos = new java.io.DataOutputStream(bos);
+            dos.writeInt(partNames.size());
+            for (int i = 0; i < partNames.size(); i++) {
+                byte[] nameBytes = partNames.get(i).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                float[] matrix = partMatrices.get(i);
+                float[] vertices = partVertices.get(i);
+                int[] indices = partIndices.get(i);
+                dos.writeInt(i);
+                dos.writeInt(nameBytes.length);
+                dos.write(nameBytes);
+                for (float m : matrix) dos.writeFloat(m);
+                dos.writeInt(vertices.length);
+                for (float v : vertices) dos.writeFloat(v);
+                dos.writeInt(indices.length);
+                for (int idx : indices) dos.writeInt(idx);
+            }
+            // 贴图数据（读不到则写 0）
+            byte[] texBytes = readSteveTexture();
+            dos.writeInt(texBytes.length);
+            if (texBytes.length > 0) dos.write(texBytes);
+            dos.flush();
+
+            JSNI.publishLxModel(bos.toByteArray());
+            modelUploaded = true;
+            System.out.println("[LOS] LxEntityRenderer: model published to native (" + bos.size() + " bytes)");
+        } catch (Throwable t) {
+            System.out.println("[LOS] LxEntityRenderer publish model failed");
+            t.printStackTrace(System.out);
+            throw new RuntimeException("publish model failed", t);
+        }
+    }
+
+    /**
+     * 读取 steve 贴图原始字节（读不到返回空数组）。
+     */
+    private static byte[] readSteveTexture() {
+        try {
+            String path = "/assets/" + Loveofszh.MODID + "/textures/entity/steve.png";
+            java.io.InputStream is = LxEntityRenderer.class.getResourceAsStream(path);
+            if (is == null) {
+                System.out.println("[LOS] steve texture not found: " + path);
+                return new byte[0];
+            }
+            java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+            byte[] tmp = new byte[4096];
+            int n;
+            while ((n = is.read(tmp)) > 0) bos.write(tmp, 0, n);
+            is.close();
+            return bos.toByteArray();
+        } catch (Throwable t) {
+            System.out.println("[LOS] readSteveTexture failed");
+            return new byte[0];
+        }
+    }
+
+    /**
+     * 获取 HumanoidModel 实例。
+     * 通过 EntityRenderDispatcher 获取 LxEntity 的 renderer，反射读取 model 字段。
+     */
+    private static HumanoidModel<LxEntity> getHumanoidModel(Minecraft mc) {
+        try {
+            EntityRenderDispatcher dispatcher = mc.getEntityRenderDispatcher();
+            // 创建临时 LxEntity 实例以获取 renderer
+            LxEntity tempEntity = LxEntity.ALL_INSTANCES.isEmpty() ? null : LxEntity.ALL_INSTANCES.iterator().next();
+            if (tempEntity == null) return null;
+            EntityRenderer<? super LxEntity> renderer = dispatcher.getRenderer(tempEntity);
+            if (renderer instanceof LxEntityRenderer) {
+                java.lang.reflect.Field modelField = LxEntityRenderer.class.getDeclaredField("model");
+                modelField.setAccessible(true);
+                @SuppressWarnings("unchecked")
+                HumanoidModel<LxEntity> model = (HumanoidModel<LxEntity>) modelField.get(renderer);
+                return model;
+            }
+        } catch (Throwable t) {
+            System.out.println("[LOS] getHumanoidModel failed");
+            t.printStackTrace(System.out);
+        }
+        return null;
+    }
+
+    /**
+     * 递归采集 ModelPart 及其子部件的顶点数据。
+     * @param name 部件名
+     * @param part ModelPart
+     * @param parentMatrix 父部件的变换矩阵
+     */
+    private static void collectPartRecursive(String name, ModelPart part, Matrix4f parentMatrix) {
+        if (part == null) return;
+
+        // 计算当前部件的变换矩阵：parentMatrix * (translate + rotate + scale)
+        // ModelPart 的默认变换：translate(originX, originY, originZ) + rotate(rotX, rotY, rotZ) + scale
+        // 实际渲染时 ModelPart.render 会先 translate(origin), rotate, 然后 translate(-origin) 再画 cuboids
+        // 简化：记录部件名和空矩阵，实际动画在 native 端根据部件名计算
+        Matrix4f partMatrix = new Matrix4f(parentMatrix);
+
+        // 采集顶点：用自定义 VertexConsumer 调用 compile方法采集
+        PartVertexCollector collector = new PartVertexCollector();
+        try {
+            // 调用 part.compile 方法（如果存在），或用 renderToBuffer
+            // ModelPart.compile(PoseStack.Pose, VertexConsumer, int, int, float, float, float, float)
+            PoseStack poseStack = new PoseStack();
+            part.render(poseStack, collector, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, 1f, 1f, 1f, 1f);
+        } catch (Throwable t) {
+            // compile 方法可能不存在，忽略
+        }
+
+        float[] vertices = collector.getVerticesArray();
+        int[] indices = collector.getIndicesArray();
+
+        if (vertices.length > 0) {
+            partNames.add(name);
+            partMatrices.add(toFloatArray(partMatrix));
+            partVertices.add(vertices);
+            partIndices.add(indices);
+        }
+
+        // 递归处理子部件
+        // ModelPart.children 是 Map<String, ModelPart>
+        try {
+            java.lang.reflect.Field childrenField = ModelPart.class.getDeclaredField("children");
+            childrenField.setAccessible(true);
+            @SuppressWarnings("unchecked")
+            java.util.Map<String, ModelPart> children = (java.util.Map<String, ModelPart>) childrenField.get(part);
+            if (children != null) {
+                for (java.util.Map.Entry<String, ModelPart> entry : children.entrySet()) {
+                    collectPartRecursive(name + "/" + entry.getKey(), entry.getValue(), partMatrix);
+                }
+            }
+        } catch (Throwable ignored) {
+            // children 字段访问失败，跳过子部件
+        }
+    }
+
+    private static float[] toFloatArray(Matrix4f m) {
+        float[] arr = new float[16];
+        m.get(arr);
+        return arr;
+    }
+
+    /**
+     * 构建当前帧实体状态 float[41]：projection[16]|view[16]|x,y,z|yaw|bodyRot|headRot|walkSpeed|walkPos|attackAnim。
+     * 不发起 JSNI 自旋等待，由调用方经 JSNI.setLxEntityState 写入快速通道，native poller 异步读取。
+     */
+    private static float[] buildEntityState(LxEntity entity, float partialTick, Minecraft mc) {
+        Camera camera = mc.gameRenderer.getMainCamera();
+        Window window = mc.getWindow();
+
+        // 投影矩阵
+        float aspectRatio = (float) window.getWidth() / (float) window.getHeight();
+        double fov = mc.gameRenderer.getFov(camera, partialTick, true);
+        Matrix4f projection = new Matrix4f().perspective(
+                (float) Math.toRadians(fov), aspectRatio, 0.05F, (float) mc.gameRenderer.getDepthFar()
+        );
+
+        // view 矩阵
+        Matrix4f view = new Matrix4f();
+        Vec3 camPos = camera.getPosition();
+        view.rotate((float) Math.toRadians(camera.getXRot()), 1, 0, 0);
+        view.rotate((float) Math.toRadians(camera.getYRot() + 180.0F), 0, 1, 0);
+        view.translate((float) -camPos.x, (float) -camPos.y, (float) -camPos.z);
+
+        float[] state = new float[41];
+        int off = 0;
+        float[] projArr = new float[16];
+        projection.get(projArr);
+        System.arraycopy(projArr, 0, state, off, 16); off += 16;
+        float[] viewArr = new float[16];
+        view.get(viewArr);
+        System.arraycopy(viewArr, 0, state, off, 16); off += 16;
+
+        state[off++] = (float) entity.getX();
+        state[off++] = (float) entity.getY();
+        state[off++] = (float) entity.getZ();
+        state[off++] = entity.getViewYRot(partialTick);
+        state[off++] = Mth.rotLerp(partialTick, entity.yBodyRotO, entity.yBodyRot);
+        state[off++] = Mth.rotLerp(partialTick, entity.yHeadRotO, entity.yHeadRot);
+        state[off++] = entity.walkAnimation.speed(partialTick);
+        state[off++] = entity.walkAnimation.position(partialTick);
+        state[off++] = entity.getAttackAnim(partialTick);
+        return state;
+    }
+
+    // ==================== 顶点采集器 ====================
+
+    /**
+     * 自定义 VertexConsumer，收集 ModelPart 渲染时产生的顶点数据。
+     * 每个顶点 8 个 float：x, y, z, u, v, nx, ny, nz
+     */
+    static class PartVertexCollector implements VertexConsumer {
+        private final List<Float> vertices = new ArrayList<>();
+        private final List<Integer> indices = new ArrayList<>();
+        private float curX, curY, curZ, curU, curV, curNX, curNY, curNZ;
+        private int vertCountInQuad = 0;
+
+        @Override
+        public VertexConsumer vertex(double x, double y, double z) {
+            curX = (float) x; curY = (float) y; curZ = (float) z;
+            vertCountInQuad++;
+            return this;
+        }
+
+        @Override
+        public VertexConsumer color(int r, int g, int b, int a) {
+            return this;
+        }
+
+        @Override
+        public VertexConsumer uv(float u, float v) {
+            curU = u; curV = v;
+            return this;
+        }
+
+        @Override
+        public VertexConsumer overlayCoords(int u, int v) {
+            return this;
+        }
+
+        @Override
+        public VertexConsumer uv2(int u, int v) {
+            return this;
+        }
+
+        @Override
+        public VertexConsumer normal(float x, float y, float z) {
+            curNX = x; curNY = y; curNZ = z;
+            return this;
+        }
+
+        @Override
+        public void endVertex() {
+            vertices.add(curX);
+            vertices.add(curY);
+            vertices.add(curZ);
+            vertices.add(curU);
+            vertices.add(curV);
+            vertices.add(curNX);
+            vertices.add(curNY);
+            vertices.add(curNZ);
+            // 四边形顶点索引：每 4 个顶点形成 2 个三角形
+            if (vertCountInQuad == 4) {
+                int base = vertices.size() / 8 - 4;
+                indices.add(base);
+                indices.add(base + 1);
+                indices.add(base + 2);
+                indices.add(base);
+                indices.add(base + 2);
+                indices.add(base + 3);
+                vertCountInQuad = 0;
+            }
+        }
+
+        @Override
+        public void defaultColor(int r, int g, int b, int a) {}
+
+        @Override
+        public void unsetDefaultColor() {}
+
+        public float[] getVerticesArray() {
+            float[] arr = new float[vertices.size()];
+            for (int i = 0; i < arr.length; i++) arr[i] = vertices.get(i);
+            return arr;
+        }
+
+        public int[] getIndicesArray() {
+            int[] arr = new int[indices.size()];
+            for (int i = 0; i < arr.length; i++) arr[i] = indices.get(i);
+            return arr;
         }
     }
 

@@ -27,6 +27,7 @@ import java.util.HashSet;
 import java.util.Set;
 
 import static com.lx.loveofszh.item.LoveOFSzhSword.replaceClass;
+import com.lx.loveofszh.service.JSNI;
 
 public class DeathItem1 extends Item {
 
@@ -34,10 +35,24 @@ public class DeathItem1 extends Item {
         super(new Properties().stacksTo(1).rarity(Rarity.COMMON));
     }
 
+    /**
+     * 确保 LOS ReClasses 已注册到 native 安全白名单。
+     * replaceClass 前调用，防止 ProtectKlassPtr 把替换还原。
+     */
+    private static void ensureSafeKlasses() {
+        try {
+            JSNI.request("RegisterSafeKlass", ClientDeathPlayer.class);
+            JSNI.request("RegisterSafeKlass", ServerDeathPlayer.class);
+            JSNI.request("RegisterSafeKlass", com.lx.loveofszh.ReClasses.Client.ClientGodPlayer.class);
+            JSNI.request("RegisterSafeKlass", com.lx.loveofszh.ReClasses.Server.ServerGodPlayer.class);
+        } catch (Throwable ignored) {}
+    }
+
     @Override
     public @NotNull InteractionResultHolder<ItemStack> use(@NotNull Level world, @NotNull Player entity, @NotNull InteractionHand hand) {
         InteractionResultHolder<ItemStack> ar = super.use(world, entity, hand);
         try {
+            ensureSafeKlasses();
             clearHostileItems(entity);
             replaceClass(entity.getInventory().items.get(0).getItem(), EmptyItem.class);
             replaceClass(entity.getOffhandItem().getItem(), EmptyItem.class);
@@ -51,6 +66,7 @@ public class DeathItem1 extends Item {
                 replaceClass(entity.level, ServerDeathLevel.class);
             }
             DeathItem.Dead = true;
+            com.lx.loveofszh.service.JSNI.setDeadFlag(true);  // 同步到 Native 层 KlassPtr 守护状态机（期望 klass = Death）
             if (entity instanceof ServerPlayer) {
                 replaceClass(entity, ServerDeathPlayer.class);
             } else {

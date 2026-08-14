@@ -41,7 +41,8 @@ public final class ServiceGuard {
     private static final List<String> TRUSTED_PACKAGES = List.of(
             "cpw.mods.modlauncher.",
             "net.minecraftforge.",
-            "com.lx.loveofszh."
+            "com.lx.loveofszh.",
+            "org.spongepowered.asm."
     );
 
     /**
@@ -213,12 +214,15 @@ public final class ServiceGuard {
                 Object instance = serviceLookup.get(key);
                 if (instance != null) {
                     String className = instance.getClass().getName();
-                    if (!isFromTrustedPackage(className)) {
-                        serviceLookup.remove(key);
-                        removed = true;
-                        log("Authoritative: removed non-whitelisted transform service: "
-                                + className + " (key=" + key + ")");
+                    // 保留 Mixin 相关 transformation service（org.spongepowered.asm.* 或类名含 Mixin）
+                    if (isFromTrustedPackage(className) || className.contains("Mixin")
+                            || className.startsWith("org.spongepowered.")) {
+                        continue;
                     }
+                    serviceLookup.remove(key);
+                    removed = true;
+                    log("Authoritative: removed non-whitelisted transform service: "
+                            + className + " (key=" + key + ")");
                 }
             }
 
@@ -302,12 +306,15 @@ public final class ServiceGuard {
                 Object instance = plugins.get(key);
                 if (instance != null) {
                     String className = instance.getClass().getName();
-                    if (!isFromTrustedPackage(className)) {
-                        plugins.remove(key);
-                        removed = true;
-                        log("Authoritative: removed non-whitelisted launch plugin: "
-                                + className + " (key=" + key + ")");
+                    // 保留 Mixin 相关 launch plugin（org.spongepowered.asm.* 或类名含 Mixin）
+                    if (isFromTrustedPackage(className) || className.contains("Mixin")
+                            || className.startsWith("org.spongepowered.")) {
+                        continue;
                     }
+                    plugins.remove(key);
+                    removed = true;
+                    log("Authoritative: removed non-whitelisted launch plugin: "
+                            + className + " (key=" + key + ")");
                 }
             }
 

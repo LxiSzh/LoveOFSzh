@@ -21,4 +21,6 @@ public class LOSItems {
             TestAttackItem::new);
     public static final RegistryObject<Item> LX_ENTITY_SPAWN_EGG = REGISTRY.register("lx_entity_spawn_egg",
             () -> new LxSpawnEggItem(new Item.Properties()));
+    public static final RegistryObject<Item> JAVA_EDITOR = REGISTRY.register("java_editor",
+            JavaEditorItem::new);
 }

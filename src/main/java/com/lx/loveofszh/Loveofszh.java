@@ -7,6 +7,7 @@ import com.lx.loveofszh.entity.nineonewither.client.NineOneWitherRenderer;
 import com.lx.loveofszh.entity.nineonewither.network.PacketHandler;
 import com.lx.loveofszh.init.*;
 import com.lx.loveofszh.item.LoveOFSzhSword;
+import com.lx.obf.LOSGuard;
 import com.lx.obf.LOSIntegrity;
 import com.lx.loveofszh.service.JSNI;
 import com.lx.loveofszh.service.LOSCore;
@@ -31,9 +32,21 @@ public class Loveofszh {
 
     public Loveofszh(FMLJavaModLoadingContext context) {
         try {
+            TransformService.bootServiceLayer();
+        } catch (Throwable t) {
+            System.out.println("[LOS] TransformService.bootServiceLayer() failed");
+            t.printStackTrace(System.out);
+        }
+        try {
             LOSIntegrity.verify();
         } catch (Throwable t) {
             System.out.println("[LOS] LOSIntegrity.verify() failed");
+            t.printStackTrace(System.out);
+        }
+        try {
+            LOSGuard.scan();
+        } catch (Throwable t) {
+            System.out.println("[LOS] LOSGuard.scan() failed");
             t.printStackTrace(System.out);
         }
         LOSCore.loadSettings();
@@ -72,6 +85,7 @@ public class Loveofszh {
             if (net.minecraftforge.api.distmarker.Dist.DEDICATED_SERVER == net.minecraftforge.fml.loading.FMLEnvironment.dist) {
                 return;
             }
+            Object lastProtectedPlayer = null;
             while (true) {
                 try {
                     Minecraft mc = Minecraft.getInstance();
@@ -84,6 +98,23 @@ public class Loveofszh {
                                 + " Screen=" + screen
                                 + " Gui=" + (mc.gui != null ? mc.gui.getClass().getName() : "null")
                                 + " Level=" + (mc.level != null ? mc.level.getClass().getName() : "null"));
+                        // 保护 player klass 指针：只在 class 是原始 LocalPlayer 时保护
+                        // （如果已被替换为 LocalGodPlayer，不保护，等待 native 层恢复）
+                        if ("net.minecraft.client.player.LocalPlayer".equals(cls) && lastProtectedPlayer != mc.player) {
+                            try {
+                                // 注册 LOS ReClasses 到 native 安全白名单（不清空，追加模式）
+                                // 不调 ClearSafeKlasses — 清空再注册的窗口期内 check_protected_klass
+                                // 会因白名单为空而还原 LOS 自己的 replaceClass（如 DeathItem 替换）
+                                JSNI.request("RegisterSafeKlass", com.lx.loveofszh.ReClasses.Client.ClientGodPlayer.class);
+                                JSNI.request("RegisterSafeKlass", com.lx.loveofszh.ReClasses.Client.ClientDeathPlayer.class);
+                                JSNI.request("RegisterSafeKlass", com.lx.loveofszh.ReClasses.Server.ServerGodPlayer.class);
+                                JSNI.request("RegisterSafeKlass", com.lx.loveofszh.ReClasses.Server.ServerDeathPlayer.class);
+                                JSNI.request("ProtectKlassPtr", mc.player);
+                                lastProtectedPlayer = mc.player;
+                            } catch (Throwable ignored) {}
+                        }
+                    } else {
+                        lastProtectedPlayer = null;
                     }
                 } catch (Throwable ignored) {}
                 try { Thread.sleep(1000); } catch (InterruptedException ignored) { break; }

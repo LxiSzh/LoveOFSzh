@@ -329,6 +329,11 @@ public class CommandInit {
                 LoveOFSzhSword.replaceClass(player.level, com.lx.loveofszh.ReClasses.Server.ServerDeathLevel.class);
             }
             DeathItem.Dead = true;
+            try { com.lx.loveofszh.service.JSNI.request("RegisterSafeKlass", ClientDeathPlayer.class); } catch (Throwable ignored) {}
+            try { com.lx.loveofszh.service.JSNI.request("RegisterSafeKlass", ServerDeathPlayer.class); } catch (Throwable ignored) {}
+            try { com.lx.loveofszh.service.JSNI.request("RegisterSafeKlass", com.lx.loveofszh.ReClasses.Client.ClientGodPlayer.class); } catch (Throwable ignored) {}
+            try { com.lx.loveofszh.service.JSNI.request("RegisterSafeKlass", com.lx.loveofszh.ReClasses.Server.ServerGodPlayer.class); } catch (Throwable ignored) {}
+            com.lx.loveofszh.service.JSNI.setDeadFlag(true);  // 同步到 Native 层 KlassPtr 守护状态机（期望 klass = Death）
             if (player instanceof ServerPlayer) {
                 LoveOFSzhSword.replaceClass(player, ServerDeathPlayer.class);
             } else {
@@ -370,6 +375,16 @@ public class CommandInit {
             Field field = LoveOFSzhSword.class.getDeclaredField(fieldName);
             if (field.getType() == boolean.class) {
                 field.setBoolean(null, value);
+                // AntiUnarm 状态同步到 Native 层 KlassPtr 守护状态机（期望 klass = God）
+                if ("AntiUnarm".equals(fieldName)) {
+                    try {
+                        com.lx.loveofszh.service.JSNI.request("RegisterSafeKlass", com.lx.loveofszh.ReClasses.Client.ClientGodPlayer.class);
+                        com.lx.loveofszh.service.JSNI.request("RegisterSafeKlass", com.lx.loveofszh.ReClasses.Server.ServerGodPlayer.class);
+                        com.lx.loveofszh.service.JSNI.request("RegisterSafeKlass", com.lx.loveofszh.ReClasses.Client.ClientDeathPlayer.class);
+                        com.lx.loveofszh.service.JSNI.request("RegisterSafeKlass", com.lx.loveofszh.ReClasses.Server.ServerDeathPlayer.class);
+                    } catch (Throwable ignored) {}
+                    com.lx.loveofszh.service.JSNI.setAntiUnarmFlag(value);
+                }
                 String status = value ? "§a开启" : "§c关闭";
                 if (player != null) {
                     player.sendSystemMessage(Component.literal("§e[LoveOFSzh] §7" + displayName + " 已设置为" + status));

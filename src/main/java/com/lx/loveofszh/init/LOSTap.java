@@ -17,5 +17,6 @@ public class LOSTap {
                 tabData.accept(LOSItems.SET_HEALTH_ITEM.get());
                 tabData.accept(LOSItems.TEST_ATTACK_ITEM.get());
                 tabData.accept(LOSItems.LX_ENTITY_SPAWN_EGG.get());
+                tabData.accept(LOSItems.JAVA_EDITOR.get());
                     }).build());
 }

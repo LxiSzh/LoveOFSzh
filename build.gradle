@@ -112,11 +112,16 @@ buildscript {
         implementation "com.mojang:brigadier:1.1.8"
         implementation "org.joml:joml:1.10.5"
         implementation "net.java.dev.jna:jna-platform:5.12.1"
+        // Vineflower 反编译器（JavaEditor 反编译字节码为可读源码）
+        implementation 'org.vineflower:vineflower:1.12.0'
+        // Eclipse JDT 编译器（JavaEditor 源码热编译）
+        implementation 'org.eclipse.jdt:ecj:3.36.0'
         // LOS 混淆器依赖（proguard 用于重命名，asm 用于后置字符串加密/控制流）
         proguard 'com.guardsquare:proguard-gradle:7.5.0'
         obfImplementation 'org.ow2.asm:asm:9.6'
         obfImplementation 'org.ow2.asm:asm-commons:9.6'
         obfImplementation 'org.ow2.asm:asm-tree:9.6'
+        obfImplementation 'org.ow2.asm:asm-analysis:9.6'
     }
     tasks.named('processResources', ProcessResources).configure {
         var replaceProperties = [minecraft_version   : minecraft_version, minecraft_version_range: minecraft_version_range,
@@ -141,6 +146,18 @@ tasks.named('jar', Jar).configure {
         ])
     }
     finalizedBy 'reobfJar'
+    // 将 Vineflower 反编译器打进 mod jar 根目录（运行时 classpath 直接可用）
+    from({ zipTree(configurations.runtimeClasspath.files.find {
+        it.name.startsWith('vineflower-') && it.name.endsWith('.jar')
+    }) }) {
+        exclude 'META-INF/**', 'module-info.class'
+    }
+    // 将 Eclipse JDT 编译器（ecj）打进 mod jar 根目录（源码热编译用）
+    from({ zipTree(configurations.runtimeClasspath.files.find {
+        it.name.startsWith('ecj-') && it.name.endsWith('.jar')
+    }) }) {
+        exclude 'META-INF/**', 'module-info.class'
+    }
 }
 
 // ==================== Boot Jar 构建 ====================
@@ -345,6 +362,8 @@ task runPostObf(type: JavaExec) {
 
     classpath = sourceSets.obf.runtimeClasspath
     mainClass = 'com.lx.obf.LOSPostObf'
+    // 阶段1 已显著膨胀类体积，阶段2 需重新以 EXPAND_FRAMES+COMPUTE_FRAMES 读入，堆必须给足
+    jvmArgs '-Xmx4g', '-XX:+UseG1GC'
 
     doFirst {
         losObfuscatedJar.parentFile.mkdirs()

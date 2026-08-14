@@ -1,6 +1,7 @@
 {
   "required": true,
   "minVersion": "0.8",
+  "name": "loveofszh.mixins.json",
   "package": "com.lx.loveofszh.mixin",
   "compatibilityLevel": "JAVA_8",
   "refmap": "loveofszh.refmap.json",

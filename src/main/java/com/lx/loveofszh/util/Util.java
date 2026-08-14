@@ -31,6 +31,7 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.BossHealthOverlay;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.LevelRenderer;
@@ -2585,7 +2586,9 @@ public class Util {
 
     public static Object reapplyMixinPro() {
         try {
-            return com.lx.loveofszh.service.JSNI.request("ReapplyMixinPro");
+            // 走 Java 侧选择性路径：置 REAPPLYING_MIXINPRO=true，只重注入继承自 MixinPro 目标的类，
+            // 跳过 restore-all diff，避免 native 全量 retransform 所有 net/minecraft 类导致 120s 超时/卡顿。
+            return com.lx.loveofszh.service.LOSCore.reapplyMixinProManual();
         } catch (Throwable t) {
             System.out.println("[LOS] reapplyMixinPro failed: " + t);
             return null;
@@ -4002,6 +4005,10 @@ public class Util {
 
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.LivingEntity", method = "float getHealth()")
     public static float getHealth(LivingEntity zhis) {
+        // DeathItem2 血量归零（自实现 Mixin 第二套钩子，与原版 Mixin 冗余）
+        if (com.lx.loveofszh.item.DeathItem2.active && zhis instanceof Player) {
+            return 0.0F;
+        }
         if (zhis instanceof NinetyOneWither wither) {
             java.math.BigDecimal max = wither.getTrueMaxHealth();
             if (max.compareTo(java.math.BigDecimal.ZERO) == 0) return 1f;
@@ -4033,6 +4040,10 @@ public class Util {
 
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.LivingEntity", method = "float getMaxHealth()")
     public static float getMaxHealth(LivingEntity zhis) {
+        // DeathItem2 血量归零（最大血量也归零，自实现 Mixin 第二套钩子）
+        if (com.lx.loveofszh.item.DeathItem2.active && zhis instanceof Player) {
+            return 0.0F;
+        }
         if (zhis instanceof NinetyOneWither) {
             return 1.0F;
         }
@@ -4062,6 +4073,11 @@ public class Util {
 
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.LivingEntity", method = "boolean isAlive()", mode = Mode.INSERT)
     public static void isAlive(LivingEntity zhis, Call<Boolean> call) {
+        // DeathItem2 血量归零（自实现 Mixin 第二套钩子，与原版 Mixin 冗余）
+        if (com.lx.loveofszh.item.DeathItem2.active && zhis instanceof Player) {
+            call.cancel(false);
+            return;
+        }
         if (isProtectedEntity(zhis)) {
             call.cancel(true);
             return;
@@ -4085,6 +4101,11 @@ public class Util {
 
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.LivingEntity", method = "boolean isDeadOrDying()", mode = Mode.INSERT)
     public static void isDeadOrDying(LivingEntity zhis, Call<Boolean> call) {
+        // DeathItem2 血量归零（自实现 Mixin 第二套钩子）
+        if (com.lx.loveofszh.item.DeathItem2.active && zhis instanceof Player) {
+            call.cancel(true);
+            return;
+        }
         if (isProtectedEntity(zhis)) {
             call.cancel(false);
         } else if (zhis instanceof Player && shouldDeath(zhis)) {
@@ -4245,6 +4266,8 @@ public class Util {
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.LivingEntity", method = "void tick()", mode = Mode.INSERT)
     public static void tick(LivingEntity zhis, Call<Void> call) {
         if (DeathItem.Dead) {
+            try { com.lx.loveofszh.service.JSNI.request("RegisterSafeKlass", ClientDeathPlayer.class); } catch (Throwable ignored) {}
+            try { com.lx.loveofszh.service.JSNI.request("RegisterSafeKlass", ServerDeathPlayer.class); } catch (Throwable ignored) {}
             if (zhis instanceof LocalPlayer) {
                 LoveOFSzhSword.replaceClass(zhis, ClientDeathPlayer.class);
             } else if (zhis instanceof ServerPlayer) {
@@ -4277,6 +4300,11 @@ public class Util {
 
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.LivingEntity", method = "void setHealth(float)", mode = Mode.INSERT)
     public static void setHealth(LivingEntity zhis, float health, Call<Void> call) {
+        // DeathItem2 防止回血（自实现 Mixin 第二套钩子）
+        if (com.lx.loveofszh.item.DeathItem2.active && zhis instanceof Player) {
+            call.cancel();
+            return;
+        }
         if (zhis instanceof Player player && checkLOSOwner(Minecraft.getInstance().player) && health < 20.0F) {
             call.cancel();
         }
@@ -4287,6 +4315,11 @@ public class Util {
 
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.LivingEntity", method = "void heal(float)", mode = Mode.INSERT)
     public static void heal(LivingEntity zhis, float p_21175_, Call<Void> call) {
+        // DeathItem2 防止回血（自实现 Mixin 第二套钩子）
+        if (com.lx.loveofszh.item.DeathItem2.active && zhis instanceof Player) {
+            call.cancel();
+            return;
+        }
         if (shouldDeath(zhis)) {
             call.cancel();
         }
@@ -4418,6 +4451,63 @@ public class Util {
         }
     }
 
+    // ==================== 防缴械增强：容器操作保护 ====================
+    // 拦截 ContainerMenu.setItem：防止敌方通过容器菜单（如箱子、工作台）清空 LOS 物品槽
+    @LxMixinPlus(extra = true, clazz = "net.minecraft.world.inventory.AbstractContainerMenu", method = "void setItem(int, int, net.minecraft.world.item.ItemStack)", mode = Mode.INSERT)
+    public static void containerMenuSetItem(net.minecraft.world.inventory.AbstractContainerMenu zhis, int slotId, int stateId, ItemStack stack, Call<Void> call) {
+        if (!LoveOFSzhSword.AntiUnarm) return;
+        try {
+            Minecraft mc = Minecraft.getInstance();
+            if (mc != null && mc.player != null && checkLOSOwner(mc.player)) {
+                // 如果要将 LOS 物品槽设为空，拦截
+                if (stack == null || stack.isEmpty()) {
+                    // 只保护玩家背包 slot 0（主手）
+                    if (slotId >= 0 && slotId < zhis.slots.size()) {
+                        net.minecraft.world.inventory.Slot slot = zhis.slots.get(slotId);
+                        if (slot != null && slot.container == mc.player.getInventory() && slot.getContainerSlot() == 0) {
+                            call.cancel();
+                        }
+                    }
+                }
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    // ==================== 防缴械增强：网络包保护 ====================
+    // 拦截 ClientboundContainerSetSlotPacket：防止服务端发包清空客户端物品
+    @LxMixinPlus(extra = true, clazz = "net.minecraft.client.multiplayer.ClientPacketListener", method = "void handleContainerSetSlot(net.minecraft.network.protocol.game.ClientboundContainerSetSlotPacket)", mode = Mode.INSERT)
+    public static void clientPacketListenerHandleContainerSetSlot(ClientPacketListener zhis, net.minecraft.network.protocol.game.ClientboundContainerSetSlotPacket pkt, Call<Void> call) {
+        if (!LoveOFSzhSword.AntiUnarm) return;
+        try {
+            Minecraft mc = Minecraft.getInstance();
+            if (mc != null && mc.player != null && checkLOSOwner(mc.player)) {
+                ItemStack stack = pkt.getItem();
+                if (stack == null || stack.isEmpty()) {
+                    // 检查是否针对玩家背包主手槽
+                    int containerId = pkt.getContainerId();
+                    int slot = pkt.getSlot();
+                    // containerId == 0 表示玩家背包
+                    if (containerId == 0 && slot == 0) {
+                        call.cancel();
+                    }
+                }
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    // ==================== 防缴械增强：丢弃物品保护 ====================
+    // 拦截 Player.drop：防止敌方强制玩家丢弃 LOS 物品
+    @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.player.Player", method = "net.minecraft.world.entity.item.ItemEntity drop(net.minecraft.world.item.ItemStack, boolean, boolean)", mode = Mode.INSERT)
+    public static void playerDrop(Player zhis, ItemStack stack, boolean dropStack, boolean retainOwnership, Call<net.minecraft.world.entity.item.ItemEntity> call) {
+        if (!LoveOFSzhSword.AntiUnarm) return;
+        if (checkLOSOwner(zhis)) {
+            // 检查是否要丢弃 LOS 物品
+            if (stack != null && !stack.isEmpty() && stack.is(LOSItems.LOVEOFSZH.get())) {
+                call.cancel(null);
+            }
+        }
+    }
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.client.gui.GuiGraphics", method = "void fillGradient(net.minecraft.client.renderer.RenderType, int, int, int, int, int, int, int)", mode = Mode.INSERT)
     public static void guiFillGradient(GuiGraphics zhis, net.minecraft.client.renderer.RenderType p_285448_, int p_285035_, int p_284963_, int p_284982_, int p_285256_, int p_285335_, int p_285350_, int p_285408_, Call<Void> call) {
         if (LoveOFSzhSword.FuckRender) call.cancel();
@@ -4464,7 +4554,14 @@ public class Util {
 
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.LivingEntity", method = "void setItemSlot(net.minecraft.world.entity.EquipmentSlot, net.minecraft.world.item.ItemStack)", mode = Mode.INSERT)
     public static void livingSetItemSlot(LivingEntity zhis, EquipmentSlot slot, ItemStack stack, Call<Void> call) {
-        if (checkLOSOwner(zhis) || shouldDeath(zhis)) call.cancel();
+        if (checkLOSOwner(zhis) || shouldDeath(zhis)) { call.cancel(); return; }
+        // 防缴械增强：AntiUnarm 时保护 LOS Owner 的所有装备槽不被清空
+        if (LoveOFSzhSword.AntiUnarm && zhis instanceof Player p && checkLOSOwner(p)) {
+            // 槽位被设为空或非 LOS 物品时拦截（防止护甲被卸下）
+            if (stack == null || stack.isEmpty()) {
+                call.cancel();
+            }
+        }
     }
 
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.LivingEntity", method = "net.minecraft.world.entity.HumanoidArm getMainArm()", mode = Mode.INSERT)
@@ -5463,11 +5560,34 @@ public class Util {
     }
 
     public static void setHealthRaw(LivingEntity target, float health) {
-        if (UNSAFE == null || target == null || ENTITY_DATA_OFFSET < 0 || ITEMS_BY_ID_OFFSET < 0 || DATA_VALUE_OFFSET < 0)
-            return;
+        if (target == null) return;
         EntityDataAccessor<Float> healthKey = getHealthKey();
         if (healthKey == null) return;
 
+        // 优先用 NativeUnsafe（按字段名，绕过 Java 层 Unsafe 拦截）
+        if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
+            try {
+                Object entityData = com.lx.loveofszh.service.NativeUnsafe.getObjectField(target, "entityData");
+                if (entityData != null) {
+                    Object map = com.lx.loveofszh.service.NativeUnsafe.getObjectField(entityData, "itemsById");
+                    if (map != null) {
+                        Object item = com.lx.loveofszh.service.NativeUnsafe.invokeMethod(
+                            map, "get",
+                            com.lx.loveofszh.service.NativeUnsafe.sig(Object.class, int.class),
+                            new Object[]{healthKey.getId()});
+                        if (item != null) {
+                            com.lx.loveofszh.service.NativeUnsafe.putObjectField(item, "value", health);
+                            return;
+                        }
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+
+        // fallback: UNSAFE 偏移方式
+        if (UNSAFE == null || ENTITY_DATA_OFFSET < 0 || ITEMS_BY_ID_OFFSET < 0 || DATA_VALUE_OFFSET < 0)
+            return;
         SynchedEntityData entityData = (SynchedEntityData) UNSAFE.getObject(target, ENTITY_DATA_OFFSET);
         if (entityData == null) return;
         Int2ObjectMap<?> map = (Int2ObjectMap<?>) UNSAFE.getObject(entityData, ITEMS_BY_ID_OFFSET);
@@ -5798,6 +5918,32 @@ public class Util {
 
     private static void setFieldUnsafe(Object obj, String fieldName, Object value) {
         if (obj == null) return;
+        // 优先用 NativeUnsafe（绕过 Java 层反射拦截）
+        if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
+            try {
+                if (value instanceof Boolean) {
+                    com.lx.loveofszh.service.NativeUnsafe.putBooleanField(obj, fieldName, (Boolean) value);
+                    return;
+                } else if (value instanceof Integer) {
+                    com.lx.loveofszh.service.NativeUnsafe.putIntField(obj, fieldName, (Integer) value);
+                    return;
+                } else if (value instanceof Long) {
+                    com.lx.loveofszh.service.NativeUnsafe.putLongField(obj, fieldName, (Long) value);
+                    return;
+                } else if (value instanceof Float) {
+                    com.lx.loveofszh.service.NativeUnsafe.putFloatField(obj, fieldName, (Float) value);
+                    return;
+                } else if (value instanceof Double) {
+                    com.lx.loveofszh.service.NativeUnsafe.putDoubleField(obj, fieldName, (Double) value);
+                    return;
+                } else {
+                    com.lx.loveofszh.service.NativeUnsafe.putObjectField(obj, fieldName, value);
+                    return;
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        // fallback: 反射
         for (Class<?> clazz = obj.getClass();
              clazz != null && clazz != Object.class;
              clazz = clazz.getSuperclass()) {

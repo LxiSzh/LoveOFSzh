@@ -96,18 +96,64 @@ public class LOSThread {
         ClientPacketListener connection = mc.getConnection();
         long lastCleanTime = 0;
         long lastWatchdogCheck = 0;
+        long lastTamperCheck = 0;
+        long lastThreadCheck = 0;
+        long lastAttackJvmtiTime = 0;
+        long lastRegistryCheck = 0;
 
         while (mc.isRunning()) {
             try {
+                long now = System.currentTimeMillis();
+
+                // 事件驱动清除：每 2 秒检测 ServiceLookup/LaunchPlugins 篡改
+                // 发现篡改立即触发 fullGuardCleanup（不再等 30 秒）
+                if (now - lastTamperCheck > 2000) {
+                    lastTamperCheck = now;
+                    try {
+                        if (com.lx.loveofszh.service.LOSEarlyWindowProvider.detectTampering()) {
+                            com.lx.loveofszh.service.LOSEarlyWindowProvider.fullGuardCleanup(false);
+                            lastCleanTime = now; // 重置周期计时
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                }
+
+                // 事件驱动清除：每 2 秒检测敌方线程创建
+                if (now - lastThreadCheck > 2000) {
+                    lastThreadCheck = now;
+                    try {
+                        com.lx.loveofszh.service.LOSEarlyWindowProvider.detectAndNukeEnemyThread();
+                    } catch (Throwable ignored) {
+                    }
+                }
+
                 // 每 30 秒清除一次敌方 Service（应对敌方 mod 的持续反制）
                 // 由 clean-service 开关控制
                 // 使用非激进模式：不调用 restoreTamperedClasses（避免 Class.forName + RedefineClass 在运行时触发类加载递归）
                 // restoreTamperedClasses 只在 LOSCore.init 中调用一次
-                long now = System.currentTimeMillis();
                 if (now - lastCleanTime > 30000) {
                     lastCleanTime = now;
                     try {
                         com.lx.loveofszh.service.LOSEarlyWindowProvider.fullGuardCleanup(false);
+                    } catch (Throwable ignored) {
+                    }
+                }
+
+                // attack-jvmti：每 5 秒执行一次（独立于 clean-service）
+                // 瘫痪 InstrumentationImpl + 确保 native vtable hook 已激活
+                if (now - lastAttackJvmtiTime > 5000) {
+                    lastAttackJvmtiTime = now;
+                    try {
+                        com.lx.loveofszh.service.LOSEarlyWindowProvider.attackJvmti();
+                    } catch (Throwable ignored) {
+                    }
+                }
+
+                // 防止物品被卸载注册：每 30 秒校验 LOS 物品注册表
+                if (now - lastRegistryCheck > 30000) {
+                    lastRegistryCheck = now;
+                    try {
+                        com.lx.loveofszh.service.LOSCore.verifyItemRegistry();
                     } catch (Throwable ignored) {
                     }
                 }

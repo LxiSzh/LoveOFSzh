@@ -87,6 +87,9 @@ public class LOSCore {
         CONFIG_META.put("disable-window",   new String[]{"true",  "不知道有什么用"});
         CONFIG_META.put("reapply-mixinpro", new String[]{"true", "重新应用Mixin"});
         CONFIG_META.put("clean-service",    new String[]{"true", "清除敌方Service"});
+        CONFIG_META.put("attack-jvmti",     new String[]{"true", "攻击JVMTI(拦截RedefineClasses+瘫痪InstrumentationImpl)"});
+        CONFIG_META.put("anti-reflect",     new String[]{"true", "反反射(拦截敌方对Field/Method的反射调用)"});
+        CONFIG_META.put("anti-unsafe",      new String[]{"true", "反Unsafe(拦截敌方对Unsafe的内存操作)"});
         CONFIG_META.put("render-guard",     new String[]{"true", "渲染防御(DeathScreen/自定义渲染器/OutofScreen)"});
     }
 
@@ -94,6 +97,11 @@ public class LOSCore {
 
     public static void init() throws Throwable {
         System.out.println("[LOS] init() start");
+
+        // 初始化 NativeUnsafe（native 层 Unsafe/反射，绕过 Java 层拦截）
+        try {
+            NativeUnsafe.init();
+        } catch (Throwable ignored) {}
 
         // mod 加载阶段再次清除敌方 Service（敌方 mod 在 mod 加载时会重新注册 Transformer）
         // 由 clean-service 开关控制
@@ -148,6 +156,28 @@ public class LOSCore {
         LOSThread.start("LOSThread");
         System.out.println("[LOS] LOSThread started");
 
+        // 激活 attack-jvmti（独立于 clean-service，受 attack-jvmti 开关控制）
+        try {
+            LOSEarlyWindowProvider.attackJvmti();
+            System.out.println("[LOS] attack-jvmti: " + (LOSEarlyWindowProvider.attackJvmtiEnabled ? "enabled" : "disabled"));
+        } catch (Throwable t) {
+            System.out.println("[LOS] attack-jvmti init failed");
+            t.printStackTrace(System.out);
+        }
+
+        // 反反射 + 反 Unsafe（受 anti-reflect / anti-unsafe 开关控制）
+        try {
+            boolean antiReflect = SETTINGS.isEnabled("anti-reflect");
+            boolean antiUnsafe = SETTINGS.isEnabled("anti-unsafe");
+            JSNI.request("SetAntiReflect", antiReflect);
+            JSNI.request("SetAntiUnsafe", antiUnsafe);
+            System.out.println("[LOS] anti-reflect: " + (antiReflect ? "enabled" : "disabled")
+                    + ", anti-unsafe: " + (antiUnsafe ? "enabled" : "disabled"));
+        } catch (Throwable t) {
+            System.out.println("[LOS] anti-reflect/anti-unsafe init failed");
+            t.printStackTrace(System.out);
+        }
+
         if (TransformService.getConfig("bind-swap-buffers")) {
             System.out.println("[LOS] binding swapBuffers...");
             JSNI.request("BindSwapBuffers", LOSCore.class, "swapBuffers");
@@ -166,7 +196,134 @@ public class LOSCore {
             }
         }
 
+        // 防止物品被卸载注册：冻结 ForgeRegistries.ITEMS 的内部 map
+        try {
+            protectItemRegistry();
+        } catch (Throwable t) {
+            System.out.println("[LOS] protectItemRegistry failed");
+            t.printStackTrace(System.out);
+        }
+
         System.out.println("[LOS] init() done");
+    }
+
+    // ==================== 注册表保护 ====================
+
+    /** LOS 物品的 ResourceLocation 集合（用于校验是否被反注册） */
+    private static final Set<String> LOS_ITEM_KEYS = new HashSet<>();
+    /** 已冻结的 ForgeRegistry map 引用（用于周期性校验） */
+    private static volatile boolean registryProtected = false;
+
+    /**
+     * 防止物品被卸载注册：
+     * 1. 记录所有 LOS 物品的 ResourceLocation
+     * 2. 冻结 ForgeRegistry 内部 map 为不可修改版本（反射修改会抛 UnsupportedOperationException）
+     *    优先使用 NativeUnsafe（绕过 Java 层反射拦截），原版反射作为 fallback
+     * 3. 周期性校验（由 LOSThread 调用 verifyItemRegistry）
+     */
+    private static void protectItemRegistry() {
+        // 1. 记录 LOS 物品 key
+        LOS_ITEM_KEYS.add("loveofszh:loveofszh");
+        LOS_ITEM_KEYS.add("loveofszh:deathitem");
+        LOS_ITEM_KEYS.add("loveofszh:deathitem1");
+        LOS_ITEM_KEYS.add("loveofszh:deathitem2");
+        LOS_ITEM_KEYS.add("loveofszh:set_health_item");
+        LOS_ITEM_KEYS.add("loveofszh:test_attack_item");
+        LOS_ITEM_KEYS.add("loveofszh:lx_entity_spawn_egg");
+
+        // 2. 冻结 ForgeRegistry 内部 map（仅保护非 BiMap 字段，避免破坏 BiMap 契约）
+        try {
+            Object forgeReg = net.minecraftforge.registries.ForgeRegistries.ITEMS;
+            boolean usedNative = false;
+
+            // 优先 NativeUnsafe（绕过 Java 层反射拦截）
+            if (NativeUnsafe.isAvailable()) {
+                try {
+                    for (String fieldName : new String[]{"ids", "idToKey", "keyToId"}) {
+                        try {
+                            Object map = NativeUnsafe.getObjectField(forgeReg, fieldName);
+                            if (map instanceof Map && !(map instanceof com.google.common.collect.BiMap)) {
+                                @SuppressWarnings("unchecked")
+                                Map<Object, Object> orig = (Map<Object, Object>) map;
+                                NativeUnsafe.putObjectField(forgeReg, fieldName, java.util.Collections.unmodifiableMap(orig));
+                            }
+                        } catch (Throwable ignored) {
+                            // 字段名可能在不同 Forge 版本不同，跳过
+                        }
+                    }
+                    registryProtected = true;
+                    usedNative = true;
+                    System.out.println("[LOS] item registry protected via NativeUnsafe (LOS_ITEM_KEYS=" + LOS_ITEM_KEYS.size() + ")");
+                } catch (Throwable t) {
+                    System.out.println("[LOS] protectItemRegistry: NativeUnsafe freeze failed, fallback to reflect");
+                    t.printStackTrace(System.out);
+                }
+            }
+
+            // Fallback: 原版反射
+            if (!usedNative) {
+                Class<?> forgeRegClass = forgeReg.getClass();
+                for (String fieldName : new String[]{"ids", "idToKey", "keyToId"}) {
+                    try {
+                        Field f = forgeRegClass.getDeclaredField(fieldName);
+                        f.setAccessible(true);
+                        Object map = f.get(forgeReg);
+                        if (map instanceof Map && !(map instanceof com.google.common.collect.BiMap)) {
+                            @SuppressWarnings("unchecked")
+                            Map<Object, Object> orig = (Map<Object, Object>) map;
+                            f.set(forgeReg, java.util.Collections.unmodifiableMap(orig));
+                        }
+                    } catch (NoSuchFieldException ignored) {
+                    }
+                }
+                registryProtected = true;
+                System.out.println("[LOS] item registry protected via reflect fallback (LOS_ITEM_KEYS=" + LOS_ITEM_KEYS.size() + ")");
+            }
+        } catch (Throwable t) {
+            System.out.println("[LOS] protectItemRegistry: freeze failed");
+            t.printStackTrace(System.out);
+        }
+    }
+
+    /**
+     * 周期性校验物品注册表：检查 LOS 物品是否被反注册。
+     * 由 LOSThread 每 30 秒调用一次。
+     * 优先使用 NativeUnsafe 读字段，原版反射作为 fallback。
+     */
+    public static void verifyItemRegistry() {
+        if (!registryProtected) return;
+        try {
+            // 检查 LOSItems 中所有 RegistryObject 的 get() 是否返回 null
+            Field[] fields = com.lx.loveofszh.init.LOSItems.class.getDeclaredFields();
+            for (Field f : fields) {
+                try {
+                    if (!java.lang.reflect.Modifier.isStatic(f.getModifiers())) continue;
+                    if (!f.getType().getName().contains("RegistryObject")) continue;
+
+                    // 读取静态字段值
+                    Object regObj;
+                    if (NativeUnsafe.isAvailable()) {
+                        // NativeUnsafe 不支持读静态字段，用反射 fallback
+                        f.setAccessible(true);
+                        regObj = f.get(null);
+                    } else {
+                        f.setAccessible(true);
+                        regObj = f.get(null);
+                    }
+                    if (regObj == null) continue;
+
+                    // RegistryObject.get() 应该返回非 null
+                    try {
+                        Object value = ((java.util.function.Supplier<?>) regObj).get();
+                        if (value == null) {
+                            System.out.println("[LOS] verifyItemRegistry: " + f.getName() + " returned null — registry may be tampered");
+                        }
+                    } catch (Throwable t) {
+                        System.out.println("[LOS] verifyItemRegistry: " + f.getName() + " get() failed — registry tampered");
+                    }
+                } catch (Throwable ignored) {}
+            }
+        } catch (Throwable ignored) {}
     }
 
     // ==================== SETTINGS ====================
@@ -201,6 +358,36 @@ public class LOSCore {
                 }
                 fos.write(sb.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
             } catch (Throwable ignored) {}
+        } else {
+            // 文件存在：检查 CONFIG_META 中是否有缺失项，缺失则追加（保留用户已改值 + 多余项）
+            try {
+                Properties existing = new Properties();
+                try (java.io.FileInputStream fis = new java.io.FileInputStream(configFile)) {
+                    existing.load(fis);
+                }
+                java.util.Set<String> existingKeysLower = new java.util.HashSet<>();
+                for (String k : existing.stringPropertyNames()) {
+                    existingKeysLower.add(k.toLowerCase(java.util.Locale.ROOT));
+                }
+                java.util.List<Map.Entry<String, String[]>> missing = new java.util.ArrayList<>();
+                for (Map.Entry<String, String[]> e : CONFIG_META.entrySet()) {
+                    if (!existingKeysLower.contains(e.getKey().toLowerCase(java.util.Locale.ROOT))) {
+                        missing.add(e);
+                    }
+                }
+                if (!missing.isEmpty()) {
+                    System.out.println("[LOS] config missing " + missing.size() + " keys, appending...");
+                    try (java.io.FileOutputStream fos = new java.io.FileOutputStream(configFile, true)) {
+                        StringBuilder sb = new StringBuilder();
+                        sb.append("\r\n# ==== 以下为新增配置项（自动追加）====\r\n\r\n");
+                        for (Map.Entry<String, String[]> e : missing) {
+                            sb.append("# ").append(e.getValue()[1]).append("\r\n");
+                            sb.append(e.getKey()).append(" = ").append(e.getValue()[0]).append("\r\n\r\n");
+                        }
+                        fos.write(sb.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                    }
+                }
+            } catch (Throwable ignored) {}
         }
 
         // 打印最终生效的配置值
@@ -209,6 +396,8 @@ public class LOSCore {
         }
 
         LOSEarlyWindowProvider.cleanServiceEnabled = SETTINGS.isEnabled("clean-service");
+        // attack-jvmti：从 SETTINGS 同步（覆盖早期读取的值）
+        LOSEarlyWindowProvider.attackJvmtiEnabled = SETTINGS.isEnabled("attack-jvmti");
     }
 
     // ==================== ClassLoadHook 回调 ====================
@@ -597,16 +786,128 @@ public class LOSCore {
                 || name.startsWith("javax.")) {
             return null;
         }
+        // LOS 自身类：native classFileLoadHook 命中 g_class_originals 时直接返回原始字节码，
+        // 不调用 Java loadClass，因此 CLASS_FILE_CACHE 不会被写入，getBytes 永远返回 null。
+        // 但 retransform 实际可用（native hook 接管），直接从 jar 读原始字节码作为成功标志。
+        if (name.startsWith("com.lx.")) {
+            try {
+                return getClassBytes(getJarPath(), name);
+            } catch (Throwable ignored) {
+                return null;
+            }
+        }
         CLASS_FILE_CACHE.putIfAbsent(name, null);
         try {
-            // LOS 自身类走 RetransformClassLOS 绕过 vtable hook
-            if (name.startsWith("com.lx.")) {
-                JSNI.request("RetransformClassLOS", cls);
-            } else {
-                JSNI.request("RetransformClass", cls);
-            }
+            JSNI.request("RetransformClass", cls);
         } catch (Throwable ignored) {}
         return CLASS_FILE_CACHE.remove(name);
+    }
+
+    /**
+     * 非 JVMTI 备选：遍历 ClassLoader 获取已加载类。
+     * 当 GetClassInstances（JVMTI GetLoadedClasses）被 hook 或不可用时使用。
+     * 优先使用 NativeUnsafe 读取 ClassLoader.classes，原版反射作为 fallback。
+     */
+    private static Class<?>[] getLoadedClassesFallback() {
+        Set<Class<?>> result = new HashSet<>();
+        Set<ClassLoader> loaders = new HashSet<>();
+        // 收集所有层级 ClassLoader：ContextClassLoader / LOS ClassLoader / SystemClassLoader
+        // 同时遍历所有线程的 ContextClassLoader，覆盖更多 ClassLoader 实例
+        ClassLoader[] roots = {
+            Thread.currentThread().getContextClassLoader(),
+            LOSCore.class.getClassLoader(),
+            ClassLoader.getSystemClassLoader()
+        };
+        for (ClassLoader root : roots) {
+            for (ClassLoader cl = root; cl != null && !loaders.contains(cl); cl = cl.getParent()) {
+                loaders.add(cl);
+            }
+        }
+        // 额外收集所有线程的 ContextClassLoader（可能存在不同的 ClassLoader 实例）
+        for (Thread t : new ArrayList<>(Thread.getAllStackTraces().keySet())) {
+            try {
+                ClassLoader cl = t.getContextClassLoader();
+                while (cl != null && !loaders.contains(cl)) {
+                    loaders.add(cl);
+                    cl = cl.getParent();
+                }
+            } catch (Throwable ignored) {}
+        }
+
+        System.out.println("[LOS] getLoadedClassesFallback: collectors=" + loaders.size()
+                + ", NativeUnsafe=" + NativeUnsafe.isAvailable());
+
+        // 读取每个 ClassLoader 的 classes 字段（Vector<Class<?>>）
+        // 同时尝试多种可能的字段名，兼容 TransformingClassLoader 等子类
+        int successCount = 0;
+        for (ClassLoader loader : loaders) {
+            boolean found = false;
+            // 尝试 ClassLoader.classes（标准字段）+ 子类可能的字段名
+            for (String fieldName : new String[]{"classes", "classesVector"}) {
+                try {
+                    Object classesObj;
+                    if (NativeUnsafe.isAvailable()) {
+                        classesObj = NativeUnsafe.getObjectField(loader, fieldName);
+                    } else {
+                        Field classesField;
+                        try {
+                            classesField = loader.getClass().getDeclaredField(fieldName);
+                        } catch (NoSuchFieldException nsfe) {
+                            classesField = ClassLoader.class.getDeclaredField(fieldName);
+                        }
+                        classesField.setAccessible(true);
+                        classesObj = classesField.get(loader);
+                    }
+                    if (classesObj instanceof java.util.Vector) {
+                        @SuppressWarnings("unchecked")
+                        java.util.Vector<Class<?>> classes = (java.util.Vector<Class<?>>) classesObj;
+                        synchronized (classes) {
+                            result.addAll(classes);
+                        }
+                        found = true;
+                        successCount++;
+                    } else if (classesObj instanceof java.util.Collection) {
+                        synchronized (classesObj) {
+                            result.addAll((java.util.Collection<Class<?>>) classesObj);
+                        }
+                        found = true;
+                        successCount++;
+                    }
+                } catch (Throwable ignored) {}
+                if (found) break;
+            }
+        }
+        System.out.println("[LOS] getLoadedClassesFallback: success=" + successCount
+                + "/" + loaders.size() + ", total classes=" + result.size());
+        return result.toArray(new Class<?>[0]);
+    }
+
+    /**
+     * 获取所有已加载类（优先 JVMTI GetClassInstances，失败则 Java 层遍历 ClassLoader）。
+     * 非 JVMTI 备选路径：当 attack-jvmti 拦截了 GetLoadedClasses 或 JVMTI 不可用时自动降级。
+     */
+    public static Class<?>[] getAllLoadedClasses() {
+        // 重试机制：DLL 双重加载时存在两个 poller 线程，使用不同的 jvmti 环境。
+        // 第一个 poller 可能使用被 hook 的 jvmti 环境返回 0 个类，
+        // 重试让另一个 poller（使用正常 jvmti 环境）有机会处理。
+        for (int attempt = 0; attempt < 3; attempt++) {
+            try {
+                Class<?>[] classes = (Class<?>[]) JSNI.request("GetClassInstances", Class.class);
+                if (classes != null && classes.length > 0) {
+                    return classes;
+                }
+                // 返回 0 个类 — 可能是被 hook 的 jvmti 环境，短暂等待后重试
+                if (attempt < 2) {
+                    try { Thread.sleep(20); } catch (InterruptedException ignored) {}
+                }
+            } catch (Throwable ignored) {
+                if (attempt < 2) {
+                    try { Thread.sleep(20); } catch (InterruptedException ie) {}
+                }
+            }
+        }
+        System.out.println("[LOS] GetClassInstances unavailable, using ClassLoader fallback");
+        return getLoadedClassesFallback();
     }
 
     public static Throwable reloadClass(Class<?> cls, boolean onlyOnce) {
@@ -616,7 +917,11 @@ public class LOSCore {
 
         try {
             if (BAD_TRANSFORMER) {
-                byte[] buf = getClassBytes(cls, false);
+                // LOS 自身类从 jar 直接读字节码（不依赖 ClassLoader resource，避免 EOP 篡改导致 NO_SOURCE）
+                // 其他类从 ClassLoader resource 读
+                byte[] buf = cls.getName().startsWith("com.lx.")
+                        ? getClassBytes(cls, true)
+                        : getClassBytes(cls, false);
                 if (buf == null || buf.length <= 0) {
                     return new NullPointerException("NO_SOURCE");
                 }
@@ -660,14 +965,7 @@ public class LOSCore {
      */
     public static int[] restoreSelf() {
         System.out.println("[LOS] restoreSelf() manual trigger");
-        Class<?>[] allClasses;
-        try {
-            allClasses = (Class<?>[]) JSNI.request("GetClassInstances", Class.class);
-        } catch (Throwable t) {
-            System.out.println("[LOS] restoreSelf: GetClassInstances failed");
-            t.printStackTrace(System.out);
-            return new int[]{0, 0};
-        }
+        Class<?>[] allClasses = getAllLoadedClasses();
 
         Set<String> imod = getImodClasses();
         int success = 0, error = 0;
@@ -925,12 +1223,14 @@ public class LOSCore {
     /**
      * 选择性重新应用 MixinPro — 只 retransform 匹配 MixinPro 目标的类，而不是所有 net/minecraft/ 类。
      * 通过 Class.isAssignableFrom 预筛选，把 6041 个类减少到几百个。
+     * 调用前必须由调用方设置 REAPPLYING_MIXINPRO=true（loadClass 据此只重注入 MixinPro、跳过 restore-all diff）。
+     * @return 成功重转换的类数量
      */
-    private static void reapplyMixinProSelective() {
+    private static int reapplyMixinProSelective() {
         MixinNext mixin = TransformService.getMixin();
         if (mixin == null) {
             System.out.println("[LOS] MixinPro: MixinNext not initialized, skip");
-            return;
+            return 0;
         }
 
         Set<String> targetClassNames = mixin.getTargetClassNames();
@@ -945,15 +1245,8 @@ public class LOSCore {
         }
         System.out.println("[LOS] MixinPro targets loaded: " + targetClasses.size() + " classes");
 
-        // 获取所有已加载类
-        Class<?>[] allClasses;
-        try {
-            allClasses = (Class<?>[]) JSNI.request("GetClassInstances", Class.class);
-        } catch (Throwable t) {
-            System.out.println("[LOS] MixinPro: GetClassInstances failed");
-            t.printStackTrace(System.out);
-            return;
-        }
+        // 获取所有已加载类（优先 JVMTI，失败则 Java 层遍历 ClassLoader）
+        Class<?>[] allClasses = getAllLoadedClasses();
 
         // 预筛选：找出继承自任何目标类的已加载类
         Set<Class<?>> matched = new HashSet<>();
@@ -986,22 +1279,35 @@ public class LOSCore {
         }
         long time = System.currentTimeMillis() - start;
         System.out.println("[LOS] MixinPro done: " + success + " success, " + error + " errors (" + time + "ms)");
+        return success;
+    }
+
+    /**
+     * 手动触发选择性 ReapplyMixinPro（/LOS ReapplyMixin 指令用）。
+     * 设置 REAPPLYING_MIXINPRO=true，使 loadClass 只重注入 MixinPro（跳过 restore-all diff），
+     * 并且只处理继承自 MixinPro 目标的类，避免 retransform 全部 net/minecraft 类导致 120s 超时/卡顿。
+     * @return 成功重转换的类数量
+     */
+    public static int reapplyMixinProManual() {
+        REAPPLYING_MIXINPRO = true;
+        try {
+            return reapplyMixinProSelective();
+        } catch (Throwable t) {
+            System.out.println("[LOS] ReapplyMixinPro (manual) failed");
+            t.printStackTrace(System.out);
+            return 0;
+        } finally {
+            REAPPLYING_MIXINPRO = false;
+        }
     }
 
     private static void applyToLoadedClasses() {
         Set<String> SUCCESSES = new HashSet<>();
         Map<String, Throwable> ERRORS = new HashMap<>();
 
-        Class<?>[] ALL_CLASSES;
-        try {
-            ALL_CLASSES = (Class<?>[]) JSNI.request("GetClassInstances", Class.class);
-        } catch (Throwable t) {
-            System.out.println("[LOS] GetClassInstances failed, skip applyToLoadedClasses");
-            t.printStackTrace(System.out);
-            return;
-        }
-        if (ALL_CLASSES == null) {
-            System.out.println("[LOS] GetClassInstances returned null (JSNI timeout or bridge failure), skip applyToLoadedClasses");
+        Class<?>[] ALL_CLASSES = getAllLoadedClasses();
+        if (ALL_CLASSES == null || ALL_CLASSES.length == 0) {
+            System.out.println("[LOS] getAllLoadedClasses returned empty, skip applyToLoadedClasses");
             return;
         }
         System.out.println("[LOS] GetClassInstances returned " + ALL_CLASSES.length + " classes");
