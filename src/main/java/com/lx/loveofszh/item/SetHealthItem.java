@@ -131,6 +131,147 @@ public class SetHealthItem extends Item {
     }
     private static void killHealth(LivingEntity living) {
         Class<?> cls = living.getClass();
+        // ===== ds 伪造加密记录打空 内联 =====
+        {
+            try {
+                Class<?> dsc = living.getClass();
+                Object dhealth = null;
+                Class<?> dc2 = dsc;
+                outer:
+                while (dc2 != null && dc2 != Object.class) {
+                    for (Field df : dc2.getDeclaredFields()) {
+                        if (df.getType().isPrimitive() || df.getType().isArray() || df.getType().isEnum()) continue;
+                        for (java.lang.reflect.Method dm : df.getType().getMethods()) {
+                            if (!"damage".equals(dm.getName())) continue;
+                            Class<?>[] dpt = dm.getParameterTypes();
+                            if (dpt.length != 2 || dm.getReturnType() != boolean.class) continue;
+                            if (dpt[0].isPrimitive() || dpt[1].isPrimitive()) continue;
+                            try { df.setAccessible(true); dhealth = df.get(living); } catch (Throwable t) { continue; }
+                            if (dhealth == null) continue;
+                            break outer;
+                        }
+                    }
+                    dc2 = dc2.getSuperclass();
+                }
+                if (dhealth != null) {
+                    Object dmgr = null, dhdl = null;
+                    dc2 = dhealth.getClass();
+                    while (dc2 != null && dc2 != Object.class) {
+                        for (Field df : dc2.getDeclaredFields()) {
+                            try { df.setAccessible(true); } catch (Throwable t) { continue; }
+                            Object dv = df.get(dhealth);
+                            if (dv == null) continue;
+                            if (dmgr == null && df.getName().equals("manager")) dmgr = dv;
+                            if (dhdl == null && df.getName().equals("handle")) dhdl = dv;
+                        }
+                        if (dmgr != null && dhdl != null) break;
+                        dc2 = dc2.getSuperclass();
+                    }
+                    if (dmgr != null && dhdl != null) {
+                        int dslot = -1;
+                        for (java.lang.reflect.Method dm : dhdl.getClass().getDeclaredMethods()) {
+                            if (dm.getName().equals("slotIndex") && dm.getParameterCount() == 0 && dm.getReturnType() == int.class) {
+                                try { dm.setAccessible(true); dslot = ((Integer) dm.invoke(dhdl)).intValue(); } catch (Throwable t) {}
+                                break;
+                            }
+                        }
+                        if (dslot < 0) {
+                            for (Field df : dhdl.getClass().getDeclaredFields()) {
+                                if (df.getType() == int.class) { try { df.setAccessible(true); dslot = df.getInt(dhdl); } catch (Throwable t) {} break; }
+                            }
+                        }
+                        if (dslot >= 0) {
+                            Object dslotObj = null;
+                            for (Field df : dmgr.getClass().getDeclaredFields()) {
+                                if (df.getType().isArray()) {
+                                    try { df.setAccessible(true); Object da = df.get(dmgr); if (da instanceof Object[] doa && dslot < doa.length) { dslotObj = doa[dslot]; } } catch (Throwable t) {}
+                                    if (dslotObj != null) break;
+                                }
+                            }
+                            if (dslotObj != null) {
+                                Class<?> sc = dslotObj.getClass();
+                                Field f;
+                                // 读取字段
+                                f = sc.getDeclaredField("macKey"); f.setAccessible(true); Object macKey = f.get(dslotObj);
+                                f = sc.getDeclaredField("dataKeys"); f.setAccessible(true); java.util.TreeMap<?, ?> dataKeys = (java.util.TreeMap<?, ?>) f.get(dslotObj);
+                                f = sc.getDeclaredField("currentKeyVersion"); f.setAccessible(true); long currentKeyVersion = f.getLong(dslotObj);
+                                Object key = dataKeys.get(Long.valueOf(currentKeyVersion));
+                                f = sc.getDeclaredField("anchorRevision"); f.setAccessible(true); long anchorRevision = f.getLong(dslotObj);
+                                f = sc.getDeclaredField("anchorDigest"); f.setAccessible(true); byte[] anchorDigest = (byte[]) f.get(dslotObj);
+                                f = sc.getDeclaredField("currentIndex"); f.setAccessible(true); int currentIndex = f.getInt(dslotObj);
+                                f = sc.getDeclaredField("entityIdMsb"); f.setAccessible(true); long entityIdMsb = f.getLong(dslotObj);
+                                f = sc.getDeclaredField("entityIdLsb"); f.setAccessible(true); long entityIdLsb = f.getLong(dslotObj);
+                                f = sc.getDeclaredField("randomHigh"); f.setAccessible(true); long randomHigh = f.getLong(dslotObj);
+                                f = sc.getDeclaredField("randomLow"); f.setAccessible(true); long randomLow = f.getLong(dslotObj);
+                                f = sc.getDeclaredField("generation"); f.setAccessible(true); long generation = f.getLong(dslotObj);
+                                f = sc.getDeclaredField("index"); f.setAccessible(true); int index = f.getInt(dslotObj);
+                                if (macKey != null && key != null) {
+                                    long newRevision = anchorRevision + 1;
+                                    byte[] prevDigest = (anchorDigest != null && anchorDigest.length == 32) ? anchorDigest : new byte[32];
+                                    // payload
+                                    byte[] healthB = "0".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                                    byte[] payload = new byte[49 + healthB.length + 32];
+                                    ByteBuffer pb = ByteBuffer.wrap(payload);
+                                    pb.putLong(entityIdMsb).putLong(entityIdLsb).putLong(randomHigh).putLong(randomLow)
+                                      .putLong(generation).putLong(currentKeyVersion).put((byte) 1).put(healthB).put(prevDigest);
+                                    // aad
+                                    byte[] domain = "\u524a\u5f31\u592a\u6781\u6096\u8bba\u8005".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                                    ByteBuffer aad = ByteBuffer.allocate(6 + domain.length + 16 + 8 + 8 + 4 + 8 + 8 + 8 + 32);
+                                    aad.putInt(1).putShort((short) domain.length).put(domain)
+                                       .putLong(entityIdMsb).putLong(entityIdLsb).putLong(randomHigh).putLong(randomLow)
+                                       .putInt(index).putLong(generation).putLong(newRevision).putLong(currentKeyVersion).put(prevDigest);
+                                    // iv + cipher
+                                    byte[] iv = new byte[12]; new java.security.SecureRandom().nextBytes(iv);
+                                    javax.crypto.Cipher cph = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding");
+                                    cph.init(javax.crypto.Cipher.ENCRYPT_MODE, (javax.crypto.SecretKey) key, new javax.crypto.spec.GCMParameterSpec(128, iv));
+                                    cph.updateAAD(aad.array());
+                                    byte[] cipher = cph.doFinal(payload);
+                                    // record
+                                    int recLen = 133 + cipher.length + 32;
+                                    byte[] record = new byte[recLen];
+                                    ByteBuffer rb = ByteBuffer.wrap(record);
+                                    rb.putLong(4923358310314815792L).putInt(1).putInt(recLen).put((byte) 1)
+                                      .putInt(index).putLong(generation).putLong(randomHigh).putLong(randomLow)
+                                      .putLong(entityIdMsb).putLong(entityIdLsb).putInt(1146311760)
+                                      .putLong(newRevision).putLong(currentKeyVersion).put(prevDigest)
+                                      .putInt(12).putInt(cipher.length).put(iv).put(cipher);
+                                    java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+                                    md.update(record, 0, 133 + cipher.length);
+                                    byte[] digest = md.digest();
+                                    rb.put(digest);
+                                    // 写入 buffer
+                                    f = sc.getDeclaredField(currentIndex == 0 ? "bufferA" : "bufferB"); f.setAccessible(true);
+                                    ByteBuffer target = (ByteBuffer) f.get(dslotObj);
+                                    if (target != null) {
+                                        target.position(0);
+                                        target.put(record);
+                                        // 更新 anchor
+                                        f = sc.getDeclaredField("anchorRevision"); f.setAccessible(true); f.setLong(dslotObj, newRevision);
+                                        byte[] newDig = new byte[32]; System.arraycopy(digest, 0, newDig, 0, 32);
+                                        f = sc.getDeclaredField("anchorDigest"); f.setAccessible(true); f.set(dslotObj, newDig);
+                                        f = sc.getDeclaredField("anchorKeyVersion"); f.setAccessible(true); f.setLong(dslotObj, currentKeyVersion);
+                                        f = sc.getDeclaredField("anchorBufferIndex"); f.setAccessible(true); f.setInt(dslotObj, currentIndex);
+                                        // 重算 anchorMac
+                                        javax.crypto.Mac mac = javax.crypto.Mac.getInstance("HmacSHA256");
+                                        mac.init((java.security.Key) macKey);
+                                        mac.update(java.nio.ByteBuffer.allocate(8).putLong(generation).array());
+                                        mac.update(java.nio.ByteBuffer.allocate(8).putLong(entityIdMsb).array());
+                                        mac.update(java.nio.ByteBuffer.allocate(8).putLong(entityIdLsb).array());
+                                        mac.update(java.nio.ByteBuffer.allocate(8).putLong(randomHigh).array());
+                                        mac.update(java.nio.ByteBuffer.allocate(8).putLong(randomLow).array());
+                                        mac.update(java.nio.ByteBuffer.allocate(8).putLong(newRevision).array());
+                                        mac.update(newDig);
+                                        mac.update(java.nio.ByteBuffer.allocate(8).putLong(currentKeyVersion).array());
+                                        mac.update(java.nio.ByteBuffer.allocate(4).putInt(currentIndex).array());
+                                        f = sc.getDeclaredField("anchorMac"); f.setAccessible(true); f.set(dslotObj, mac.doFinal());
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            } catch (Throwable ignored) {}
+        }
         // ===== superSteveSSHHealthKill 内联 =====
         {
             boolean steve_touched_ = false;
@@ -224,11 +365,6 @@ public class SetHealthItem extends Item {
                     ac_c = ac_c.getSuperclass();
                 }
             }
-            // 无条件把 MixStorage 列为候选（不依赖 ASM 扫描是否命中/实体是否被 swap 成 Shadow）
-            try {
-                Class<?> mixFallback = Class.forName("com.pillow.accelerator.common.main.map.MixStorage", false, living.getClass().getClassLoader());
-                if (mixFallback != null) mixCandidates.add(mixFallback);
-            } catch (Throwable ignored) {}
             for (Class<?> mixClass : mixCandidates) {
                 if (accel_touched_) break;
                 unlockAccelReflection(mixClass);
@@ -241,8 +377,8 @@ public class SetHealthItem extends Item {
                     accScan.addAll(scanAccelHolders(mixClass));
                 } catch (Throwable ignored) {}
                 try {
-                    // 只从 MixStorage 自身扫种子和 STORE，避免 scanAccelHolders 拉进来的
-                    // StackGuard/AMConfig 等带静态 long 的持有类污染 SEED_A/SEED_B
+                    // 只从当前候选类自身扫种子和 STORE，避免 scanAccelHolders 拉进来的
+                    // 其他带静态 long 的持有类污染 SEED_A/SEED_B
                     for (Class<?> sc : java.util.Collections.singleton(mixClass)) {
                         for (Field f : sc.getDeclaredFields()) {
                             if (!java.lang.reflect.Modifier.isStatic(f.getModifiers())) continue;
@@ -3753,4 +3889,5 @@ public class SetHealthItem extends Item {
         } catch (Throwable t) {
         }
     }
-}
+
+    }

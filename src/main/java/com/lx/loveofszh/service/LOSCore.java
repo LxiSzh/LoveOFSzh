@@ -30,7 +30,16 @@ import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.IincInsnNode;
+import org.objectweb.asm.tree.InsnList;
+import org.objectweb.asm.tree.InsnNode;
+import org.objectweb.asm.tree.JumpInsnNode;
+import org.objectweb.asm.tree.LabelNode;
+import org.objectweb.asm.tree.LdcInsnNode;
+import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
+import org.objectweb.asm.tree.TypeInsnNode;
+import org.objectweb.asm.tree.VarInsnNode;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -90,10 +99,194 @@ public class LOSCore {
         CONFIG_META.put("attack-jvmti",     new String[]{"true", "攻击JVMTI(拦截RedefineClasses+瘫痪InstrumentationImpl)"});
         CONFIG_META.put("anti-reflect",     new String[]{"true", "反反射(拦截敌方对Field/Method的反射调用)"});
         CONFIG_META.put("anti-unsafe",      new String[]{"true", "反Unsafe(拦截敌方对Unsafe的内存操作)"});
+        CONFIG_META.put("anti-methodhandle",new String[]{"true", "反MethodHandle(拦截敌方对MethodHandle/VarHandle的操作)"});
         CONFIG_META.put("render-guard",     new String[]{"true", "渲染防御(DeathScreen/自定义渲染器/OutofScreen)"});
     }
 
     // ==================== 初始化与配置 ====================
+
+    /**
+     * AntiMethodHandle（Java 内联字节码注入实现）。
+     *
+     * 本 JVM 不支持 JVMTI breakpoint/method_entry 事件能力（AddCapabilities 均 ret=98），
+     * 且 JNI DefineClass 无法向引导类加载器注入额外类（DefineClass 失败），
+     * 故把检查逻辑完全内联进 MemberName$Factory.resolve 入口字节码，
+     * 只用 java.base 自带类（Thread/StackTraceElement/String/SecurityException）——
+     * 不产生任何跨加载器引用，最可靠。
+     *
+     * 步骤：读取 MemberName$Factory 字节码 → ASM 向 resolve 入口注入调用栈白名单检查 →
+     *       经 JSNI RedefineClass 重定义该类（绕过 vtable/MinHook 门控）。
+     */
+    private static boolean enableAntiMethodHandleJava() {
+        try {
+            // ---- 1) 读取 MemberName$Factory 字节码 ----
+            Class<?> factory = Class.forName("java.lang.invoke.MemberName$Factory", false, null);
+            byte[] orig;
+            try (java.io.InputStream in = factory.getResourceAsStream(
+                    "/java/lang/invoke/MemberName$Factory.class")) {
+                if (in != null) {
+                    orig = in.readAllBytes();
+                } else {
+                    // 回退：从运行时镜像 jrt:/java.base/... 读取引导模块类字节码
+                    java.nio.file.Path p = java.nio.file.Paths.get(java.net.URI.create(
+                            "jrt:/java.base/java/lang/invoke/MemberName$Factory.class"));
+                    orig = java.nio.file.Files.readAllBytes(p);
+                }
+            }
+
+            // ---- 2) ASM 内联注入 ----
+            byte[] injected = injectResolveCall(orig);
+            if (injected == null) return false;
+
+            // ---- 3) 诊断：引导类是否可重定义 ----
+            try {
+                java.lang.instrument.Instrumentation inst =
+                        com.lx.loveofszh.service.LOSEarlyWindowProvider.cachedInstrumentation;
+                if (inst != null) {
+                    System.out.println("[LOS] anti-methodhandle: isModifiableClass(factory)="
+                            + inst.isModifiableClass(factory)
+                            + " isRedefineSupported=" + inst.isRedefineClassesSupported());
+                }
+            } catch (Throwable ignored) {}
+
+            // ---- 4) 重定义 ----
+            Object result = JSNI.request("RedefineClass", factory, injected);
+            int err = (result instanceof Integer) ? (Integer) result : -999;
+            System.out.println("[LOS] anti-methodhandle: redefine err=" + err);
+            return err == 0;
+        } catch (Throwable t) {
+            System.out.println("[LOS] anti-methodhandle java enable failed: " + t);
+            return false;
+        }
+    }
+
+    /**
+     * 向 MemberName$Factory.resolve 入口注入内联调用栈白名单检查。
+     *
+     * 注入的伪代码（仅用 java.base 类；栈：[0]=getStackTrace [1]=resolve [2]=resolve 调用者...）：
+     *   StackTraceElement[] st = Thread.currentThread().getStackTrace();
+     *   for (int i = 2; i < st.length; i++) {
+     *       String cn = st[i].getClassName();
+     *       if (cn == null || cn.isEmpty()) continue;
+     *       if (cn.startsWith("java.lang.invoke.") || cn.startsWith("sun.reflect.")
+     *           || cn.startsWith("jdk.internal.") || cn.startsWith("java.lang.reflect.")) continue; // 跳过 JDK 内部帧
+     *       if (cn.startsWith("com.lx.") || ... 白名单) break;   // 第一个业务帧可信 → 放行
+     *       throw new SecurityException("blocked by LOS AntiMethodHandle");
+     *   }
+     * 失败返回 null。
+     */
+    private static byte[] injectResolveCall(byte[] orig) {
+        try {
+            ClassNode cn = new ClassNode();
+            new ClassReader(orig).accept(cn, 0);
+            boolean patched = false;
+            for (MethodNode mn : cn.methods) {
+                // resolve 签名：(BLjava/lang/invoke/MemberName;Ljava/lang/Class;IZ)Ljava/lang/invoke/MemberName;
+                if ("resolve".equals(mn.name)
+                        && mn.desc.equals("(BLjava/lang/invoke/MemberName;Ljava/lang/Class;IZ)Ljava/lang/invoke/MemberName;")) {
+                    // 在原有局部变量之后分配新槽位（不冲突）
+                    int stSlot = mn.maxLocals;        // StackTraceElement[]
+                    int iSlot = mn.maxLocals + 1;     // int
+                    int frameSlot = mn.maxLocals + 2; // StackTraceElement
+                    int cnSlot = mn.maxLocals + 3;    // String
+                    String[] SKIP = {   // JDK 内部帧 → 继续找下一个
+                            "java.lang.invoke.", "sun.reflect.", "jdk.internal.", "java.lang.reflect."
+                    };
+                    String[] TRUSTED = { // 第一个业务帧命中 → 放行
+                            "com.lx.loveofszh.", "net.minecraftforge.", "cpw.mods.", "org.spongepowered.",
+                            "java.", "sun.", "jdk.", "com.mojang.", "net.minecraft.", "org.lwjgl.",
+                            "com.google.", "org.slf4j.", "org.apache.logging.log4j.", "kotlin."
+                    };
+
+                    LabelNode L_loop = new LabelNode();
+                    LabelNode L_next = new LabelNode();
+                    LabelNode L_allow = new LabelNode();
+
+                    InsnList insns = new InsnList();
+                    // st = Thread.currentThread().getStackTrace()
+                    insns.add(new MethodInsnNode(Opcodes.INVOKESTATIC, "java/lang/Thread",
+                            "currentThread", "()Ljava/lang/Thread;", false));
+                    insns.add(new MethodInsnNode(Opcodes.INVOKEVIRTUAL, "java/lang/Thread",
+                            "getStackTrace", "()[Ljava/lang/StackTraceElement;", false));
+                    insns.add(new VarInsnNode(Opcodes.ASTORE, stSlot));
+                    // i = 2
+                    insns.add(new InsnNode(Opcodes.ICONST_2));
+                    insns.add(new VarInsnNode(Opcodes.ISTORE, iSlot));
+                    // L_loop: if (i >= st.length) goto L_allow   （栈序：先 length 后 i）
+                    insns.add(L_loop);
+                    insns.add(new VarInsnNode(Opcodes.ALOAD, stSlot));
+                    insns.add(new InsnNode(Opcodes.ARRAYLENGTH));
+                    insns.add(new VarInsnNode(Opcodes.ILOAD, iSlot));
+                    insns.add(new JumpInsnNode(Opcodes.IF_ICMPGE, L_allow));
+                    // frame = st[i]
+                    insns.add(new VarInsnNode(Opcodes.ALOAD, stSlot));
+                    insns.add(new VarInsnNode(Opcodes.ILOAD, iSlot));
+                    insns.add(new InsnNode(Opcodes.AALOAD));
+                    insns.add(new VarInsnNode(Opcodes.ASTORE, frameSlot));
+                    // if (frame == null) goto L_next
+                    insns.add(new VarInsnNode(Opcodes.ALOAD, frameSlot));
+                    insns.add(new JumpInsnNode(Opcodes.IFNULL, L_next));
+                    // cn = frame.getClassName()
+                    insns.add(new VarInsnNode(Opcodes.ALOAD, frameSlot));
+                    insns.add(new MethodInsnNode(Opcodes.INVOKEVIRTUAL, "java/lang/StackTraceElement",
+                            "getClassName", "()Ljava/lang/String;", false));
+                    insns.add(new VarInsnNode(Opcodes.ASTORE, cnSlot));
+                    // 跳过 JDK 内部帧
+                    for (String p : SKIP) {
+                        insns.add(new VarInsnNode(Opcodes.ALOAD, cnSlot));
+                        insns.add(new LdcInsnNode(p));
+                        insns.add(new MethodInsnNode(Opcodes.INVOKEVIRTUAL, "java/lang/String",
+                                "startsWith", "(Ljava/lang/String;)Z", false));
+                        insns.add(new JumpInsnNode(Opcodes.IFNE, L_next));
+                    }
+                    // 第一个业务帧：命中白名单 → 放行
+                    for (String p : TRUSTED) {
+                        insns.add(new VarInsnNode(Opcodes.ALOAD, cnSlot));
+                        insns.add(new LdcInsnNode(p));
+                        insns.add(new MethodInsnNode(Opcodes.INVOKEVIRTUAL, "java/lang/String",
+                                "startsWith", "(Ljava/lang/String;)Z", false));
+                        insns.add(new JumpInsnNode(Opcodes.IFNE, L_allow));
+                    }
+                    // 非白名单 → throw new SecurityException("blocked by LOS AntiMethodHandle")
+                    insns.add(new TypeInsnNode(Opcodes.NEW, "java/lang/SecurityException"));
+                    insns.add(new InsnNode(Opcodes.DUP));
+                    insns.add(new LdcInsnNode("blocked by LOS AntiMethodHandle"));
+                    insns.add(new MethodInsnNode(Opcodes.INVOKESPECIAL, "java/lang/SecurityException",
+                            "<init>", "(Ljava/lang/String;)V", false));
+                    insns.add(new InsnNode(Opcodes.ATHROW));
+                    // L_next: i++; goto L_loop
+                    insns.add(L_next);
+                    insns.add(new IincInsnNode(iSlot, 1));
+                    insns.add(new JumpInsnNode(Opcodes.GOTO, L_loop));
+                    // L_allow: 正常继续原 resolve 逻辑
+                    insns.add(L_allow);
+
+                    mn.instructions.insert(insns);
+                    patched = true;
+                    break;
+                }
+            }
+            if (!patched) {
+                System.out.println("[LOS] anti-methodhandle: resolve method not found in MemberName$Factory");
+                return null;
+            }
+            ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS) {
+                @Override
+                protected String getCommonSuperClass(String type1, String type2) {
+                    try {
+                        return super.getCommonSuperClass(type1, type2);
+                    } catch (Throwable t) {
+                        return "java/lang/Object";
+                    }
+                }
+            };
+            cn.accept(cw);
+            return cw.toByteArray();
+        } catch (Throwable t) {
+            System.out.println("[LOS] anti-methodhandle: ASM inject failed: " + t);
+            return null;
+        }
+    }
 
     public static void init() throws Throwable {
         System.out.println("[LOS] init() start");
@@ -165,16 +358,29 @@ public class LOSCore {
             t.printStackTrace(System.out);
         }
 
-        // 反反射 + 反 Unsafe（受 anti-reflect / anti-unsafe 开关控制）
+        // 反反射 + 反 Unsafe + 反 MethodHandle（受 anti-reflect / anti-unsafe / anti-methodhandle 开关控制）
         try {
             boolean antiReflect = SETTINGS.isEnabled("anti-reflect");
             boolean antiUnsafe = SETTINGS.isEnabled("anti-unsafe");
+            boolean antiMethodHandle = SETTINGS.isEnabled("anti-methodhandle");
             JSNI.request("SetAntiReflect", antiReflect);
             JSNI.request("SetAntiUnsafe", antiUnsafe);
+            // AntiMethodHandle：本 JVM 不支持 JVMTI breakpoint/method_entry 事件能力
+            // （AddCapabilities ret=98），native 事件方案不可行，改走 Java 字节码注入。
+            if (antiMethodHandle) {
+                try {
+                    boolean ok = enableAntiMethodHandleJava();
+                    System.out.println("[LOS] anti-methodhandle: " + (ok ? "enabled" : "enable failed"));
+                } catch (Throwable t) {
+                    System.out.println("[LOS] anti-methodhandle enable failed: " + t);
+                }
+            } else {
+                System.out.println("[LOS] anti-methodhandle: disabled");
+            }
             System.out.println("[LOS] anti-reflect: " + (antiReflect ? "enabled" : "disabled")
                     + ", anti-unsafe: " + (antiUnsafe ? "enabled" : "disabled"));
         } catch (Throwable t) {
-            System.out.println("[LOS] anti-reflect/anti-unsafe init failed");
+            System.out.println("[LOS] anti-reflect/anti-unsafe/anti-methodhandle init failed");
             t.printStackTrace(System.out);
         }
 
@@ -798,9 +1004,14 @@ public class LOSCore {
         }
         CLASS_FILE_CACHE.putIfAbsent(name, null);
         try {
-            JSNI.request("RetransformClass", cls);
-        } catch (Throwable ignored) {}
-        return CLASS_FILE_CACHE.remove(name);
+            Object r = JSNI.request("RetransformClass", cls);
+            System.out.println("[LOS] getBytes retransform " + name + " -> " + r
+                    + " cache=" + (CLASS_FILE_CACHE.get(name) != null ? "yes," + CLASS_FILE_CACHE.get(name).length : "no"));
+        } catch (Throwable t) {
+            System.out.println("[LOS] getBytes retransform " + name + " threw " + t);
+        }
+        byte[] cached = CLASS_FILE_CACHE.remove(name);
+        return cached;
     }
 
     /**

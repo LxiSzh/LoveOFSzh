@@ -712,6 +712,10 @@ public final class TransformService implements ITransformationService, ILaunchPl
     private static native boolean nativeRestore(String className);
     static native boolean nativeIsConfigHandled(String key);
     static native boolean nativeGetConfig(String key);
+    /** AntiMethodHandle：直接 native 调用启用（绕过 JSNI bridge，bridge 在双重 DLL 下会 verifyBridge 失败） */
+    public static native boolean nativeEnableAntiMethodHandle();
+    /** AntiMethodHandle：用 JNI DefineClass 把 LOSAmhBridge 定义进引导类加载器并启用（loader=null） */
+    public static native boolean nativeDefineAmhBridge(byte[] bridgeBytes);
     /** Native replaceClass：由 C++ 读取模板 klass 指针并写入目标对象（方式 6） */
     public static native boolean nativeReplaceClass(Object obj, Class<?> targetClass);
     /** 获取对象的本地内存地址（oop），供 VarHandle/MemorySegment 方式使用 */

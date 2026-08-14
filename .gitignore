@@ -1,4 +1,4 @@
-﻿# ===== Gradle =====
+# ===== Gradle =====
 .gradle/
 build/
 # 注意：gradle/wrapper、gradlew、gradlew.bat 要保留，不要忽略！
@@ -30,3 +30,41 @@ __pycache__/
 # ===== 系统垃圾文件 =====
 .DS_Store
 Thumbs.db
+
+# ============================================================
+# 下方为提交 GitHub 前排除的第三方 / 参考 / 构建产物 / 临时内容
+# 仅保留 src/main 本源 + Gradle 配置
+# ============================================================
+
+# 根目录编译产物 / 打包产物（src/main 内部的不受影响，均用 / 锚定根目录）
+/bin/
+/com/
+/META-INF/
+
+# 第三方 mod 资源与数据（astralrail_cube 等，仅参考）
+/assets/
+/data/
+
+# 第三方 Eclipse JDT 编译器源码（运行期由构建打进 jar）
+/ecjsrc/
+
+# 反编译 / 注入分析工具（仅本地参考）
+/crk-tools/
+
+# 调试 / 反编译临时输出
+/.dbg/
+/_vfout/
+/_orig_SetHealthItem.java
+/._amh-test/
+/.amh-test/
+/list_jar.ps1
+
+# native 构建产物与参考代码（保留 cpp/c 本源源文件）
+/src/main/native/taichi_hook.c
+/src/main/native/los_klass_guard_x64.dll
+/src/main/native/patched_unsafe.h
+/src/main/native/build_*.txt
+/src/main/native/build_dll.bat
+
+# resources 下由构建任务自动复制的 DLL 产物
+/src/main/resources/los_klass_guard_x64.dll
