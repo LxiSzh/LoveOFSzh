@@ -9,9 +9,11 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.lang.annotation.*;
 import java.lang.reflect.Modifier;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 public final class MixinNext {
 
@@ -72,10 +74,16 @@ public final class MixinNext {
 
     public int accept(ClassNode cn) {
         ClassStruct cs = new ClassStruct(cn);
+        ClassNode inputSnapshot = copyClassNode(cn);
+        ClassSchema inputSchema = new ClassSchema(cn);
         int applied = 0;
 
         for (Map.Entry<LxMixinPlus, HookInfo> e : methods.entrySet()) {
             LxMixinPlus anno = e.getKey();
+            if (!TransformService.getConfig("retransform-mods")
+                    && anno.clazz().startsWith("plz.lizi.endofplz.")) {
+                continue;
+            }
             String cnName = stripHiddenSuffix(cn.name);
             String targetName = anno.clazz().replace(".", "/");
             boolean matches = anno.clazz().equals("*")
@@ -87,6 +95,11 @@ public final class MixinNext {
                     org.objectweb.asm.commons.Method.getMethod(anno.method());
             MethodNode mn = findTargetMethod(cn.methods, target.getName(), target.getDescriptor());
             if (mn == null) continue;
+            if ((mn.access & (Modifier.NATIVE | Modifier.ABSTRACT)) != 0) {
+                System.out.println("[LOS] Mixin skipped: " + cn.name + "#" + mn.name
+                        + mn.desc + " (native/abstract method)");
+                continue;
+            }
             applied++;
 
             boolean isStatic = (mn.access & Modifier.STATIC) != 0;
@@ -100,41 +113,6 @@ public final class MixinNext {
             String hookDesc = e.getValue().desc;
 
             Mode mode = anno.mode();
-            // 注入 Code 前必须清除 ACC_NATIVE / ACC_ABSTRACT，否则 JVM 抛 ClassFormatError
-            boolean wasNativeOrAbstract = (mn.access & (Modifier.NATIVE | Modifier.ABSTRACT)) != 0;
-            mn.access &= ~Modifier.NATIVE;
-            mn.access &= ~Modifier.ABSTRACT;
-            // 原 native/abstract 方法的 instructions 为空，INSERT/APPEND 需要一个默认 return 作为 fallback
-            if (wasNativeOrAbstract && mn.instructions.size() == 0 && mode != Mode.OVERRIDE && mode != Mode.CLEAR) {
-                InsnList fallback = new InsnList();
-                if (isVoid) {
-                    fallback.add(new InsnNode(177)); // return
-                } else {
-                    switch (returnType.getSort()) {
-                        case Type.BOOLEAN:
-                        case Type.BYTE:
-                        case Type.CHAR:
-                        case Type.SHORT:
-                        case Type.INT:
-                            fallback.add(new InsnNode(3));  // iconst_0
-                            break;
-                        case Type.LONG:
-                            fallback.add(new InsnNode(9));  // lconst_0
-                            break;
-                        case Type.FLOAT:
-                            fallback.add(new InsnNode(11)); // fconst_0
-                            break;
-                        case Type.DOUBLE:
-                            fallback.add(new InsnNode(14)); // dconst_0
-                            break;
-                        default: // OBJECT / ARRAY
-                            fallback.add(new InsnNode(1));  // aconst_null
-                            break;
-                    }
-                    fallback.add(new InsnNode(returnOpcode));
-                }
-                mn.instructions.add(fallback);
-            }
             if (mode == Mode.OVERRIDE) {
                 applyOverride(mn, isStatic, returnOpcode, hookName, hookDesc);
             } else if (mode == Mode.INSERT) {
@@ -146,11 +124,53 @@ public final class MixinNext {
             }
         }
 
+        if (!inputSchema.equals(new ClassSchema(cn))) {
+            restoreClassNode(cn, inputSnapshot);
+            System.out.println("[LOS] Mixin skipped: " + cn.name
+                    + " (class schema changed; rolled back)");
+            return 0;
+        }
+
         if (applied > 0) {
             System.out.println("[LOS] Mixin applied: " + cn.name + " (" + applied + " hooks)");
         }
 
         return applied;
+    }
+
+    /** Clone the input tree so an accidental schema mutation can be rolled back. */
+    private static ClassNode copyClassNode(ClassNode source) {
+        ClassNode copy = new ClassNode();
+        source.accept(copy);
+        return copy;
+    }
+
+    /** Restore every ClassNode component, including methods and fields. */
+    private static void restoreClassNode(ClassNode target, ClassNode snapshot) {
+        target.version = snapshot.version;
+        target.access = snapshot.access;
+        target.name = snapshot.name;
+        target.signature = snapshot.signature;
+        target.superName = snapshot.superName;
+        target.interfaces = snapshot.interfaces;
+        target.sourceFile = snapshot.sourceFile;
+        target.sourceDebug = snapshot.sourceDebug;
+        target.module = snapshot.module;
+        target.outerClass = snapshot.outerClass;
+        target.outerMethod = snapshot.outerMethod;
+        target.outerMethodDesc = snapshot.outerMethodDesc;
+        target.visibleAnnotations = snapshot.visibleAnnotations;
+        target.invisibleAnnotations = snapshot.invisibleAnnotations;
+        target.visibleTypeAnnotations = snapshot.visibleTypeAnnotations;
+        target.invisibleTypeAnnotations = snapshot.invisibleTypeAnnotations;
+        target.attrs = snapshot.attrs;
+        target.innerClasses = snapshot.innerClasses;
+        target.nestHostClass = snapshot.nestHostClass;
+        target.nestMembers = snapshot.nestMembers;
+        target.permittedSubclasses = snapshot.permittedSubclasses;
+        target.recordComponents = snapshot.recordComponents;
+        target.fields = snapshot.fields;
+        target.methods = snapshot.methods;
     }
 
     private static synchronized void loadTSRG() {
@@ -555,6 +575,54 @@ public final class MixinNext {
     private static final class HookInfo {
         final String name, desc;
         HookInfo(String n, String d) { name = n; desc = d; }
+    }
+
+    /** Structural signature that is legal to preserve during class redefinition. */
+    private static final class ClassSchema {
+        final String name;
+        final String superName;
+        final int access;
+        final List<String> interfaces;
+        final List<String> fields;
+        final List<String> methods;
+
+        ClassSchema(ClassNode cn) {
+            name = cn.name;
+            superName = cn.superName;
+            access = cn.access;
+            interfaces = new ArrayList<>(cn.interfaces == null
+                    ? java.util.Collections.emptyList() : cn.interfaces);
+            fields = new ArrayList<>();
+            if (cn.fields != null) {
+                for (FieldNode fn : cn.fields) {
+                    fields.add(fn.name + "\\u0000" + fn.desc + "\\u0000" + fn.access);
+                }
+            }
+            methods = new ArrayList<>();
+            if (cn.methods != null) {
+                for (MethodNode mn : cn.methods) {
+                    methods.add(mn.name + "\\u0000" + mn.desc + "\\u0000" + mn.access);
+                }
+            }
+        }
+
+        @Override
+        public boolean equals(Object obj) {
+            if (this == obj) return true;
+            if (!(obj instanceof ClassSchema)) return false;
+            ClassSchema other = (ClassSchema) obj;
+            return access == other.access
+                    && Objects.equals(name, other.name)
+                    && Objects.equals(superName, other.superName)
+                    && Objects.equals(interfaces, other.interfaces)
+                    && Objects.equals(fields, other.fields)
+                    && Objects.equals(methods, other.methods);
+        }
+
+        @Override
+        public int hashCode() {
+            return Objects.hash(name, superName, access, interfaces, fields, methods);
+        }
     }
 
     private static final class LxMixinPlusImpl implements LxMixinPlus {

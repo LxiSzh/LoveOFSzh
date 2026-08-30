@@ -21,13 +21,9 @@ public class ServerGodPlayer extends ServerPlayer {
         super.setHealth(20.0f);
     }
     @Override
-    public float getHealth() {
-        return 20.0f;
-    }
+    public native float getHealth();
     @Override
-    public float getMaxHealth() {
-        return 20.0f;
-    }
+    public native float getMaxHealth();
     @Override
     public @NotNull ItemStack getOffhandItem() {
         return ItemStack.EMPTY;

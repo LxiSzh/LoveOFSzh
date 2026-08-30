@@ -18,17 +18,11 @@ public class ClientDeathPlayer extends LocalPlayer {
         super(p_108621_, p_108622_, p_108623_, p_108624_, p_108625_, p_108626_, p_108627_);
     }
     @Override
-    public boolean isAlive() {
-        return false;
-    }
+    public native boolean isAlive();
     @Override
-    public float getHealth() {
-        return 0.0f;
-    }
+    public native float getHealth();
     @Override
-    public float getMaxHealth() {
-        return 0.0f;
-    }
+    public native float getMaxHealth();
     @Override
     public @NotNull ItemStack getMainHandItem() {
         return ItemStack.EMPTY;

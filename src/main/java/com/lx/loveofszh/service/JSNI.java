@@ -38,6 +38,12 @@ public class JSNI {
     private static volatile String cmd = null;
     private static volatile Object[] args = null;
     private static volatile Object result = null;
+    private static volatile boolean lastRequestTimedOut = false;
+    private static volatile boolean requestPoisoned = false;
+    private static volatile boolean synchronousDispatchRequested = false;
+    public static volatile boolean nativePolled = false;
+
+    private static native void processOnCurrentThread();
 
     /**
      * Bridge 机制：当 JSNI 被 TRANSFORMER ClassLoader 重新加载时，原生 DLL 轮询的是
@@ -87,8 +93,14 @@ public class JSNI {
     public static volatile boolean lxModelDone = false;
 
     /**
-     * LxEntity 端外渲染总开关 — 实体生成时打开，始终绘制不关闭（除非重启游戏）。
-     * Native poller 读取此字段同步到 g_lxRenderEnabled，swap hook 据此每帧绘制。
+     * LxEntity 屏幕外 overlay 渲染状态。
+     * Native poller 读取此字段，旧版 lxRenderEnabled 同时保持同步兼容。
+     */
+    public static volatile boolean lxOverlayEnabled = false;
+    public static volatile long lxFrameSequence = 0;
+
+    /**
+     * 旧版 LxEntity 端外渲染总开关，保留供旧 native 代码读取。
      */
     public static volatile boolean lxRenderEnabled = false;
 
@@ -107,6 +119,15 @@ public class JSNI {
      * @return 原生 DLL 返回的结果
      */
     public static synchronized Object request(String _cmd, Object... _args) {
+        lastRequestTimedOut = false;
+        if (requestPoisoned) {
+            if (cmd == null && args == null) {
+                requestPoisoned = false;
+            } else {
+                lastRequestTimedOut = true;
+                return null;
+            }
+        }
         // ReapplyMixinPro 跳过 bridge 调用 — bridge 超时（10s）会导致 Native 端处理完但 Java 端不知道，
         // 降级到本地自旋时 Native 端已清除 cmd，新的 cmd 不会被处理，Java 端永久自旋。
         boolean skipBridge = "ReapplyMixinPro".equals(_cmd);
@@ -120,6 +141,7 @@ public class JSNI {
                 try {
                     IN_BRIDGE.set(Boolean.TRUE);
                     Object r = bridgeRequest.invoke(null, _cmd, _args);
+                    lastRequestTimedOut = bridgeRequestTimedOut();
                     return r;
                 } catch (Throwable t) {
                     System.out.println("[LOS] JSNI bridge failed: " + _cmd + " — " + t);
@@ -134,6 +156,7 @@ public class JSNI {
                     try {
                         IN_BRIDGE.set(Boolean.TRUE);
                         Object r = bridgeRequest.invoke(null, _cmd, _args);
+                        lastRequestTimedOut = bridgeRequestTimedOut();
                         return r;
                     } catch (Throwable t) {
                         System.out.println("[LOS] JSNI bridge failed: " + _cmd + " — " + t);
@@ -145,8 +168,22 @@ public class JSNI {
         }
 
         result = null;
+        boolean synchronous = isSynchronousCommand(_cmd);
+        synchronousDispatchRequested = synchronous;
         args = _args;
         cmd = _cmd;
+        if (synchronous) {
+            Thread thread = Thread.currentThread();
+            String threadName = thread.getName();
+            try {
+                thread.setName("LOS-JSNI-Sync-" + threadName);
+                processOnCurrentThread();
+            } catch (UnsatisfiedLinkError ignored) {
+            } finally {
+                thread.setName(threadName);
+                synchronousDispatchRequested = false;
+            }
+        }
 
         // 自旋等待原生 DLL 处理完毕
         // 设置 10 秒超时（无论 bridge 是否建立），超时后返回 null，避免阻塞启动流程。
@@ -155,18 +192,19 @@ public class JSNI {
         // 此超时仅为 native 兜底路径预留，避免误报超时）
         long startTime = System.currentTimeMillis();
         long lastLog = 0;
-        long timeoutMs = "ReapplyMixinPro".equals(_cmd) ? 300000 : 10000;
+        long timeoutMs = "ReapplyMixinPro".equals(_cmd) ? 300000
+                : "RetransformClassesBatch".equals(_cmd) ? 5000 : 10000;
         while (cmd != null && args != null) {
             Thread.yield();
             long elapsed = System.currentTimeMillis() - startTime;
             if (elapsed >= timeoutMs) {
                 System.out.println("[LOS] JSNI timeout: " + _cmd + " (" + (elapsed/1000) + "s)");
-                cmd = null;
-                args = null;
+                lastRequestTimedOut = true;
+                requestPoisoned = true;
                 return null;
             }
             // 每 30 秒输出一次等待日志（避免日志过多）
-            if (elapsed >= lastLog + 30000) {
+            if (Boolean.getBoolean("los.verbose-log") && elapsed >= lastLog + 30000) {
                 lastLog = elapsed;
                 System.out.println("[LOS] JSNI waiting: " + _cmd + " (" + (elapsed/1000) + "s)");
             }
@@ -179,6 +217,28 @@ public class JSNI {
             throwEx(new Throwable((Throwable) result));
         }
         return result;
+    }
+
+    public static boolean didLastRequestTimeOut() {
+        return lastRequestTimedOut;
+    }
+
+    private static boolean bridgeRequestTimedOut() {
+        try {
+            Method method = bridgeClass.getMethod("didLastRequestTimeOut");
+            return Boolean.TRUE.equals(method.invoke(null));
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private static boolean isSynchronousCommand(String command) {
+        return "RetransformClass".equals(command)
+                || "RetransformClassLOS".equals(command)
+                || "RetransformClassesBatch".equals(command)
+                || "RetransformClassesLOSBatch".equals(command)
+                || "RedefineClass".equals(command)
+                || "RedefineClassesBatch".equals(command);
     }
 
     /**
@@ -281,10 +341,17 @@ public class JSNI {
         losInInvFlag = enabled;
     }
 
+    private static void ensureFastPathBridge() {
+        if (!IN_BRIDGE.get() && bridgeClass == null && !bridgeFailed) {
+            setupBridgeToLayerService();
+        }
+    }
+
     /**
      * 设置 LxEntity 端外渲染实体状态（无自旋等待，native poller 异步读取）。
      */
     public static void setLxEntityState(float[] state) {
+        ensureFastPathBridge();
         if (!IN_BRIDGE.get() && bridgeClass != null) {
             try {
                 java.lang.reflect.Field f = bridgeClass.getDeclaredField("lxEntityState");
@@ -302,6 +369,7 @@ public class JSNI {
      * 请求 native 端本帧绘制 LxEntity（无自旋等待）。
      */
     public static void requestLxRender() {
+        ensureFastPathBridge();
         if (!IN_BRIDGE.get() && bridgeClass != null) {
             try {
                 java.lang.reflect.Field f = bridgeClass.getDeclaredField("lxRenderRequested");
@@ -320,6 +388,7 @@ public class JSNI {
      * 先写 lxModelData 再置 lxModelDone，保证 native 读到完整数据。
      */
     public static void publishLxModel(byte[] data) {
+        ensureFastPathBridge();
         if (!IN_BRIDGE.get() && bridgeClass != null) {
             try {
                 java.lang.reflect.Field fd = bridgeClass.getDeclaredField("lxModelData");
@@ -338,20 +407,85 @@ public class JSNI {
     }
 
     /**
-     * 启用 LxEntity 端外渲染（一次性，实体生成时调用）。
+     * 设置 LxEntity overlay 开关，并同步旧版 lxRenderEnabled 字段。
      */
-    public static void enableLxRender() {
+    public static void setLxOverlayEnabled(boolean enabled) {
+        // 始终同步当前 ClassLoader 的兼容字段；bridge 目标也会同步写入。
+        lxOverlayEnabled = enabled;
+        lxRenderEnabled = enabled;
+        ensureFastPathBridge();
+        if (!IN_BRIDGE.get() && bridgeClass != null) {
+            boolean bridged = false;
+            try {
+                java.lang.reflect.Field overlay = bridgeClass.getDeclaredField("lxOverlayEnabled");
+                overlay.setAccessible(true);
+                overlay.setBoolean(null, enabled);
+                bridged = true;
+            } catch (Throwable ignored) {
+                // 兼容旧 bridge 类：继续尝试旧字段
+            }
+            try {
+                java.lang.reflect.Field legacy = bridgeClass.getDeclaredField("lxRenderEnabled");
+                legacy.setAccessible(true);
+                legacy.setBoolean(null, enabled);
+                bridged = true;
+            } catch (Throwable ignored) {
+                // bridge 反射失败，降级到本地字段写
+            }
+            if (bridged) return;
+        }
+        return;
+    }
+
+    /**
+     * 设置当前 LxEntity overlay 帧序列，并同步 bridge 目标。
+     */
+    public static void setLxFrameSequence(long sequence) {
+        lxFrameSequence = sequence;
+        ensureFastPathBridge();
         if (!IN_BRIDGE.get() && bridgeClass != null) {
             try {
-                java.lang.reflect.Field f = bridgeClass.getDeclaredField("lxRenderEnabled");
+                java.lang.reflect.Field f = bridgeClass.getDeclaredField("lxFrameSequence");
                 f.setAccessible(true);
-                f.setBoolean(null, true);
+                f.setLong(null, sequence);
                 return;
             } catch (Throwable t) {
-                // 降级到本地字段写
+                // bridge 反射失败，降级到本地字段写
             }
         }
-        lxRenderEnabled = true;
+    }
+
+    /**
+     * 禁用 LxEntity overlay，并清理当前帧请求状态。
+     */
+    public static void disableLxOverlay() {
+        setLxOverlayEnabled(false);
+        lxRenderRequested = false;
+        ensureFastPathBridge();
+        if (!IN_BRIDGE.get() && bridgeClass != null) {
+            try {
+                java.lang.reflect.Field f = bridgeClass.getDeclaredField("lxRenderRequested");
+                f.setAccessible(true);
+                f.setBoolean(null, false);
+            } catch (Throwable ignored) {
+                // bridge 反射失败；当前 ClassLoader 的字段已清零
+            }
+        }
+    }
+
+    /**
+     * 由 LxEntity Spawn Egg 触发 Native 物理屏幕 Overlay。
+     * Native 收到 true 后只会锁存为开启状态，直到进程退出或 DLL 卸载。
+     */
+    public static void enableLxOverlayPermanent() {
+        setLxOverlayEnabled(true);
+    }
+
+    /**
+     * 旧版启用入口，保留 API 兼容。
+     */
+    public static void enableLxRender() {
+        enableLxOverlayPermanent();
     }
 
     /**
@@ -476,14 +610,9 @@ public class JSNI {
             bridgeRequest = found.getDeclaredMethod("request", String.class, Object[].class);
             bridgeRequest.setAccessible(true);
 
-            // 验证 bridge：在 bridge 目标上设置 cmd="__ping__"，等 500ms。
-            // 如果 cmd 被清空，说明 bridge 目标被 native poller 轮询，bridge 有效。
-            // 如果 cmd 没被清空，说明 bridge 目标不被轮询（是 TRANSFORMER JSNI），bridge 无效。
             if (!verifyBridge()) {
-                System.out.println("[LOS] JSNI bridge: verifyBridge failed (target not polled by native), clearing bridge. classLoader=" + found.getClassLoader());
                 bridgeClass = null;
                 bridgeRequest = null;
-                bridgeFailed = true;
                 return;
             }
 
@@ -497,49 +626,17 @@ public class JSNI {
 
     /**
      * 验证 bridge 目标是否被 native poller 轮询。
-     * 通过反射直接操作 bridge 目标的 cmd/args 字段，设置 "__ping__" 命令，等 500ms。
-     * 如果 cmd 被清空，说明 bridge 目标被轮询，bridge 有效。
+     * native 在绑定真实 JSNI 类时直接把 nativePolled 置 true，不再依赖猜测 ClassLoader
+     * 或发送探测命令，避免选中未被 poller 轮询的重复 JSNI 类。
      */
     private static boolean verifyBridge() {
         if (bridgeClass == null) return false;
         try {
-            java.lang.reflect.Field cmdField = bridgeClass.getDeclaredField("cmd");
-            cmdField.setAccessible(true);
-            java.lang.reflect.Field argsField = bridgeClass.getDeclaredField("args");
-            argsField.setAccessible(true);
-
-            // 清空可能的残留
-            cmdField.set(null, null);
-            argsField.set(null, null);
-
-            // 设置 cmd="__ping__"
-            cmdField.set(null, "__ping__");
-            argsField.set(null, new Object[0]);
-
-            // 等 500ms，看 cmd 是否被清空
-            long start = System.currentTimeMillis();
-            while (System.currentTimeMillis() - start < 500) {
-                if (cmdField.get(null) == null) {
-                    return true; // cmd 被清空，bridge 有效
-                }
-                Thread.yield();
-            }
-            return false; // 超时，bridge 无效
+            java.lang.reflect.Field polledField = bridgeClass.getDeclaredField("nativePolled");
+            polledField.setAccessible(true);
+            return polledField.getBoolean(null);
         } catch (Throwable t) {
             return false;
-        } finally {
-            // 清理 cmd/args/result（如果没被处理或处理结果残留）
-            try {
-                java.lang.reflect.Field cmdField = bridgeClass.getDeclaredField("cmd");
-                cmdField.setAccessible(true);
-                java.lang.reflect.Field argsField = bridgeClass.getDeclaredField("args");
-                argsField.setAccessible(true);
-                java.lang.reflect.Field resultField = bridgeClass.getDeclaredField("result");
-                resultField.setAccessible(true);
-                cmdField.set(null, null);
-                argsField.set(null, null);
-                resultField.set(null, null);
-            } catch (Throwable ignored) {}
         }
     }
 
@@ -599,8 +696,13 @@ public class JSNI {
                                         } else {
                                             priority = 1; // 其他
                                         }
-                                        System.out.println("[LOS] JSNI bridge: found candidate JSNI, classLoader=" + moduleCL + ", priority=" + priority);
-                                        if (priority > bestPriority) {
+                                        boolean nativePolled = false;
+                                        try {
+                                            java.lang.reflect.Field pf = cls.getDeclaredField("nativePolled");
+                                            pf.setAccessible(true);
+                                            nativePolled = pf.getBoolean(null);
+                                        } catch (Throwable ignored) {}
+                                        if (nativePolled && priority > bestPriority) {
                                             bestPriority = priority;
                                             bestCandidate = cls;
                                             bestCL = moduleCL;
@@ -612,7 +714,6 @@ public class JSNI {
                     }
 
                     if (bestCandidate != null) {
-                        System.out.println("[LOS] JSNI bridge: selected best candidate JSNI, classLoader=" + bestCL);
                         return bestCandidate;
                     }
                 }

@@ -89,6 +89,9 @@ public final class LOSKlassGuard {
     // ==================== 原生 DLL 加载 ====================
 
     private static boolean loadNativeDll() {
+        if (TransformService.isDllLoaded() || LOSEarlyWindowProvider.kgDllEarlyLoaded) {
+            return true;
+        }
         try {
             String dllName = "los_klass_guard_x64.dll";
             Path tempDll = Files.createTempFile("los_klass_guard", ".dll");

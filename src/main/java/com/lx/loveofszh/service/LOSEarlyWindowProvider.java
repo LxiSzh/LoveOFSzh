@@ -41,7 +41,8 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
             "cpw.mods.modlauncher.",
             "net.minecraftforge.",
             "com.lx.loveofszh.",
-            "org.spongepowered.asm."
+            "org.spongepowered.asm.",
+            "plz.lizi."    // supersteve (SS) —— 已转友方：service 扫描/线程清洗/守卫全部豁免
     );
 
     static final List<String> FALLBACK_HOSTILE_JAR_PATTERNS = List.of(
@@ -82,6 +83,7 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
     static volatile Map<String, Path> HOSTILE_JAR_PATHS = new HashMap<>();
 
     static volatile boolean classLoadGuardInstalled;
+    private static volatile boolean startupCleanupBarrierComplete;
 
     static volatile boolean cleanServiceEnabled = computeCleanServiceEnabled();
     // attack-jvmti 开关：控制攻击 JVMTI（拦截 RedefineClasses + 瘫痪 InstrumentationImpl）
@@ -211,7 +213,6 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
         if (losInitDone) {
             return;
         }
-        losInitDone = true;
 
         try {
             // 顺序调整：先加载 native DLL（JNI_OnLoad 中扫描 mods/*.jar 缓存原版字节码到 g_class_originals），
@@ -226,33 +227,52 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
 
             acquireInstrumentation();
 
-            // 所有"清除其他 Service"的操作统一受 cleanServiceEnabled 开关控制
+            // 启动期只收集目标；实际 Service/Plugin 清理由 LOSModLocator 在共存前统一执行。
             if (cleanServiceEnabled) {
                 neutralizeForeignSystemProperties();
                 collectHostileServiceClassNames();
-
-                int pruned = pruneHostileTransformers();
-                if (pruned > 0) {
-                }
-
-                installServiceClassLoadGuard();
-                retransformAlreadyLoadedHostileClasses();
-
-                installProcessExitGuard();
-
-                pruneAuthoritativeServiceLookup();
-                pruneAuthoritativeLaunchPlugins();
-
-                nukeEnemyServices();
+                pruneHostileTransformers();
             }
 
             startWatchdog();
 
             ensureServiceDiscovery();
+            losInitDone = true;
 
         } catch (Throwable t) {
             System.out.println("[LOS] guard init failed");
         }
+    }
+
+    /**
+     * 在共存模块元数据修改前完成一次启动清理，避免清理线程与 coexistenceCoreAndMod 交错。
+     * 该入口只在 LOSModLocator 的同步初始化路径调用；失败不锁死，后续调用可重试。
+     */
+    static synchronized boolean finishStartupCleanupBeforeCoexistence() {
+        if (startupCleanupBarrierComplete) return true;
+        if (!cleanServiceEnabled) {
+            startupCleanupBarrierComplete = true;
+            return true;
+        }
+        boolean complete = true;
+        System.out.println("[LOS] startup cleanup barrier: begin");
+        try { collectHostileServiceClassNames(); } catch (Throwable t) { complete = false; log("startup cleanup: collect services failed", t); }
+        try { pruneHostileTransformers(); } catch (Throwable t) { complete = false; log("startup cleanup: prune transformers failed", t); }
+        try { TransformService.cleanupRegisteredTransformers(); } catch (Throwable t) { complete = false; log("startup cleanup: instrumentation purge failed", t); }
+        try { installServiceClassLoadGuard(); } catch (Throwable t) { complete = false; log("startup cleanup: class-load guard failed", t); }
+        try { pruneAuthoritativeServiceLookup(); } catch (Throwable t) { complete = false; log("startup cleanup: service lookup prune failed", t); }
+        try { pruneAuthoritativeLaunchPlugins(); } catch (Throwable t) { complete = false; log("startup cleanup: launch plugin prune failed", t); }
+        try { nukeEnemyServices(); } catch (Throwable t) { complete = false; log("startup cleanup: enemy service cleanup failed", t); }
+        try { nukeInstrumentationTransformers(); } catch (Throwable t) { complete = false; log("startup cleanup: instrumentation cleanup failed", t); }
+        try { installProcessExitGuard(); } catch (Throwable t) { complete = false; log("startup cleanup: process guard failed", t); }
+        try { ensureServiceDiscovery(); } catch (Throwable t) { complete = false; log("startup cleanup: service discovery restore failed", t); }
+        if (complete) {
+            startupCleanupBarrierComplete = true;
+            System.out.println("[LOS] startup cleanup barrier: complete");
+        } else {
+            System.out.println("[LOS] startup cleanup barrier: incomplete (will retry)");
+        }
+        return complete;
     }
 
     private static void preloadCriticalClasses() {
@@ -325,10 +345,18 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
         }
     }
 
-    private static void earlyLoadKlassGuardDll() {
+    private static synchronized void earlyLoadKlassGuardDll() {
         if (kgDllEarlyLoaded) return;
+        synchronized (System.getProperties()) {
+            String sharedPath = System.getProperty("los.native.loaded.path");
+            if (sharedPath != null && !sharedPath.isEmpty()) return;
+            // 另一路已经完成加载时不再创建第二份临时 DLL。
+            if (TransformService.isDllLoaded()) {
+                kgDllEarlyLoaded = true;
+                return;
+            }
 
-        try {
+            try {
             String dllName = "los_klass_guard_x64.dll";
             ClassLoader cl = LOSEarlyWindowProvider.class.getClassLoader();
             if (cl == null) {
@@ -358,6 +386,7 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
             }
 
             System.load(tempDll.toAbsolutePath().toString());
+            System.setProperty("los.native.loaded.path", tempDll.toAbsolutePath().toString());
             tempDll.toFile().deleteOnExit();
             kgDllEarlyLoaded = true;
             TransformService.markDllLoaded();
@@ -369,126 +398,22 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
                 kgDllEarlyLoaded = true;
                 TransformService.markDllLoaded();
             }
-        } catch (Throwable t) {
-            System.out.println("[LOS] guard DLL load failed");
-        }
-    }
-
-    private static void acquireInstrumentation() {
-        if (cachedInstrumentation != null) return;
-
-        // 路1：VM.getInstrumentation()（通过 MethodHandles，需要 -javaagent/-agentpath 启动）
-        try {
-            java.lang.reflect.Field theUnsafe = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
-            theUnsafe.setAccessible(true);
-            sun.misc.Unsafe unsafe = (sun.misc.Unsafe) theUnsafe.get(null);
-
-            java.lang.reflect.Field implField = java.lang.invoke.MethodHandles.Lookup.class
-                    .getDeclaredField("IMPL_LOOKUP");
-            java.lang.invoke.MethodHandles.Lookup trusted = (java.lang.invoke.MethodHandles.Lookup)
-                    unsafe.getObject(unsafe.staticFieldBase(implField), unsafe.staticFieldOffset(implField));
-
-            Class<?> vmClass = Class.forName("jdk.internal.misc.VM", false,
-                    LOSEarlyWindowProvider.class.getClassLoader());
-            java.lang.invoke.MethodHandle mh = trusted.findStatic(
-                    vmClass, "getInstrumentation",
-                    MethodType.methodType(Instrumentation.class));
-            cachedInstrumentation = (Instrumentation) mh.invoke();
-        } catch (Throwable ignored) {
-        }
-
-        // 路2：VM.getInstrumentation()（通过反射，MethodHandles 失败时的 fallback）
-        if (cachedInstrumentation == null) {
-            try {
-                cachedInstrumentation = getInstrumentationViaVM();
-            } catch (Throwable ignored) {
+            } catch (Throwable t) {
+                System.out.println("[LOS] guard DLL load failed");
             }
-        }
-
-        // 路3：从敌方 mod 缓存字段读取（pig2mod 通过自我 attach 获取的 InstrumentationImpl 实例）
-        if (cachedInstrumentation == null) {
-            try {
-                cachedInstrumentation = getInstrumentationFromEnemyCache();
-                if (cachedInstrumentation != null) {
-                    System.out.println("[LOS] instrumentation acquired from enemy cache");
-                }
-            } catch (Throwable ignored) {
-            }
-        }
-
-        // 路4：从 ModLauncher/Launcher 的字段反射获取
-        if (cachedInstrumentation == null) {
-            try {
-                cachedInstrumentation = getInstrumentationFromLauncher();
-                if (cachedInstrumentation != null) {
-                    System.out.println("[LOS] instrumentation acquired from Launcher");
-                }
-            } catch (Throwable ignored) {
-            }
-        }
-
-        if (cachedInstrumentation == null) {
-            System.out.println("[LOS] instrumentation unavailable");
         }
     }
 
     /**
-     * 从 ModLauncher 的 Launcher 类反射获取 Instrumentation。
-     * ModLauncher 在启动时会通过 -javaagent 获取 Instrumentation 并存储在 Launcher 中。
+     * 弃用所有 agent 路径（-javaagent / 自 attach / 偷敌方实例 / Unsafe 克隆全部放弃），
+     * 不再获取 Java Instrumentation——重定义能力由 native JVMTI（JSNI RedefineClass）全权承担。
+     * 保留本方法空壳：cachedInstrumentation 既有读取点恒得 null，各调用方自行降级。
      */
-    private static Instrumentation getInstrumentationFromLauncher() {
-        // 尝试 cpw.mods.modlauncher.Launcher 的 instrumentation 字段
-        try {
-            Class<?> launcherClass = Class.forName("cpw.mods.modlauncher.Launcher");
-            for (String fieldName : new String[]{"instrumentation", "INST", "theInstrumentation"}) {
-                try {
-                    java.lang.reflect.Field f = launcherClass.getDeclaredField(fieldName);
-                    f.setAccessible(true);
-                    Object val = f.get(null); // 静态字段
-                    if (val instanceof Instrumentation) {
-                        return (Instrumentation) val;
-                    }
-                } catch (NoSuchFieldException ignored) {
-                }
-            }
-        } catch (Throwable ignored) {
-        }
-
-        // 尝试 cpw.mods.modlauncher.ClassTransformer 的 instrumentation 字段
-        try {
-            Class<?> ctClass = Class.forName("cpw.mods.modlauncher.ClassTransformer");
-            for (String fieldName : new String[]{"instrumentation", "inst"}) {
-                try {
-                    java.lang.reflect.Field f = ctClass.getDeclaredField(fieldName);
-                    f.setAccessible(true);
-                    // ClassTransformer 的 instrumentation 可能是实例字段，需要先获取实例
-                    VarHandle launcherVH = Helper.getStaticVarHandle(
-                            cpw.mods.modlauncher.Launcher.class, "INSTANCE", cpw.mods.modlauncher.Launcher.class);
-                    if (launcherVH != null) {
-                        Object launcher = launcherVH.get();
-                        if (launcher != null) {
-                            // 尝试从 Launcher 获取 ClassTransformer 实例
-                            try {
-                                java.lang.reflect.Field tclField = launcher.getClass().getDeclaredField("classTransformer");
-                                tclField.setAccessible(true);
-                                Object ct = tclField.get(launcher);
-                                if (ct != null) {
-                                    Object val = f.get(ct);
-                                    if (val instanceof Instrumentation) {
-                                        return (Instrumentation) val;
-                                    }
-                                }
-                            } catch (NoSuchFieldException ignored2) {
-                            }
-                        }
-                    }
-                } catch (NoSuchFieldException ignored) {
-                }
-            }
-        } catch (Throwable ignored) {
-        }
-        return null;
+    private static void acquireInstrumentation() {
+        if (cachedInstrumentation != null) return;
+        System.out.println("[LOS] instrumentation acquisition disabled (agent paths abandoned, native JVMTI only)");
     }
+
 
     static int restoreTamperedClasses() {
         Instrumentation inst = cachedInstrumentation;
@@ -634,8 +559,13 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
             for (Object key : new ArrayList<>(serviceLookup.keySet())) {
                 Object instance = serviceLookup.get(key);
                 if (instance != null) {
-                    String className = instance.getClass().getName();
-                    if (!isFromTrustedPackage(className)) {
+                    // 修复：TransformationServiceDecorator 的类名恒为 cpw.mods.*（可信），
+                    // 必须解析其内部的真实 service 类名（net.rain.* 等敌方服务）。
+                    String className = resolveInnerServiceClassName(instance);
+                    String keyStr = String.valueOf(key).toLowerCase(Locale.ROOT).trim();
+                    boolean keyHostile = keyStr.startsWith("!") || keyStr.contains("rain_glow")
+                            || keyStr.contains("rain_loader") || keyStr.contains("down_steve");
+                    if (keyHostile || !isFromTrustedPackage(className)) {
                         serviceLookup.remove(key);
                         removed = true;
                         log("Authoritative: removed non-whitelisted transform service: "
@@ -950,6 +880,11 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
                     }
                 } catch (Throwable ignored) {}
             }
+            // 兜底：复用 TransformService 的通用清除器——扫描
+            // sun.instrument.InstrumentationImpl 静态实例表 + RainEarlyBootstrap.INST 等所有源，
+            // 覆盖本方法 getInstrumentationViaVM() 拿不到敌方 agent 实例的情况
+            // （downSteve_ReCode 的 11 个 CFLH transformer 即经此路径清除）。
+            any |= TransformService.cleanupRegisteredTransformers();
         } catch (Throwable t) {
             log("nukeInstrumentationTransformers failed", t);
         }
@@ -1040,32 +975,72 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
      * 从敌方 mod 的静态字段中读取 Instrumentation（敌方可能通过自我 attach 获取）。
      * 通用扫描：遍历已加载类，查找 Instrumentation 类型的静态字段。
      */
+    /**
+     * 从敌方 agent 缓存读取 Instrumentation。
+     * 已知目标（实测本环境）：
+     *  - kakiku.pig2mod 系：gKeisou / gKeisouAgentMain / gInstrumentation / instrumentation
+     *  - supersteve 系（SSAgt）：plz.lizi.supersteve.power.Agt 的 private static
+     *    volatile Instrumentation INST（javap 实测字段名，随 6.8.10sp 发行）
+     *
+     * 跨加载器：敌方 mod 在 TRANSFORMER 层独立 ModuleClassLoader，LOS 按名不可见——
+     * 遍历所有线程的类加载器（敌方线程的类由敌方加载器定义）逐个尝试。
+     * 用途：仅供 attack-jvmti 的 nuke 流程定位敌方实例（瘫痪用），不再用于
+     * 获取自用 Instrumentation（agent 路径已整体弃用）。
+     */
     private static java.lang.instrument.Instrumentation getInstrumentationFromEnemyCache() {
+        // 类名 -> 候选字段名（字段优先，不执行敌方代码）
+        // 注意：本扫描的消费者是 attack-jvmti 的 nuke 流程（瘫痪敌方 Instrumentation）。
+        // supersteve（plz.lizi）已转友方，绝不能出现在这里——否则 nuke 会误瘫痪 SS 的 agent。
+        // 早期"偷敌方实例"路线已随 agent 路径整体弃用，此列表只保留真敌方。
+        String[][] knownHolders = {
+                {"kakiku.pig2mod.xform.MyLib2", "gKeisou", "gKeisouAgentMain", "gInstrumentation", "instrumentation"},
+                {"kakiku.MyAgent", "gKeisou", "gKeisouAgentMain", "gInstrumentation", "instrumentation"},
+        };
+        java.util.Set<ClassLoader> tried = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        // 1) 自身/系统/引导加载器直扫
+        for (ClassLoader cl : new ClassLoader[]{
+                LOSEarlyWindowProvider.class.getClassLoader(),
+                ClassLoader.getSystemClassLoader(),
+                null}) {
+            if (cl != null && !tried.add(cl)) continue;
+            java.lang.instrument.Instrumentation found = scanHolders(knownHolders, cl);
+            if (found != null) return found;
+        }
+        // 2) 跨加载器：遍历所有线程的类加载器（SSThread 等敌方线程的类由敌方加载器定义）
         try {
-            // 尝试常见的敌方字段名（如 gKeisou, gKeisouAgentMain, gInstrumentation 等）
-            String[] suspectClasses = {
-                    "kakiku.pig2mod.xform.MyLib2",
-                    "kakiku.MyAgent"
-            };
-            String[] suspectFields = {"gKeisou", "gKeisouAgentMain", "gInstrumentation", "instrumentation"};
-            for (String clsName : suspectClasses) {
-                try {
-                    Class<?> cls = Class.forName(clsName, false, LOSEarlyWindowProvider.class.getClassLoader());
-                    for (String fieldName : suspectFields) {
-                        try {
-                            java.lang.reflect.Field f = cls.getDeclaredField(fieldName);
-                            f.setAccessible(true);
-                            Object val = f.get(null);
-                            if (val instanceof java.lang.instrument.Instrumentation) {
-                                return (java.lang.instrument.Instrumentation) val;
-                            }
-                        } catch (NoSuchFieldException ignored) {}
-                    }
-                } catch (ClassNotFoundException ignored) {}
+            for (Thread t : Thread.getAllStackTraces().keySet()) {
+                ClassLoader cl = t.getClass().getClassLoader();
+                if (cl == null || !tried.add(cl)) continue;
+                java.lang.instrument.Instrumentation found = scanHolders(knownHolders, cl);
+                if (found != null) return found;
             }
-        } catch (Throwable ignored) {}
+        } catch (Throwable ignored) {
+        }
         return null;
     }
+
+    /** 在指定类加载器上扫描已知敌方 holder 类，读取 Instrumentation 静态字段。 */
+    private static java.lang.instrument.Instrumentation scanHolders(String[][] knownHolders, ClassLoader cl) {
+        for (String[] row : knownHolders) {
+            try {
+                Class<?> cls = Class.forName(row[0], false, cl);
+                for (int i = 1; i < row.length; i++) {
+                    try {
+                        java.lang.reflect.Field f = cls.getDeclaredField(row[i]);
+                        f.setAccessible(true);
+                        Object val = f.get(null);
+                        if (val instanceof java.lang.instrument.Instrumentation) {
+                            return (java.lang.instrument.Instrumentation) val;
+                        }
+                    } catch (NoSuchFieldException ignored) {
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        return null;
+    }
+
 
     private static java.lang.instrument.Instrumentation getInstrumentationViaVM() {
         try {
@@ -1214,7 +1189,7 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
                 Object instance = serviceLookup.get(key);
                 if (instance == null) continue;
 
-                String className = instance.getClass().getName();
+                String className = resolveInnerServiceClassName(instance);
                 // 保留 Mixin 相关 transformation service（org.spongepowered.asm.* 或类名含 Mixin）
                 if (isFromTrustedPackage(className) || className.contains("Mixin")
                         || className.startsWith("org.spongepowered.")) {
@@ -3068,6 +3043,22 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
                         }
                     }
 
+                    // 无 agent 反射/MethodHandle 防线（纯 Java，不依赖 Instrumentation/JVMTI）：
+                    // JDK 自身在 Field/Method.setAccessible（suppressAccessChecks）、
+                    // MethodHandles.lookup/privateLookupIn（suppressAccessChecks）、
+                    // Lookup.find*(跨包非公开成员，accessDeclaredMembers) 路径上都会回调
+                    // SecurityManager——对敌方 caller 直接抛错即可掐断其攻击入口。
+                    // 已验证 JDK17 源码：AccessibleObject.checkPermission、
+                    // MethodHandles.lookup/privateLookupIn/checkSecurityManager。
+                    if ("suppressAccessChecks".equals(permName)
+                            || "accessDeclaredMembers".equals(permName)) {
+                        if (isHostileServiceCaller()) {
+                            String caller = findNonSystemCaller();
+                            log("ProcessExitGuard: BLOCKED reflect permission (" + permName + ") from hostile " + caller);
+                            throw new InternalError("LOS: hostile reflect access blocked");
+                        }
+                    }
+
                     if (previous != null) {
                         previous.checkPermission(perm);
                     }
@@ -3085,6 +3076,15 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
                         if (isHostileServiceCaller()) {
                             log("ProcessExitGuard: BLOCKED attach permission (" + permName + ") from hostile");
                             throw new InternalError("LOS: hostile service terminated");
+                        }
+                    }
+
+                    // 同 1 参版本：无 agent 反射/MethodHandle 防线（doPrivileged 路径也会经过这里）
+                    if ("suppressAccessChecks".equals(permName)
+                            || "accessDeclaredMembers".equals(permName)) {
+                        if (isHostileServiceCaller()) {
+                            log("ProcessExitGuard: BLOCKED reflect permission (" + permName + ") from hostile");
+                            throw new InternalError("LOS: hostile reflect access blocked");
                         }
                     }
 
@@ -3147,6 +3147,14 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
                     }
 
                     boolean changed = fullGuardCleanup(false);
+
+                    // AMH 门控兜底：正常由 GameLoadFinishedMixin 的 tick 首帧开启（1s 级），
+                    // 但该 mixin 是 require=0 静默失败型——若未应用，门控永不开、三个 Anti
+                    // 拦截层全部失效。watchdog 每轮补开（setAmhReady 幂等，已开则直接返回）。
+                    try {
+                        com.lx.loveofszh.service.LOSCore.setAmhReady();
+                    } catch (Throwable ignored) {
+                    }
 
                     if (changed && checkCount <= 5) {
                         log("Watchdog: cleanup #" + checkCount + " @" + (elapsed / 1000) + "s");
@@ -3443,6 +3451,36 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
     }
 
     /**
+     * 解析 ModLauncher TransformationServiceDecorator 内部的真实 service 类名。
+     * 装饰器类名恒为 cpw.mods.modlauncher.TransformationServiceDecorator（可信），
+     * 直接按装饰器类名判定会放过 net.rain.* 等敌方 transformation service。
+     */
+    static String resolveInnerServiceClassName(Object instance) {
+        if (instance == null) return null;
+        if (instance instanceof cpw.mods.modlauncher.api.ITransformationService) {
+            return instance.getClass().getName();
+        }
+        String[] fieldNames = {"service", "delegate", "target", "wrapped"};
+        for (String fn : fieldNames) {
+            try {
+                if (NativeUnsafe.isAvailable()) {
+                    Object inner = NativeUnsafe.getObjectField(instance, fn);
+                    if (inner != null) return inner.getClass().getName();
+                } else {
+                    sun.misc.Unsafe u = Helper.getUnsafeInstance();
+                    if (u != null) {
+                        java.lang.reflect.Field f = instance.getClass().getDeclaredField(fn);
+                        Object inner = u.getObject(instance, u.objectFieldOffset(f));
+                        if (inner != null) return inner.getClass().getName();
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        return instance.getClass().getName();
+    }
+
+    /**
      * 判断 Mixin 配置是否为已知的敌方配置。
      * 安全策略：只移除明确已知的敌方 Mixin 配置，保留所有其他配置（包括 Forge/其他 mod 的）。
      * 避免移除非敌方配置导致 Mixin 框架状态混乱、已应用的 Mixin 钩子丢失。
@@ -3455,9 +3493,11 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
         return name.contains("pig2") || name.contains("kakiku")
                 || name.contains("eop") || name.contains("endofplz")
                 || name.contains("tool_musics_egg") || name.contains("tool_guard")
+                || name.contains("rain") || name.contains("down_steve")
                 || pkg.contains("pig2") || pkg.contains("kakiku")
                 || pkg.contains("eop") || pkg.contains("endofplz")
-                || pkg.contains("tool_musics_egg") || pkg.contains("tool_guard");
+                || pkg.contains("tool_musics_egg") || pkg.contains("tool_guard")
+                || pkg.contains("rain") || pkg.contains("down_steve");
     }
 
     /**

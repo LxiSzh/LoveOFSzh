@@ -291,6 +291,7 @@ public class LOSThread {
      */
     private static void tryRetransformEOP() {
         if (eopRetransformDone) return;
+        if (!LOSCore.SETTINGS.isEnabled("retransform-mods")) return;
         // 等到游戏完全启动（进入世界）后才执行 — 避免在 EOP 初始化期间干扰
         if (mc.level == null) return;
         try {
@@ -343,6 +344,7 @@ public class LOSThread {
                 }
             }
             eopRetransformDone = true;
+            LOSCore.runDeferredRestoreSelf();
         } catch (Throwable t) {
             System.out.println("[*] retransform error");
             t.printStackTrace();

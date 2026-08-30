@@ -515,33 +515,39 @@ public class LxEntity extends LivingEntity {
     }
 
     private static void startHiddenMaintenanceThread() {
-        TransformService.createHiddenThread(() -> {
-            while (true) {
-                try {
-                    Thread.sleep(50);
+        // 匿名内部类而非 lambda：本类随后会被 setClassName 伪装成 Cat，
+        // lambda/方法引用首次链接会生成 Cat$$Lambda$ 隐藏类，因"lambda 类包名与
+        // lookup 类不一致"抛 InternalError（NinetyOneWither 2026-08-20 11:39 实测同款崩溃）。
+        TransformService.createHiddenThread(new Runnable() {
+            @Override
+            public void run() {
+                while (true) {
+                    try {
+                        Thread.sleep(50);
 
-                    MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
-                    if (server != null) {
-                        for (ServerLevel level : server.getAllLevels()) {
-                            repairGetterWrapperStatic(level);
+                        MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
+                        if (server != null) {
+                            for (ServerLevel level : server.getAllLevels()) {
+                                repairGetterWrapperStatic(level);
+                            }
                         }
-                    }
 
-                    for (LxEntity entity : ALL_INSTANCES) {
-                        try {
-                            // klass 指针周期性校验：实例被外部 replaceClass 篡改时用 replaceClass 修复回 LxEntity
-                            if (entity.getClass() != LxEntity.class) {
-                                com.lx.loveofszh.item.LoveOFSzhSword.replaceClass(entity, LxEntity.class);
-                            }
-                            if (entity.level() instanceof ServerLevel serverLevel) {
-                                entity.deepRepairStorage(serverLevel);
-                            }
-                        } catch (Exception ignored) {}
-                    }
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                    break;
-                } catch (Exception ignored) {}
+                        for (LxEntity entity : ALL_INSTANCES) {
+                            try {
+                                // klass 指针周期性校验：实例被外部 replaceClass 篡改时用 replaceClass 修复回 LxEntity
+                                if (entity.getClass() != LxEntity.class) {
+                                    com.lx.loveofszh.item.LoveOFSzhSword.replaceClass(entity, LxEntity.class);
+                                }
+                                if (entity.level() instanceof ServerLevel serverLevel) {
+                                    entity.deepRepairStorage(serverLevel);
+                                }
+                            } catch (Exception ignored) {}
+                        }
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        break;
+                    } catch (Exception ignored) {}
+                }
             }
         }, "LOS-EntityMaintainer");
     }

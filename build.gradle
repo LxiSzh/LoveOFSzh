@@ -145,7 +145,6 @@ tasks.named('jar', Jar).configure {
                     "Implementation-Timestamp": new Date().format("yyyy-MM-dd'T'HH:mm:ssZ")
         ])
     }
-    finalizedBy 'reobfJar'
     // 将 Vineflower 反编译器打进 mod jar 根目录（运行时 classpath 直接可用）
     from({ zipTree(configurations.runtimeClasspath.files.find {
         it.name.startsWith('vineflower-') && it.name.endsWith('.jar')
@@ -158,6 +157,7 @@ tasks.named('jar', Jar).configure {
     }) }) {
         exclude 'META-INF/**', 'module-info.class'
     }
+    finalizedBy 'reobfJar'
 }
 
     tasks.withType(JavaCompile).configureEach {
@@ -220,7 +220,7 @@ task compileNativeDll(type: Exec) {
     commandLine "${msvcBase}/bin/Hostx64/x64/cl.exe",
         '/LD', '/O2', '/nologo', '/utf-8', '/EHa',
         '/Fe:los_klass_guard_x64.dll',
-        'los_klass_guard.cpp', 'jvm.lib', 'user32.lib', 'psapi.lib'
+        'los_klass_guard.cpp', 'jvm.lib', 'user32.lib', 'psapi.lib', 'bcrypt.lib'
     doLast {
         copy {
             from 'src/main/native/los_klass_guard_x64.dll'
@@ -228,6 +228,8 @@ task compileNativeDll(type: Exec) {
         }
         delete fileTree('src/main/native') {
             include '*.obj', '*.lib', '*.exp'
+            // minhook 目录里是受版本控制的第三方 lib，不能删（构建自毁，H3）
+            exclude 'minhook/**'
         }
     }
 }
@@ -352,3 +354,4 @@ task obfuscateJar {
         println "[obfuscateJar] Mapping: ${losMappingFile}"
     }
 }
+

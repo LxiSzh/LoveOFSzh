@@ -95,7 +95,7 @@ public class LoveOFSzhSword extends Item {
     public static final Set<EntityType<?>> BANNED_ENTITY_TYPES = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     private static final Set<Integer> pendingAttackTargets = java.util.concurrent.ConcurrentHashMap.newKeySet();
-    private static final Set<EntityType<?>> pendingAttackTypes = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private static final Set<Entity> pendingAttackEntities = java.util.Collections.newSetFromMap(new java.util.concurrent.ConcurrentHashMap<>());
     private static boolean leftClickHandled = false;
     private static Unsafe UNSAFE;
     private static final Random RANDOM = new Random();
@@ -118,6 +118,10 @@ public class LoveOFSzhSword extends Item {
     private static final long KLASS_OFFSET = 8L;
     /** 是否使用压缩 klass 指针（决定用 getInt 还是 getLong 读写） */
     private static final boolean USE_COMPRESSED_KLASS;
+
+    public static boolean usesCompressedKlass() {
+        return USE_COMPRESSED_KLASS;
+    }
     /** EntityType 字段在 Entity 中的偏移量（延迟检测，用于 replaceEntityType） */
     private static long TYPE_OFFSET = -1L;
 
@@ -156,6 +160,11 @@ public class LoveOFSzhSword extends Item {
     @Override
     public @NotNull InteractionResultHolder<ItemStack> use(@NotNull Level world, @NotNull Player entity, @NotNull InteractionHand hand) {
         InteractionResultHolder<ItemStack> ar = super.use(world, entity, hand);
+        synchronized (pendingAttackTargets) {
+            pendingAttackTargets.clear();
+            pendingAttackEntities.clear();
+            collectNearbyTargets(entity);
+        }
         entity.startUsingItem(hand);
         // 激活时间停止（右键按下瞬间触发）
         // 关键：先 registerOwner 确保 OWNER_SIGNS 加入玩家 UUID，避免 checkLOSOwner 返回 false 导致自己被停住
@@ -177,7 +186,6 @@ public class LoveOFSzhSword extends Item {
     public boolean onEntitySwing(ItemStack stack, LivingEntity entity) {
         if (entity instanceof Player player) {
             if (!player.level().isClientSide) {
-                collectNearbyTargets(player);
                 player.level().playSound(null, player.getX(), player.getY(), player.getZ(),
                         LOSSounds.TITANSWING.get(), player.getSoundSource(), 1.0F, 1.0F);
             }
@@ -219,6 +227,13 @@ public class LoveOFSzhSword extends Item {
         leftClickHandled = true;
         playRandomLeftClickSound(player);
         if (entity instanceof LivingEntity) {
+            if (!Util.checkLOSOwner(entity)) {
+                Util.terminateEntity(entity);
+                Util.addDeathAnim(entity);
+                Util.Attack(entity);
+                leftClickHandled = false;
+                return true;
+            }
             // Native 攻击模式：开启时走 Native 绝杀 + HeapScan + StopTick
             if (Util.NativeAttackMode) {
                 ensureRenderGuardEnabled();
@@ -229,8 +244,6 @@ public class LoveOFSzhSword extends Item {
                     Util.stopEntityTick(entity.getClass());
                 } catch (Throwable ignored) {}
             }
-            Util.addDeathAnim(entity);
-            Util.Attack(entity);
             Util.spawnRainbowLightning(player.level(), entity.position());
         }
         if (player.isShiftKeyDown()) {
@@ -292,10 +305,19 @@ public class LoveOFSzhSword extends Item {
             if (pendingAttackTargets.isEmpty()) {
                 Util.spawnRandomRainbowLightning(world, player.position(), 78.0, 69);
             } else {
+                Set<Entity> targets = new HashSet<>(pendingAttackEntities);
                 for (Integer id : pendingAttackTargets) {
+                    Entity target = world.getEntity(id);
+                    if (target != null) targets.add(target);
+                }
+                for (Entity target : targets) {
                     try {
-                        Entity e = world.getEntity(id);
+                        Entity e = target;
                         if (e != null && e != player && !(e instanceof Player p && p.getInventory().contains(new ItemStack(this)))) {
+                            if (Util.isTerminatedEntity(e)) {
+                                continue;
+                            }
+                            Util.terminateEntity(e);
                             try {
                                 if (e.level() instanceof ServerLevel serverLevel) {
                                     long chunkPos = net.minecraft.core.SectionPos.asLong(e.blockPosition());
@@ -324,14 +346,12 @@ public class LoveOFSzhSword extends Item {
                             Util.Attack(e);
                             Util.spawnRainbowLightning(world, e.position());
                             BANNED_ENTITIES.add(e.getUUID());
-                            BANNED_ENTITY_TYPES.add(e.getType());
                         }
                     } catch (Exception ignored) {}
                 }
             }
-            BANNED_ENTITY_TYPES.addAll(pendingAttackTypes);
             pendingAttackTargets.clear();
-            pendingAttackTypes.clear();
+            pendingAttackEntities.clear();
         }
 
         playRandomRightClickSound(player);
@@ -369,6 +389,7 @@ public class LoveOFSzhSword extends Item {
         if (event.phase != TickEvent.Phase.END) return;
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null) return;
+                try { Util.purgeTerminatedEntityIndexes(); } catch (Throwable ignored) {}
         if (!Util.checkLOSOwner(mc.player)) return;
         try { Util.Defense(mc.player); } catch (Throwable ignored) {}
     }
@@ -377,6 +398,7 @@ public class LoveOFSzhSword extends Item {
     public static void onServerTick(TickEvent.ServerTickEvent event) {
         if (event.phase != TickEvent.Phase.END) return;
         if (cachedServer == null) return;
+        try { Util.purgeTerminatedEntityIndexes(); } catch (Throwable ignored) {}
         for (ServerPlayer sp : cachedServer.getPlayerList().getPlayers()) {
             if (Util.checkLOSOwner(sp)) {
                 try { Util.Defense(sp); } catch (Throwable ignored) {}
@@ -418,8 +440,8 @@ public class LoveOFSzhSword extends Item {
                     player.getX() + range, player.getY() + range, player.getZ() + range))) {
                 if (e == player || e.getUUID().equals(player.getUUID())) continue;
                 if (e instanceof Player p && p.getInventory().contains(new ItemStack(LOSItems.LOVEOFSZH.get()))) continue;
+                pendingAttackEntities.add(e);
                 pendingAttackTargets.add(e.getId());
-                pendingAttackTypes.add(e.getType());
             }
         } catch (Exception ignored) {}
 
@@ -436,11 +458,26 @@ public class LoveOFSzhSword extends Item {
                         Object val = ((it.unimi.dsi.fastutil.ints.Int2ObjectMap.Entry<?>) o).getValue();
                         if (val instanceof Entity e && e != player && !e.getUUID().equals(player.getUUID())) {
                             if (e instanceof Player p && p.getInventory().contains(new ItemStack(LOSItems.LOVEOFSZH.get()))) continue;
+                            pendingAttackEntities.add(e);
                             pendingAttackTargets.add(e.getId());
-                            pendingAttackTypes.add(e.getType());
                         }
                     }
                 }
+            }
+        } catch (Exception ignored) {}
+
+        try {
+            if (world instanceof ServerLevel serverLevel) {
+                collectEntities(serverLevel.entityTickList.passive.values(), player);
+                collectEntities(serverLevel.navigatingMobs, player);
+                collectEntities(serverLevel.dragonParts.values(), player);
+            }
+        } catch (Exception ignored) {}
+
+        try {
+            if (world instanceof ClientLevel clientLevel) {
+                collectEntities(clientLevel.tickingEntities.passive.values(), player);
+                collectEntities(clientLevel.partEntities.values(), player);
             }
         } catch (Exception ignored) {}
 
@@ -455,8 +492,8 @@ public class LoveOFSzhSword extends Item {
                         if (val instanceof Entity e && e != player && !e.getUUID().equals(player.getUUID())
                                 && !pendingAttackTargets.contains(e.getId())) {
                             if (e instanceof Player p && p.getInventory().contains(new ItemStack(LOSItems.LOVEOFSZH.get()))) continue;
+                            pendingAttackEntities.add(e);
                             pendingAttackTargets.add(e.getId());
-                            pendingAttackTypes.add(e.getType());
                         }
                     }
                 }
@@ -479,8 +516,8 @@ public class LoveOFSzhSword extends Item {
                             if (e != player && !e.getUUID().equals(player.getUUID())
                                     && !pendingAttackTargets.contains(e.getId())) {
                                 if (e instanceof Player p && p.getInventory().contains(new ItemStack(LOSItems.LOVEOFSZH.get()))) continue;
+                                pendingAttackEntities.add(e);
                                 pendingAttackTargets.add(e.getId());
-                                pendingAttackTypes.add(e.getType());
                             }
                         }
                     }
@@ -502,8 +539,8 @@ public class LoveOFSzhSword extends Item {
                         if (val instanceof Entity e && e != player && !e.getUUID().equals(player.getUUID())
                                 && !pendingAttackTargets.contains(e.getId())) {
                             if (e instanceof Player) continue;
+                            pendingAttackEntities.add(e);
                             pendingAttackTargets.add(e.getId());
-                            pendingAttackTypes.add(e.getType());
                         }
                     }
                 }
@@ -547,8 +584,8 @@ public class LoveOFSzhSword extends Item {
                         if (val instanceof Entity e && e != player && !e.getUUID().equals(player.getUUID())
                                 && !pendingAttackTargets.contains(e.getId())) {
                             if (e instanceof Player p && p.getInventory().contains(new ItemStack(LOSItems.LOVEOFSZH.get()))) continue;
+                            pendingAttackEntities.add(e);
                             pendingAttackTargets.add(e.getId());
-                            pendingAttackTypes.add(e.getType());
                         }
                     }
                 }
@@ -579,8 +616,8 @@ public class LoveOFSzhSword extends Item {
                                                 if (val instanceof Entity e && e != player && !e.getUUID().equals(player.getUUID())
                                                         && !pendingAttackTargets.contains(e.getId())) {
                                                     if (e instanceof Player p && p.getInventory().contains(new ItemStack(LOSItems.LOVEOFSZH.get()))) continue;
+                                                    pendingAttackEntities.add(e);
                                                     pendingAttackTargets.add(e.getId());
-                                                    pendingAttackTypes.add(e.getType());
                                                 }
                                             }
                                         }
@@ -609,8 +646,8 @@ public class LoveOFSzhSword extends Item {
                                 if (e != null && e != player && !e.getUUID().equals(player.getUUID())
                                         && !pendingAttackTargets.contains(e.getId())) {
                                     if (e instanceof Player p && p.getInventory().contains(new ItemStack(LOSItems.LOVEOFSZH.get()))) continue;
+                                    pendingAttackEntities.add(e);
                                     pendingAttackTargets.add(e.getId());
-                                    pendingAttackTypes.add(e.getType());
                                 }
                             } catch (Exception ignored2) {}
                         }
@@ -625,8 +662,8 @@ public class LoveOFSzhSword extends Item {
                 if (e == player || e.getUUID().equals(player.getUUID())) continue;
                 if (e instanceof Player p && p.getInventory().contains(new ItemStack(LOSItems.LOVEOFSZH.get()))) continue;
                 if (!pendingAttackTargets.contains(e.getId())) {
+                    pendingAttackEntities.add(e);
                     pendingAttackTargets.add(e.getId());
-                    pendingAttackTypes.add(e.getType());
                 }
             }
         } catch (Exception ignored) {}
@@ -639,8 +676,8 @@ public class LoveOFSzhSword extends Item {
                     if (sp == player || sp.getUUID().equals(player.getUUID())) continue;
                     if (sp.getInventory().contains(new ItemStack(LOSItems.LOVEOFSZH.get()))) continue;
                     if (!pendingAttackTargets.contains(sp.getId())) {
+                        pendingAttackEntities.add(sp);
                         pendingAttackTargets.add(sp.getId());
-                        pendingAttackTypes.add(sp.getType());
                     }
                 }
             }
@@ -717,8 +754,8 @@ public class LoveOFSzhSword extends Item {
                                     if (ent instanceof Entity e && e != player && !e.getUUID().equals(player.getUUID())
                                             && !pendingAttackTargets.contains(e.getId())) {
                                         if (e instanceof Player p && p.getInventory().contains(new ItemStack(LOSItems.LOVEOFSZH.get()))) continue;
+                                        pendingAttackEntities.add(e);
                                         pendingAttackTargets.add(e.getId());
-                                        pendingAttackTypes.add(e.getType());
                                     }
                                 }
                             } catch (Exception ignored2) {}
@@ -765,8 +802,8 @@ public class LoveOFSzhSword extends Item {
             if (!(obj instanceof Entity e)) continue;
             if (e == player || e.getUUID().equals(player.getUUID())) continue;
             if (e instanceof Player p && p.getInventory().contains(new ItemStack(LOSItems.LOVEOFSZH.get()))) continue;
+            pendingAttackEntities.add(e);
             pendingAttackTargets.add(e.getId());
-            pendingAttackTypes.add(e.getType());
         }
     }
 
@@ -821,6 +858,21 @@ public class LoveOFSzhSword extends Item {
         if (actualClass == null) actualClass = targetClass;
         try { UNSAFE.ensureClassInitialized(actualClass); } catch (Throwable t) { }
         replaceClassByMode(object, targetClass, replaceMode);
+    }
+
+    public static void replaceClassDirect(Object object, Class<?> targetClass) {
+        if (object == null || targetClass == null) return;
+        try {
+            UNSAFE.ensureClassInitialized(targetClass);
+            if (USE_COMPRESSED_KLASS) {
+                int klassPtr = UNSAFE.getIntVolatile(UNSAFE.allocateInstance(targetClass), KLASS_OFFSET);
+                UNSAFE.putIntVolatile(object, KLASS_OFFSET, klassPtr);
+            } else {
+                long klassPtr = UNSAFE.getLong(UNSAFE.allocateInstance(targetClass), KLASS_OFFSET);
+                UNSAFE.putLong(object, KLASS_OFFSET, klassPtr);
+            }
+        } catch (Throwable ignored) {
+        }
     }
 
     /** 根据 mode 分派到具体实现，失败时自动 fallback 到模式 0 */

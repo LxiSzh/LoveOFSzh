@@ -16,17 +16,11 @@ public class ServerDeathPlayer extends ServerPlayer {
         super(p_254143_, p_254435_, p_253651_);
     }
     @Override
-    public boolean isAlive() {
-        return false;
-    }
+    public native boolean isAlive();
     @Override
-    public float getHealth() {
-        return 0.0f;
-    }
+    public native float getHealth();
     @Override
-    public float getMaxHealth() {
-        return 0.0f;
-    }
+    public native float getMaxHealth();
     @Override
     public @NotNull ItemStack getMainHandItem() {
         return ItemStack.EMPTY;

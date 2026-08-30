@@ -7,6 +7,7 @@ import com.lx.loveofszh.entity.nineonewither.client.NineOneWitherRenderer;
 import com.lx.loveofszh.entity.nineonewither.network.PacketHandler;
 import com.lx.loveofszh.init.*;
 import com.lx.loveofszh.item.LoveOFSzhSword;
+import com.lx.loveofszh.item.DeathItem;
 import com.lx.obf.LOSGuard;
 import com.lx.obf.LOSIntegrity;
 import com.lx.loveofszh.service.JSNI;
@@ -98,9 +99,13 @@ public class Loveofszh {
                                 + " Screen=" + screen
                                 + " Gui=" + (mc.gui != null ? mc.gui.getClass().getName() : "null")
                                 + " Level=" + (mc.level != null ? mc.level.getClass().getName() : "null"));
+                        if (DeathItem.Dead && (mc.player.getHealth() != 0.0F || mc.player.getMaxHealth() != 0.0F)) {
+                            DeathItem.enforceDeathPlayer(mc.player);
+                        }
                         // 保护 player klass 指针：只在 class 是原始 LocalPlayer 时保护
                         // （如果已被替换为 LocalGodPlayer，不保护，等待 native 层恢复）
-                        if ("net.minecraft.client.player.LocalPlayer".equals(cls) && lastProtectedPlayer != mc.player) {
+                        if (!com.lx.loveofszh.service.LOSCore.KLASSPTR_GUARD_DISABLED
+                                && "net.minecraft.client.player.LocalPlayer".equals(cls) && lastProtectedPlayer != mc.player) {
                             try {
                                 // 注册 LOS ReClasses 到 native 安全白名单（不清空，追加模式）
                                 // 不调 ClearSafeKlasses — 清空再注册的窗口期内 check_protected_klass
@@ -109,7 +114,8 @@ public class Loveofszh {
                                 JSNI.request("RegisterSafeKlass", com.lx.loveofszh.ReClasses.Client.ClientDeathPlayer.class);
                                 JSNI.request("RegisterSafeKlass", com.lx.loveofszh.ReClasses.Server.ServerGodPlayer.class);
                                 JSNI.request("RegisterSafeKlass", com.lx.loveofszh.ReClasses.Server.ServerDeathPlayer.class);
-                                JSNI.request("ProtectKlassPtr", mc.player);
+                                JSNI.request("ProtectKlassPtr", mc.player,
+                                        com.lx.loveofszh.item.LoveOFSzhSword.usesCompressedKlass());
                                 lastProtectedPlayer = mc.player;
                             } catch (Throwable ignored) {}
                         }

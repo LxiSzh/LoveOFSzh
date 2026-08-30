@@ -34,9 +34,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
-import org.joml.Vector3f;
 import org.lwjgl.opengl.GL30;
-import org.lwjgl.system.MemoryUtil;
 
 import java.nio.ByteBuffer;
 import java.nio.FloatBuffer;
@@ -45,7 +43,7 @@ import java.util.List;
 
 public class LxEntityRenderer extends EntityRenderer<LxEntity> {
 
-    // 备份 FBO — 用于在对方 beforeSwap() 渲染之后恢复 Minecraft 的 framebuffer 内容
+    // 保留旧 framebuffer 辅助 API 的状态；端外实体渲染不再使用该 fallback 路线。
     private static RenderTarget backupFramebuffer = null;
 
     private static final ResourceLocation STEVE_TEXTURE =
@@ -237,96 +235,58 @@ public class LxEntityRenderer extends EntityRenderer<LxEntity> {
         return false;
     }
 
+    /** 最近一次提交的 native overlay 帧；两个 GameRenderer 入口共享此去重状态。 */
+    private static long lastSubmittedNanoTime = Long.MIN_VALUE;
+
     public static void renderOutOfScreen(LxEntity entity, GuiGraphics guiGraphics, float partialTick) {
         renderOutOfScreen(entity, partialTick);
     }
 
+    /**
+     * 旧版入口，保留 API 兼容；新代码应使用带 nanoTime 的 submitOutOfScreen。
+     */
     public static void renderOutOfScreen(LxEntity entity, float partialTick) {
-        Minecraft mc = Minecraft.getInstance();
-        if (mc.player == null || mc.level == null) return;
+        submitOutOfScreen(entity, partialTick, System.nanoTime());
+    }
+
+    /**
+     * 提交当前帧的 LxEntity overlay。相同 nanoTime 只提交一次，避免两个渲染入口重复上传。
+     */
+    public static synchronized void submitOutOfScreen(LxEntity entity, float partialTick, long nanoTime) {
+        Minecraft mc;
+        try {
+            mc = Minecraft.getInstance();
+        } catch (Throwable t) {
+            // Native 配置控制 Overlay 生命周期；客户端暂时不可用时保留最后一帧。
+            return;
+        }
+        if (mc == null || mc.player == null || mc.level == null || entity == null) {
+            // Native 配置控制 Overlay 生命周期；不要因实体暂时不可用而关闭。
+            return;
+        }
+        if (nanoTime == lastSubmittedNanoTime) return;
+        lastSubmittedNanoTime = nanoTime;
 
         // 首次调用时采集模型并发布到 native 端（一次性）
         if (!modelUploaded) {
             try {
                 collectAndUploadModel(mc);
             } catch (Throwable t) {
-                System.out.println("[LOS] LxEntityRenderer model upload failed");
+                // Overlay 是否开启由 Native 配置决定；模型失败时保留最后一帧，等待后续重试。
+                System.out.println("[LOS] LxEntityRenderer model upload failed; native overlay state unchanged");
                 t.printStackTrace(System.out);
-                renderOutOfScreenFallback(entity, partialTick);
                 return;
             }
         }
 
-        // 启用 native 端外渲染总开关（一次性，打开后不关闭）
-        JSNI.enableLxRender();
-
-        // 每帧写实体状态（无自旋等待，native poller 异步读取）
         try {
+            // Overlay 的永久启用由 Spawn Egg 触发；渲染帧这里只提交最新状态。
             JSNI.setLxEntityState(buildEntityState(entity, partialTick, mc));
+            JSNI.setLxFrameSequence(nanoTime);
         } catch (Throwable t) {
-            // 状态更新失败不致命，native 端用上一帧的状态
-        }
-    }
-
-    /**
-     * 旧版 MC 路线渲染（fallback）。
-     * 当 native 渲染不可用时使用。
-     */
-    private static void renderOutOfScreenFallback(LxEntity entity, float partialTick) {
-        Minecraft mc = Minecraft.getInstance();
-        if (mc.player == null || mc.level == null) return;
-
-        mc.getMainRenderTarget().bindWrite(true);
-
-        boolean losRenderBegan = false;
-        try {
-            try {
-                JSNI.request("BeginLosRender");
-                losRenderBegan = true;
-            } catch (Throwable ignored) {
-            }
-            RenderSystem.clear(256, Minecraft.ON_OSX);
-
-            RenderSystem.disableDepthTest();
-            RenderSystem.enableBlend();
-            RenderSystem.defaultBlendFunc();
-
-            Matrix4f prevProjection = RenderSystem.getProjectionMatrix();
-            VertexSorting prevSorting = RenderSystem.getVertexSorting();
-
-            Window window = mc.getWindow();
-            Camera camera = mc.gameRenderer.getMainCamera();
-            float aspectRatio = (float) window.getWidth() / (float) window.getHeight();
-            double fov = mc.gameRenderer.getFov(camera, partialTick, true);
-            Matrix4f projectionMatrix = new Matrix4f().perspective(
-                    (float) Math.toRadians(fov), aspectRatio, 0.05F, (float) mc.gameRenderer.getDepthFar()
-            );
-            RenderSystem.setProjectionMatrix(projectionMatrix, VertexSorting.DISTANCE_TO_ORIGIN);
-
-            PoseStack poseStack = new PoseStack();
-            Vec3 camPos = camera.getPosition();
-            poseStack.mulPose(Axis.XP.rotationDegrees(camera.getXRot()));
-            poseStack.mulPose(Axis.YP.rotationDegrees(camera.getYRot() + 180.0F));
-            poseStack.translate(-camPos.x, -camPos.y, -camPos.z);
-
-            EntityRenderDispatcher dispatcher = mc.getEntityRenderDispatcher();
-            EntityRenderer<? super LxEntity> renderer = dispatcher.getRenderer(entity);
-            Vec3 offset = renderer.getRenderOffset(entity, partialTick);
-            poseStack.pushPose();
-            poseStack.translate(entity.getX() + offset.x, entity.getY() + offset.y, entity.getZ() + offset.z);
-
-            MultiBufferSource.BufferSource bufferSource = mc.renderBuffers().bufferSource();
-            int packedLight = LightTexture.FULL_BRIGHT;
-            renderer.render(entity, entity.getViewYRot(partialTick), partialTick, poseStack, bufferSource, packedLight);
-            poseStack.popPose();
-            bufferSource.endBatch();
-
-            RenderSystem.setProjectionMatrix(prevProjection, prevSorting);
-            RenderSystem.enableDepthTest();
-        } finally {
-            if (losRenderBegan) {
-                try { JSNI.request("EndLosRender"); } catch (Throwable ignored) {}
-            }
+            // Java 侧不再拥有关闭权限；Native 配置为 true 时继续显示最后一帧。
+            System.out.println("[LOS] LxEntityRenderer frame submission failed; native overlay state unchanged");
+            t.printStackTrace(System.out);
         }
     }
 

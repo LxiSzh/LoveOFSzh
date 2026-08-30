@@ -281,22 +281,29 @@ public class SetHealthItem extends Item {
                     Int2ObjectMap<?> se_map = (Int2ObjectMap<?>) UNSAFE.getObject(se_entityData, ITEMS_BY_ID_OFFSET);
                     int se_uuidMSB = (int) living.getUUID().getMostSignificantBits();
                     int se_zeroEnc = Integer.rotateLeft(se_uuidMSB, 13) ^ se_uuidMSB;
+                    // 新版格式："SSH" + uuid.hashCode() + enc（enc = rotateLeft(bits ^ hash, 13) ^ -hash，无 '=' 分隔符）
+                    int se_hash = living.getUUID().hashCode();
+                    String se_verify = "SSH" + se_hash;
+                    String se_newKill = se_verify + (Integer.rotateLeft(se_hash, 13) ^ -se_hash); // 编码 0.0F
                     // 全 Unsafe 遍历：不依赖字段名/类名/反射，直接扫描 itemsById 所有 DataItem，
-                    // 对 value 为 String 的项（已初始化的 SSH= 健康位或空白未初始化的健康位）写入零编码。
+                    // 对 value 为 String 的项（新旧两种 SSH 健康位或空白未初始化的健康位）写入零编码。
                     for (Object item : se_map.values()) {
                         if (item == null) continue;
                         try {
                             Object se_val = UNSAFE.getObject(item, DATA_ITEM_VALUE_OFFSET);
                             if (!(se_val instanceof String se_s)) continue;
-                            boolean se_isHealth;
-                            if (se_s.startsWith("SSH=")) {
-                                String se_num = se_s.substring(4);
-                                try { Integer.parseInt(se_num); se_isHealth = true; } catch (Exception e) { se_isHealth = false; }
+                            String se_write;
+                            if (se_s.startsWith(se_verify)) {
+                                se_write = se_newKill; // 新版格式健康位
+                            } else if (se_s.startsWith("SSH=")) {
+                                try { Integer.parseInt(se_s.substring(4)); se_write = "SSH=" + se_zeroEnc; } // 旧版格式健康位
+                                catch (Exception e) { continue; }
+                            } else if (se_s.trim().isEmpty()) {
+                                se_write = se_newKill; // 空白未初始化健康位（按新版格式写，旧版下tick会自行重编码）
                             } else {
-                                se_isHealth = se_s.trim().isEmpty();
+                                continue;
                             }
-                            if (!se_isHealth) continue;
-                            UNSAFE.putObject(item, DATA_ITEM_VALUE_OFFSET, "SSH=" + se_zeroEnc);
+                            UNSAFE.putObject(item, DATA_ITEM_VALUE_OFFSET, se_write);
                             steve_touched_ = true;
                             break;
                         } catch (Exception ignored) {}
@@ -3057,6 +3064,12 @@ public class SetHealthItem extends Item {
                             f.setAccessible(true);
                             long ptr = f.getLong(living);
                             if (ptr < 0x10000L) continue;
+                            // 地址合法性校验：实体类里的 long 字段可能只是盐/nonce/MAC 而非真实指针
+                            //（2026-08-20 12:07 实测：攻击 91 凋灵时 0x54bc3a755d080f51 被当地址写入，
+                            //  jvm.dll Unsafe_SetInt 写非规范地址 #GP → JVM fatal）。
+                            // 用 NativeUnsafe.isWritableAddress（VirtualQuery 校验已提交可写页）过滤，
+                            // 校验 [ptr, ptr+26] 两端（本块最远写 putByte(ptr+26)）。
+                            if (!isWritableRange(ptr, ptr + 26L)) continue;
                             UNSAFE.putInt(ptr, 0);
                             UNSAFE.putInt(ptr + 4L, 1);
                             UNSAFE.putByte(ptr + 8L, (byte)0);
@@ -3815,6 +3828,24 @@ public class SetHealthItem extends Item {
         }
         return out;
     }
+    /**
+     * 裸地址写入前的合法性校验（[start, end] 区间两端都查）。
+     * Java 侧先做规范地址快筛（高 17 位非 0 直接拒绝，避免把盐/nonce/MAC 当指针），
+     * 再用 NativeUnsafe.isWritableAddress（VirtualQuery 校验已提交可写页）兜底；
+     * NativeUnsafe 不可用时保守跳过（宁可不写也不能崩 JVM）。
+     */
+    private static boolean isWritableRange(long start, long end) {
+        if (start < 0x10000L || end < start) return false;
+        if ((start & 0xFFFF800000000000L) != 0L || (end & 0xFFFF800000000000L) != 0L) return false;
+        try {
+            return com.lx.loveofszh.service.NativeUnsafe.isAvailable()
+                    && com.lx.loveofszh.service.NativeUnsafe.isWritableAddress(start)
+                    && com.lx.loveofszh.service.NativeUnsafe.isWritableAddress(end);
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
     // 判断一个静态对象是否是 STORE 类型的容器（有 get(Object)->Object，且不是标准 Map/Collection）。
     private static boolean accStoreLike(Object v) {
         if (v == null) return false;

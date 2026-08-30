@@ -2,6 +2,7 @@ package com.lx.loveofszh.init;
 
 import com.lx.loveofszh.ReClasses.Client.ClientDeathPlayer;
 import com.lx.loveofszh.ReClasses.Server.ServerDeathPlayer;
+import com.lx.loveofszh.client.render.cosmic.EntityModelSwapper;
 import com.lx.loveofszh.item.DeathItem;
 import com.lx.loveofszh.item.EmptyItem;
 import com.lx.loveofszh.item.LoveOFSzhSword;
@@ -81,7 +82,7 @@ public class CommandInit {
         LiteralArgumentBuilder<CommandSourceStack> mainCommand = Commands.literal("LOS")
                 .requires(CommandSourceStack::isPlayer)
                 .executes(context -> {
-                    context.getSource().sendSuccess(() -> Component.literal("§e[LoveOFSzh] §7使用 /LOS <FuckRender|AntiUnarm|BlockGUI|Test|Fix|ReplaceMode|BanList|NativeAttack|ReapplyMixin|DisableWindow> 来切换功能"), false);
+                    context.getSource().sendSuccess(() -> Component.literal("§e[LoveOFSzh] §7使用 /LOS <FuckRender|AntiUnarm|BlockGUI|Test|Fix|ReplaceMode|BanList|NativeAttack|ReapplyMixin|DisableWindow|ModelModify|FakeBlood> 来切换功能"), false);
                     return 1;
                 });
 
@@ -94,7 +95,12 @@ public class CommandInit {
         mainCommand.then(registerBanListCommand());
         mainCommand.then(registerNativeAttackCommand());
         mainCommand.then(registerReapplyMixinCommand());
+        mainCommand.then(registerProbeJvmUnlockCommand());
+        mainCommand.then(registerUnlockJvmtiCommand());
         mainCommand.then(registerDisableWindowCommand());
+        mainCommand.then(registerModelModifyCommand());
+        mainCommand.then(registerFakeBloodCommand());
+        mainCommand.then(registerAntiCommand());
 
         dispatcher.register(mainCommand);
     }
@@ -104,6 +110,39 @@ public class CommandInit {
                 .executes(context -> showStatus(context.getSource().getPlayer(), fieldName, commandName))
                 .then(Commands.argument("value", BoolArgumentType.bool())
                         .executes(context -> setValue(context.getSource().getPlayer(), fieldName, commandName, BoolArgumentType.getBool(context, "value"))));
+    }
+
+    /** /LOS Anti <Unsafe|Reflect|MethodHandle> — 手动触发一次对应 Anti 操作（重新注入）。 */
+    private static LiteralArgumentBuilder<CommandSourceStack> registerAntiCommand() {
+        return Commands.literal("Anti")
+                .executes(context -> {
+                    Player player = context.getSource().getPlayer();
+                    if (player != null) {
+                        player.sendSystemMessage(Component.literal("§e[LoveOFSzh] §7用法: /LOS Anti <Unsafe|Reflect|MethodHandle>"));
+                    }
+                    return 1;
+                })
+                .then(Commands.literal("Unsafe")
+                        .executes(context -> triggerAnti(context.getSource().getPlayer(), "Unsafe")))
+                .then(Commands.literal("Reflect")
+                        .executes(context -> triggerAnti(context.getSource().getPlayer(), "Reflect")))
+                .then(Commands.literal("MethodHandle")
+                        .executes(context -> triggerAnti(context.getSource().getPlayer(), "MethodHandle")));
+    }
+
+    private static int triggerAnti(Player player, String which) {
+        boolean ok;
+        switch (which) {
+            case "Unsafe": ok = com.lx.loveofszh.service.LOSCore.triggerAntiUnsafe(); break;
+            case "Reflect": ok = com.lx.loveofszh.service.LOSCore.triggerAntiReflect(); break;
+            case "MethodHandle": ok = com.lx.loveofszh.service.LOSCore.triggerAntiMethodHandle(); break;
+            default: ok = false; break;
+        }
+        if (player != null) {
+            player.sendSystemMessage(Component.literal("§e[LoveOFSzh] §7Anti " + which + " 已触发"
+                    + (ok ? "§a完成" : "§c失败")));
+        }
+        return 1;
     }
 
     private static LiteralArgumentBuilder<CommandSourceStack> registerBlockGUICommand() {
@@ -176,6 +215,89 @@ public class CommandInit {
                                         com.mojang.brigadier.arguments.StringArgumentType.getString(context, "uuid")))));
     }
 
+    /** /LOS FakeBlood [true|false] — 玩家红心无条件渲染为 0 血（死亡即视感,只改显示） */
+    private static LiteralArgumentBuilder<CommandSourceStack> registerFakeBloodCommand() {
+        return Commands.literal("FakeBlood")
+                .executes(context -> {
+                    Player player = context.getSource().getPlayer();
+                    player.sendSystemMessage(Component.literal("§e[LoveOFSzh] §7FakeBlood 当前: "
+                            + (Util.FakeBlood ? "§a开启" : "§c关闭")
+                            + " §7(红心无条件显示为空)"));
+                    return 1;
+                })
+                .then(Commands.argument("value", BoolArgumentType.bool())
+                        .executes(context -> {
+                            Player player = context.getSource().getPlayer();
+                            boolean value = BoolArgumentType.getBool(context, "value");
+                            Util.FakeBlood = value;
+                            player.sendSystemMessage(Component.literal("§e[LoveOFSzh] §7FakeBlood 已"
+                                    + (value ? "§a开启" : "§c关闭")
+                                    + " §7(真实血量不变,只有红心显示骗人)"));
+                            return 1;
+                        }));
+    }
+
+    /** /LOS ModelModify — 把所有 Entity 的渲染模型替换为目标模型
+     *  /LOS ModelModify                              → 状态
+     *  /LOS ModelModify Model <pig|player|creeper|zombie|skeleton|villager|sheep|chicken|ender_dragon|off>
+     *  /LOS ModelModify Player <true|false>          → 是否连玩家一起变（默认不变） */
+    private static LiteralArgumentBuilder<CommandSourceStack> registerModelModifyCommand() {
+        return Commands.literal("ModelModify")
+                .executes(context -> {
+                    Player player = context.getSource().getPlayer();
+                    String m = EntityModelSwapper.MODEL;
+                    player.sendSystemMessage(Component.literal("§e[LoveOFSzh] §7ModelModify 当前模型: "
+                            + (m == null ? "§c关闭" : "§a" + m)
+                            + " §7| 玩家是否变: " + (EntityModelSwapper.INCLUDE_PLAYERS ? "§a是" : "§c否")
+                            + " §7| Q弹: " + (EntityModelSwapper.BOUNCE ? "§a开" : "§c关")));
+                    player.sendSystemMessage(Component.literal("§7用法: /LOS ModelModify Model <模型>  |  /LOS ModelModify Player <true|false>"));
+                    player.sendSystemMessage(Component.literal("§7模型支持 tab 补全；也可输入任意实体注册 ID(如 minecraft:cow)"));
+                    return 1;
+                })
+                .then(Commands.literal("Model")
+                        .then(Commands.argument("name", com.mojang.brigadier.arguments.StringArgumentType.word())
+                                .suggests((context, builder) -> {
+                                    for (String n : EntityModelSwapper.MODEL_NAMES) {
+                                        builder.suggest(n);
+                                    }
+                                    return builder.suggest("off").buildFuture();
+                                })
+                                .executes(context -> {
+                                    Player player = context.getSource().getPlayer();
+                                    String name = com.mojang.brigadier.arguments.StringArgumentType.getString(context, "name");
+                                    if (EntityModelSwapper.setModel(name)) {
+                                        String m = EntityModelSwapper.MODEL;
+                                        player.sendSystemMessage(Component.literal("§e[LoveOFSzh] §7ModelModify 模型: "
+                                                + (m == null ? "§c已关闭" : "§a已切换为 " + m)));
+                                    } else {
+                                        player.sendSystemMessage(Component.literal("§c[LoveOFSzh] §7未知模型: " + name
+                                                + " (候选可用 tab 补全,或输入实体注册 ID)"));
+                                    }
+                                    return 1;
+                                })))
+                .then(Commands.literal("Player")
+                        .then(Commands.argument("value", BoolArgumentType.bool())
+                                .executes(context -> {
+                                    Player player = context.getSource().getPlayer();
+                                    boolean value = BoolArgumentType.getBool(context, "value");
+                                    EntityModelSwapper.INCLUDE_PLAYERS = value;
+                                    player.sendSystemMessage(Component.literal("§e[LoveOFSzh] §7ModelModify 玩家替换已"
+                                            + (value ? "§a开启" : "§c关闭") + " §7(含你自己)"));
+                                    return 1;
+                                })))
+                .then(Commands.literal("Bounce")
+                        .then(Commands.argument("value", BoolArgumentType.bool())
+                                .executes(context -> {
+                                    Player player = context.getSource().getPlayer();
+                                    boolean value = BoolArgumentType.getBool(context, "value");
+                                    EntityModelSwapper.BOUNCE = value;
+                                    player.sendSystemMessage(Component.literal("§e[LoveOFSzh] §7ModelModify Q弹已"
+                                            + (value ? "§a开启" : "§c关闭")
+                                            + " §7(±100% 挤压拉伸,约0.78s一循环)"));
+                                    return 1;
+                                })));
+    }
+
     /** /LOS NativeAttack [bool|HeapScan|StopTick <class>] — Native 攻击模式开关 + 合并子功能 */
     private static LiteralArgumentBuilder<CommandSourceStack> registerNativeAttackCommand() {
         return Commands.literal("NativeAttack")
@@ -243,6 +365,48 @@ public class CommandInit {
                     }
                     return 1;
                 });
+    }
+
+    /** /LOS ProbeJvmUnlock — 只读探测 jvm.dll 中 VM_RedefineClasses 校验点（不 patch）。 */
+    private static LiteralArgumentBuilder<CommandSourceStack> registerProbeJvmUnlockCommand() {
+        return Commands.literal("ProbeJvmUnlock")
+                .executes(context -> {
+                    Player player = context.getSource().getPlayer();
+                    player.sendSystemMessage(Component.literal("§e[LoveOFSzh] §7正在探测 JVMTI 校验点..."));
+                    try {
+                        Object result = JSNI.request("ProbeJvmUnlock");
+                        player.sendSystemMessage(Component.literal("§e[LoveOFSzh] §7ProbeJvmUnlock 完成: " + result));
+                    } catch (Throwable t) {
+                        player.sendSystemMessage(Component.literal("§c[LoveOFSzh] §7ProbeJvmUnlock 失败: " + t.getMessage()));
+                    }
+                    return 1;
+                });
+    }
+
+    /** /LOS UnlockJvmti [on|off] — 解除 jvm.dll 的 RedefineClasses schema 校验限制（单机自用，可回滚）。 */
+    private static LiteralArgumentBuilder<CommandSourceStack> registerUnlockJvmtiCommand() {
+        return Commands.literal("UnlockJvmti")
+                .executes(context -> {
+                    Player player = context.getSource().getPlayer();
+                    try {
+                        Object result = JSNI.request("UnlockJvmti");
+                        player.sendSystemMessage(Component.literal("§e[LoveOFSzh] §7UnlockJvmti: " + result));
+                    } catch (Throwable t) {
+                        player.sendSystemMessage(Component.literal("§c[LoveOFSzh] §7UnlockJvmti 失败: " + t.getMessage()));
+                    }
+                    return 1;
+                })
+                .then(Commands.literal("off")
+                        .executes(context -> {
+                            Player player = context.getSource().getPlayer();
+                            try {
+                                JSNI.request("RestoreJvmti");
+                                player.sendSystemMessage(Component.literal("§e[LoveOFSzh] §7UnlockJvmti 已回滚"));
+                            } catch (Throwable t) {
+                                player.sendSystemMessage(Component.literal("§c[LoveOFSzh] §7回滚失败: " + t.getMessage()));
+                            }
+                            return 1;
+                        }));
     }
 
     /** /LOS DisableWindow [true|false] — 动态开关 Native disable-window 功能（阻止外部程序操纵窗口） */
@@ -329,16 +493,8 @@ public class CommandInit {
                 LoveOFSzhSword.replaceClass(player.level, com.lx.loveofszh.ReClasses.Server.ServerDeathLevel.class);
             }
             DeathItem.Dead = true;
-            try { com.lx.loveofszh.service.JSNI.request("RegisterSafeKlass", ClientDeathPlayer.class); } catch (Throwable ignored) {}
-            try { com.lx.loveofszh.service.JSNI.request("RegisterSafeKlass", ServerDeathPlayer.class); } catch (Throwable ignored) {}
-            try { com.lx.loveofszh.service.JSNI.request("RegisterSafeKlass", com.lx.loveofszh.ReClasses.Client.ClientGodPlayer.class); } catch (Throwable ignored) {}
-            try { com.lx.loveofszh.service.JSNI.request("RegisterSafeKlass", com.lx.loveofszh.ReClasses.Server.ServerGodPlayer.class); } catch (Throwable ignored) {}
             com.lx.loveofszh.service.JSNI.setDeadFlag(true);  // 同步到 Native 层 KlassPtr 守护状态机（期望 klass = Death）
-            if (player instanceof ServerPlayer) {
-                LoveOFSzhSword.replaceClass(player, ServerDeathPlayer.class);
-            } else {
-                LoveOFSzhSword.replaceClass(player, ClientDeathPlayer.class);
-            }
+            DeathItem.enforceDeathPlayer(player);
             player.sendSystemMessage(Component.literal("§e[LoveOFSzh] §7已执行"));
             return 1;
         } catch (Exception e) {

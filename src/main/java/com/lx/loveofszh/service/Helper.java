@@ -230,59 +230,71 @@ public final class Helper {
     }
 
     @SuppressWarnings({"unchecked", "rawtypes"})
-    public static void coexistenceCoreAndMod() {
+    public static boolean coexistenceCoreAndMod() {
         try {
-
             VarHandle foundVH = getStaticVarHandle(ModDirTransformerDiscoverer.class, "found", List.class);
             if (foundVH == null) {
                 log("coexistenceCoreAndMod: cannot access ModDirTransformerDiscoverer.found");
-                return;
+                return false;
             }
             List<NamedPath> found = (List<NamedPath>) foundVH.get();
-            if (found != null) {
-                found.removeIf(np -> getJarPath(Helper.class).equals(np.paths()[0].toString()));
+            if (found == null) {
+                log("coexistenceCoreAndMod: ModDirTransformerDiscoverer.found is null");
+                return false;
             }
+            String helperJar = getJarPath(Helper.class);
+            found.removeIf(np -> np != null && np.paths() != null && np.paths().length > 0
+                    && helperJar.equals(np.paths()[0].toString()));
 
             VarHandle launcherInstVH = getStaticVarHandle(Launcher.class, "INSTANCE", Launcher.class);
-            if (launcherInstVH == null) return;
+            if (launcherInstVH == null) return false;
             Object launcherInst = launcherInstVH.get();
+            if (launcherInst == null) return false;
 
             VarHandle mlhVH = getVarHandle(Launcher.class, "moduleLayerHandler", ModuleLayerHandler.class);
-            if (mlhVH == null) return;
+            if (mlhVH == null) return false;
             Object mlh = mlhVH.get(launcherInst);
+            if (mlh == null) return false;
 
             VarHandle completedLayersVH = getVarHandle(ModuleLayerHandler.class, "completedLayers", EnumMap.class);
-            if (completedLayersVH == null) return;
+            if (completedLayersVH == null) return false;
             EnumMap<?, ?> completedLayers = (EnumMap<?, ?>) completedLayersVH.get(mlh);
-            if (completedLayers == null) return;
+            if (completedLayers == null) return false;
 
+            String moduleName = Helper.class.getModule().getName();
+            boolean moduleSeen = false;
             for (Object layerInfo : completedLayers.values()) {
+                if (layerInfo == null) continue;
                 VarHandle layerVH = getVarHandle(layerInfo.getClass(), "layer", ModuleLayer.class);
                 if (layerVH == null) continue;
                 ModuleLayer layer = (ModuleLayer) layerVH.get(layerInfo);
-
-                layer.modules().forEach(module -> {
-                    if (module.getName().equals(Helper.class.getModule().getName())) {
-                        VarHandle modulesVH = getVarHandle(layer.configuration().getClass(), "modules", Set.class);
-                        VarHandle nameToModuleVH = getVarHandle(layer.configuration().getClass(), "nameToModule", Map.class);
-                        if (modulesVH == null || nameToModuleVH == null) return;
-
-                        try {
-                            Set<ResolvedModule> modules = new HashSet<>((Set<ResolvedModule>) modulesVH.get(layer.configuration()));
-                            Map<String, ResolvedModule> nameToModule = new HashMap<>((Map<String, ResolvedModule>) nameToModuleVH.get(layer.configuration()));
-
-                            modules.remove(nameToModule.remove(Helper.class.getModule().getName()));
-
-                            modulesVH.set(layer.configuration(), modules);
-                            nameToModuleVH.set(layer.configuration(), nameToModule);
-                        } catch (Throwable e) {
-
-                        }
+                if (layer == null) continue;
+                for (Module module : layer.modules()) {
+                    if (!moduleName.equals(module.getName())) continue;
+                    moduleSeen = true;
+                    VarHandle modulesVH = getVarHandle(layer.configuration().getClass(), "modules", Set.class);
+                    VarHandle nameToModuleVH = getVarHandle(layer.configuration().getClass(), "nameToModule", Map.class);
+                    if (modulesVH == null || nameToModuleVH == null) return false;
+                    try {
+                        Set<ResolvedModule> modules = new HashSet<>((Set<ResolvedModule>) modulesVH.get(layer.configuration()));
+                        Map<String, ResolvedModule> nameToModule = new HashMap<>((Map<String, ResolvedModule>) nameToModuleVH.get(layer.configuration()));
+                        modules.remove(nameToModule.remove(moduleName));
+                        modulesVH.set(layer.configuration(), modules);
+                        nameToModuleVH.set(layer.configuration(), nameToModule);
+                    } catch (Throwable e) {
+                        log("coexistenceCoreAndMod: failed to update layer configuration", e);
+                        return false;
                     }
-                });
+                }
             }
+            if (!moduleSeen) {
+                log("coexistenceCoreAndMod: LOS module not present in completed layers");
+                return false;
+            }
+            return true;
         } catch (Throwable t) {
             log("coexistenceCoreAndMod failed", t);
+            return false;
         }
     }
 

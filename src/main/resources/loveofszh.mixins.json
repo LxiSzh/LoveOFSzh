@@ -26,9 +26,11 @@
     "Mixins$ServerLevelMixin",
     "Mixins$SetHealthMixin",
     "Mixins$LOSInvulnerableMixin",
-    "Mixins$LOSVoidGuardMixin"
+    "Mixins$LOSVoidGuardMixin",
+    "Mixins$PlayerSetItemInHandMixin"
   ],
   "client": [
+    "Mixins$GameLoadFinishedMixin",
     "Mixins$BossHealthOverlayMixin",
     "Mixins$ClientLevelAddEntityMixin",
     "Mixins$ClientLevelMixin",
@@ -58,7 +60,10 @@
     "Mixins$RenderGuardMixin",
     "Mixins$ScreenRenderMixin",
     "Mixins$SetScreenDeathGuardMixin",
-    "Mixins$SetScreenFuckRenderMixin"
+    "Mixins$SetScreenFuckRenderMixin",
+    "Mixins$LOSEntityModelSwapMixin",
+    "Mixins$LOSFakeBloodMixin",
+    "Mixins$LOSFakeBloodForgeMixin"
   ],
   "injectors": {
     "defaultRequire": 1

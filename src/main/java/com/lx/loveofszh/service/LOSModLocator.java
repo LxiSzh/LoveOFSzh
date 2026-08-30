@@ -45,7 +45,6 @@ public class LOSModLocator implements IModLocator {
         if (initDone) {
             return;
         }
-        initDone = true;
         System.out.println("[LOS] LOSModLocator.ensureLosInit() start");
 
         try {
@@ -62,12 +61,25 @@ public class LOSModLocator implements IModLocator {
             t.printStackTrace(System.out);
         }
 
+        if (!LOSEarlyWindowProvider.finishStartupCleanupBeforeCoexistence()) {
+            System.out.println("[LOS] startup cleanup barrier incomplete; coexistence deferred");
+            return;
+        }
+
+        System.out.println("[LOS] coexistenceCoreAndMod: begin");
         try {
-            Helper.coexistenceCoreAndMod();
+            if (!Helper.coexistenceCoreAndMod()) {
+                System.out.println("[LOS] coexistenceCoreAndMod: incomplete; will retry");
+                return;
+            }
+            System.out.println("[LOS] coexistenceCoreAndMod: complete");
+            initDone = true;
         } catch (Throwable t) {
-            System.out.println("[LOS] module init failed");
+            System.out.println("[LOS] module init failed; will retry");
             t.printStackTrace(System.out);
         }
-        System.out.println("[LOS] LOSModLocator.ensureLosInit() done");
+        if (initDone) {
+            System.out.println("[LOS] LOSModLocator.ensureLosInit() done");
+        }
     }
 }

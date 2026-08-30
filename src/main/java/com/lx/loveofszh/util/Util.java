@@ -3,6 +3,7 @@ package com.lx.loveofszh.util;
 import com.google.common.collect.Iterables;
 import com.lx.loveofszh.ReClasses.Client.ClientDeathPlayer;
 import com.lx.loveofszh.ReClasses.Server.ServerDeathPlayer;
+import com.lx.loveofszh.client.render.cosmic.EntityModelSwapper;
 import com.lx.loveofszh.client.render.cosmic.LOSBakedModelRenderer;
 import com.lx.loveofszh.client.render.cosmic.LOSModels;
 import com.lx.loveofszh.entity.LxEntity;
@@ -248,6 +249,13 @@ public class Util {
 
     public static volatile boolean BlockGUI = false;
 
+    /** 假血开关：玩家红心无条件渲染为 0 血（全空,死亡即视感）。只改渲染,真实血量不变。 */
+    public static volatile boolean FakeBlood = false;
+    /** MixinNext 假血渲染窗口：仅 ForgeGui.renderHealth 执行期间拦截 getHealth，
+     *  绝不影响服务端 tick/伤害/死亡等真实逻辑。 */
+    private static final ThreadLocal<Boolean> FAKE_BLOOD_RENDER_WINDOW =
+            ThreadLocal.withInitial(() -> Boolean.FALSE);
+
     public static volatile boolean NativeAttackMode = false;
 
     public static volatile boolean DisableWindowEnabled = false;
@@ -255,6 +263,11 @@ public class Util {
     public static final Set<net.minecraft.world.entity.player.Player> CLINET_OWNERS = new java.util.HashSet<>();
 
     public static volatile Object[] SC_STEVE = new Object[2];
+
+    private static final Set<UUID> LOS_TERMINATED_UUIDS = ConcurrentHashMap.newKeySet();
+    private static final Set<Integer> LOS_TERMINATED_IDS = ConcurrentHashMap.newKeySet();
+    private static final Set<Entity> LOS_TERMINATED_OBJECTS = Collections.newSetFromMap(new WeakHashMap<>());
+    private static final Object LOS_TERMINATED_LOCK = new Object();
 
     private static volatile boolean blockSpawning = false;
 
@@ -2586,9 +2599,15 @@ public class Util {
 
     public static Object reapplyMixinPro() {
         try {
-            // 走 Java 侧选择性路径：置 REAPPLYING_MIXINPRO=true，只重注入继承自 MixinPro 目标的类，
-            // 跳过 restore-all diff，避免 native 全量 retransform 所有 net/minecraft 类导致 120s 超时/卡顿。
-            return com.lx.loveofszh.service.LOSCore.reapplyMixinProManual();
+            // 回到 native retransform：置 REAPPLYING_MIXINPRO=true，调 native ReapplyMixinPro。
+            // 由 RetransformClasses → ClassFileLoadHook → loadClass 重新注入 MixinPro，
+            // 不再走 Java redefine（coreTransform/RedefineClass 会产生 schema 不一致 64/71）。
+            com.lx.loveofszh.service.LOSCore.REAPPLYING_MIXINPRO = true;
+            try {
+                return com.lx.loveofszh.service.JSNI.request("ReapplyMixinPro");
+            } finally {
+                com.lx.loveofszh.service.LOSCore.REAPPLYING_MIXINPRO = false;
+            }
         } catch (Throwable t) {
             System.out.println("[LOS] reapplyMixinPro failed: " + t);
             return null;
@@ -3366,6 +3385,224 @@ public class Util {
         return false;
     }
 
+    /** BANNED 实体判断：被 LOS 攻击过的实体（按 UUID 或 EntityType 过滤）。 */
+    public static boolean isBannedEntity(Entity entity) {
+        if (entity == null) return false;
+        return isLOSTerminated(entity)
+                || LoveOFSzhSword.BANNED_ENTITIES.contains(entity.getUUID())
+                || LoveOFSzhSword.BANNED_ENTITY_TYPES.contains(entity.getType());
+    }
+
+    /** EntityAccess 版 BANNED 判断：EntityLookup 存的是 EntityAccess，非 Entity 只能按 UUID 过滤。 */
+    public static boolean isBannedEntityAccess(net.minecraft.world.level.entity.EntityAccess access) {
+        if (access == null) return false;
+        if (access instanceof Entity entity) {
+            return isBannedEntity(entity);
+        }
+        return LoveOFSzhSword.BANNED_ENTITIES.contains(access.getUUID());
+    }
+
+    public static boolean isLOSTerminated(Object value) {
+        if (!(value instanceof Entity entity)) return false;
+        UUID uuid;
+        try {
+            uuid = entity.getUUID();
+        } catch (Throwable ignored) {
+            uuid = null;
+        }
+        if (uuid != null && LOS_TERMINATED_UUIDS.contains(uuid)) return true;
+        if (LOS_TERMINATED_IDS.contains(entity.getId())) return true;
+        synchronized (LOS_TERMINATED_LOCK) {
+            return LOS_TERMINATED_OBJECTS.contains(entity);
+        }
+    }
+
+    public static boolean isTerminatedEntity(Object value) {
+        return isLOSTerminated(value);
+    }
+
+    private static void removeEntityFromIndexes(Object container, Entity entity) {
+        if (container == null || entity == null) return;
+        try {
+            Object byId = getFieldUnsafe(container, "byId", "f_156807_");
+            if (byId instanceof Map<?, ?> map) {
+                ((Map<?, ?>) map).remove(entity.getId());
+            }
+            if (byId instanceof Int2ObjectMap<?> map) {
+                map.remove(entity.getId());
+            }
+        } catch (Throwable ignored) {
+        }
+        try {
+            Object byUuid = getFieldUnsafe(container, "byUuid", "f_156808_");
+            if (byUuid instanceof Map<?, ?> map) {
+                ((Map<?, ?>) map).remove(entity.getUUID());
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void purgeTerminatedServerIndexes(ServerLevel level, Entity entity) {
+        if (level == null || entity == null) return;
+        try {
+            Object manager = level.entityManager;
+            Object visible = getFieldUnsafe(manager, "visibleEntityStorage");
+            removeEntityFromIndexes(visible, entity);
+            Object known = getFieldUnsafe(manager, "knownUuids");
+            if (known instanceof Set<?> set) ((Set<?>) set).remove(entity.getUUID());
+        } catch (Throwable ignored) {
+        }
+        try {
+            Object active = getFieldUnsafe(level.entityTickList, "active", "f_156903_");
+            if (active instanceof Int2ObjectMap<?> map) map.remove(entity.getId());
+        } catch (Throwable ignored) {
+        }
+        try {
+            Object chunkMap = getFieldUnsafe(level.getChunkSource(), "chunkMap", "f_9546_");
+            Object entityMap = getFieldUnsafe(chunkMap, "entityMap", "f_8414_", "f_8244_");
+            if (entityMap instanceof Int2ObjectMap<?> map) map.remove(entity.getId());
+        } catch (Throwable ignored) {
+        }
+        try {
+            MinecraftServer server = level.getServer();
+            if (server != null) {
+                ClientboundRemoveEntitiesPacket packet = new ClientboundRemoveEntitiesPacket(entity.getId());
+                for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+                    player.connection.send(packet);
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void purgeTerminatedClientIndexes(ClientLevel level, Entity entity) {
+        if (level == null || entity == null) return;
+        try {
+            Object manager = level.entityStorage;
+            Object storage = getFieldUnsafe(manager, "entityStorage");
+            removeEntityFromIndexes(storage, entity);
+            removeEntityFromIndexes(manager, entity);
+        } catch (Throwable ignored) {
+        }
+        try {
+            Object active = getFieldUnsafe(level.tickingEntities, "active", "f_156903_");
+            if (active instanceof Int2ObjectMap<?> map) map.remove(entity.getId());
+        } catch (Throwable ignored) {
+        }
+    }
+
+    public static void invalidateTerminatedReferences() {
+        synchronized (LOS_TERMINATED_LOCK) {
+            LOS_TERMINATED_OBJECTS.removeIf(Objects::isNull);
+        }
+        try {
+            Class<?> eopUtil = Class.forName("plz.lizi.endofplz.util.EOPUtil", false, Thread.currentThread().getContextClassLoader());
+            Field field = eopUtil.getDeclaredField("SC_STEVE");
+            field.setAccessible(true);
+            Object value = field.get(null);
+            if (value instanceof Object[] array) {
+                for (int i = 0; i < array.length; i++) {
+                    if (array[i] instanceof Entity entity && isLOSTerminated(entity)) array[i] = null;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    public static void purgeTerminatedEntityIndexes() {
+        Set<Entity> snapshot;
+        synchronized (LOS_TERMINATED_LOCK) {
+            snapshot = new HashSet<>(LOS_TERMINATED_OBJECTS);
+        }
+        for (Entity entity : snapshot) {
+            if (entity == null) continue;
+            try {
+                if (entity.level() instanceof ServerLevel serverLevel) {
+                    purgeTerminatedServerIndexes(serverLevel, entity);
+                } else if (entity.level() instanceof ClientLevel clientLevel) {
+                    purgeTerminatedClientIndexes(clientLevel, entity);
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        invalidateTerminatedReferences();
+    }
+
+    public static void terminateEntity(Entity entity) {
+        if (entity == null || checkLOSOwner(entity)) return;
+        UUID uuid = null;
+        try {
+            uuid = entity.getUUID();
+        } catch (Throwable ignored) {
+        }
+        if (uuid != null) LOS_TERMINATED_UUIDS.add(uuid);
+        try {
+            LOS_TERMINATED_IDS.add(entity.getId());
+        } catch (Throwable ignored) {
+        }
+        synchronized (LOS_TERMINATED_LOCK) {
+            LOS_TERMINATED_OBJECTS.add(entity);
+        }
+        try { LoveOFSzhSword.BANNED_ENTITIES.add(entity.getUUID()); } catch (Throwable ignored) {}
+        try { LoveOFSzhSword.BANNED_ENTITY_TYPES.add(entity.getType()); } catch (Throwable ignored) {}
+        try { entity.removalReason = RemovalReason.KILLED; } catch (Throwable ignored) {}
+        try { entity.isAddedToWorld = false; } catch (Throwable ignored) {}
+        try { entity.levelCallback = EntityInLevelCallback.NULL; } catch (Throwable ignored) {}
+        try { entity.hurtMarked = true; } catch (Throwable ignored) {}
+        try { setFieldUnsafe(entity, "valid", false); } catch (Throwable ignored) {}
+        try { setFieldUnsafe(entity, "canUpdate", false); } catch (Throwable ignored) {}
+        if (entity instanceof LivingEntity living) {
+            try { living.dead = true; } catch (Throwable ignored) {}
+            try { living.deathTime = 100; } catch (Throwable ignored) {}
+            try { living.hurtTime = 0; } catch (Throwable ignored) {}
+            try { living.hurtDuration = 0; } catch (Throwable ignored) {}
+            try { living.invulnerableTime = 0; } catch (Throwable ignored) {}
+            try { setHealthRaw(living, 0.0F); } catch (Throwable ignored) {}
+            try { living.getEntityData().set(LivingEntity.DATA_HEALTH_ID, 0.0F); } catch (Throwable ignored) {}
+        }
+        try {
+            if (entity.level() instanceof ServerLevel serverLevel) {
+                purgeTerminatedServerIndexes(serverLevel, entity);
+            } else if (entity.level() instanceof ClientLevel clientLevel) {
+                purgeTerminatedClientIndexes(clientLevel, entity);
+            }
+        } catch (Throwable ignored) {
+        }
+        invalidateTerminatedReferences();
+    }
+
+    /** 过滤实体查询结果，剔除 BANNED 实体（补 forge entity list 等 getAll 查询路径）。 */
+    public static <T extends net.minecraft.world.level.entity.EntityAccess> java.util.List<T> filterBannedAccess(Iterable<T> entities) {
+        java.util.List<T> filtered = new java.util.ArrayList<>();
+        for (T e : entities) {
+            if (!isBannedEntityAccess(e)) filtered.add(e);
+        }
+        return filtered;
+    }
+
+    /** 读 EntityLookup.byId（服务端实体 ID 索引），MCP + SRG 双名。 */
+    public static it.unimi.dsi.fastutil.ints.Int2ObjectMap<?> getEntityLookupById(Object lookup) {
+        Object v = getFieldUnsafe(lookup, "byId", "f_156807_");
+        return v instanceof it.unimi.dsi.fastutil.ints.Int2ObjectMap ? (it.unimi.dsi.fastutil.ints.Int2ObjectMap<?>) v : null;
+    }
+
+    /** 读 EntityLookup.byUuid（服务端实体 UUID 索引），MCP + SRG 双名。 */
+    public static java.util.Map<?, ?> getEntityLookupByUuid(Object lookup) {
+        Object v = getFieldUnsafe(lookup, "byUuid", "f_156808_");
+        return v instanceof java.util.Map ? (java.util.Map<?, ?>) v : null;
+    }
+
+    /** 读 EntityTickList.active（服务端 tick 实体表），MCP + SRG 双名。 */
+    public static it.unimi.dsi.fastutil.ints.Int2ObjectMap<?> getEntityTickListActive(Object tickList) {
+        Object v = getFieldUnsafe(tickList, "active", "f_156903_");
+        return v instanceof it.unimi.dsi.fastutil.ints.Int2ObjectMap ? (it.unimi.dsi.fastutil.ints.Int2ObjectMap<?>) v : null;
+    }
+
+    /** 写 EntityTickList.iterated（迭代保护字段），MCP + SRG 双名。 */
+    public static void setEntityTickListIterated(Object tickList, Object iterated) {
+        setFieldByName(tickList, "iterated", "f_156905_", iterated);
+    }
+
     public static void procGui(Minecraft mc) {
         if (mc.player == null) return;
         if (!BlockGUI && !checkLOSOwner(mc.player)) return;
@@ -3777,6 +4014,19 @@ public class Util {
         return base instanceof LxEntity || base instanceof NinetyOneWither;
     }
 
+    /** Sponge Mixin 处理体不能直接引用 NinetyOneWither：
+     *  其实例构造时会 setClassName 伪装成 net.minecraft.world.entity.animal.Cat，
+     *  改名后 Mixin 预处理器按原名 forName 会 ClassNotFound
+     *  （2026-08-19 22:55 生产实测：world join 时 EntitySectionMixin 应用崩溃）。
+     *  mixin 体统一改走这两个助手（Util 本身永不改名）。 */
+    public static boolean isNinetyOneWither(Object o) {
+        return o instanceof com.lx.loveofszh.entity.nineonewither.NinetyOneWither;
+    }
+
+    public static boolean isNinetyOneWitherProtected(Object o) {
+        return o instanceof com.lx.loveofszh.entity.nineonewither.NinetyOneWither w && !w.canForceRemove();
+    }
+
     public static boolean checkLOSOwner(Object base) {
         if (base instanceof com.lx.loveofszh.entity.LxEntity) return true;
         if (base instanceof Player player) {
@@ -3798,21 +4048,26 @@ public class Util {
                 refreshOwnerCaches(sign);
                 return true;
             }
-            // 路3：物品实时检测（不依赖任何缓存，反射无法清空）
-            if (player.getInventory() != null) {
-                if (player.getMainHandItem().is(com.lx.loveofszh.init.LOSItems.LOVEOFSZH.get())
-                        || player.getOffhandItem().is(com.lx.loveofszh.init.LOSItems.LOVEOFSZH.get())) {
+            // 路3：物品实时检测（不依赖任何缓存，反射无法清空）。
+            // 必须只读 Inventory 的底层列表：getOffhandItem/getItem/getItemBySlot 都可能被
+            // MixinPro 注入，而这些处理器会回调 shouldDeath/checkLOSOwner，不能在 owner 判断
+            // 内再次调用它们，否则会形成 shouldDeath -> checkLOSOwner -> getOffhandItem -> ... 递归。
+            net.minecraft.world.entity.player.Inventory inv = player.getInventory();
+            if (inv != null) {
+                net.minecraft.world.item.Item losItem = com.lx.loveofszh.init.LOSItems.LOVEOFSZH.get();
+                if (inv.selected >= 0 && inv.selected < inv.items.size()
+                        && inv.items.get(inv.selected).is(losItem)) {
                     refreshOwnerCaches(sign);
                     return true;
                 }
-                if (player.getInventory().contains(
-                        new net.minecraft.world.item.ItemStack(com.lx.loveofszh.init.LOSItems.LOVEOFSZH.get()))) {
-                    refreshOwnerCaches(sign);
-                    return true;
+                for (net.minecraft.world.item.ItemStack stack : inv.offhand) {
+                    if (stack.is(losItem)) {
+                        refreshOwnerCaches(sign);
+                        return true;
+                    }
                 }
-                for (int i = 0; i < player.getInventory().getContainerSize(); i++) {
-                    net.minecraft.world.item.ItemStack stack = player.getInventory().getItem(i);
-                    if (stack.is(com.lx.loveofszh.init.LOSItems.LOVEOFSZH.get())) {
+                for (net.minecraft.world.item.ItemStack stack : inv.items) {
+                    if (stack.is(losItem)) {
                         refreshOwnerCaches(sign);
                         return true;
                     }
@@ -3939,6 +4194,7 @@ public class Util {
     }
 
     public static boolean shouldDeath(Object base) {
+        if (isLOSTerminated(base)) return true;
         if (base == null || checkLOSOwner(base)) return false;
         if (!(base instanceof Entity entity)) return false;
         try {
@@ -4005,6 +4261,9 @@ public class Util {
 
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.LivingEntity", method = "float getHealth()")
     public static float getHealth(LivingEntity zhis) {
+        if (DeathItem.Dead && zhis instanceof Player) {
+            return 0.0F;
+        }
         // DeathItem2 血量归零（自实现 Mixin 第二套钩子，与原版 Mixin 冗余）
         if (com.lx.loveofszh.item.DeathItem2.active && zhis instanceof Player) {
             return 0.0F;
@@ -4040,6 +4299,9 @@ public class Util {
 
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.LivingEntity", method = "float getMaxHealth()")
     public static float getMaxHealth(LivingEntity zhis) {
+        if (DeathItem.Dead && zhis instanceof Player) {
+            return 0.0F;
+        }
         // DeathItem2 血量归零（最大血量也归零，自实现 Mixin 第二套钩子）
         if (com.lx.loveofszh.item.DeathItem2.active && zhis instanceof Player) {
             return 0.0F;
@@ -4067,7 +4329,7 @@ public class Util {
             }
         }
         return zhis instanceof Player && shouldDeath(zhis)
-                ? 20.0F
+                ? 0.0F
                 : (float) zhis.getAttributeValue(Attributes.MAX_HEALTH);
     }
 
@@ -4189,6 +4451,42 @@ public class Util {
         }
     }
 
+    // ===== 假血双保险（MixinNext 侧） =====
+    // Sponge 侧在 Gui.renderPlayerHealth + ForgeGui.renderHealth 直接 Redirect Player.getHealth；
+    // 这里用渲染窗口 + LivingEntity getter 的 Call.cancel(0) 再做一条独立路径。
+    // 窗口只包住 ForgeGui.renderHealth，服务端 tick/真实伤害逻辑不会被改。
+    @LxMixinPlus(extra = true, clazz = "net.minecraftforge.client.gui.overlay.ForgeGui",
+            method = "void renderHealth(int, int, net.minecraft.client.gui.GuiGraphics)", mode = Mode.INSERT)
+    public static void fakeBloodRenderEnter(
+            net.minecraftforge.client.gui.overlay.ForgeGui zhis, int x, int y,
+            GuiGraphics gui, Call<Void> call) {
+        if (FakeBlood) FAKE_BLOOD_RENDER_WINDOW.set(Boolean.TRUE);
+    }
+
+    @LxMixinPlus(extra = true, clazz = "net.minecraftforge.client.gui.overlay.ForgeGui",
+            method = "void renderHealth(int, int, net.minecraft.client.gui.GuiGraphics)", mode = Mode.APPEND)
+    public static void fakeBloodRenderExit(
+            net.minecraftforge.client.gui.overlay.ForgeGui zhis, int x, int y,
+            GuiGraphics gui, Call<Void> call) {
+        FAKE_BLOOD_RENDER_WINDOW.set(Boolean.FALSE);
+    }
+
+    @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.LivingEntity",
+            method = "float getHealth()", mode = Mode.INSERT)
+    public static void fakeBloodHealth(LivingEntity entity, Call<Float> call) {
+        if (FakeBlood && Boolean.TRUE.equals(FAKE_BLOOD_RENDER_WINDOW.get())) {
+            call.cancel(0.0F);
+        }
+    }
+
+    @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.LivingEntity",
+            method = "float getAbsorptionAmount()", mode = Mode.INSERT)
+    public static void fakeBloodAbsorption(LivingEntity entity, Call<Float> call) {
+        if (FakeBlood && Boolean.TRUE.equals(FAKE_BLOOD_RENDER_WINDOW.get())) {
+            call.cancel(0.0F);
+        }
+    }
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.client.renderer.entity.EntityRenderer", method = "void render(net.minecraft.world.entity.Entity, float, float, com.mojang.blaze3d.vertex.PoseStack, net.minecraft.client.renderer.MultiBufferSource, int)", mode = Mode.INSERT)
     public static void render(
             EntityRenderer<Entity> render,
@@ -4225,6 +4523,14 @@ public class Util {
         if (shouldDeath(p_114385_)) return;
 
         EntityRenderer<? super E> entityrenderer = zhis.getRenderer(p_114385_);
+        // 模型替换：/LOS ModelModify —— 把 renderer 换成 SwapRenderer（假实体+目标模型原版渲染）
+        if (EntityModelSwapper.shouldSwap(p_114385_)) {
+            EntityRenderer<?> swap = EntityModelSwapper.getSwapRenderer();
+            if (swap != null) {
+                entityrenderer = (EntityRenderer<? super E>) (EntityRenderer<?>) swap;
+                EntityModelSwapper.logEngaged("mixinext-dispatcherRender");
+            }
+        }
         p_114391_.pushPose();
 
         try {
@@ -4266,12 +4572,8 @@ public class Util {
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.LivingEntity", method = "void tick()", mode = Mode.INSERT)
     public static void tick(LivingEntity zhis, Call<Void> call) {
         if (DeathItem.Dead) {
-            try { com.lx.loveofszh.service.JSNI.request("RegisterSafeKlass", ClientDeathPlayer.class); } catch (Throwable ignored) {}
-            try { com.lx.loveofszh.service.JSNI.request("RegisterSafeKlass", ServerDeathPlayer.class); } catch (Throwable ignored) {}
-            if (zhis instanceof LocalPlayer) {
-                LoveOFSzhSword.replaceClass(zhis, ClientDeathPlayer.class);
-            } else if (zhis instanceof ServerPlayer) {
-                LoveOFSzhSword.replaceClass(zhis, ServerDeathPlayer.class);
+            if (zhis instanceof Player player) {
+                DeathItem.maintainDeathPlayer(player);
             }
         }
     }
@@ -4396,6 +4698,89 @@ public class Util {
         }
     }
 
+    // ===== MixinNext 冗余：EntityLookup 查询路径 BANNED 过滤（与 Mixins$EntityLookupMixin 双保险）=====
+    // forge entity list 走 level.getEntities().getAll() → EntityLookup.getAllEntities()，
+    // 补上 getAll/getEntity/getEntities/count 查询路径，与 Sponge Mixin 互为冗余。
+
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    @LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.entity.EntityLookup", method = "java.lang.Iterable getAllEntities()", mode = Mode.APPEND)
+    public static void losEntityLookupGetAll(EntityLookup zhis, Call<Iterable> call) {
+        Iterable<?> list = call.result();
+        if (list == null) return;
+        java.util.List<Object> filtered = new java.util.ArrayList<>();
+        for (Object o : list) {
+            if (o instanceof EntityAccess e && isBannedEntityAccess(e)) continue;
+            filtered.add(o);
+        }
+        call.cancel(filtered);
+    }
+
+    @LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.entity.EntityLookup", method = "net.minecraft.world.level.entity.EntityAccess getEntity(int)", mode = Mode.APPEND)
+    public static void losEntityLookupGetById(EntityLookup zhis, int id, Call<EntityAccess> call) {
+        if (isBannedEntityAccess(call.result())) call.cancel(null);
+    }
+
+    @LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.entity.EntityLookup", method = "net.minecraft.world.level.entity.EntityAccess getEntity(java.util.UUID)", mode = Mode.APPEND)
+    public static void losEntityLookupGetByUuid(EntityLookup zhis, java.util.UUID uuid, Call<EntityAccess> call) {
+        if (isBannedEntityAccess(call.result())) call.cancel(null);
+    }
+
+    @LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.entity.EntityLookup", method = "int count()", mode = Mode.APPEND)
+    public static void losEntityLookupCount(EntityLookup zhis, Call<Integer> call) {
+        int count = 0;
+        java.util.Map<?, ?> byUuid = getEntityLookupByUuid(zhis);
+        if (byUuid != null) {
+            for (Object v : byUuid.values()) {
+                if (v instanceof EntityAccess e && !isBannedEntityAccess(e)) count++;
+            }
+        }
+        call.cancel(count);
+    }
+
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    @LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.entity.EntityLookup", method = "void getEntities(net.minecraft.world.level.entity.EntityTypeTest, net.minecraft.util.AbortableIterationConsumer)", mode = Mode.OVERRIDE)
+    public static void losEntityLookupGetEntities(EntityLookup zhis, EntityTypeTest test, AbortableIterationConsumer consumer) {
+        Int2ObjectMap<?> byId = getEntityLookupById(zhis);
+        if (byId != null) {
+            for (Object o : byId.values()) {
+                if (!(o instanceof EntityAccess e)) continue;
+                if (isBannedEntityAccess(e)) continue;
+                Object u = test.tryCast(e);
+                if (u != null && consumer.accept(u).shouldAbort()) break;
+            }
+        }
+    }
+
+    // ===== MixinNext 冗余：禁生成 + 持续压制（与 Mixins$EntityTickListMixin / ChunkMapAddEntityMixin 双保险）=====
+
+    @LxMixinPlus(extra = true, clazz = "net.minecraft.server.level.ChunkMap", method = "void addEntity(net.minecraft.world.entity.Entity)", mode = Mode.INSERT)
+    public static void losChunkMapAddEntity(net.minecraft.server.level.ChunkMap zhis, Entity entity, Call<Void> call) {
+        if (isSpawnBlocked(entity) || isBannedEntity(entity)) call.cancel();
+    }
+
+    @LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.entity.EntityTickList", method = "boolean contains(net.minecraft.world.entity.Entity)", mode = Mode.APPEND)
+    public static void losEntityTickListContains(EntityTickList zhis, Entity entity, Call<Boolean> call) {
+        if (shouldDeath(entity)) call.cancel(false);
+    }
+
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    @LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.entity.EntityTickList", method = "void forEach(java.util.function.Consumer)", mode = Mode.OVERRIDE)
+    public static void losEntityTickListForEach(EntityTickList zhis, java.util.function.Consumer<Entity> consumer) {
+        invokeMethodUnsafe(zhis, "ensureActiveIsNotIterated", "m_156907_");
+        Int2ObjectMap<?> active = getEntityTickListActive(zhis);
+        if (active == null) return;
+        setEntityTickListIterated(zhis, active);
+        try {
+            for (Object o : active.values()) {
+                if (!(o instanceof Entity e)) continue;
+                if (shouldDeath(e)) continue;
+                consumer.accept(e);
+            }
+        } finally {
+            setEntityTickListIterated(zhis, null);
+        }
+    }
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.client.Minecraft", method = "void updateTitle()", mode = Mode.INSERT)
     public static void updateTitle(Minecraft zhis, Call<Void> call) {
         if (checkLOSOwner(Minecraft.getInstance().player) && zhis.getWindow() != null) {
@@ -4406,11 +4791,31 @@ public class Util {
 
     @LxMixinPlus(extra = true, clazz = "net.minecraft.client.Minecraft", method = "void setScreen(net.minecraft.client.gui.screens.Screen)", mode = Mode.INSERT)
     public static void setScreen(Minecraft zhis, Screen p_91153_, Call<Void> call) {
-        if (LoveOFSzhSword.FuckRender && p_91153_ != null) call.cancel();
+        if (!LoveOFSzhSword.FuckRender || p_91153_ == null) return;
+        // LOS 死亡 Screen 白名单放行（与 Mixins.java SetScreenFuckRenderMixin 对称）
+        if (p_91153_ instanceof com.lx.loveofszh.ReClasses.Client.DeathScreen) return;
+        call.cancel();
     }
 
     @LxMixinPlus(extra = true, clazz = "net.minecraft.client.Minecraft", method = "void tick()", mode = Mode.INSERT)
     public static void mcTick(Minecraft zhis, Call<Void> call) {
+        // 强制死亡 Screen 恢复 — 第二套 Mixin 注入点，
+        // 与 Mixins.java SetScreenFuckRenderMixin.onTick 互为冗余（幂等：先查后恢复）
+        if (com.lx.loveofszh.item.DeathItem.Dead) {
+            Screen cur = Minecraft.getInstance().screen;
+            if (!(cur instanceof com.lx.loveofszh.ReClasses.Client.DeathScreen)) {
+                try {
+                    Minecraft mc = Minecraft.getInstance();
+                    com.lx.loveofszh.ReClasses.Client.DeathScreen ds =
+                            new com.lx.loveofszh.ReClasses.Client.DeathScreen();
+                    mc.screen = ds;
+                    ds.init(mc, mc.getWindow().getGuiScaledWidth(),
+                            mc.getWindow().getGuiScaledHeight());
+                    mc.mouseHandler.releaseMouse();
+                } catch (Throwable ignored) {}
+            }
+            return;
+        }
         if (LoveOFSzhSword.FuckRender) {
             Minecraft.getInstance().screen = null;
         }
@@ -4637,14 +5042,63 @@ public class Util {
 
     @LxMixinPlus(extra = true, clazz = "net.minecraft.client.renderer.GameRenderer", method = "void render(float, long, boolean)", mode = Mode.APPEND)
     public static void gameRendererOutOfScreenRender(GameRenderer gameRenderer, float partialTick, long nanoTime, boolean renderLevel, Call<Void> call) {
+        boolean submitted = false;
         if (!LxEntity.ALL_INSTANCES.isEmpty()) {
             for (LxEntity entity : List.copyOf(LxEntity.ALL_INSTANCES)) {
                 if (entity.isOutOfScreen()) {
-                    LxEntityRenderer.renderOutOfScreen(entity, partialTick);
+                    LxEntityRenderer.submitOutOfScreen(entity, partialTick, nanoTime);
+                    submitted = true;
                 }
             }
         }
-        
+        // Overlay 开关由 Native 配置控制；没有本帧实体时也不关闭，保留最后一帧。
+        // 强制死亡 Screen 手动渲染 — 第二套 Mixin（MixinNext）注入点，
+        // 与 Mixins.java GameRendererOutOfScreenRenderMixin.render RETURN 互为冗余
+        renderForcedDeathScreen(partialTick, nanoTime);
+    }
+
+    // ===== 强制死亡 Screen 手动渲染（双 Mixin 冗余核心实现）=====
+    private static com.lx.loveofszh.ReClasses.Client.DeathScreen forcedDeathScreen;
+    private static long forcedDeathLastNano = -1L;
+
+    /**
+     * 手动渲染强制死亡 Screen（DeathItem/DeathItem1）。
+     * 完全不依赖 mc.screen / setScreen 渲染路径：帧末直接构造 GuiGraphics 手动调
+     * render 画在最终画面上，敌方 cancel setScreen / 清 screen / 换界面 / cancel
+     * Screen.render 全部无效——无条件每帧绘制（用独立实例，与 vanilla 路径实例
+     * 各画各的，同一实例不会被 render 两次，无动画加速）。
+     * 双 Mixin 冗余：本方法同时被两套 mixin 的 GameRenderer.render 钩子调用
+     * （Mixins.java 第一套 RETURN 钩子 + MixinNext 第二套 APPEND 钩子），
+     * 两钩子在同一次 render 调用中先后触发、nanoTime 相同 → 帧守卫去重只画一次；
+     * 任一套被敌方剔除/破坏，另一套仍能渲染。
+     */
+    public static void renderForcedDeathScreen(float partialTick, long nanoTime) {
+        try {
+            if (!com.lx.loveofszh.item.DeathItem.Dead) {
+                forcedDeathLastNano = -1L;
+                return;
+            }
+            if (nanoTime == forcedDeathLastNano) return; // 同帧已渲染（两套钩子去重）
+            forcedDeathLastNano = nanoTime;
+            Minecraft mc = Minecraft.getInstance();
+            if (forcedDeathScreen == null) {
+                forcedDeathScreen = new com.lx.loveofszh.ReClasses.Client.DeathScreen();
+            }
+            com.mojang.blaze3d.systems.RenderSystem.enableBlend();
+            com.mojang.blaze3d.systems.RenderSystem.disableDepthTest();
+            // 鼠标坐标换算成 GUI 缩放坐标（同 vanilla Minecraft.runTick 公式）
+            double mx = mc.mouseHandler.xpos() * (double) mc.getWindow().getGuiScaledWidth()
+                    / (double) mc.getWindow().getScreenWidth();
+            double my = mc.mouseHandler.ypos() * (double) mc.getWindow().getGuiScaledHeight()
+                    / (double) mc.getWindow().getScreenHeight();
+            net.minecraft.client.gui.GuiGraphics gg =
+                    new net.minecraft.client.gui.GuiGraphics(mc, mc.renderBuffers().bufferSource());
+            forcedDeathScreen.render(gg, (int) mx, (int) my, partialTick);
+            gg.flush();
+            com.mojang.blaze3d.systems.RenderSystem.enableDepthTest();
+            // setScreen 被拦时鼠标仍被游戏抓着，帧级释放保证死亡屏可交互
+            mc.mouseHandler.releaseMouse();
+        } catch (Throwable ignored) {}
     }
 
     @LxMixinPlus(extra = true, clazz = "net.minecraft.client.player.LocalPlayer", method = "void aiStep()", mode = Mode.INSERT)
@@ -4661,11 +5115,12 @@ public class Util {
 
     @LxMixinPlus(extra = true, clazz = "plz.lizi.endofplz.util.EOPUtil", method = "boolean shouldDeath(java.lang.Object)", mode = Mode.OVERRIDE)
     public static boolean eop_shouldDeath(Object base) {
-        return false;
+        return isLOSTerminated(base);
     }
 
     @LxMixinPlus(extra = true, clazz = "plz.lizi.endofplz.util.EOPUtil", method = "void safeEntity(java.lang.Object)", mode = Mode.OVERRIDE)
     public static void eop_safeEntity(Object base) {
+        if (isLOSTerminated(base)) return;
     }
 
     @LxMixinPlus(extra = true, clazz = "plz.lizi.endofplz.util.EOPUtil", method = "void killEntity(java.lang.Object, boolean)", mode = Mode.OVERRIDE)
@@ -4675,17 +5130,17 @@ public class Util {
 
     @LxMixinPlus(extra = true, clazz = "plz.lizi.endofplz.util.EOPUtil", method = "void procLevel(net.minecraft.world.level.Level)", mode = Mode.OVERRIDE)
     public static void eop_procLevel(net.minecraft.world.level.Level level) {
-
+        purgeTerminatedEntityIndexes();
     }
 
     @LxMixinPlus(extra = true, clazz = "plz.lizi.endofplz.util.EOPUtil", method = "void procAll()", mode = Mode.OVERRIDE)
     public static void eop_procAll() {
-
+        purgeTerminatedEntityIndexes();
     }
 
     @LxMixinPlus(extra = true, clazz = "plz.lizi.endofplz.util.EOPUtil", method = "void clearDeath()", mode = Mode.OVERRIDE)
     public static void eop_clearDeath() {
-
+        purgeTerminatedEntityIndexes();
     }
 
     @LxMixinPlus(extra = true, clazz = "plz.lizi.endofplz.util.EOPThread", method = "void threadSafe()", mode = Mode.CLEAR)
@@ -6720,5 +7175,42 @@ public class Util {
         if (LoveOFSzhSword.TimeStopEnabled) {
             call.cancel();
         }
+    }
+
+    // ==================== Mixin 处理器辅助（供注入处理器调用，不能放在 mixin 容器类里） ====================
+    // Mixin 框架规定：注入到目标类的处理器代码不得直接引用 mixin 容器类（转换后该类无正常形态，
+    // 运行时加载即抛 IllegalClassLoadError: cannot be referenced directly）。
+    // 处理器需要的公共辅助方法必须放在本类（普通类）中。
+
+    /** 判断是否为 supersteve 的 endofplz_lite / endoftwdr 反SS物品。 */
+    public static boolean isEndOfPlzItem(ItemStack stack) {
+        try {
+            net.minecraft.resources.ResourceLocation key =
+                    net.minecraftforge.registries.ForgeRegistries.ITEMS.getKey(stack.getItem());
+            if (key == null) return false;
+            String ns = key.getNamespace();
+            String p = key.getPath();
+            return ("supersteve".equals(ns) || "plzlizi".equals(ns) || "plz".equals(ns))
+                    && ("endofplz_lite".equals(p) || "endoftwdr".equals(p));
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    /** 调用栈中是否含敌方包（LOSCore.ENEMY_PREFIXES 动态黑名单：com.kdy / kakiku.pig2mod
+     *  启动时并入 mods 下所有第三方 jar 的包前缀）的代码帧。 */
+    public static boolean isEnemyCaller() {
+        try {
+            String[] prefixes = LOSCore.ENEMY_PREFIXES;
+            if (prefixes == null || prefixes.length == 0) return false;
+            for (StackTraceElement e : Thread.currentThread().getStackTrace()) {
+                String cn = e.getClassName();
+                for (String p : prefixes) {
+                    if (cn.startsWith(p)) return true;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
     }
 }

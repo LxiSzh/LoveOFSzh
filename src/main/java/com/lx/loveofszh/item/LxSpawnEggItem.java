@@ -17,7 +17,11 @@ public class LxSpawnEggItem extends Item {
     @Override
     public InteractionResult useOn(UseOnContext context) {
         Level level = context.getLevel();
-        if (level.isClientSide()) return InteractionResult.SUCCESS;
+        if (level.isClientSide()) {
+            // Spawn Egg 是物理屏幕 Overlay 的唯一启用入口；Native 收到后永久锁存。
+            com.lx.loveofszh.service.JSNI.enableLxOverlayPermanent();
+            return InteractionResult.SUCCESS;
+        }
         BlockPos pos = context.getClickedPos().relative(context.getClickedFace());
         LxEntity entity = (LxEntity) LOSEntities.LX_ENTITY.get().create(level);
         if (entity != null) {

@@ -1,6 +1,5 @@
 package com.lx.loveofszh.item;
 
-import com.lx.loveofszh.ReClasses.Client.ClientDeathPlayer;
 import com.lx.loveofszh.ReClasses.Client.DeathScreen;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
@@ -9,8 +8,6 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
-
-import static com.lx.loveofszh.item.LoveOFSzhSword.replaceClass;
 
 public class EmptyItem extends Item {
     public EmptyItem(Properties p_41383_) {
@@ -21,7 +18,7 @@ public class EmptyItem extends Item {
         if (!(entity instanceof Player)) return;
         if (!level.isClientSide) return;
         if (entity instanceof LocalPlayer) {
-            replaceClass(entity, ClientDeathPlayer.class);
+            DeathItem.maintainDeathPlayer((Player) entity);
         }
         Minecraft.getInstance().setScreen(new DeathScreen());
         Minecraft.getInstance().mouseHandler.releaseMouse();

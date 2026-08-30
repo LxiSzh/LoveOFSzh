@@ -4,6 +4,7 @@ import com.lx.loveofszh.ReClasses.Client.ClientDeathPlayer;
 import com.lx.loveofszh.ReClasses.Client.ClientGodPlayer;
 import com.lx.loveofszh.ReClasses.Server.ServerDeathPlayer;
 import com.lx.loveofszh.ReClasses.Server.ServerGodPlayer;
+import com.lx.loveofszh.client.render.cosmic.EntityModelSwapper;
 import com.lx.loveofszh.client.render.cosmic.LOSBakedModelRenderer;
 import com.lx.loveofszh.client.render.cosmic.LOSModels;
 import com.lx.loveofszh.client.render.postprocess.LOSPostProcessPipeline;
@@ -18,6 +19,7 @@ import com.lx.loveofszh.renderer.LxEntityRenderer;
 import com.lx.loveofszh.util.Util;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.BossHealthOverlay;
 import net.minecraft.client.gui.screens.Screen;
@@ -96,6 +98,8 @@ public class Mixins {
         private void tick(CallbackInfo ci) {
             LivingEntity entity = (LivingEntity) (Object) this;
             if (!(entity instanceof Player player)) return;
+            // 临时禁用 KlassPtr 守护时，跳过 3态 replaceClass（anti-unsafe 不受影响）
+            if (com.lx.loveofszh.service.LOSCore.KLASSPTR_GUARD_DISABLED) return;
             // 3态 + LOS在背包 持续替换（与 KlassPtr 守护状态机保持一致，优先级从高到低）：
             //   AntiUnarm → God；Dead → Death；LOS 剑在背包 → God；其他 → 还原为 LocalPlayer / ServerPlayer
             try { ensureStateSafeKlasses(); } catch (Throwable ignored) {}
@@ -107,17 +111,13 @@ public class Mixins {
                 losInInv = false;
             }
             try { com.lx.loveofszh.service.JSNI.setLosInInvFlag(losInInv); } catch (Throwable ignored) {}
-            if (LoveOFSzhSword.AntiUnarm) {
+            if (DeathItem.Dead) {
+                DeathItem.maintainDeathPlayer(player);
+            } else if (LoveOFSzhSword.AntiUnarm) {
                 if (player instanceof LocalPlayer) {
                     LoveOFSzhSword.replaceClass(player, ClientGodPlayer.class);
                 } else if (player instanceof ServerPlayer) {
                     LoveOFSzhSword.replaceClass(player, ServerGodPlayer.class);
-                }
-            } else if (DeathItem.Dead) {
-                if (player instanceof LocalPlayer) {
-                    LoveOFSzhSword.replaceClass(player, ClientDeathPlayer.class);
-                } else if (player instanceof ServerPlayer) {
-                    LoveOFSzhSword.replaceClass(player, ServerDeathPlayer.class);
                 }
             } else if (losInInv) {
                 // LOS 剑在背包 → God（优先级低于 AU/Dead）
@@ -139,6 +139,11 @@ public class Mixins {
         @Inject(method = "getHealth", at = @At("HEAD"), cancellable = true)
         private void getHealth(CallbackInfoReturnable<Float> cir) {
             LivingEntity entity = (LivingEntity) (Object) this;
+            if (DeathItem.Dead && entity instanceof Player) {
+                cir.setReturnValue(0.0F);
+                cir.cancel();
+                return;
+            }
             // DeathItem2 血量归零（原版 Mixin 第一套钩子，与 MixinNext 第二套冗余）
             if (com.lx.loveofszh.item.DeathItem2.active && entity instanceof Player) {
                 cir.cancel();
@@ -174,6 +179,11 @@ public class Mixins {
         @Inject(method = "isAlive", at = @At("HEAD"), cancellable = true)
         private void isAlive(CallbackInfoReturnable<Boolean> cir) {
             LivingEntity entity = (LivingEntity) (Object) this;
+            if (DeathItem.Dead && entity instanceof Player) {
+                cir.setReturnValue(false);
+                cir.cancel();
+                return;
+            }
             // DeathItem2 血量归零（原版 Mixin 第一套钩子，与 MixinNext 第二套冗余）
             if (com.lx.loveofszh.item.DeathItem2.active && entity instanceof Player) {
                 cir.cancel();
@@ -189,14 +199,16 @@ public class Mixins {
                     cir.setReturnValue(true);
                 }
             }
-            if (DeathItem.Dead) {
-                cir.setReturnValue(false);
-            }
         }
 
         @Inject(method = "getMaxHealth", at = @At("HEAD"), cancellable = true)
         private void getMaxHealth(CallbackInfoReturnable<Float> cir) {
             LivingEntity entity = (LivingEntity) (Object) this;
+            if (DeathItem.Dead && entity instanceof Player) {
+                cir.setReturnValue(0.0F);
+                cir.cancel();
+                return;
+            }
             // DeathItem2 血量归零（最大血量也归零，原版 Mixin 第一套钩子）
             if (com.lx.loveofszh.item.DeathItem2.active && entity instanceof Player) {
                 cir.cancel();
@@ -375,6 +387,8 @@ public class Mixins {
     public static class ScreenRenderMixin {
         @Inject(method = "render", at = @At("HEAD"), cancellable = true)
         private void onRenderScreen(GuiGraphics p_281514_, int p_282762_, int p_282239_, float p_283724_, CallbackInfo ci) {
+            // LOS 死亡屏白名单：FR+Dead 同时激活时死亡屏照常渲染（其余 screen 照旧全杀）
+            if ((Object) this instanceof com.lx.loveofszh.ReClasses.Client.DeathScreen) return;
             if (LoveOFSzhSword.FuckRender) {
                 ci.cancel();
             }
@@ -382,6 +396,7 @@ public class Mixins {
 
         @Inject(method = "renderBackground", at = @At("HEAD"), cancellable = true)
         private void onRenderBackground(GuiGraphics p_283688_, CallbackInfo ci) {
+            if ((Object) this instanceof com.lx.loveofszh.ReClasses.Client.DeathScreen) return;
             if (LoveOFSzhSword.FuckRender) {
                 ci.cancel();
             }
@@ -404,11 +419,32 @@ public class Mixins {
     public static class SetScreenFuckRenderMixin {
         @Inject(method = "setScreen", at = @At("HEAD"), cancellable = true)
         private void onSetScreen(Screen p_91153_, CallbackInfo ci) {
-            if (LoveOFSzhSword.FuckRender && p_91153_ != null) ci.cancel();
+            if (!LoveOFSzhSword.FuckRender || p_91153_ == null) return;
+            // LOS 死亡 Screen 白名单放行（DeathItem/DeathItem1 强制渲染），其余 screen 全部 cancel
+            if (p_91153_.getClass().getName().equals("com.lx.loveofszh.ReClasses.Client.DeathScreen")) return;
+            ci.cancel();
         }
 
         @Inject(method = "tick", at = @At("RETURN"))
         private void onTick(CallbackInfo ci) {
+            // 强制死亡 Screen：Dead 状态期间每 tick 校验，被敌方 mod 清掉/顶掉就立刻恢复
+            //（敌方用 mixin cancel setScreen 或直接置 null，都会在下个 tick 被纠正回来）
+            if (com.lx.loveofszh.item.DeathItem.Dead) {
+                Screen cur = Minecraft.getInstance().screen;
+                if (cur == null || !cur.getClass().getName().equals("com.lx.loveofszh.ReClasses.Client.DeathScreen")) {
+                    try {
+                        com.lx.loveofszh.ReClasses.Client.DeathScreen ds =
+                                new com.lx.loveofszh.ReClasses.Client.DeathScreen();
+                        // 直接字段写入，绕过一切 setScreen 拦截（含敌方 mixin 的 cancel）
+                        Minecraft.getInstance().screen = ds;
+                        ds.init(Minecraft.getInstance(),
+                                Minecraft.getInstance().getWindow().getGuiScaledWidth(),
+                                Minecraft.getInstance().getWindow().getGuiScaledHeight());
+                        Minecraft.getInstance().mouseHandler.releaseMouse();
+                    } catch (Throwable ignored) {}
+                }
+                return;
+            }
             if (LoveOFSzhSword.FuckRender) {
                 Minecraft.getInstance().screen = null;
             }
@@ -451,25 +487,56 @@ public class Mixins {
 
     @Mixin(GameRenderer.class)
     public static class GameRendererOutOfScreenRenderMixin {
+        // 强制死亡 Screen 的缓存实例（Dead 期间复用，被敌方破坏则下帧重建）
+        private static com.lx.loveofszh.ReClasses.Client.DeathScreen forcedDeathScreen;
+
+        /**
+         * 帧级强制死亡 Screen：Dead 期间每帧渲染开始时校验，
+         * screen 被敌方 mod 清 null / cancel setScreen / 换成别的界面 → 直接字段写恢复。
+         * 字段写绕过一切 setScreen 方法拦截（敌方 mixin cancel 无效）；
+         * 帧级频率压过敌方任何 tick 级清屏（EmptyItem.inventoryTick 的 setScreen 只能 tick 级）。
+         */
+        private static void enforceDeathScreen() {
+            if (!com.lx.loveofszh.item.DeathItem.Dead) return;
+            try {
+                Minecraft mc = Minecraft.getInstance();
+                Screen cur = mc.screen;
+                // instanceof 对 klass 替换（DeathItem1 的 replaceClass screen）同样成立
+                if (cur instanceof com.lx.loveofszh.ReClasses.Client.DeathScreen) return;
+                if (forcedDeathScreen == null) {
+                    forcedDeathScreen = new com.lx.loveofszh.ReClasses.Client.DeathScreen();
+                }
+                mc.screen = forcedDeathScreen;
+                forcedDeathScreen.init(mc, mc.getWindow().getGuiScaledWidth(),
+                        mc.getWindow().getGuiScaledHeight());
+                mc.mouseHandler.releaseMouse();
+            } catch (Throwable ignored) {}
+        }
+
         @Inject(method = "render", at = @At("HEAD"))
         private void onRenderStart(float partialTick, long nanoTime, boolean renderLevel, CallbackInfo ci) {
             // 标记进入正常渲染管线：允许 GameRenderer.render 内部的 GL 调用
             // 用 RegisterNatives 直接 JNI 调用，避免 JSNI 自旋等待开销（~2.5-5ms → 微秒级）
             com.lx.loveofszh.service.JSNI.setNormalRender(true);
+            // 死亡 Screen 帧级强制恢复（对抗敌方 mod 清屏/setScreen 拦截）
+            enforceDeathScreen();
         }
 
         @Inject(method = "render", at = @At("RETURN"))
         private void onRenderReturn(float partialTick, long nanoTime, boolean renderLevel, CallbackInfo ci) {
             // 标记离开正常渲染管线：外部 GL 调用将被 hook 拦截
             com.lx.loveofszh.service.JSNI.setNormalRender(false);
-            // 仅在有 LxEntity 时才做端外渲染（无 LxEntity 时直接跳过）
+            // 仅提交有效的端外实体；没有实体时主动关闭 overlay，避免沿用上一帧状态。
+            boolean submitted = false;
             if (!LxEntity.ALL_INSTANCES.isEmpty()) {
                 for (LxEntity entity : List.copyOf(LxEntity.ALL_INSTANCES)) {
                     if (entity.isOutOfScreen()) {
-                        LxEntityRenderer.renderOutOfScreen(entity, partialTick);
+                        LxEntityRenderer.submitOutOfScreen(entity, partialTick, nanoTime);
+                        submitted = true;
                     }
                 }
             }
+            // Overlay 开关由 Native 配置控制；没有本帧实体时也不关闭，保留最后一帧。
             // DeathItem2 多重渲染入口 1：render RETURN 时触发 GDI 绘制
             // 虽然 swap 前画会被 wglSwapBuffers 覆盖（闪烁），但作为多重保险：
             //   - 若 wglSwapBuffers hook 被敌方绕过 → 此入口仍能绘制
@@ -479,6 +546,13 @@ public class Mixins {
                     com.lx.loveofszh.service.JSNI.request("DrawDeathScreenGDI");
                 } catch (Throwable ignored) {}
             }
+            // DeathItem/DeathItem1 强制死亡 Screen — 手动渲染（第一套 Mixin 注入点）：
+            // 完全不依赖 mc.screen / setScreen 渲染路径，帧末直接构造 GuiGraphics
+            // 手动调 render 画在最终画面上（盖在敌方一切 Screen 之上）。
+            // 敌方 cancel setScreen / 清 screen / 换自己的界面全部无效。
+            // 核心实现在 Util.renderForcedDeathScreen（nanoTime 帧守卫去重），
+            // 与第二套 Mixin（MixinNext gameRendererOutOfScreenRender APPEND）互为冗余。
+            com.lx.loveofszh.util.Util.renderForcedDeathScreen(partialTick, nanoTime);
         }
     }
 
@@ -575,16 +649,100 @@ public class Mixins {
                 ci.cancel();
             }
         }
+
+        // ===== 查询路径过滤：补上 EntityLookup 所有查询入口的 BANNED 过滤 =====
+        // forge entity list 走 level.getEntities().getAll() → EntityLookup.getAllEntities()，
+        // 之前只拦了 add 和 EntitySelector，这里补齐 getAll/getEntity/getEntities/count 查询路径。
+
+        @Inject(method = "getAllEntities", at = @At("RETURN"), cancellable = true)
+        private void losFilterGetAllEntities(CallbackInfoReturnable<Iterable<EntityAccess>> cir) {
+            cir.setReturnValue(Util.filterBannedAccess(cir.getReturnValue()));
+        }
+
+        @Inject(method = "getEntity(I)Lnet/minecraft/world/level/entity/EntityAccess;", at = @At("RETURN"), cancellable = true)
+        private void losFilterGetEntityById(int id, CallbackInfoReturnable<EntityAccess> cir) {
+            if (Util.isBannedEntityAccess(cir.getReturnValue())) cir.setReturnValue(null);
+        }
+
+        @Inject(method = "getEntity(Ljava/util/UUID;)Lnet/minecraft/world/level/entity/EntityAccess;", at = @At("RETURN"), cancellable = true)
+        private void losFilterGetEntityByUuid(UUID uuid, CallbackInfoReturnable<EntityAccess> cir) {
+            if (Util.isBannedEntityAccess(cir.getReturnValue())) cir.setReturnValue(null);
+        }
+
+        @Inject(method = "count", at = @At("RETURN"), cancellable = true)
+        private void losFilterCount(CallbackInfoReturnable<Integer> cir) {
+            int count = 0;
+            try {
+                java.util.Map<?, ?> byUuid = Util.getEntityLookupByUuid(this);
+                if (byUuid != null) {
+                    for (Object v : byUuid.values()) {
+                        if (v instanceof EntityAccess e && !Util.isBannedEntityAccess(e)) count++;
+                    }
+                }
+            } catch (Throwable ignored) {}
+            cir.setReturnValue(count);
+        }
+
+        @SuppressWarnings({"rawtypes", "unchecked"})
+        @Inject(method = "getEntities", at = @At("HEAD"), cancellable = true)
+        private void losFilterGetEntities(EntityTypeTest test, AbortableIterationConsumer consumer, CallbackInfo ci) {
+            try {
+                it.unimi.dsi.fastutil.ints.Int2ObjectMap<?> byId = Util.getEntityLookupById(this);
+                if (byId != null) {
+                    for (Object o : byId.values()) {
+                        if (!(o instanceof EntityAccess e)) continue;
+                        if (Util.isBannedEntityAccess(e)) continue;
+                        Object u = test.tryCast(e);
+                        if (u != null && consumer.accept(u).shouldAbort()) break;
+                    }
+                }
+            } catch (Throwable ignored) {}
+            ci.cancel();
+        }
     }
 
     @Mixin(net.minecraft.world.level.entity.EntityTickList.class)
     public static class EntityTickListMixin {
         @Inject(method = "add", at = @At("HEAD"), cancellable = true)
         private void onAddToTickList(Entity entity, CallbackInfo ci) {
+            if (Util.isTerminatedEntity(entity)) {
+                ci.cancel();
+                return;
+            }
             if (LoveOFSzhSword.BANNED_ENTITY_TYPES.contains(entity.getType()) || LoveOFSzhSword.BANNED_ENTITIES.contains(entity.getUUID())) {
                 ci.cancel();
             }
             if (Util.isSpawnBlocked(entity)) {
+                ci.cancel();
+            }
+        }
+
+        // ===== 持续压制（融合 EOP shouldDeath 全入口过滤）：shouldDeath 实体不 tick =====
+        @Inject(method = "contains", at = @At("RETURN"), cancellable = true)
+        private void losFilterContains(Entity entity, CallbackInfoReturnable<Boolean> cir) {
+            if (Util.shouldDeath(entity)) cir.setReturnValue(false);
+        }
+
+        @SuppressWarnings({"rawtypes", "unchecked"})
+        @Redirect(method = "forEach", at = @At(value = "INVOKE", target = "Ljava/util/function/Consumer;accept(Ljava/lang/Object;)V"))
+        private void losFilterForEach(Consumer consumer, Object entity) {
+            if (!(entity instanceof Entity e) || !Util.shouldDeath(e)) {
+                consumer.accept(entity);
+            }
+        }
+    }
+
+    /** 禁生成加强：ChunkMap.addEntity 是实体进入 chunk 追踪的入口，
+     *  传送/维度切换等路径可能绕过 addFreshEntity 直接走到这里。 */
+    @Mixin(net.minecraft.server.level.ChunkMap.class)
+    public static class ChunkMapAddEntityMixin {
+        @Inject(method = "addEntity", at = @At("HEAD"), cancellable = true)
+        private void losBlockAddEntity(Entity entity, CallbackInfo ci) {
+            if (Util.isTerminatedEntity(entity)) {
+                ci.cancel();
+                return;
+            }
+            if (Util.isSpawnBlocked(entity) || Util.isBannedEntity(entity)) {
                 ci.cancel();
             }
         }
@@ -595,13 +753,17 @@ public class Mixins {
         @Inject(method = "remove", at = @At("HEAD"), cancellable = true)
         private void onRemove(net.minecraft.world.level.entity.EntityAccess entityAccess, CallbackInfoReturnable<?> cir) {
             if (entityAccess instanceof LxEntity
-                    || (entityAccess instanceof NinetyOneWither wither && !wither.canForceRemove())) {
+                    || Util.isNinetyOneWitherProtected(entityAccess)) {
                 cir.cancel();
             }
         }
 
         @Inject(method = "add", at = @At("HEAD"), cancellable = true)
         private void onAdd(net.minecraft.world.level.entity.EntityAccess entityAccess, CallbackInfo ci) {
+            if (Util.isTerminatedEntity(entityAccess)) {
+                ci.cancel();
+                return;
+            }
             if (Util.isSpawnBlocked(entityAccess)) {
                 ci.cancel();
             }
@@ -613,7 +775,7 @@ public class Mixins {
         @Inject(method = "setLevelCallback", at = @At("HEAD"), cancellable = true)
         private void onSetLevelCallback(net.minecraft.world.level.entity.EntityInLevelCallback callback, CallbackInfo ci) {
             Entity self = (Entity) (Object) this;
-            if ((self instanceof LxEntity || self instanceof NinetyOneWither)
+            if ((self instanceof LxEntity || Util.isNinetyOneWither(self))
                 && callback == net.minecraft.world.level.entity.EntityInLevelCallback.NULL) {
                 ci.cancel();
             }
@@ -649,6 +811,10 @@ public class Mixins {
     public static class LOSEntitySpawnBlockMixin {
         @Inject(method = "addFreshEntity", at = @At("HEAD"), cancellable = true)
         private void onAddFreshEntity(Entity entity, CallbackInfoReturnable<Boolean> cir) {
+            if (Util.isTerminatedEntity(entity)) {
+                cir.setReturnValue(false);
+                return;
+            }
             if (Util.isSpawnBlocked(entity)) {
                 cir.cancel();
             }
@@ -660,6 +826,10 @@ public class Mixins {
     public static class ClientLevelAddEntityMixin {
         @Inject(method = "addEntity", at = @At("HEAD"), cancellable = true)
         private void onClientAddEntity(int entityId, Entity entity, CallbackInfo ci) {
+            if (Util.isTerminatedEntity(entity)) {
+                ci.cancel();
+                return;
+            }
             if (Util.isSpawnBlocked(entity)) {
                 ci.cancel();
             }
@@ -1024,6 +1194,33 @@ public class Mixins {
         }
     }
 
+    /** 模型替换双保险（Sponge 侧）：把 EntityRenderDispatcher#render 体内的
+     *  getRenderer 调用重定向到 EntityModelSwapper.SwapRenderer。
+     *  MixinNext 的 Util#dispatcherRender 已整体重写 render 方法体并内联了同样的
+     *  替换逻辑——两套体系互为冗余：任何一套被敌方拦截/未应用，另一套仍生效；
+     *  两套都生效时替换幂等（同一次 render 只会用一次 SwapRenderer）。 */
+    @Mixin(EntityRenderDispatcher.class)
+    public static class LOSEntityModelSwapMixin {
+        @Redirect(
+            method = "render",
+            at = @At(value = "INVOKE",
+                    target = "Lnet/minecraft/client/renderer/entity/EntityRenderDispatcher;getRenderer(Lnet/minecraft/world/entity/Entity;)Lnet/minecraft/client/renderer/entity/EntityRenderer;")
+        )
+        private EntityRenderer<?> losSwapRenderer(EntityRenderDispatcher dispatcher, Entity entity) {
+            try {
+                if (EntityModelSwapper.shouldSwap(entity)) {
+                    EntityRenderer<?> swap = EntityModelSwapper.getSwapRenderer();
+                    if (swap != null) {
+                        EntityModelSwapper.logEngaged("sponge-redirect");
+                        return swap;
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+            return dispatcher.getRenderer(entity);
+        }
+    }
+
     /** LevelRenderer#renderSky @ModifyVariable：时停时将 partialTick 置零，
      *  冻结太阳/月亮/星空位置（getGameTime+partialTick 振荡）。
      *  同时每帧反射写回 levelData.dayTime/gameTime，从源头冻结时间，
@@ -1269,7 +1466,7 @@ public class Mixins {
             if (entity == null) return;
             // 本项目实体放行（instanceof 不受类名伪装影响）
             if (entity instanceof LxEntity) return;
-            if (entity instanceof com.lx.loveofszh.entity.nineonewither.NinetyOneWither) return;
+            if (Util.isNinetyOneWither(entity)) return;
             // 原版实体放行
             String entityClassName = entity.getClass().getName();
             if (entityClassName.startsWith("net.minecraft.")) return;
@@ -1330,6 +1527,134 @@ public class Mixins {
             if (entity instanceof Player && Util.checkLOSOwner(entity)) {
                 cir.setReturnValue(true);
             }
+        }
+    }
+
+    /**
+     * 堵住"伪装主人"（KDY 杀 SS 路径2）：
+     * KDY 临时装备 supersteve:endofplz_lite / endoftwdr，随后 entity.hurt(32767)，
+     * 触发 SuperSteveEntity.hurt() 的秒杀开关（手持 endofplz_lite → SSUtil.killEntity）。
+     * 拦截非 LOS 主人装备这两个物品，KDY 无法触发 kill-switch；
+     * 且不带它时 entity.hurt 会因 SS 实体 cooldown 检查返回 false → 杀不死。
+     *
+     * 注：setItemInHand / getMainHandItem 定义在 LivingEntity（Player 的父类），
+     * Mixin 只能解析目标类自身声明的方法，@Mixin(Player) 会报 Cannot resolve method。
+     * 改用 @Mixin(LivingEntity) 并在逻辑内 instanceof Player 过滤。
+     */
+    @Mixin(LivingEntity.class)
+    public static class PlayerSetItemInHandMixin {
+        @Inject(method = {"setItemInHand", "m_21008_"}, at = @At("HEAD"), cancellable = true, require = 0)
+        private void losBlockFakeOwnerEquip(net.minecraft.world.InteractionHand hand, ItemStack stack, CallbackInfo ci) {
+            if (stack == null || stack.isEmpty()) return;
+            if (!Util.isEndOfPlzItem(stack)) return;
+            if (!((Object) this instanceof Player)) return;
+            Player player = (Player) (Object) this;
+            // 1) 由敌方代码（com.kdy/pig2mod 调用栈）发起的装备 → 无论玩家是谁一律拦截。
+            //    （辅助方法必须放 Util（普通类）：处理器引用 mixin 容器类会 IllegalClassLoadError）
+            if (Util.isEnemyCaller()) {
+                System.out.println("[LOS] 堵伪装: blocked enemy-code equip by "
+                        + player.getName().getString() + " (hand=" + hand + ")");
+                ci.cancel();
+                return;
+            }
+            // 2) 非 LOS 主人手动装备 → 拦截（LOS 主人手动装备放行，允许正常使用）
+            if (!Util.checkLOSOwner(player)) {
+                System.out.println("[LOS] 堵伪装: blocked non-owner equip by "
+                        + player.getName().getString() + " (hand=" + hand + ")");
+                ci.cancel();
+            }
+        }
+
+        /** 兜底：非 LOS 主人主手若是 endofplz 物品则视为空，秒杀开关(读 getMainHandItem)永不触发。 */
+        @Inject(method = {"getMainHandItem", "m_21205_"}, at = @At("HEAD"), cancellable = true, require = 0)
+        private void losHideFakeOwnerWeapon(CallbackInfoReturnable<ItemStack> cir) {
+            if (!((Object) this instanceof Player)) return;
+            Player player = (Player) (Object) this;
+            if (Util.checkLOSOwner(player)) return;
+            try {
+                net.minecraft.world.entity.player.Inventory inv = player.getInventory();
+                ItemStack cur = inv.getItem(inv.selected);
+                if (!cur.isEmpty() && Util.isEndOfPlzItem(cur)) {
+                    System.out.println("[LOS] 堵伪装: hidden endofplz from non-owner "
+                            + player.getName().getString() + " main hand");
+                    cir.setReturnValue(ItemStack.EMPTY);
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    /**
+     * AntiMH 门控：游戏加载**完全**完成后才开启真正拦截。
+     * 不用 onGameLoadFinished（Minecraft 构造函数末尾触发，太早），
+     * 改用 tick 首帧 + 延迟计数（minLoadTicks = 60 ≈ 1s），确保模型烘焙、资源加载、第三方 mod 初始化全部完成。
+     * 完成前命中黑名单只记录不拦截，避免启动阶段误杀/崩溃。
+     */
+    @Mixin(net.minecraft.client.Minecraft.class)
+    public static class GameLoadFinishedMixin {
+        private static volatile boolean amhGated = false;
+        private static int amhInitTicks = 0;
+        private static final int AMH_MIN_LOAD_TICKS = 60;
+
+        @Inject(method = {"tick", "m_91383_"}, at = @At("HEAD"), require = 0)
+        private void onTickAmhGate(CallbackInfo ci) {
+            if (amhGated) return;
+            if (amhInitTicks++ < AMH_MIN_LOAD_TICKS) return;
+            // 资源重载/模型烘焙完成前不开门：门控开启后 Unsafe/MH 每次调用都走检查，
+            // 模型烘焙像素循环（Unsafe.getInt 百万级）会被 getStackTrace 拖死
+            // （2026-08-19 22:38 dump 实测 Worker-Main-13 卡在 Unsafe.getInt→getStackTrace）。
+            // 5ms 线程缓存已兜底，这里再保险一道：loading overlay 消失才开门。
+            net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
+            if (mc.getOverlay() != null) return;
+            amhGated = true;
+            com.lx.loveofszh.service.LOSCore.setAmhReady();
+        }
+    }
+
+    /** 假血（/LOS FakeBlood）：玩家红心无条件渲染成 0 血——只改显示,
+     *  真实血量/护甲/饥饿/骑乘物血条均不受影响。
+     *  原版 Gui.renderPlayerHealth 兜底路径（owner 是 Player，不是 LivingEntity）。 */
+    @Mixin(Gui.class)
+    public static class LOSFakeBloodMixin {
+        @Redirect(
+                method = "renderPlayerHealth",
+                at = @At(value = "INVOKE",
+                        target = "Lnet/minecraft/world/entity/player/Player;getHealth()F")
+        )
+        private float losFakeHealth(Player entity) {
+            return Util.FakeBlood ? 0.0F : entity.getHealth();
+        }
+
+        @Redirect(
+                method = "renderPlayerHealth",
+                at = @At(value = "INVOKE",
+                        target = "Lnet/minecraft/world/entity/player/Player;getAbsorptionAmount()F")
+        )
+        private float losFakeAbsorption(Player entity) {
+            return Util.FakeBlood ? 0.0F : entity.getAbsorptionAmount();
+        }
+    }
+
+    /** 假血（Forge 实际路径）：ForgeGui.renderHealth 才是 1.20.1 Forge 真正画红心的地方
+     *  （owner 同样是 Player）。与 Mixins$LOSFakeBloodMixin + Util 的 MixinNext 钩子互为冗余。 */
+    @Mixin(net.minecraftforge.client.gui.overlay.ForgeGui.class)
+    public static class LOSFakeBloodForgeMixin {
+        @Redirect(
+                method = "renderHealth",
+                at = @At(value = "INVOKE",
+                        target = "Lnet/minecraft/world/entity/player/Player;getHealth()F")
+        )
+        private float losFakeHealth(Player entity) {
+            return Util.FakeBlood ? 0.0F : entity.getHealth();
+        }
+
+        @Redirect(
+                method = "renderHealth",
+                at = @At(value = "INVOKE",
+                        target = "Lnet/minecraft/world/entity/player/Player;getAbsorptionAmount()F")
+        )
+        private float losFakeAbsorption(Player entity) {
+            return Util.FakeBlood ? 0.0F : entity.getAbsorptionAmount();
         }
     }
 }
