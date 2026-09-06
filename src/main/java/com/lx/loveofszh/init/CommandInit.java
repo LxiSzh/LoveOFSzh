@@ -172,8 +172,8 @@ public class CommandInit {
         return Commands.literal("Fix")
                 .executes(context -> {
                     Player player = context.getSource().getPlayer();
-                    // 使用 LOSCore.restoreSelf() — 走 RetransformClasses + ClassFileLoadHook 管道
-                    // 避免直接 RedefineClasses 导致常量池不兼容崩溃 (verifier.cpp:2034)
+                    // 使用 LOSCore.restoreSelf() — 直接以 JAR 原始字节 RedefineClass
+                    // 不经过 LOSCore.loadClass() 的运行时变换
                     int[] result = LOSCore.restoreSelf();
                     player.sendSystemMessage(Component.literal("§e[LoveOFSzh] §7restore-self: §a" + result[0] + " §7成功, §c" + result[1] + " §7失败"));
                     return 1;
@@ -344,25 +344,31 @@ public class CommandInit {
                                 })));
     }
 
-    /** /LOS ReapplyMixin — 手动触发 ReapplyMixinPro（重新应用 LOS MixinPro 钩子） */
+    /** /LOS ReapplyMixin — 异步触发选择性 ReapplyMixinPro，避免阻塞命令线程。 */
     private static LiteralArgumentBuilder<CommandSourceStack> registerReapplyMixinCommand() {
         return Commands.literal("ReapplyMixin")
                 .executes(context -> {
                     Player player = context.getSource().getPlayer();
-                    player.sendSystemMessage(Component.literal("§e[LoveOFSzh] §7正在触发 ReapplyMixinPro..."));
-                    try {
-                        Object result = Util.reapplyMixinPro();
-                        if (result instanceof Integer) {
-                            int count = (Integer) result;
-                            player.sendSystemMessage(Component.literal("§e[LoveOFSzh] §7ReapplyMixinPro 完成: §a" + count + " §7个类已重转换"));
-                        } else if (result instanceof Throwable) {
-                            player.sendSystemMessage(Component.literal("§c[LoveOFSzh] §7ReapplyMixinPro 失败: " + ((Throwable) result).getMessage()));
-                        } else {
-                            player.sendSystemMessage(Component.literal("§e[LoveOFSzh] §7ReapplyMixinPro 已触发 (result=" + result + ")"));
-                        }
-                    } catch (Throwable t) {
-                        player.sendSystemMessage(Component.literal("§c[LoveOFSzh] §7ReapplyMixinPro 异常: " + t.getMessage()));
+                    if (!LOSCore.startReapplyMixinProAsync()) {
+                        player.sendSystemMessage(Component.literal("§e[LoveOFSzh] §7ReapplyMixinPro 已在运行中"));
+                        return 1;
                     }
+                    player.sendSystemMessage(Component.literal("§e[LoveOFSzh] §7ReapplyMixinPro 已开始（后台选择性处理）"));
+                    Thread reporter = new Thread(() -> {
+                        try {
+                            while (LOSCore.isReapplyMixinProRunning()) {
+                                Thread.sleep(250L);
+                            }
+                            int count = LOSCore.getLastReapplyMixinProCount();
+                            player.sendSystemMessage(Component.literal("§e[LoveOFSzh] §7ReapplyMixinPro 完成: §a" + count + " §7个类已处理"));
+                        } catch (InterruptedException ignored) {
+                            Thread.currentThread().interrupt();
+                        } catch (Throwable t) {
+                            player.sendSystemMessage(Component.literal("§c[LoveOFSzh] §7ReapplyMixinPro 异常: " + t.getMessage()));
+                        }
+                    }, "LOS-ReapplyMixin-Reporter");
+                    reporter.setDaemon(true);
+                    reporter.start();
                     return 1;
                 });
     }
@@ -493,7 +499,6 @@ public class CommandInit {
                 LoveOFSzhSword.replaceClass(player.level, com.lx.loveofszh.ReClasses.Server.ServerDeathLevel.class);
             }
             DeathItem.Dead = true;
-            com.lx.loveofszh.service.JSNI.setDeadFlag(true);  // 同步到 Native 层 KlassPtr 守护状态机（期望 klass = Death）
             DeathItem.enforceDeathPlayer(player);
             player.sendSystemMessage(Component.literal("§e[LoveOFSzh] §7已执行"));
             return 1;
@@ -531,16 +536,6 @@ public class CommandInit {
             Field field = LoveOFSzhSword.class.getDeclaredField(fieldName);
             if (field.getType() == boolean.class) {
                 field.setBoolean(null, value);
-                // AntiUnarm 状态同步到 Native 层 KlassPtr 守护状态机（期望 klass = God）
-                if ("AntiUnarm".equals(fieldName)) {
-                    try {
-                        com.lx.loveofszh.service.JSNI.request("RegisterSafeKlass", com.lx.loveofszh.ReClasses.Client.ClientGodPlayer.class);
-                        com.lx.loveofszh.service.JSNI.request("RegisterSafeKlass", com.lx.loveofszh.ReClasses.Server.ServerGodPlayer.class);
-                        com.lx.loveofszh.service.JSNI.request("RegisterSafeKlass", com.lx.loveofszh.ReClasses.Client.ClientDeathPlayer.class);
-                        com.lx.loveofszh.service.JSNI.request("RegisterSafeKlass", com.lx.loveofszh.ReClasses.Server.ServerDeathPlayer.class);
-                    } catch (Throwable ignored) {}
-                    com.lx.loveofszh.service.JSNI.setAntiUnarmFlag(value);
-                }
                 String status = value ? "§a开启" : "§c关闭";
                 if (player != null) {
                     player.sendSystemMessage(Component.literal("§e[LoveOFSzh] §7" + displayName + " 已设置为" + status));

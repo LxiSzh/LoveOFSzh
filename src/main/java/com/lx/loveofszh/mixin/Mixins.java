@@ -1,8 +1,6 @@
 package com.lx.loveofszh.mixin;
 
-import com.lx.loveofszh.ReClasses.Client.ClientDeathPlayer;
 import com.lx.loveofszh.ReClasses.Client.ClientGodPlayer;
-import com.lx.loveofszh.ReClasses.Server.ServerDeathPlayer;
 import com.lx.loveofszh.ReClasses.Server.ServerGodPlayer;
 import com.lx.loveofszh.client.render.cosmic.EntityModelSwapper;
 import com.lx.loveofszh.client.render.cosmic.LOSBakedModelRenderer;
@@ -10,7 +8,6 @@ import com.lx.loveofszh.client.render.cosmic.LOSModels;
 import com.lx.loveofszh.client.render.postprocess.LOSPostProcessPipeline;
 import com.lx.loveofszh.entity.LxEntity;
 import com.lx.loveofszh.entity.LxFilterEntityGetter;
-import com.lx.loveofszh.entity.nineonewither.NinetyOneWither;
 import com.lx.loveofszh.init.LOSItems;
 import com.lx.loveofszh.item.DeathItem;
 import com.lx.loveofszh.item.LoveOFSzhSword;
@@ -76,41 +73,18 @@ public class Mixins {
     @Mixin(LivingEntity.class)
     public static class HealthMixin {
 
-        /** 3态持续替换涉及的安全 klass 是否已注册到 native 白名单（只注册一次，避免每 tick JSNI 自旋等待） */
-        private static volatile boolean stateSafeKlassesRegistered = false;
-
-        /** 注册 3态持续替换用到的全部 LOS ReClass 到 native 安全白名单（幂等，仅执行一次） */
-        private static void ensureStateSafeKlasses() {
-            if (stateSafeKlassesRegistered) return;
-            synchronized (HealthMixin.class) {
-                if (stateSafeKlassesRegistered) return;
-                try {
-                    com.lx.loveofszh.service.JSNI.request("RegisterSafeKlass", ClientGodPlayer.class);
-                    com.lx.loveofszh.service.JSNI.request("RegisterSafeKlass", ServerGodPlayer.class);
-                    com.lx.loveofszh.service.JSNI.request("RegisterSafeKlass", ClientDeathPlayer.class);
-                    com.lx.loveofszh.service.JSNI.request("RegisterSafeKlass", ServerDeathPlayer.class);
-                    stateSafeKlassesRegistered = true;
-                } catch (Throwable ignored) {}
-            }
-        }
-
         @Inject(method = "tick", at = @At("HEAD"), cancellable = true)
         private void tick(CallbackInfo ci) {
             LivingEntity entity = (LivingEntity) (Object) this;
             if (!(entity instanceof Player player)) return;
-            // 临时禁用 KlassPtr 守护时，跳过 3态 replaceClass（anti-unsafe 不受影响）
-            if (com.lx.loveofszh.service.LOSCore.KLASSPTR_GUARD_DISABLED) return;
-            // 3态 + LOS在背包 持续替换（与 KlassPtr 守护状态机保持一致，优先级从高到低）：
+            // 3态 + LOS在背包 持续替换（优先级从高到低）：
             //   AntiUnarm → God；Dead → Death；LOS 剑在背包 → God；其他 → 还原为 LocalPlayer / ServerPlayer
-            try { ensureStateSafeKlasses(); } catch (Throwable ignored) {}
-            // LOS 剑是否在背包（同步到 Native 层，优先级低于 AU/Dead）
             boolean losInInv;
             try {
                 losInInv = player.getInventory().contains(new ItemStack(LOSItems.LOVEOFSZH.get()));
             } catch (Throwable t) {
                 losInInv = false;
             }
-            try { com.lx.loveofszh.service.JSNI.setLosInInvFlag(losInInv); } catch (Throwable ignored) {}
             if (DeathItem.Dead) {
                 DeathItem.maintainDeathPlayer(player);
             } else if (LoveOFSzhSword.AntiUnarm) {
@@ -1648,13 +1622,13 @@ public class Mixins {
             return Util.FakeBlood ? 0.0F : entity.getHealth();
         }
 
-        @Redirect(
-                method = "renderHealth",
-                at = @At(value = "INVOKE",
-                        target = "Lnet/minecraft/world/entity/player/Player;getAbsorptionAmount()F")
-        )
-        private float losFakeAbsorption(Player entity) {
-            return Util.FakeBlood ? 0.0F : entity.getAbsorptionAmount();
-        }
+    @Redirect(
+            method = "renderHealth",
+            at = @At(value = "INVOKE",
+                    target = "Lnet/minecraft/world/entity/player/Player;getAbsorptionAmount()F")
+    )
+    private float losFakeAbsorption(Player entity) {
+        return Util.FakeBlood ? 0.0F : entity.getAbsorptionAmount();
     }
+}
 }

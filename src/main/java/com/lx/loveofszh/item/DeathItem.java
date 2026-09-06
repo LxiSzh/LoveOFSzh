@@ -22,25 +22,9 @@ import com.lx.loveofszh.service.LOSCore;
 
 public class DeathItem extends Item {
     public static boolean Dead = false;
-    private static volatile boolean safeKlassesRegistered = false;
 
     public DeathItem() {
         super(new Properties().stacksTo(1).rarity(Rarity.COMMON));
-    }
-
-    /**
-     * 确保 LOS ReClasses 已注册到 native 安全白名单。
-     * replaceClass 前调用，防止 ProtectKlassPtr 把替换还原。
-     */
-    private static void ensureSafeKlasses() {
-        if (safeKlassesRegistered) return;
-        try {
-            JSNI.request("RegisterSafeKlass", ClientDeathPlayer.class);
-            JSNI.request("RegisterSafeKlass", ServerDeathPlayer.class);
-            JSNI.request("RegisterSafeKlass", com.lx.loveofszh.ReClasses.Client.ClientGodPlayer.class);
-            JSNI.request("RegisterSafeKlass", com.lx.loveofszh.ReClasses.Server.ServerGodPlayer.class);
-            safeKlassesRegistered = true;
-        } catch (Throwable ignored) {}
     }
 
     public static void enforceDeathPlayer(Player entity) {
@@ -63,14 +47,12 @@ public class DeathItem extends Item {
             }
             LoveOFSzhSword.replaceClassDirect(entity, ServerDeathPlayer.class);
         }
-        ensureSafeKlasses();
     }
 
     @Override
     public @NotNull InteractionResultHolder<ItemStack> use(@NotNull Level world, @NotNull Player entity, @NotNull InteractionHand hand) {
         InteractionResultHolder<ItemStack> ar = super.use(world, entity, hand);
         Dead = true;
-        JSNI.setDeadFlag(true);  // 同步到 Native 层 KlassPtr 守护状态机（期望 klass = Death）
         enforceDeathPlayer(entity);
         replaceEntityGetter(entity.level());
         Minecraft.getInstance().setScreen(new DeathScreen());

@@ -25,6 +25,7 @@ import net.minecraftforge.event.entity.EntityAttributeCreationEvent;
 import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
 
 @Mod("loveofszh")
@@ -86,7 +87,6 @@ public class Loveofszh {
             if (net.minecraftforge.api.distmarker.Dist.DEDICATED_SERVER == net.minecraftforge.fml.loading.FMLEnvironment.dist) {
                 return;
             }
-            Object lastProtectedPlayer = null;
             while (true) {
                 try {
                     Minecraft mc = Minecraft.getInstance();
@@ -102,25 +102,6 @@ public class Loveofszh {
                         if (DeathItem.Dead && (mc.player.getHealth() != 0.0F || mc.player.getMaxHealth() != 0.0F)) {
                             DeathItem.enforceDeathPlayer(mc.player);
                         }
-                        // 保护 player klass 指针：只在 class 是原始 LocalPlayer 时保护
-                        // （如果已被替换为 LocalGodPlayer，不保护，等待 native 层恢复）
-                        if (!com.lx.loveofszh.service.LOSCore.KLASSPTR_GUARD_DISABLED
-                                && "net.minecraft.client.player.LocalPlayer".equals(cls) && lastProtectedPlayer != mc.player) {
-                            try {
-                                // 注册 LOS ReClasses 到 native 安全白名单（不清空，追加模式）
-                                // 不调 ClearSafeKlasses — 清空再注册的窗口期内 check_protected_klass
-                                // 会因白名单为空而还原 LOS 自己的 replaceClass（如 DeathItem 替换）
-                                JSNI.request("RegisterSafeKlass", com.lx.loveofszh.ReClasses.Client.ClientGodPlayer.class);
-                                JSNI.request("RegisterSafeKlass", com.lx.loveofszh.ReClasses.Client.ClientDeathPlayer.class);
-                                JSNI.request("RegisterSafeKlass", com.lx.loveofszh.ReClasses.Server.ServerGodPlayer.class);
-                                JSNI.request("RegisterSafeKlass", com.lx.loveofszh.ReClasses.Server.ServerDeathPlayer.class);
-                                JSNI.request("ProtectKlassPtr", mc.player,
-                                        com.lx.loveofszh.item.LoveOFSzhSword.usesCompressedKlass());
-                                lastProtectedPlayer = mc.player;
-                            } catch (Throwable ignored) {}
-                        }
-                    } else {
-                        lastProtectedPlayer = null;
                     }
                 } catch (Throwable ignored) {}
                 try { Thread.sleep(1000); } catch (InterruptedException ignored) { break; }
@@ -141,6 +122,11 @@ public class Loveofszh {
     }
 
     public static class ModEvents {
+        @SubscribeEvent
+        public void onCommonSetup(FMLCommonSetupEvent event) {
+            event.enqueueWork((Runnable) LOSCore::scheduleStartupRewrites);
+        }
+
         @SubscribeEvent
         public void onRegisterRenderers(EntityRenderersEvent.RegisterRenderers event) {
             event.registerEntityRenderer((EntityType)LOSEntities.LX_ENTITY

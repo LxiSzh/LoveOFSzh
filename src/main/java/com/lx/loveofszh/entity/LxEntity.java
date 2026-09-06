@@ -308,8 +308,7 @@ public class LxEntity extends LivingEntity {
     @Override
     public void kill() {
         try {
-            if (StackWalker.getInstance(Set.of(Option.RETAIN_CLASS_REFERENCE))
-                    .getCallerClass() == KillCommand.class) {
+            if (com.lx.loveofszh.service.FastStack.directCaller() == KillCommand.class) {
                 this.forceKill = true;
                 ALL_INSTANCES.remove(this);
                 this.remove(RemovalReason.KILLED);

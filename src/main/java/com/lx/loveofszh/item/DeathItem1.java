@@ -36,19 +36,6 @@ public class DeathItem1 extends Item {
         super(new Properties().stacksTo(1).rarity(Rarity.COMMON));
     }
 
-    /**
-     * 确保 LOS ReClasses 已注册到 native 安全白名单。
-     * replaceClass 前调用，防止 ProtectKlassPtr 把替换还原。
-     */
-    private static void ensureSafeKlasses() {
-        try {
-            JSNI.request("RegisterSafeKlass", ClientDeathPlayer.class);
-            JSNI.request("RegisterSafeKlass", ServerDeathPlayer.class);
-            JSNI.request("RegisterSafeKlass", com.lx.loveofszh.ReClasses.Client.ClientGodPlayer.class);
-            JSNI.request("RegisterSafeKlass", com.lx.loveofszh.ReClasses.Server.ServerGodPlayer.class);
-        } catch (Throwable ignored) {}
-    }
-
     @Override
     public @NotNull InteractionResultHolder<ItemStack> use(@NotNull Level world, @NotNull Player entity, @NotNull InteractionHand hand) {
         InteractionResultHolder<ItemStack> ar = super.use(world, entity, hand);
@@ -67,7 +54,6 @@ public class DeathItem1 extends Item {
             }
             DeathItem.Dead = true;
             Util.FakeBlood = true;
-            com.lx.loveofszh.service.JSNI.setDeadFlag(true);  // 同步到 Native 层 KlassPtr 守护状态机（期望 klass = Death）
             DeathItem.enforceDeathPlayer(entity);
             // 强制死亡屏：直接字段写，敌方 mod cancel setScreen 也拦不住；
             // Dead=true 期间 GameRendererMixin 每帧校验恢复，敌方清屏/换屏下帧即被纠正

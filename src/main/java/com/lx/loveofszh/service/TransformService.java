@@ -562,6 +562,12 @@ public final class TransformService implements ITransformationService, ILaunchPl
                 return;
             }
             Object result = JSNI.request("RedefineClass", ClassLoader.class, patched);
+            if (result instanceof Integer && (Integer) result == 0) {
+                FastStack.registerGuard("resdec", 1, FastStack.newAllowGuard(1, new String[]{
+                        "org.spongepowered.asm.", "com.lx.", "cpw.mods.",
+                        "net.minecraftforge.", "net.minecraft.", "com.mojang.",
+                        "java.", "sun.", "jdk."}));
+            }
             System.out.println("[LOS] res-decrypt: ClassLoader.getResourceAsStream patched, result=" + result);
         } catch (Throwable t) {
             System.out.println("[LOS] res-decrypt: install failed");
@@ -604,9 +610,8 @@ public final class TransformService implements ITransformationService, ILaunchPl
                 String[] ALLOW = {"org.spongepowered.asm.", "com.lx.", "cpw.mods.",
                         "net.minecraftforge.", "net.minecraft.", "com.mojang.",
                         "java.", "sun.", "jdk."};
-                int stSlot = mn.maxLocals;
-                int cnSlot = mn.maxLocals + 1;
-                mn.maxLocals += 2;
+                int rSlot = mn.maxLocals;
+                mn.maxLocals += 1;
                 LabelNode L_orig = new LabelNode();
                 LabelNode L_do = new LabelNode();
                 InsnList ins = new InsnList();
@@ -625,34 +630,28 @@ public final class TransformService implements ITransformationService, ILaunchPl
                 ins.add(new MethodInsnNode(Opcodes.INVOKEVIRTUAL, "java/lang/String",
                         "endsWith", "(Ljava/lang/String;)Z", false));
                 ins.add(new JumpInsnNode(Opcodes.IFEQ, L_orig));
-                // st = Thread.currentThread().getStackTrace()
-                ins.add(new MethodInsnNode(Opcodes.INVOKESTATIC, "java/lang/Thread",
-                        "currentThread", "()Ljava/lang/Thread;", false));
-                ins.add(new MethodInsnNode(Opcodes.INVOKEVIRTUAL, "java/lang/Thread",
-                        "getStackTrace", "()[Ljava/lang/StackTraceElement;", false));
-                ins.add(new VarInsnNode(Opcodes.ASTORE, stSlot));
-                // if (st.length <= 2) goto orig
-                ins.add(new VarInsnNode(Opcodes.ALOAD, stSlot));
-                ins.add(new InsnNode(Opcodes.ARRAYLENGTH));
-                ins.add(new InsnNode(Opcodes.ICONST_3));
-                ins.add(new JumpInsnNode(Opcodes.IF_ICMPLE, L_orig));
-                // cn = st[2].getClassName()（[0]=getStackTrace [1]=本方法 [2]=调用者）
-                ins.add(new VarInsnNode(Opcodes.ALOAD, stSlot));
-                ins.add(new InsnNode(Opcodes.ICONST_2));
-                ins.add(new InsnNode(Opcodes.AALOAD));
-                ins.add(new MethodInsnNode(Opcodes.INVOKEVIRTUAL, "java/lang/StackTraceElement",
-                        "getClassName", "()Ljava/lang/String;", false));
-                ins.add(new VarInsnNode(Opcodes.ASTORE, cnSlot));
-                ins.add(new VarInsnNode(Opcodes.ALOAD, cnSlot));
+                // r = ((Function)System.getProperties().get("los.anti.fn.resdec")).apply(null)
+                // 直接调用方白名单判定在 FastStack.newAllowGuard 的 lambda 里
+                // （StackWalker 惰性遍历）；仅 java.base 引用、schema 零变化。
+                ins.add(new MethodInsnNode(Opcodes.INVOKESTATIC, "java/lang/System",
+                        "getProperties", "()Ljava/util/Properties;", false));
+                ins.add(new LdcInsnNode(FastStack.GUARD_KEY_PREFIX + "resdec"));
+                ins.add(new MethodInsnNode(Opcodes.INVOKEVIRTUAL, "java/util/Properties",
+                        "get", "(Ljava/lang/Object;)Ljava/lang/Object;", false));
+                ins.add(new TypeInsnNode(Opcodes.CHECKCAST, "java/util/function/Function"));
+                ins.add(new VarInsnNode(Opcodes.ASTORE, rSlot));
+                ins.add(new VarInsnNode(Opcodes.ALOAD, rSlot));
                 ins.add(new JumpInsnNode(Opcodes.IFNULL, L_orig));
-                for (String p : ALLOW) {
-                    ins.add(new VarInsnNode(Opcodes.ALOAD, cnSlot));
-                    ins.add(new LdcInsnNode(p));
-                    ins.add(new MethodInsnNode(Opcodes.INVOKEVIRTUAL, "java/lang/String",
-                            "startsWith", "(Ljava/lang/String;)Z", false));
-                    ins.add(new JumpInsnNode(Opcodes.IFNE, L_do));
-                }
-                ins.add(new JumpInsnNode(Opcodes.GOTO, L_orig));
+                ins.add(new VarInsnNode(Opcodes.ALOAD, rSlot));
+                ins.add(new InsnNode(Opcodes.ACONST_NULL));
+                ins.add(new MethodInsnNode(Opcodes.INVOKEINTERFACE, "java/util/function/Function",
+                        "apply", "(Ljava/lang/Object;)Ljava/lang/Object;", true));
+                ins.add(new VarInsnNode(Opcodes.ASTORE, rSlot));
+                // if (r != Boolean.TRUE) goto orig（非白名单调用者 → 原逻辑 → 拿到密文）
+                ins.add(new VarInsnNode(Opcodes.ALOAD, rSlot));
+                ins.add(new FieldInsnNode(Opcodes.GETSTATIC, "java/lang/Boolean",
+                        "TRUE", "Ljava/lang/Boolean;"));
+                ins.add(new JumpInsnNode(Opcodes.IF_ACMPNE, L_orig));
                 // L_do: 解密分派
                 ins.add(L_do);
                 ins.add(new VarInsnNode(Opcodes.ALOAD, 0));
@@ -706,11 +705,8 @@ public final class TransformService implements ITransformationService, ILaunchPl
 
             // 内联守卫的幂等标记（LDC 常量，注入到 addTransformer 入口）
             String marker = "$$los_instr_guard";
-            // JDK 内部帧：继续找下一个业务帧
-            String[] SKIP = {"java.lang.invoke.", "sun.reflect.", "jdk.internal.",
-                    "java.lang.reflect.", "sun.instrument.", "java.lang.instrument."};
-            // 敌方前缀：首业务帧命中 → 静默拒绝注册 transformer
-            String[] BLOCK = {"com.kdy.", "kakiku.pig2mod.", "net.fabricmc."};
+            // 黑名单统一走 FastStack 守卫（LOSEarlyWindowProvider 统一扫描结果），不再硬编码
+            FastStack.registerGuard("instr", 1, FastStack.newDenyReturnGuard(1));
 
             boolean[] any = {false};
             for (org.objectweb.asm.tree.MethodNode mn : cn.methods) {
@@ -731,7 +727,7 @@ public final class TransformService implements ITransformationService, ILaunchPl
                     }
                 }
                 if (marked) continue;
-                insertInstrGuard(mn, marker, SKIP, BLOCK);
+                insertInstrGuard(mn, marker);
                 any[0] = true;
             }
 
@@ -754,74 +750,46 @@ public final class TransformService implements ITransformationService, ILaunchPl
         }
     }
 
-    /** 向 addTransformer 入口注入内联调用栈黑名单检查（纯 Java 字节码，不加新方法、不改修饰符）。 */
-    private static void insertInstrGuard(org.objectweb.asm.tree.MethodNode mn,
-                                         String marker, String[] SKIP, String[] BLOCK) {
-        int stSlot = mn.maxLocals;
-        int iSlot = mn.maxLocals + 1;
-        int fSlot = mn.maxLocals + 2;
-        int cnSlot = mn.maxLocals + 3;
-        mn.maxLocals += 4;
+    /**
+     * 向 addTransformer 入口注入守卫（Function 通道，仅 java.base 引用、schema 零变化）：
+     *   f = (Function) System.getProperties().get("los.anti.fn.instr");
+     *   if (f != null && f.apply(null) == Boolean.TRUE) return;  // 静默拒绝注册
+     * 首业务帧黑名单判定在 FastStack.newDenyReturnGuard 的 lambda 里
+     * （StackWalker 惰性遍历，跳过 JDK 关机/.instrument 帧）。
+     * marker LDC 同时是幂等标记。
+     */
+    private static void insertInstrGuard(org.objectweb.asm.tree.MethodNode mn, String marker) {
+        int fSlot = mn.maxLocals;
+        int rSlot = mn.maxLocals + 1;
+        mn.maxLocals += 2;
 
-        org.objectweb.asm.tree.LabelNode L_loop = new org.objectweb.asm.tree.LabelNode();
-        org.objectweb.asm.tree.LabelNode L_next = new org.objectweb.asm.tree.LabelNode();
-        org.objectweb.asm.tree.LabelNode L_block = new org.objectweb.asm.tree.LabelNode();
         org.objectweb.asm.tree.LabelNode L_allow = new org.objectweb.asm.tree.LabelNode();
-
         org.objectweb.asm.tree.InsnList insns = new org.objectweb.asm.tree.InsnList();
         // 幂等标记
         insns.add(new org.objectweb.asm.tree.LdcInsnNode(marker));
         insns.add(new org.objectweb.asm.tree.InsnNode(Opcodes.POP));
-        // st = Thread.currentThread().getStackTrace()
+        // f = (Function) System.getProperties().get(KEY)
         insns.add(new org.objectweb.asm.tree.MethodInsnNode(Opcodes.INVOKESTATIC,
-                "java/lang/Thread", "currentThread", "()Ljava/lang/Thread;", false));
+                "java/lang/System", "getProperties", "()Ljava/util/Properties;", false));
+        insns.add(new org.objectweb.asm.tree.LdcInsnNode(FastStack.GUARD_KEY_PREFIX + "instr"));
         insns.add(new org.objectweb.asm.tree.MethodInsnNode(Opcodes.INVOKEVIRTUAL,
-                "java/lang/Thread", "getStackTrace", "()[Ljava/lang/StackTraceElement;", false));
-        insns.add(new org.objectweb.asm.tree.VarInsnNode(Opcodes.ASTORE, stSlot));
-        // i = 2
-        insns.add(new org.objectweb.asm.tree.InsnNode(Opcodes.ICONST_2));
-        insns.add(new org.objectweb.asm.tree.VarInsnNode(Opcodes.ISTORE, iSlot));
-        insns.add(L_loop);
-        // if (i >= st.length) goto L_allow
-        insns.add(new org.objectweb.asm.tree.VarInsnNode(Opcodes.ILOAD, iSlot));
-        insns.add(new org.objectweb.asm.tree.VarInsnNode(Opcodes.ALOAD, stSlot));
-        insns.add(new org.objectweb.asm.tree.InsnNode(Opcodes.ARRAYLENGTH));
-        insns.add(new org.objectweb.asm.tree.JumpInsnNode(Opcodes.IF_ICMPGE, L_allow));
-        // frame = st[i]
-        insns.add(new org.objectweb.asm.tree.VarInsnNode(Opcodes.ALOAD, stSlot));
-        insns.add(new org.objectweb.asm.tree.VarInsnNode(Opcodes.ILOAD, iSlot));
-        insns.add(new org.objectweb.asm.tree.InsnNode(Opcodes.AALOAD));
+                "java/util/Properties", "get", "(Ljava/lang/Object;)Ljava/lang/Object;", false));
+        insns.add(new org.objectweb.asm.tree.TypeInsnNode(Opcodes.CHECKCAST, "java/util/function/Function"));
         insns.add(new org.objectweb.asm.tree.VarInsnNode(Opcodes.ASTORE, fSlot));
-        // if (frame == null) goto L_next
+        // if (f == null) goto allow（守卫未注册 → 放行）
         insns.add(new org.objectweb.asm.tree.VarInsnNode(Opcodes.ALOAD, fSlot));
-        insns.add(new org.objectweb.asm.tree.JumpInsnNode(Opcodes.IFNULL, L_next));
-        // cn = frame.getClassName()
+        insns.add(new org.objectweb.asm.tree.JumpInsnNode(Opcodes.IFNULL, L_allow));
+        // r = f.apply(null)
         insns.add(new org.objectweb.asm.tree.VarInsnNode(Opcodes.ALOAD, fSlot));
-        insns.add(new org.objectweb.asm.tree.MethodInsnNode(Opcodes.INVOKEVIRTUAL,
-                "java/lang/StackTraceElement", "getClassName", "()Ljava/lang/String;", false));
-        insns.add(new org.objectweb.asm.tree.VarInsnNode(Opcodes.ASTORE, cnSlot));
-        // 跳过 JDK 内部帧
-        for (String p : SKIP) {
-            insns.add(new org.objectweb.asm.tree.VarInsnNode(Opcodes.ALOAD, cnSlot));
-            insns.add(new org.objectweb.asm.tree.LdcInsnNode(p));
-            insns.add(new org.objectweb.asm.tree.MethodInsnNode(Opcodes.INVOKEVIRTUAL,
-                    "java/lang/String", "startsWith", "(Ljava/lang/String;)Z", false));
-            insns.add(new org.objectweb.asm.tree.JumpInsnNode(Opcodes.IFNE, L_next));
-        }
-        // 首个业务帧命中敌方 → 静默拒绝（return，不抛异常）
-        for (String p : BLOCK) {
-            insns.add(new org.objectweb.asm.tree.VarInsnNode(Opcodes.ALOAD, cnSlot));
-            insns.add(new org.objectweb.asm.tree.LdcInsnNode(p));
-            insns.add(new org.objectweb.asm.tree.MethodInsnNode(Opcodes.INVOKEVIRTUAL,
-                    "java/lang/String", "startsWith", "(Ljava/lang/String;)Z", false));
-            insns.add(new org.objectweb.asm.tree.JumpInsnNode(Opcodes.IFNE, L_block));
-        }
-        // 未命中敌方 → 放行
-        insns.add(new org.objectweb.asm.tree.JumpInsnNode(Opcodes.GOTO, L_allow));
-        insns.add(L_next);
-        insns.add(new org.objectweb.asm.tree.IincInsnNode(iSlot, 1));
-        insns.add(new org.objectweb.asm.tree.JumpInsnNode(Opcodes.GOTO, L_loop));
-        insns.add(L_block);
+        insns.add(new org.objectweb.asm.tree.InsnNode(Opcodes.ACONST_NULL));
+        insns.add(new org.objectweb.asm.tree.MethodInsnNode(Opcodes.INVOKEINTERFACE,
+                "java/util/function/Function", "apply", "(Ljava/lang/Object;)Ljava/lang/Object;", true));
+        insns.add(new org.objectweb.asm.tree.VarInsnNode(Opcodes.ASTORE, rSlot));
+        // if (r != Boolean.TRUE) goto allow；否则静默 return（拒绝注册，不抛异常）
+        insns.add(new org.objectweb.asm.tree.VarInsnNode(Opcodes.ALOAD, rSlot));
+        insns.add(new org.objectweb.asm.tree.FieldInsnNode(Opcodes.GETSTATIC,
+                "java/lang/Boolean", "TRUE", "Ljava/lang/Boolean;"));
+        insns.add(new org.objectweb.asm.tree.JumpInsnNode(Opcodes.IF_ACMPNE, L_allow));
         insns.add(new org.objectweb.asm.tree.InsnNode(Opcodes.RETURN));
         insns.add(L_allow);
         mn.instructions.insert(insns);

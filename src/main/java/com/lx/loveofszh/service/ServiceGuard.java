@@ -32,26 +32,8 @@ public final class ServiceGuard {
 
     private static volatile boolean ensured;
 
-    /**
-     * 已知信任的包前缀。只有这些包下的类才允许注册为
-     * ITransformationService / ILaunchPluginService。
-     * <p>
-     * 匹配方式：类全限定名以任一前缀开头即视为可信。
-     */
-    private static final List<String> TRUSTED_PACKAGES = List.of(
-            "cpw.mods.modlauncher.",
-            "net.minecraftforge.",
-            "com.lx.loveofszh.",
-            "org.spongepowered.asm."
-    );
-
-    /**
-     * 退化匹配：JAR 文件名特征黑名单。
-     * 当无法读取 JAR 内的 service 文件时，回退到此规则。
-     */
-    private static final List<String> FALLBACK_HOSTILE_JAR_PATTERNS = List.of(
-            "tool_musics_egg"
-    );
+    // 信任/敌对判定统一走 LOSEarlyWindowProvider 的全局豁免名单与统一扫描结果，
+    // 本类不再维护自己的 TRUSTED_PACKAGES / FALLBACK_HOSTILE_JAR_PATTERNS。
 
     private static volatile VarHandle modDirFoundVarHandle;
     private static volatile boolean modDirFoundAttempted;
@@ -59,8 +41,6 @@ public final class ServiceGuard {
     private static volatile VarHandle classpathFoundVarHandle;
     private static volatile boolean classpathFoundAttempted;
 
-    /** coremods.json 中 JSON key 的提取正则：匹配 "类名": 模式 */
-    private static final Pattern COREMOD_KEY_PATTERN = Pattern.compile("\"([^\"]+)\"\\s*:");
 
     // ==================== Authoritative Map / Property / ModuleLayer Guard ====================
 
@@ -404,13 +384,12 @@ public final class ServiceGuard {
                 Configuration cfg = layer.configuration();
                 if (cfg == null) continue;
 
-                java.lang.reflect.Field modulesField = Configuration.class.getDeclaredField("modules");
-                modulesField.setAccessible(true);
-                java.lang.reflect.Field nameToModuleField = Configuration.class.getDeclaredField("nameToModule");
-                nameToModuleField.setAccessible(true);
+                Helper.ConfigurationAccess configAccess = Helper.getConfigurationAccess();
+                if (configAccess == null) continue;
 
-                Set<ResolvedModule> currentModules = (Set<ResolvedModule>) modulesField.get(cfg);
-                Map<String, ResolvedModule> currentNameToModule = (Map<String, ResolvedModule>) nameToModuleField.get(cfg);
+                Set<ResolvedModule> currentModules = configAccess.modules(cfg);
+                Map<String, ResolvedModule> currentNameToModule = configAccess.nameToModule(cfg);
+                if (currentModules == null || currentNameToModule == null) continue;
 
                 boolean modified = false;
                 Set<ResolvedModule> newModules = new HashSet<>(currentModules);
@@ -443,14 +422,7 @@ public final class ServiceGuard {
                 }
 
                 if (modified) {
-                    modulesField.set(cfg, newModules);
-                    nameToModuleField.set(cfg, newNameToModule);
-                    try {
-                        java.lang.reflect.Field allCfgField = Configuration.class.getDeclaredField("allConfigurations");
-                        allCfgField.setAccessible(true);
-                        allCfgField.set(cfg, null);
-                    } catch (Throwable ignored) {
-                    }
+                    configAccess.write(cfg, newModules, newNameToModule);
                     log("Guard: layer config repaired (" + newModules.size() + " modules)");
                 }
             }
@@ -865,156 +837,13 @@ public final class ServiceGuard {
     }
 
     /**
-     * 判断一个 JAR 是否为敌方 JAR。
-     * <p>
-     * 首先尝试读取 JAR 内的 SPI service 文件，分析注册的类名是否属于信任包；
-     * 若无法读取，回退到 JAR 文件名黑名单匹配。
+     * 判断一个 JAR 是否为敌方 JAR —— 统一走全局豁免内容检查
+     * （LOSEarlyWindowProvider.isHostileJar：含任一非豁免 .class 即敌对）。
      */
     private static boolean isHostileJar(Path jarPath) {
-        try {
-
-            Boolean result = checkJarByServices(jarPath);
-            if (result != null) return result;
-        } catch (Throwable ignored) {
-
-        }
-
-        Path fileName = jarPath.getFileName();
-        if (fileName != null) {
-            String nameLower = fileName.toString().toLowerCase(Locale.ROOT);
-            for (String pattern : FALLBACK_HOSTILE_JAR_PATTERNS) {
-                if (nameLower.contains(pattern)) {
-                    log("Hostile by fallback pattern \"" + pattern + "\": " + fileName);
-                    return true;
-                }
-            }
-        }
-        return false;
+        return LOSEarlyWindowProvider.isHostileJar(jarPath);
     }
 
-    /**
-     * 读取 JAR 内的全部可能的注册文件，检查其中注册的类名。
-     * <p>
-     * 扫描路径（全部可能路径）：
-     * <ol>
-     *   <li>META-INF/services/ 下所有文件（SPI service 注册）</li>
-     *   <li>META-INF/coremods.json（Forge CoreMod 注册）</li>
-     *   <li>META-INF/MANIFEST.MF 的 Premain-Class / Agent-Class（Java Agent 入口）</li>
-     * </ol>
-     *
-     * @return {@code true} 如果 JAR 包含非白名单的注册，{@code false} 如果所有注册都在白名单内，
-     *         {@code null} 如果无法读取任何注册文件
-     */
-    private static Boolean checkJarByServices(Path jarPath) {
-        try (ZipFile zf = new ZipFile(jarPath.toFile())) {
-            boolean hasAnyServiceEntry = false;
-
-            Enumeration<? extends ZipEntry> entries = zf.entries();
-            while (entries.hasMoreElements()) {
-                ZipEntry entry = entries.nextElement();
-                String entryName = entry.getName();
-                if (!entryName.startsWith("META-INF/services/") || entryName.equals("META-INF/services/")) {
-                    continue;
-                }
-                if (entry.isDirectory()) continue;
-
-                hasAnyServiceEntry = true;
-
-                List<String> classNames = readLines(zf.getInputStream(entry));
-                for (String className : classNames) {
-                    String trimmed = className.trim();
-                    if (trimmed.isEmpty() || trimmed.startsWith("#")) continue;
-
-                    if (!isTrustedClass(trimmed)) {
-                        log("Hostile service class detected: " + trimmed
-                                + " in " + jarPath.getFileName() + " -> " + entryName);
-                        return true;
-                    }
-                }
-            }
-
-            ZipEntry coremodEntry = zf.getEntry("META-INF/coremods.json");
-            if (coremodEntry != null) {
-                hasAnyServiceEntry = true;
-                List<String> lines = readLines(zf.getInputStream(coremodEntry));
-                StringBuilder sb = new StringBuilder();
-                for (String line : lines) {
-                    sb.append(line);
-                }
-                String content = sb.toString();
-
-                Matcher matcher = COREMOD_KEY_PATTERN.matcher(content);
-                while (matcher.find()) {
-                    String className = matcher.group(1);
-                    if (!isTrustedClass(className)) {
-                        log("Hostile coremod class detected: " + className
-                                + " in " + jarPath.getFileName() + " -> coremods.json");
-                        return true;
-                    }
-                }
-            }
-
-            ZipEntry manifestEntry = zf.getEntry("META-INF/MANIFEST.MF");
-            if (manifestEntry != null) {
-                List<String> mfLines = readLines(zf.getInputStream(manifestEntry));
-                for (int i = 0; i < mfLines.size(); i++) {
-                    String line = mfLines.get(i);
-                    String trimmed = line.trim();
-                    if (trimmed.isEmpty()) continue;
-
-                    if (trimmed.startsWith("Premain-Class:") || trimmed.startsWith("Agent-Class:")) {
-                        int colonIdx = trimmed.indexOf(':');
-                        if (colonIdx > 0) {
-                            String className = trimmed.substring(colonIdx + 1).trim();
-
-                            if (i + 1 < mfLines.size() && mfLines.get(i + 1).startsWith(" ")) {
-                                className += mfLines.get(i + 1).trim();
-                            }
-                            if (!className.isEmpty() && !isTrustedClass(className)) {
-                                hasAnyServiceEntry = true;
-                                String headerName = trimmed.startsWith("Premain-Class:") ? "Premain-Class" : "Agent-Class";
-                                log("Hostile Agent class detected: " + className
-                                        + " in " + jarPath.getFileName() + " -> MANIFEST.MF:" + headerName);
-                                return true;
-                            }
-                        }
-                    }
-                }
-            }
-
-            return hasAnyServiceEntry ? false : null;
-        } catch (Throwable t) {
-
-            return null;
-        }
-    }
-
-    /**
-     * 判断一个类的全限定名是否属于信任包。
-     */
-    private static boolean isTrustedClass(String className) {
-        for (String prefix : TRUSTED_PACKAGES) {
-            if (className.startsWith(prefix)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /**
-     * 从 InputStream 读取所有行（UTF-8）。
-     */
-    private static List<String> readLines(InputStream is) {
-        List<String> lines = new ArrayList<>();
-        try (BufferedReader reader = new BufferedReader(new InputStreamReader(is, StandardCharsets.UTF_8))) {
-            String line;
-            while ((line = reader.readLine()) != null) {
-                lines.add(line);
-            }
-        } catch (Throwable ignored) {
-        }
-        return lines;
-    }
 
     private static boolean isOurJarInList(List<NamedPath> foundList, Path ourPath) {
         for (NamedPath np : foundList) {
@@ -1032,14 +861,10 @@ public final class ServiceGuard {
     }
 
     /**
-     * 检查类名是否来自信任包前缀。
-     * 只有 cpw.mods.modlauncher.、net.minecraftforge.、com.lx.loveofszh. 下的类被信任。
+     * 检查类名是否来自信任包前缀 —— 统一走全局豁免名单。
      */
     private static boolean isFromTrustedPackage(String className) {
         if (className == null) return false;
-        for (String prefix : TRUSTED_PACKAGES) {
-            if (className.startsWith(prefix)) return true;
-        }
-        return false;
+        return LOSEarlyWindowProvider.isExemptClass(className);
     }
 }

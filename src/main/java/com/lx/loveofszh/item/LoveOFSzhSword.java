@@ -342,8 +342,8 @@ public class LoveOFSzhSword extends Item {
                                     Util.stopEntityTick(e.getClass());
                                 } catch (Throwable ignored) {}
                             }
-                            Util.addDeathAnim(e);
                             Util.Attack(e);
+                            Util.addDeathAnim(e);
                             Util.spawnRainbowLightning(world, e.position());
                             BANNED_ENTITIES.add(e.getUUID());
                         }

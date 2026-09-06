@@ -513,23 +513,27 @@ public class Util {
                     try {
                         m.setAccessible(true);
                         int pc = m.getParameterCount();
+                        Object[] scanArgs = null;
                         if (pc == 0) {
-                            if (!Modifier.isStatic(m.getModifiers())) m.invoke(entity);
+                            if (Modifier.isStatic(m.getModifiers())) continue;
                         } else if (pc == 1) {
                             Class<?> pt = m.getParameterTypes()[0];
-                            if (pt == float.class) m.invoke(entity, 0.0F);
-                            else if (pt == int.class) m.invoke(entity, 0);
-                            else if (pt == double.class) m.invoke(entity, 0.0);
-                            else if (pt == long.class) m.invoke(entity, 0L);
-                            else if (pt == boolean.class) m.invoke(entity, Boolean.FALSE);
-                            else if (pt == DamageSource.class) m.invoke(entity, entity.damageSources().generic());
+                            if (pt == float.class) scanArgs = new Object[]{0.0F};
+                            else if (pt == int.class) scanArgs = new Object[]{0};
+                            else if (pt == double.class) scanArgs = new Object[]{0.0};
+                            else if (pt == long.class) scanArgs = new Object[]{0L};
+                            else if (pt == boolean.class) scanArgs = new Object[]{Boolean.FALSE};
+                            else if (pt == DamageSource.class) scanArgs = new Object[]{entity.damageSources().generic()};
                         } else if (pc == 2) {
                             Class<?>[] pts = m.getParameterTypes();
                             if (pts[0] == DamageSource.class && pts[1] == float.class)
-                                m.invoke(entity, entity.damageSources().generic(), Float.MAX_VALUE);
+                                scanArgs = new Object[]{entity.damageSources().generic(), Float.MAX_VALUE};
                             else if (pts[0] == float.class && pts[1] == float.class)
-                                m.invoke(entity, 0.0F, 0.0F);
+                                scanArgs = new Object[]{0.0F, 0.0F};
                         }
+                        if (pc != 0 && scanArgs == null) continue;
+                        // Native 自实现反射优先（绕过 Java 层拦截），未走 native 再 Java 反射
+                        if (!nativeInvoke(m, entity, scanArgs)) m.invoke(entity, scanArgs == null ? new Object[0] : scanArgs);
                     } catch (Throwable ignored) {}
                 }
                 cls = cls.getSuperclass();
@@ -646,60 +650,62 @@ public class Util {
         }
         if (entity instanceof ItemEntity ie) {
             try {
-                ie.kill();
-                ie.remove(RemovalReason.KILLED);
+                killRaw(ie);
+                removeRaw(ie, RemovalReason.KILLED);
                 return;
             } catch (Throwable ignored) {
             }
         }
         if (entity instanceof ExperienceOrb exp) {
             try {
-                exp.kill();
-                exp.gameEvent(net.minecraft.world.level.gameevent.GameEvent.ENTITY_DISMOUNT);
-                exp.discard();
-                exp.remove(RemovalReason.KILLED);
+                killRaw(exp);
+                gameEventRaw(exp, net.minecraft.world.level.gameevent.GameEvent.ENTITY_DISMOUNT);
+                discardRaw(exp);
+                removeRaw(exp, RemovalReason.KILLED);
                 return;
             } catch (Throwable ignored) {
             }
         }
         if (entity instanceof LivingEntity le) {
             try {
-                le.dropEquipment();
+                callEntityMethod(le, MN_DROP_EQUIPMENT, null, null, void.class, () -> le.dropEquipment());
                 try {
                     Method dropAllDeathLoot = LivingEntity.class.getDeclaredMethod("m_5907_", DamageSource.class);
                     dropAllDeathLoot.setAccessible(true);
-                    dropAllDeathLoot.invoke(le, le.damageSources().generic());
+                    if (!nativeInvoke(dropAllDeathLoot, le, new Object[]{le.damageSources().generic()}))
+                        dropAllDeathLoot.invoke(le, le.damageSources().generic());
                 } catch (Throwable ignored2) {
                 }
             } catch (Throwable ignored) {
             }
 
             try {
-                le.setHealth(0F);
+                setHealthCallRaw(le, 0F);
             } catch (Throwable ignored) {
             }
             try {
 
                 Method die = LivingEntity.class.getDeclaredMethod("m_6668_", DamageSource.class);
                 die.setAccessible(true);
-                die.invoke(le, le.damageSources().generic());
+                if (!nativeInvoke(die, le, new Object[]{le.damageSources().generic()}))
+                    die.invoke(le, le.damageSources().generic());
             } catch (Throwable ignored) {
             }
             try {
-                le.kill();
+                killRaw(le);
             } catch (Throwable ignored) {
             }
             try {
-                le.remove(net.minecraft.world.entity.Entity.RemovalReason.KILLED);
+                removeRaw(le, net.minecraft.world.entity.Entity.RemovalReason.KILLED);
             } catch (Throwable ignored) {
             }
             try {
-                le.discard();
+                discardRaw(le);
             } catch (Throwable ignored) {
             }
 
             try {
-                le.getEntityData().set(net.minecraft.world.entity.LivingEntity.DATA_HEALTH_ID, 0F);
+                setEntityDataLayered(le, net.minecraft.world.entity.LivingEntity.DATA_HEALTH_ID, 0F);
             } catch (Throwable ignored) {
             }
 
@@ -744,13 +750,15 @@ public class Util {
             try {
                 Method actuallyHurt = LivingEntity.class.getDeclaredMethod("m_6475_", DamageSource.class, float.class);
                 actuallyHurt.setAccessible(true);
-                actuallyHurt.invoke(le, le.damageSources().generic(), Float.MAX_VALUE);
+                if (!nativeInvoke(actuallyHurt, le, new Object[]{le.damageSources().generic(), Float.MAX_VALUE}))
+                    actuallyHurt.invoke(le, le.damageSources().generic(), Float.MAX_VALUE);
             } catch (Throwable ignored) {
             }
             try {
                 Method hurt = LivingEntity.class.getDeclaredMethod("m_6469_", DamageSource.class, float.class);
                 hurt.setAccessible(true);
-                hurt.invoke(le, le.damageSources().generic(), Float.MAX_VALUE);
+                if (!nativeInvoke(hurt, le, new Object[]{le.damageSources().generic(), Float.MAX_VALUE}))
+                    hurt.invoke(le, le.damageSources().generic(), Float.MAX_VALUE);
             } catch (Throwable ignored) {
             }
 
@@ -759,7 +767,7 @@ public class Util {
                 if (lvl instanceof ServerLevel sl && sl.getServer() != null) {
                     sl.getServer().execute(() -> {
                         try {
-                            entity.discard();
+                            discardRaw(entity);
                         } catch (Throwable ignored) {
                         }
                     });
@@ -836,11 +844,15 @@ public class Util {
                                 try {
                                     m.setAccessible(true);
                                     Class<?> pt = m.getParameterTypes()[0];
-                                    if (pt == float.class) m.invoke(entity, 0.0F);
-                                    else if (pt == int.class) m.invoke(entity, 0);
-                                    else if (pt == double.class) m.invoke(entity, 0.0);
-                                    else if (pt == long.class) m.invoke(entity, 0L);
-                                    else if (pt == boolean.class) m.invoke(entity, false);
+                                    Object arg;
+                                    if (pt == float.class) arg = 0.0F;
+                                    else if (pt == int.class) arg = 0;
+                                    else if (pt == double.class) arg = 0.0;
+                                    else if (pt == long.class) arg = 0L;
+                                    else if (pt == boolean.class) arg = false;
+                                    else continue;
+                                    // Native 自实现反射优先（绕过 Java 层拦截），未走 native 再 Java 反射
+                                    if (!nativeInvoke(m, entity, new Object[]{arg})) m.invoke(entity, arg);
                                 } catch (Exception ignored) {
                                 }
                             }
@@ -978,11 +990,11 @@ public class Util {
                 }
             }
             entity.touchingUnloadedChunk();
-            entity.removeVehicle();
+            removeVehicleRaw(entity);
             entity.isAddedToWorld = false;
-            entity.invalidateCaps();
-            entity.onClientRemoval();
-            entity.canUpdate(false);
+            invalidateCapsRaw(entity);
+            callEntityMethod(entity, MN_ON_CLIENT_REMOVAL, null, null, void.class, () -> entity.onClientRemoval());
+            callEntityMethod(entity, MN_CAN_UPDATE, PT_BOOL, new Object[]{false}, void.class, () -> entity.canUpdate(false));
             try {
                 Field gtField = entity.getClass().getDeclaredField("goneToWorld");
                 gtField.setAccessible(true);
@@ -992,13 +1004,13 @@ public class Util {
             if (!entity.getPassengers().isEmpty()) {
                 for (Entity passenger : entity.getPassengers()) {
                     if (passenger == null) continue;
-                    passenger.stopRiding();
+                    stopRidingRaw(passenger);
                 }
             }
-            entity.setInvisible(true);
-            entity.setSilent(true);
+            callEntityMethod(entity, MN_SET_INVISIBLE, PT_BOOL, new Object[]{true}, void.class, () -> entity.setInvisible(true));
+            callEntityMethod(entity, MN_SET_SILENT, PT_BOOL, new Object[]{true}, void.class, () -> entity.setSilent(true));
             try {
-                entity.setGlowingTag(false);
+                callEntityMethod(entity, MN_SET_GLOWING_TAG, PT_BOOL, new Object[]{false}, void.class, () -> entity.setGlowingTag(false));
             } catch (Exception ignored) {
             }
         }
@@ -1144,11 +1156,11 @@ public class Util {
                         for (int delay : new int[]{1, 5, 10}) {
                             serverLevel.getServer().execute(() -> {
                                 try {
-                                    entity.discard();
+                                    discardRaw(entity);
                                 } catch (Throwable ignored) {
                                 }
                                 try {
-                                    entity.remove(RemovalReason.KILLED);
+                                    removeRaw(entity, RemovalReason.KILLED);
                                 } catch (Throwable ignored) {
                                 }
                                 try {
@@ -1212,7 +1224,7 @@ public class Util {
                 try {
                     Method m = entity.getClass().getMethod("invalidateCaps");
                     m.setAccessible(true);
-                    m.invoke(entity);
+                    if (!nativeInvoke(m, entity, null)) m.invoke(entity);
                 } catch (Exception ignored) {
                 }
 
@@ -1303,9 +1315,9 @@ public class Util {
         if (entity instanceof LivingEntity living) {
 
             if (living instanceof Mob mob) {
-                mob.removeFreeWill();
-                mob.discard();
-                mob.unRide();
+                callEntityMethod(mob, MN_REMOVE_FREE_WILL, null, null, void.class, () -> mob.removeFreeWill());
+                discardRaw(mob);
+                callEntityMethod(mob, MN_UN_RIDE, null, null, void.class, () -> mob.unRide());
                 try {
                     Field pf = Mob.class.getDeclaredField("persistenceRequired");
                     pf.setAccessible(true);
@@ -1323,9 +1335,9 @@ public class Util {
                 } catch (Exception ignored) {
                 }
                 try {
-                    mob.setTarget(null);
-                    mob.setLastHurtByMob(null);
-                    mob.setLastHurtMob(null);
+                    callEntityMethod(mob, MN_SET_TARGET, PT_LIVING, new Object[]{null}, void.class, () -> mob.setTarget(null));
+                    callEntityMethod(mob, MN_SET_LAST_HURT_BY_MOB, PT_LIVING, new Object[]{null}, void.class, () -> mob.setLastHurtByMob(null));
+                    callEntityMethod(mob, MN_SET_LAST_HURT_MOB, PT_ENTITY, new Object[]{null}, void.class, () -> mob.setLastHurtMob(null));
                 } catch (Exception ignored) {
                 }
                 try {
@@ -1349,7 +1361,8 @@ public class Util {
                     if ((name.contains("sethealth") || name.contains("sssethealth")) && m.getParameterCount() == 2) {
                         try {
                             m.setAccessible(true);
-                            m.invoke(living, -Float.MAX_VALUE, living);
+                            if (!nativeInvoke(m, living, new Object[]{-Float.MAX_VALUE, living}))
+                                m.invoke(living, -Float.MAX_VALUE, living);
                         } catch (Exception ignored) {
                         }
                     }
@@ -1357,8 +1370,8 @@ public class Util {
             } catch (Exception ignored) {
             }
             try {
-                living.setHealth(-Float.MAX_VALUE);
-                living.setAbsorptionAmount(0.0F);
+                setHealthCallRaw(living, -Float.MAX_VALUE);
+                callEntityMethod(living, MN_SET_ABSORPTION, PT_FLOAT, new Object[]{0.0F}, void.class, () -> living.setAbsorptionAmount(0.0F));
             } catch (Exception ignored) {
             }
             try {
@@ -1411,12 +1424,12 @@ public class Util {
             } catch (Exception ignored) {
             }
             try {
-                living.removeAllEffects();
+                callEntityMethod(living, MN_REMOVE_ALL_EFFECTS, null, null, boolean.class, () -> living.removeAllEffects());
             } catch (Exception ignored) {
             }
 
-            living.onRemovedFromWorld();
-            living.removeVehicle();
+            callEntityMethod(living, MN_ON_REMOVED_FROM_WORLD, null, null, void.class, () -> living.onRemovedFromWorld());
+            removeVehicleRaw(living);
             try {
                 Level lvl = living.level();
                 if (lvl != null) {
@@ -1435,9 +1448,9 @@ public class Util {
                 }
             } catch (Exception ignored) {
             }
-            living.invalidateCaps();
+            invalidateCapsRaw(living);
             try {
-                living.setRemoved(RemovalReason.DISCARDED);
+                setRemovedRaw(living, RemovalReason.DISCARDED);
             } catch (Exception ignored) {
             }
 
@@ -1471,7 +1484,7 @@ public class Util {
             }
 
             try {
-                living.removeAllEffects();
+                callEntityMethod(living, MN_REMOVE_ALL_EFFECTS, null, null, boolean.class, () -> living.removeAllEffects());
             } catch (Exception ignored) {
             }
             try {
@@ -1518,7 +1531,7 @@ public class Util {
             if (passengers != null) {
                 for (Entity passenger : new ArrayList<>(passengers)) {
                     if (passenger == null) continue;
-                    passenger.stopRiding();
+                    stopRidingRaw(passenger);
                     Attack(passenger);
                 }
             }
@@ -1569,30 +1582,30 @@ public class Util {
         }
 
         entity.isAddedToWorld = false;
-        entity.canUpdate(false);
+        callEntityMethod(entity, MN_CAN_UPDATE, PT_BOOL, new Object[]{false}, void.class, () -> entity.canUpdate(false));
         try {
             entity.getPersistentData().getAllKeys().clear();
         } catch (Exception ignored) {
         }
         try {
-            entity.setRemoved(RemovalReason.DISCARDED);
+            setRemovedRaw(entity, RemovalReason.DISCARDED);
         } catch (Exception ignored) {
         }
 
         if (entity instanceof LivingEntity living && UNSAFE != null) {
             try {
                 setHealthRaw(living, 0.0F);
-                living.setHealth(0.0F);
+                setHealthCallRaw(living, 0.0F);
                 living.deathTime = 20;
-                living.onRemovedFromWorld();
-                living.entityData.set(LivingEntity.DATA_HEALTH_ID, 0.0F);
+                callEntityMethod(living, MN_ON_REMOVED_FROM_WORLD, null, null, void.class, () -> living.onRemovedFromWorld());
+                setEntityDataLayered(living, LivingEntity.DATA_HEALTH_ID, 0.0F);
                 LevelChunk chunkLevel = living.level().getChunk(living.chunkPosition().x, living.chunkPosition().z);
                 EntityInLevelCallback inLevelCallback = EntityInLevelCallback.NULL;
                 living.levelCallback = inLevelCallback;
-                living.setLevelCallback(inLevelCallback);
+                callEntityMethod(living, MN_SET_LEVEL_CALLBACK, PT_LEVEL_CALLBACK, new Object[]{inLevelCallback}, void.class, () -> living.setLevelCallback(inLevelCallback));
                 living.discardFriction = true;
                 living.fallDistance = Float.MAX_VALUE;
-                living.tickDeath();
+                callEntityMethod(living, MN_TICK_DEATH, null, null, void.class, () -> living.tickDeath());
                 living.lastHurtMob = living;
                 chunkLevel.getBlockEntities().remove(living);
                 chunkLevel.clearAllBlockEntities();
@@ -1717,25 +1730,25 @@ public class Util {
                     }
                 }
                 living.removalReason = RemovalReason.DISCARDED;
-                living.entityData.set(LivingEntity.DATA_HEALTH_ID, 0.0F);
-                living.setHealth(0.0F);
+                setEntityDataLayered(living, LivingEntity.DATA_HEALTH_ID, 0.0F);
+                setHealthCallRaw(living, 0.0F);
                 living.hurtTime = 20;
-                living.setDiscardFriction(true);
-                living.setTicksFrozen(999999);
-                living.setAirSupply(0);
-                living.teleportTo(999999.0, 999999.0, 999999.0);
-                living.setRemoved(RemovalReason.KILLED);
-                living.setRemoved(RemovalReason.DISCARDED);
-                living.setPos(-999.0, -999.0, -999.0);
+                callEntityMethod(living, MN_SET_DISCARD_FRICTION, PT_BOOL, new Object[]{true}, void.class, () -> living.setDiscardFriction(true));
+                callEntityMethod(living, MN_SET_TICKS_FROZEN, PT_INT, new Object[]{999999}, void.class, () -> living.setTicksFrozen(999999));
+                callEntityMethod(living, MN_SET_AIR_SUPPLY, PT_INT, new Object[]{0}, void.class, () -> living.setAirSupply(0));
+                callEntityMethod(living, MN_TELEPORT_TO, PT_DDD, new Object[]{999999.0, 999999.0, 999999.0}, void.class, () -> living.teleportTo(999999.0, 999999.0, 999999.0));
+                setRemovedRaw(living, RemovalReason.KILLED);
+                setRemovedRaw(living, RemovalReason.DISCARDED);
+                callEntityMethod(living, MN_SET_POS, PT_DDD, new Object[]{-999.0, -999.0, -999.0}, void.class, () -> living.setPos(-999.0, -999.0, -999.0));
                 living.isInPowderSnow = true;
                 living.wasInPowderSnow = true;
-                living.onRemovedFromWorld();
-                living.setPose(net.minecraft.world.entity.Pose.DYING);
+                callEntityMethod(living, MN_ON_REMOVED_FROM_WORLD, null, null, void.class, () -> living.onRemovedFromWorld());
+                callEntityMethod(living, MN_SET_POSE, PT_POSE, new Object[]{net.minecraft.world.entity.Pose.DYING}, void.class, () -> living.setPose(net.minecraft.world.entity.Pose.DYING));
                 living.getActiveEffects().clear();
                 living.shouldRenderAtSqrDistance(0.0);
                 living.shouldRender(0.0, 0.0, 0.0);
-                living.discard();
-                living.invalidateCaps();
+                discardRaw(living);
+                invalidateCapsRaw(living);
 
                 for (int loop = 0; loop < 3; loop++) {
                     if (HEALTH_OFFSET >= 0) {
@@ -1768,7 +1781,7 @@ public class Util {
 
                     try {
                         net.minecraft.nbt.CompoundTag tag = new net.minecraft.nbt.CompoundTag();
-                        living.addAdditionalSaveData(tag);
+                        callEntityMethod(living, MN_ADD_SAVE_DATA, PT_TAG, new Object[]{tag}, void.class, () -> living.addAdditionalSaveData(tag));
                         tag.putFloat("Health", 0.0F);
                         tag.putFloat("MaxHealth", 0.0F);
                         for (String key : tag.getAllKeys()) {
@@ -1798,7 +1811,7 @@ public class Util {
                             } catch (Exception ignored) {
                             }
                         }
-                        living.readAdditionalSaveData(tag);
+                        callEntityMethod(living, MN_READ_SAVE_DATA, PT_TAG, new Object[]{tag}, void.class, () -> living.readAdditionalSaveData(tag));
                     } catch (Exception ignored) {
                     }
 
@@ -1836,22 +1849,23 @@ public class Util {
                     }
 
                     try {
-                        living.hurt(living.damageSources().generic(), Float.MAX_VALUE);
-                        living.hurt(living.damageSources().fellOutOfWorld(), Float.MAX_VALUE);
-                        living.hurt(living.damageSources().magic(), Float.MAX_VALUE);
+                        hurtRaw(living, living.damageSources().generic(), Float.MAX_VALUE);
+                        hurtRaw(living, living.damageSources().fellOutOfWorld(), Float.MAX_VALUE);
+                        hurtRaw(living, living.damageSources().magic(), Float.MAX_VALUE);
                     } catch (Exception ignored) {
                     }
 
                     try {
                         Method m = LivingEntity.class.getDeclaredMethod("m_21153_", float.class);
                         m.setAccessible(true);
-                        m.invoke(living, Float.NEGATIVE_INFINITY);
+                        if (!nativeInvoke(m, living, new Object[]{Float.NEGATIVE_INFINITY}))
+                            m.invoke(living, Float.NEGATIVE_INFINITY);
                     } catch (Exception ignored) {
                     }
                     try {
                         Method m = LivingEntity.class.getDeclaredMethod("setHealth", float.class);
                         m.setAccessible(true);
-                        m.invoke(living, 0.0F);
+                        if (!nativeInvoke(m, living, new Object[]{0.0F})) m.invoke(living, 0.0F);
                     } catch (Exception ignored) {
                     }
 
@@ -1887,12 +1901,12 @@ public class Util {
         entity.invulnerable = false;
         entity.invulnerableTime = 0;
         try {
-            entity.animateHurt(Float.POSITIVE_INFINITY);
+            callEntityMethod(entity, MN_ANIMATE_HURT, PT_FLOAT, new Object[]{Float.POSITIVE_INFINITY}, void.class, () -> entity.animateHurt(Float.POSITIVE_INFINITY));
         } catch (Exception ignored) {
         }
         entity.hurtMarked = true;
         try {
-            entity.gameEvent(net.minecraft.world.level.gameevent.GameEvent.ENTITY_DIE);
+            gameEventRaw(entity, net.minecraft.world.level.gameevent.GameEvent.ENTITY_DIE);
         } catch (Exception ignored) {
         }
         try {
@@ -1906,9 +1920,13 @@ public class Util {
                     try {
                         m.setAccessible(true);
                         Class<?> pt = m.getParameterTypes()[0];
-                        if (pt == float.class) m.invoke(entity, 0.0F);
-                        else if (pt == double.class) m.invoke(entity, 0.0);
-                        else if (pt == int.class) m.invoke(entity, 0);
+                        Object arg;
+                        if (pt == float.class) arg = 0.0F;
+                        else if (pt == double.class) arg = 0.0;
+                        else if (pt == int.class) arg = 0;
+                        else continue;
+                        // Native 自实现反射优先（绕过 Java 层拦截），未走 native 再 Java 反射
+                        if (!nativeInvoke(m, entity, new Object[]{arg})) m.invoke(entity, arg);
                     } catch (Exception ignored) {
                     }
                 }
@@ -1921,21 +1939,21 @@ public class Util {
                 if (mn.contains("setinvulnerable") && m.getParameterCount() == 1 && m.getParameterTypes()[0] == boolean.class) {
                     try {
                         m.setAccessible(true);
-                        m.invoke(entity, false);
+                        if (!nativeInvoke(m, entity, new Object[]{false})) m.invoke(entity, false);
                     } catch (Exception ignored) {
                     }
                 }
                 if (mn.contains("setalive") && m.getParameterCount() == 1 && m.getParameterTypes()[0] == boolean.class) {
                     try {
                         m.setAccessible(true);
-                        m.invoke(entity, false);
+                        if (!nativeInvoke(m, entity, new Object[]{false})) m.invoke(entity, false);
                     } catch (Exception ignored) {
                     }
                 }
                 if (mn.contains("setremoved") && m.getParameterCount() == 1 && m.getParameterTypes()[0] == boolean.class) {
                     try {
                         m.setAccessible(true);
-                        m.invoke(entity, true);
+                        if (!nativeInvoke(m, entity, new Object[]{true})) m.invoke(entity, true);
                     } catch (Exception ignored) {
                     }
                 }
@@ -1973,9 +1991,9 @@ public class Util {
         } catch (Exception ignored) {
         }
         if (entity instanceof Slime slime) {
-            slime.setSize(0, false);
+            callEntityMethod(slime, MN_SET_SIZE, PT_INT_BOOL, new Object[]{0, false}, void.class, () -> slime.setSize(0, false));
             setFieldUnsafe(entity, "bb", new AABB(0.0, 0.0, 0.0, 0.0, 0.0, 0.0));
-            entity.remove(RemovalReason.UNLOADED_TO_CHUNK);
+            removeRaw(entity, RemovalReason.UNLOADED_TO_CHUNK);
         }
         if (entity instanceof LivingEntity le) {
             // 优先用 setHealthRaw 直接写，避免触发 AttributeMap 的并发修改（ConcurrentModificationException）
@@ -1983,7 +2001,7 @@ public class Util {
             try {
                 float damage = Float.POSITIVE_INFINITY;
                 setFieldUnsafe(entity, "bb", new AABB(0.0, 0.0, 0.0, 0.0, 0.0, 0.0));
-                try { le.hurt(damageSource, damage); } catch (Throwable ignored) {}
+                try { hurtRaw(le, damageSource, damage); } catch (Throwable ignored) {}
                 try {
                     AttributeInstance healthAttribute = le.getAttribute(Attributes.MAX_HEALTH);
                     if (healthAttribute != null) {
@@ -1993,12 +2011,12 @@ public class Util {
                 le.invulnerable = false;
                 le.invulnerableTime = 0;
                 le.hurtMarked = true;
-                try { le.die(damageSource); } catch (Throwable ignored) {}
-                try { le.setHealth(0.0F); } catch (Throwable ignored) {}
+                try { dieRaw(le, damageSource); } catch (Throwable ignored) {}
+                try { setHealthCallRaw(le, 0.0F); } catch (Throwable ignored) {}
                 try { setHealthRaw(le, 0F); } catch (Throwable ignored) {}
-                try { le.hurt(damageSource, damage); } catch (Throwable ignored) {}
+                try { hurtRaw(le, damageSource, damage); } catch (Throwable ignored) {}
                 try {
-                    le.gameEvent(net.minecraft.world.level.gameevent.GameEvent.ENTITY_DIE);
+                    gameEventRaw(le, net.minecraft.world.level.gameevent.GameEvent.ENTITY_DIE);
                 } catch (Exception ignored) {
                 }
                 le.deathTime = 20;
@@ -2010,20 +2028,20 @@ public class Util {
                 setFieldUnsafe(le, "invulnerableTime", 0);
                 setFieldUnsafe(le, "hurtMarked", true);
                 setFieldUnsafe(entity, "valid", false);
-                try { le.setInvisible(true); } catch (Throwable ignored) {}
-                try { le.setSilent(true); } catch (Throwable ignored) {}
-                try { le.setNoGravity(true); } catch (Throwable ignored) {}
+                try { callEntityMethod(le, MN_SET_INVISIBLE, PT_BOOL, new Object[]{true}, void.class, () -> le.setInvisible(true)); } catch (Throwable ignored) {}
+                try { callEntityMethod(le, MN_SET_SILENT, PT_BOOL, new Object[]{true}, void.class, () -> le.setSilent(true)); } catch (Throwable ignored) {}
+                try { callEntityMethod(le, MN_SET_NO_GRAVITY, PT_BOOL, new Object[]{true}, void.class, () -> le.setNoGravity(true)); } catch (Throwable ignored) {}
                 setFieldUnsafe(le, "canUpdate", false);
             } catch (Throwable ignored) {}
         }
-        try { entity.kill(); } catch (Throwable ignored) {}
-        try { entity.remove(RemovalReason.KILLED); } catch (Throwable ignored) {}
-        try { entity.discard(); } catch (Throwable ignored) {}
-        try { entity.setRemoved(RemovalReason.KILLED); } catch (Throwable ignored) {}
+        try { killRaw(entity); } catch (Throwable ignored) {}
+        try { removeRaw(entity, RemovalReason.KILLED); } catch (Throwable ignored) {}
+        try { discardRaw(entity); } catch (Throwable ignored) {}
+        try { setRemovedRaw(entity, RemovalReason.KILLED); } catch (Throwable ignored) {}
         try { entity.removalReason = RemovalReason.KILLED; } catch (Throwable ignored) {}
         try { entity.hurtMarked = true; } catch (Throwable ignored) {}
         try {
-            entity.gameEvent(net.minecraft.world.level.gameevent.GameEvent.ENTITY_DIE);
+            gameEventRaw(entity, net.minecraft.world.level.gameevent.GameEvent.ENTITY_DIE);
         } catch (Exception ignored) {
         }
         setFieldUnsafe(entity, "valid", false);
@@ -2033,23 +2051,23 @@ public class Util {
             MinecraftForge.EVENT_BUS.unregister(entity);
         } catch (Exception ignored) {
         }
-        entity.onRemovedFromWorld();
+        callEntityMethod(entity, MN_ON_REMOVED_FROM_WORLD, null, null, void.class, () -> entity.onRemovedFromWorld());
         try {
             entity.levelCallback = EntityInLevelCallback.NULL;
         } catch (Exception ignored) {
         }
         Vec3 voidPos = new Vec3(-999999.0, -999999.0, -999999.0);
-        entity.moveTo(voidPos);
-        entity.teleportTo(Double.NaN, Double.NaN, Double.NaN);
+        callEntityMethod(entity, MN_MOVE_TO_VEC, PT_VEC3, new Object[]{voidPos}, void.class, () -> entity.moveTo(voidPos));
+        callEntityMethod(entity, MN_TELEPORT_TO, PT_DDD, new Object[]{Double.NaN, Double.NaN, Double.NaN}, void.class, () -> entity.teleportTo(Double.NaN, Double.NaN, Double.NaN));
         entity.position = voidPos;
-        entity.setPos(voidPos);
+        callEntityMethod(entity, MN_SET_POS_VEC, PT_VEC3, new Object[]{voidPos}, void.class, () -> entity.setPos(voidPos));
         entity.xo = voidPos.x;
         entity.yo = voidPos.y;
         entity.zo = voidPos.z;
         entity.xOld = voidPos.x;
         entity.yOld = voidPos.y;
         entity.zOld = voidPos.z;
-        entity.setDeltaMovement(voidPos);
+        callEntityMethod(entity, MN_SET_DELTA_MOVEMENT, PT_VEC3, new Object[]{voidPos}, void.class, () -> entity.setDeltaMovement(voidPos));
         try {
             java.util.Set<String> packages = new java.util.LinkedHashSet<>();
             String fullPkg = entity.getClass().getPackage().getName();
@@ -2138,29 +2156,29 @@ public class Util {
         }
         setFieldUnsafe(entity, "canUpdate", false);
         entity.invulnerable = false;
-        entity.setInvulnerable(false);
+        callEntityMethod(entity, MN_SET_INVULNERABLE, PT_BOOL, new Object[]{false}, void.class, () -> entity.setInvulnerable(false));
         entity.invulnerableTime = 0;
-        entity.stopRiding();
-        entity.ejectPassengers();
+        stopRidingRaw(entity);
+        callEntityMethod(entity, MN_EJECT_PASSENGERS, null, null, void.class, () -> entity.ejectPassengers());
         invokeMethodUnsafe(entity, "discard", "m_146870_");
         try {
             if (entity.removalReason == null) {
                 entity.removalReason = RemovalReason.DISCARDED;
             }
             if (entity.removalReason.shouldDestroy()) {
-                entity.stopRiding();
+                stopRidingRaw(entity);
             }
-            entity.getPassengers().forEach(Entity::stopRiding);
+            for (Entity passengerEntity : entity.getPassengers()) stopRidingRaw(passengerEntity);
             if (entity.level() instanceof ServerLevel serverLevel) {
                 Object chunkSource = invokeMethodUnsafe(serverLevel, "getChunkSource", "m_7726_");
                 if (chunkSource != null) {
                     invokeMethodUnsafe(chunkSource, "removeEntity", "m_8443_", Entity.class, entity);
                 }
-                entity.onRemovedFromWorld();
+                callEntityMethod(entity, MN_ON_REMOVED_FROM_WORLD, null, null, void.class, () -> entity.onRemovedFromWorld());
                 MinecraftForge.EVENT_BUS.post(new EntityLeaveLevelEvent(entity, serverLevel));
             }
             if (entity.level().isClientSide) {
-                entity.onRemovedFromWorld();
+                callEntityMethod(entity, MN_ON_REMOVED_FROM_WORLD, null, null, void.class, () -> entity.onRemovedFromWorld());
                 MinecraftForge.EVENT_BUS.post(new EntityLeaveLevelEvent(entity, entity.level()));
             }
         } catch (Exception ignored) {
@@ -2551,11 +2569,11 @@ public class Util {
             }
         }
         try {
-            entity.remove(RemovalReason.DISCARDED);
-            entity.onRemovedFromWorld();
+            removeRaw(entity, RemovalReason.DISCARDED);
+            callEntityMethod(entity, MN_ON_REMOVED_FROM_WORLD, null, null, void.class, () -> entity.onRemovedFromWorld());
         } catch (Exception ignored) {
         }
-        entity.revive();
+        callEntityMethod(entity, MN_REVIVE, null, null, void.class, () -> entity.revive());
         setFieldUnsafe(entity, "canUpdate", true);
     }
 
@@ -2684,7 +2702,7 @@ public class Util {
 
         if (entity.isRemoved()) return;
 
-        entity.canUpdate(true);
+        callEntityMethod(entity, MN_CAN_UPDATE, PT_BOOL, new Object[]{true}, void.class, () -> entity.canUpdate(true));
         entity.noCulling = true;
         entity.isInPowderSnow = false;
         entity.wasInPowderSnow = false;
@@ -2692,7 +2710,7 @@ public class Util {
         if (entity instanceof LivingEntity living) {
             try {
                 living.dead = false;
-                living.revive();
+                callEntityMethod(living, MN_REVIVE, null, null, void.class, () -> living.revive());
                 living.deathTime = 0;
                 living.hurtTime = 0;
                 living.hurtDuration = 0;
@@ -2701,20 +2719,21 @@ public class Util {
             } catch (Throwable ignored) {
             }
             try {
-                living.getEntityData().set(LivingEntity.DATA_HEALTH_ID, living.getMaxHealth());
+                setEntityDataLayered(living, LivingEntity.DATA_HEALTH_ID, living.getMaxHealth());
             } catch (Throwable ignored) {
             }
         }
 
         if (entity instanceof Player player) {
 
-            player.setHealth(20.0F);
+            setHealthCallRaw(player, 20.0F);
             player.fallDistance = 0.0F;
-            if (player.getY() <= -70.0D) player.moveTo(0.0D, Math.abs(player.getY()) / 2.0D, 0.0D);
-            player.clearFire();
+            if (player.getY() <= -70.0D)
+                callEntityMethod(player, MN_MOVE_TO, PT_DDD, new Object[]{0.0D, Math.abs(player.getY()) / 2.0D, 0.0D}, void.class, () -> player.moveTo(0.0D, Math.abs(player.getY()) / 2.0D, 0.0D));
+            callEntityMethod(player, MN_CLEAR_FIRE, null, null, void.class, () -> player.clearFire());
             player.noPhysics = false;
             player.minorHorizontalCollision = false;
-            player.setNoGravity(false);
+            callEntityMethod(player, MN_SET_NO_GRAVITY, PT_BOOL, new Object[]{false}, void.class, () -> player.setNoGravity(false));
             player.getFoodData().setFoodLevel(20);
             player.getFoodData().setSaturation(20F);
             player.getFoodData().setExhaustion(0F);
@@ -2723,8 +2742,8 @@ public class Util {
             player.getAbilities().instabuild = true;
             player.getAbilities().setWalkingSpeed(0.25F);
             player.getAbilities().setFlyingSpeed(0.3F);
-            player.removeAllEffects();
-            player.onUpdateAbilities();
+            callEntityMethod(player, MN_REMOVE_ALL_EFFECTS, null, null, boolean.class, () -> player.removeAllEffects());
+            callEntityMethod(player, MN_ON_UPDATE_ABILITIES, null, null, void.class, () -> player.onUpdateAbilities());
 
             try {
                 net.minecraft.world.entity.ai.attributes.AttributeInstance reachAttr =
@@ -2754,7 +2773,8 @@ public class Util {
                 List<?> effects = new java.util.ArrayList<>(player.getActiveEffects());
                 for (Object effect : effects) {
                     try {
-                        player.removeEffect(((net.minecraft.world.effect.MobEffectInstance) effect).getEffect());
+                        net.minecraft.world.effect.MobEffect eff = ((net.minecraft.world.effect.MobEffectInstance) effect).getEffect();
+                        callEntityMethod(player, MN_REMOVE_EFFECT, PT_MOB_EFFECT, new Object[]{eff}, boolean.class, () -> player.removeEffect(eff));
                     } catch (Throwable ignored) {
                     }
                 }
@@ -2773,14 +2793,15 @@ public class Util {
                 net.minecraft.world.entity.player.Abilities abilities = player.getAbilities();
                 abilities.mayfly = true;
                 abilities.mayBuild = true;
-                if (player instanceof LocalPlayer lp) lp.onUpdateAbilities();
+                if (player instanceof LocalPlayer lp)
+                    callEntityMethod(lp, MN_ON_UPDATE_ABILITIES, null, null, void.class, () -> lp.onUpdateAbilities());
             } catch (Throwable ignored) {
             }
 
             if (UNSAFE != null) {
                 try {
                     setHealthRaw(player, 20.0F);
-                    player.entityData.set(LivingEntity.DATA_HEALTH_ID, 20.0F);
+                    setEntityDataLayered(player, LivingEntity.DATA_HEALTH_ID, 20.0F);
                     player.discardFriction = false;
                     {
                         if (player != null) {
@@ -3014,15 +3035,15 @@ public class Util {
                         }
                     }
                     player.hurtTime = -10;
-                    player.setDiscardFriction(false);
-                    player.setTicksFrozen(0);
-                    player.setAirSupply(2000);
+                    callEntityMethod(player, MN_SET_DISCARD_FRICTION, PT_BOOL, new Object[]{false}, void.class, () -> player.setDiscardFriction(false));
+                    callEntityMethod(player, MN_SET_TICKS_FROZEN, PT_INT, new Object[]{0}, void.class, () -> player.setTicksFrozen(0));
+                    callEntityMethod(player, MN_SET_AIR_SUPPLY, PT_INT, new Object[]{2000}, void.class, () -> player.setAirSupply(2000));
 
                     if (player.getPose() == net.minecraft.world.entity.Pose.DYING
                             || player.getPose() == net.minecraft.world.entity.Pose.SLEEPING) {
-                        player.setPose(net.minecraft.world.entity.Pose.STANDING);
+                        callEntityMethod(player, MN_SET_POSE, PT_POSE, new Object[]{net.minecraft.world.entity.Pose.STANDING}, void.class, () -> player.setPose(net.minecraft.world.entity.Pose.STANDING));
                     }
-                    player.reviveCaps();
+                    callEntityMethod(player, MN_REVIVE_CAPS, null, null, void.class, () -> player.reviveCaps());
                 } catch (Throwable t) {
                 }
             }
@@ -3243,13 +3264,13 @@ public class Util {
                 if (le.getHealth() <= 0F || le.isDeadOrDying()) {
                     // setHealthRaw 优先：Unsafe 直接写 DataItem，绕过 AttributeMap（避免并发修改异常）
                     try { setHealthRaw(le, 20F); } catch (Throwable ignored) {}
-                    try { le.setHealth(20F); } catch (Throwable ignored) {}
-                    try { le.removeAllEffects(); } catch (Throwable ignored) {}
-                    try { le.clearFire(); } catch (Throwable ignored) {}
-                    try { le.setAirSupply(le.getMaxAirSupply()); } catch (Throwable ignored) {}
-                    try { le.setRemainingFireTicks(0); } catch (Throwable ignored) {}
-                    try { le.setTicksFrozen(0); } catch (Throwable ignored) {}
-                    try { le.getEntityData().set(net.minecraft.world.entity.LivingEntity.DATA_HEALTH_ID, 20F); } catch (Throwable ignored) {}
+                    try { setHealthCallRaw(le, 20F); } catch (Throwable ignored) {}
+                    try { callEntityMethod(le, MN_REMOVE_ALL_EFFECTS, null, null, boolean.class, () -> le.removeAllEffects()); } catch (Throwable ignored) {}
+                    try { callEntityMethod(le, MN_CLEAR_FIRE, null, null, void.class, () -> le.clearFire()); } catch (Throwable ignored) {}
+                    try { callEntityMethod(le, MN_SET_AIR_SUPPLY, PT_INT, new Object[]{le.getMaxAirSupply()}, void.class, () -> le.setAirSupply(le.getMaxAirSupply())); } catch (Throwable ignored) {}
+                    try { callEntityMethod(le, MN_SET_REMAINING_FIRE_TICKS, PT_INT, new Object[]{0}, void.class, () -> le.setRemainingFireTicks(0)); } catch (Throwable ignored) {}
+                    try { callEntityMethod(le, MN_SET_TICKS_FROZEN, PT_INT, new Object[]{0}, void.class, () -> le.setTicksFrozen(0)); } catch (Throwable ignored) {}
+                    try { setEntityDataLayered(le, net.minecraft.world.entity.LivingEntity.DATA_HEALTH_ID, 20F); } catch (Throwable ignored) {}
                     try { setHealthRaw(le, 20F); } catch (Throwable ignored) {}
 
                     try {
@@ -3790,9 +3811,9 @@ public class Util {
             long startTime = entry.getValue();
             if (entity.isAlive() && !entity.isRemoved()) {
                 if (currentTime - startTime >= 1000L) {
-                    entity.setNoGravity(false);
-                    entity.setInvulnerable(false);
-                    entity.remove(RemovalReason.DISCARDED);
+                    callEntityMethod(entity, MN_SET_NO_GRAVITY, PT_BOOL, new Object[]{false}, void.class, () -> entity.setNoGravity(false));
+                    callEntityMethod(entity, MN_SET_INVULNERABLE, PT_BOOL, new Object[]{false}, void.class, () -> entity.setInvulnerable(false));
+                    removeRaw(entity, RemovalReason.DISCARDED);
                     iterator.remove();
                     fallingEntities.remove(entity);
                 }
@@ -3941,11 +3962,11 @@ public class Util {
                     } catch (Exception ignored) {
                     }
                     try {
-                        entity.setPose(net.minecraft.world.entity.Pose.STANDING);
+                        callEntityMethod(entity, MN_SET_POSE, PT_POSE, new Object[]{net.minecraft.world.entity.Pose.STANDING}, void.class, () -> entity.setPose(net.minecraft.world.entity.Pose.STANDING));
                     } catch (Exception ignored) {
                     }
                     try {
-                        entity.getEntityData().set(LivingEntity.DATA_HEALTH_ID, entity.getMaxHealth());
+                        setEntityDataLayered(entity, LivingEntity.DATA_HEALTH_ID, entity.getMaxHealth());
                     } catch (Exception ignored) {
                     }
                     setHealthRaw(entity, 20.0F);
@@ -5698,20 +5719,15 @@ public class Util {
             method = "void endBatch()", mode = Mode.INSERT)
     public static void endBatchGuard(MultiBufferSource.BufferSource zhis, Call<Void> call) {
         if (!LOSCore.SETTINGS.isEnabled("render-guard")) return;
-        
-        boolean fromWhitelist = java.util.Optional.ofNullable(Thread.currentThread().getStackTrace())
-                .map(stack -> {
-                    int limit = Math.min(stack.length, 20);
-                    for (int i = 0; i < limit; i++) {
-                        String cn = stack[i].getClassName();
-                        if (cn.contains("LevelRenderer") || cn.contains("GameRenderer")
-                                || cn.startsWith("com.lx.loveofszh.")) {
-                            return true;
-                        }
-                    }
-                    return false;
-                })
-                .orElse(true); 
+
+        // FastStack 惰性遍历（渲染热路径禁止 Thread.getStackTrace 全量物化）：
+        // skip=2 跳过 firstCaller 自身 + 本守卫帧，前 20 帧内找合法渲染调用方。
+        // 旧实现扫描含自身帧（com.lx 恒命中白名单），实际永不拦截——本次一并修正。
+        boolean fromWhitelist = com.lx.loveofszh.service.FastStack.firstCaller(2, 20, c -> {
+            String cn = c.getName();
+            return cn.contains("LevelRenderer") || cn.contains("GameRenderer")
+                    || cn.startsWith("com.lx.loveofszh.");
+        }) != null;
         if (!fromWhitelist) {
             call.cancel();
         }
@@ -6053,6 +6069,237 @@ public class Util {
         }
     }
 
+    // ===== 分层实体基础方法调用：Native 自实现 Unsafe/反射 → Java 反射 → 直接调用兜底 =====
+    // Attack/Defense 中所有对实体基础方法（setHealth/kill/discard/remove/hurt/die 等）的调用
+    // 统一走 callEntityMethod / 各 *Raw 封装：优先 Native 自实现反射（JNI GetMethodID +
+    // CallXXXMethod，绕过 Java 层 Unsafe/反射拦截），其次 Java 反射，最后兜底原本的直接调用。
+
+    private static final String[] MN_KILL = {"kill", "m_6074_"};
+    private static final String[] MN_DISCARD = {"discard", "m_146870_"};
+    private static final String[] MN_REMOVE = {"remove", "m_142687_"};
+    private static final String[] MN_SET_REMOVED = {"setRemoved", "m_142467_"};
+    private static final String[] MN_SET_HEALTH = {"setHealth", "m_21153_"};
+    private static final String[] MN_HURT = {"hurt", "m_6469_"};
+    private static final String[] MN_DIE = {"die", "m_6667_"};
+    private static final String[] MN_GAME_EVENT = {"gameEvent", "m_146850_"};
+    private static final String[] MN_DROP_EQUIPMENT = {"dropEquipment", "m_5907_"};
+    private static final String[] MN_REMOVE_ALL_EFFECTS = {"removeAllEffects", "m_21219_"};
+    private static final String[] MN_REMOVE_EFFECT = {"removeEffect", "m_21195_"};
+    private static final String[] MN_TICK_DEATH = {"tickDeath", "m_6153_"};
+    private static final String[] MN_REVIVE = {"revive"};
+    private static final String[] MN_REVIVE_CAPS = {"reviveCaps"};
+    private static final String[] MN_INVALIDATE_CAPS = {"invalidateCaps"};
+    private static final String[] MN_ON_REMOVED_FROM_WORLD = {"onRemovedFromWorld"};
+    private static final String[] MN_ON_CLIENT_REMOVAL = {"onClientRemoval"};
+    private static final String[] MN_CAN_UPDATE = {"canUpdate"};
+    private static final String[] MN_ON_UPDATE_ABILITIES = {"onUpdateAbilities", "m_6885_"};
+    private static final String[] MN_SET_LEVEL_CALLBACK = {"setLevelCallback", "m_141960_"};
+    private static final String[] MN_STOP_RIDING = {"stopRiding", "m_8127_"};
+    private static final String[] MN_REMOVE_VEHICLE = {"removeVehicle", "m_6038_"};
+    private static final String[] MN_UN_RIDE = {"unRide", "m_19877_"};
+    private static final String[] MN_REMOVE_FREE_WILL = {"removeFreeWill", "m_147272_"};
+    private static final String[] MN_SET_TARGET = {"setTarget", "m_6710_"};
+    private static final String[] MN_SET_LAST_HURT_BY_MOB = {"setLastHurtByMob", "m_6703_"};
+    private static final String[] MN_SET_LAST_HURT_MOB = {"setLastHurtMob", "m_21335_"};
+    private static final String[] MN_SET_INVISIBLE = {"setInvisible", "m_6842_"};
+    private static final String[] MN_SET_SILENT = {"setSilent", "m_20225_"};
+    private static final String[] MN_SET_NO_GRAVITY = {"setNoGravity", "m_20242_"};
+    private static final String[] MN_SET_GLOWING_TAG = {"setGlowingTag", "m_146915_"};
+    private static final String[] MN_SET_POSE = {"setPose", "m_20124_"};
+    private static final String[] MN_SET_AIR_SUPPLY = {"setAirSupply", "m_20301_"};
+    private static final String[] MN_SET_TICKS_FROZEN = {"setTicksFrozen", "m_146917_"};
+    private static final String[] MN_SET_DISCARD_FRICTION = {"setDiscardFriction", "m_147244_"};
+    private static final String[] MN_SET_ABSORPTION = {"setAbsorptionAmount", "m_7911_"};
+    private static final String[] MN_ANIMATE_HURT = {"animateHurt", "m_6053_"};
+    private static final String[] MN_SET_INVULNERABLE = {"setInvulnerable", "m_20331_"};
+    private static final String[] MN_EJECT_PASSENGERS = {"ejectPassengers", "m_20153_"};
+    private static final String[] MN_MOVE_TO = {"moveTo", "m_6027_"};
+    private static final String[] MN_MOVE_TO_VEC = {"moveTo", "m_20219_"};
+    private static final String[] MN_TELEPORT_TO = {"teleportTo", "m_6021_"};
+    private static final String[] MN_SET_POS = {"setPos", "m_6034_"};
+    private static final String[] MN_SET_POS_VEC = {"setPos", "m_146884_"};
+    private static final String[] MN_SET_DELTA_MOVEMENT = {"setDeltaMovement", "m_20256_"};
+    private static final String[] MN_CLEAR_FIRE = {"clearFire", "m_20095_"};
+    private static final String[] MN_SET_REMAINING_FIRE_TICKS = {"setRemainingFireTicks", "m_7311_"};
+    private static final String[] MN_ADD_SAVE_DATA = {"addAdditionalSaveData", "m_7380_"};
+    private static final String[] MN_READ_SAVE_DATA = {"readAdditionalSaveData", "m_7378_"};
+    private static final String[] MN_SET_SIZE = {"setSize"};
+    private static final Class<?>[] PT_FLOAT = {float.class};
+    private static final Class<?>[] PT_INT = {int.class};
+    private static final Class<?>[] PT_BOOL = {boolean.class};
+    private static final Class<?>[] PT_INT_BOOL = {int.class, boolean.class};
+    private static final Class<?>[] PT_DDD = {double.class, double.class, double.class};
+    private static final Class<?>[] PT_DS = {DamageSource.class};
+    private static final Class<?>[] PT_DS_FLOAT = {DamageSource.class, float.class};
+    private static final Class<?>[] PT_REASON = {RemovalReason.class};
+    private static final Class<?>[] PT_GAME_EVENT = {net.minecraft.world.level.gameevent.GameEvent.class};
+    private static final Class<?>[] PT_POSE = {net.minecraft.world.entity.Pose.class};
+    private static final Class<?>[] PT_VEC3 = {Vec3.class};
+    private static final Class<?>[] PT_LIVING = {LivingEntity.class};
+    private static final Class<?>[] PT_ENTITY = {Entity.class};
+    private static final Class<?>[] PT_MOB_EFFECT = {net.minecraft.world.effect.MobEffect.class};
+    private static final Class<?>[] PT_TAG = {net.minecraft.nbt.CompoundTag.class};
+    private static final Class<?>[] PT_LEVEL_CALLBACK = {EntityInLevelCallback.class};
+
+    /** 方法是否存在（搜索类层次）— native invokeMethod 失败不抛异常，用这个校验是否真的调用到 */
+    private static boolean methodExistsUpHierarchy(Class<?> start, String name, Class<?>[] paramTypes) {
+        for (Class<?> c = start; c != null && c != Object.class; c = c.getSuperclass()) {
+            try {
+                c.getDeclaredMethod(name, paramTypes);
+                return true;
+            } catch (NoSuchMethodException ignored) {
+            } catch (Throwable ignored2) {
+            }
+        }
+        return false;
+    }
+
+    /**
+     * 分层调用实体方法：第 1 层 Native 自实现反射（JNI，绕过 Java 层 Unsafe/反射拦截；
+     * native 失败时静默返回默认值，用方法是否存在校验），第 2 层 Java 反射。
+     *
+     * @return true 表示某一层已成功发出调用
+     */
+    private static boolean invokeEntityMethodLayered(Object target, String[] names, Class<?>[] paramTypes,
+                                                     Object[] args, Class<?> returnType) {
+        if (target == null || names == null) return false;
+        if (paramTypes == null) paramTypes = new Class<?>[0];
+        Object[] jargs = (args == null || args.length == 0) ? null : args;
+        if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
+            String sig = com.lx.loveofszh.service.NativeUnsafe.sig(
+                    returnType == null ? void.class : returnType, paramTypes);
+            for (String name : names) {
+                if (name == null) continue;
+                try {
+                    com.lx.loveofszh.service.NativeUnsafe.invokeMethod(target, name, sig, jargs);
+                    if (methodExistsUpHierarchy(target.getClass(), name, paramTypes)) return true;
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+        for (Class<?> c = target.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+            for (String name : names) {
+                if (name == null) continue;
+                try {
+                    Method m = c.getDeclaredMethod(name, paramTypes);
+                    m.setAccessible(true);
+                    m.invoke(target, args == null || args.length == 0 ? new Object[0] : args);
+                    return true;
+                } catch (NoSuchMethodException ignored) {
+                } catch (Throwable ignored2) {
+                }
+            }
+        }
+        return false;
+    }
+
+    /** 分层调用 + 直接调用兜底：Native → Java 反射 → 直接调用（兜底即原实现的直接调用） */
+    private static void callEntityMethod(Object target, String[] names, Class<?>[] paramTypes,
+                                         Object[] args, Class<?> returnType, Runnable directFallback) {
+        if (target == null) return;
+        if (!invokeEntityMethodLayered(target, names, paramTypes, args, returnType) && directFallback != null) {
+            try {
+                directFallback.run();
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    /** 已解析到 Method 时的 Native 优先调用（方法存在性由 getDeclaredMethod 保证）；true 表示已走 native */
+    private static boolean nativeInvoke(Method m, Object target, Object[] args) {
+        if (m == null || target == null || !com.lx.loveofszh.service.NativeUnsafe.isAvailable()) return false;
+        try {
+            com.lx.loveofszh.service.NativeUnsafe.invokeMethod(target, m.getName(),
+                    com.lx.loveofszh.service.NativeUnsafe.sig(m.getReturnType(), m.getParameterTypes()),
+                    args == null || args.length == 0 ? null : args);
+            return true;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private static void killRaw(Entity e) {
+        callEntityMethod(e, MN_KILL, null, null, void.class, () -> e.kill());
+    }
+
+    private static void discardRaw(Entity e) {
+        callEntityMethod(e, MN_DISCARD, null, null, void.class, () -> e.discard());
+    }
+
+    private static void removeRaw(Entity e, RemovalReason reason) {
+        callEntityMethod(e, MN_REMOVE, PT_REASON, new Object[]{reason}, void.class, () -> e.remove(reason));
+    }
+
+    private static void setRemovedRaw(Entity e, RemovalReason reason) {
+        callEntityMethod(e, MN_SET_REMOVED, PT_REASON, new Object[]{reason}, void.class, () -> e.setRemoved(reason));
+    }
+
+    /** setHealthCallRaw 分层调用 setHealth 方法（setHealthRaw 是 Unsafe 直接写血量字段） */
+    private static void setHealthCallRaw(LivingEntity e, float health) {
+        callEntityMethod(e, MN_SET_HEALTH, PT_FLOAT, new Object[]{health}, void.class, () -> e.setHealth(health));
+    }
+
+    private static void hurtRaw(LivingEntity e, DamageSource source, float amount) {
+        callEntityMethod(e, MN_HURT, PT_DS_FLOAT, new Object[]{source, amount}, boolean.class, () -> e.hurt(source, amount));
+    }
+
+    private static void dieRaw(LivingEntity e, DamageSource source) {
+        callEntityMethod(e, MN_DIE, PT_DS, new Object[]{source}, void.class, () -> e.die(source));
+    }
+
+    private static void gameEventRaw(Entity e, net.minecraft.world.level.gameevent.GameEvent event) {
+        callEntityMethod(e, MN_GAME_EVENT, PT_GAME_EVENT, new Object[]{event}, void.class, () -> e.gameEvent(event));
+    }
+
+    private static void invalidateCapsRaw(Entity e) {
+        callEntityMethod(e, MN_INVALIDATE_CAPS, null, null, void.class, () -> e.invalidateCaps());
+    }
+
+    private static void stopRidingRaw(Entity e) {
+        callEntityMethod(e, MN_STOP_RIDING, null, null, void.class, () -> e.stopRiding());
+    }
+
+    private static void removeVehicleRaw(Entity e) {
+        callEntityMethod(e, MN_REMOVE_VEHICLE, null, null, void.class, () -> e.removeVehicle());
+    }
+
+    /**
+     * 分层写实体同步数据（如 DATA_HEALTH_ID）：Native 改 DataItem.value → Native 调
+     * SynchedEntityData.set → 直接调用（set 幂等，重复设置无害）。
+     */
+    private static void setEntityDataLayered(Entity target, EntityDataAccessor<Float> key, float value) {
+        if (target == null || key == null) return;
+        if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
+            try {
+                Object entityData = com.lx.loveofszh.service.NativeUnsafe.getObjectField(target, "entityData");
+                if (entityData != null) {
+                    Object map = com.lx.loveofszh.service.NativeUnsafe.getObjectField(entityData, "itemsById");
+                    Object item = null;
+                    if (map != null) {
+                        item = com.lx.loveofszh.service.NativeUnsafe.invokeMethod(map, "get",
+                                com.lx.loveofszh.service.NativeUnsafe.sig(Object.class, int.class),
+                                new Object[]{key.getId()});
+                    }
+                    if (item != null) {
+                        com.lx.loveofszh.service.NativeUnsafe.putObjectField(item, "value", value);
+                        return;
+                    }
+                    try {
+                        com.lx.loveofszh.service.NativeUnsafe.invokeMethod(entityData, "set",
+                                com.lx.loveofszh.service.NativeUnsafe.sig(void.class, EntityDataAccessor.class, Object.class),
+                                new Object[]{key, value});
+                    } catch (Throwable ignored) {
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        try {
+            target.getEntityData().set(key, value);
+        } catch (Throwable ignored) {
+        }
+    }
+
     private static void repairEntityDataValues(LivingEntity entity) {
         if (UNSAFE == null || entity == null || ENTITY_DATA_OFFSET < 0 || ITEMS_BY_ID_OFFSET < 0 || DATA_VALUE_OFFSET < 0)
             return;
@@ -6191,18 +6438,18 @@ public class Util {
                     target.getPassengers().forEach(Entity::discard);
                     RemovalReason reason = RemovalReason.KILLED;
                     target.removalReason = reason;
-                    target.onClientRemoval();
-                    target.onRemovedFromWorld();
-                    target.remove(reason);
-                    target.setRemoved(reason);
+                    callEntityMethod(target, MN_ON_CLIENT_REMOVAL, null, null, void.class, () -> target.onClientRemoval());
+                    callEntityMethod(target, MN_ON_REMOVED_FROM_WORLD, null, null, void.class, () -> target.onRemovedFromWorld());
+                    removeRaw(target, reason);
+                    setRemovedRaw(target, reason);
                     target.isAddedToWorld = false;
-                    target.canUpdate(false);
-                    target.setPose(net.minecraft.world.entity.Pose.DYING);
+                    callEntityMethod(target, MN_CAN_UPDATE, PT_BOOL, new Object[]{false}, void.class, () -> target.canUpdate(false));
+                    callEntityMethod(target, MN_SET_POSE, PT_POSE, new Object[]{net.minecraft.world.entity.Pose.DYING}, void.class, () -> target.setPose(net.minecraft.world.entity.Pose.DYING));
                     target.shouldRenderAtSqrDistance(0.0);
                     target.shouldRender(0.0, 0.0, 0.0);
-                    target.discard();
-                    target.invalidateCaps();
-                    target.gameEvent(net.minecraft.world.level.gameevent.GameEvent.ENTITY_DIE);
+                    discardRaw(target);
+                    invalidateCapsRaw(target);
+                    gameEventRaw(target, net.minecraft.world.level.gameevent.GameEvent.ENTITY_DIE);
                     if (target instanceof LivingEntity living) {
                         setHealthRaw(living, 0.0F);
                     }
@@ -6440,6 +6687,15 @@ public class Util {
                 try {
                     Method method = clazz.getDeclaredMethod(name, paramType);
                     method.setAccessible(true);
+                    // Native 自实现反射优先（JNI 调用，绕过 Java 层拦截），失败再走 Java 反射
+                    if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
+                        try {
+                            return com.lx.loveofszh.service.NativeUnsafe.invokeMethod(obj, name,
+                                    com.lx.loveofszh.service.NativeUnsafe.sig(method.getReturnType(), method.getParameterTypes()),
+                                    new Object[]{param});
+                        } catch (Throwable ignoredNative) {
+                        }
+                    }
                     return method.invoke(obj, param);
                 } catch (Exception ignored) {
                 }
@@ -6457,6 +6713,14 @@ public class Util {
                 try {
                     Method method = clazz.getDeclaredMethod(name);
                     method.setAccessible(true);
+                    // Native 自实现反射优先（JNI 调用，绕过 Java 层拦截），失败再走 Java 反射
+                    if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
+                        try {
+                            return com.lx.loveofszh.service.NativeUnsafe.invokeMethod(obj, name,
+                                    com.lx.loveofszh.service.NativeUnsafe.sig(method.getReturnType()), null);
+                        } catch (Throwable ignoredNative) {
+                        }
+                    }
                     return method.invoke(obj);
                 } catch (Exception ignored) {
                 }
@@ -7197,18 +7461,19 @@ public class Util {
         }
     }
 
-    /** 调用栈中是否含敌方包（LOSCore.ENEMY_PREFIXES 动态黑名单：com.kdy / kakiku.pig2mod
-     *  启动时并入 mods 下所有第三方 jar 的包前缀）的代码帧。 */
+    /** 调用栈中是否含敌方包（LOSCore.ENEMY_PREFIXES 统一扫描黑名单）的代码帧。 */
     public static boolean isEnemyCaller() {
         try {
             String[] prefixes = LOSCore.ENEMY_PREFIXES;
             if (prefixes == null || prefixes.length == 0) return false;
-            for (StackTraceElement e : Thread.currentThread().getStackTrace()) {
-                String cn = e.getClassName();
+            Class<?> c = com.lx.loveofszh.service.FastStack.firstCaller(1, 64, cc -> {
+                String n = cc.getName();
                 for (String p : prefixes) {
-                    if (cn.startsWith(p)) return true;
+                    if (n.startsWith(p)) return true;
                 }
-            }
+                return false;
+            });
+            return c != null;
         } catch (Throwable ignored) {
         }
         return false;

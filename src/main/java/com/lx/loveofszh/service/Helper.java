@@ -34,6 +34,8 @@ public final class Helper {
     private static volatile java.lang.reflect.Method clDefineClassMethod;
     private static volatile boolean defineClassMHAttempted;
 
+    private static volatile ConfigurationAccess CONFIG_ACCESS;
+
     static {
         Lookup l = null;
         try {
@@ -42,6 +44,74 @@ public final class Helper {
             log("CRITICAL: MethodHandles.lookup() failed", t);
         }
         LOOKUP = l;
+    }
+
+    static final class ConfigurationAccess {
+        final Unsafe unsafe;
+        final long modulesOffset;
+        final long nameToModuleOffset;
+        final long allConfigurationsOffset;
+
+        private ConfigurationAccess(Unsafe unsafe, long modulesOffset,
+                                    long nameToModuleOffset, long allConfigurationsOffset) {
+            this.unsafe = unsafe;
+            this.modulesOffset = modulesOffset;
+            this.nameToModuleOffset = nameToModuleOffset;
+            this.allConfigurationsOffset = allConfigurationsOffset;
+        }
+
+        @SuppressWarnings("unchecked")
+        Set<ResolvedModule> modules(java.lang.module.Configuration config) {
+            return (Set<ResolvedModule>) unsafe.getObject(config, modulesOffset);
+        }
+
+        @SuppressWarnings("unchecked")
+        Map<String, ResolvedModule> nameToModule(java.lang.module.Configuration config) {
+            return (Map<String, ResolvedModule>) unsafe.getObject(config, nameToModuleOffset);
+        }
+
+        Object allConfigurations(java.lang.module.Configuration config) {
+            return unsafe.getObjectVolatile(config, allConfigurationsOffset);
+        }
+
+        void write(java.lang.module.Configuration config, Set<ResolvedModule> modules,
+                   Map<String, ResolvedModule> nameToModule) {
+            unsafe.putObject(config, modulesOffset, modules);
+            unsafe.putObject(config, nameToModuleOffset, nameToModule);
+            unsafe.putObjectVolatile(config, allConfigurationsOffset, null);
+        }
+
+        void restore(java.lang.module.Configuration config, Object modules,
+                     Object nameToModule, Object allConfigurations) {
+            unsafe.putObject(config, modulesOffset, modules);
+            unsafe.putObject(config, nameToModuleOffset, nameToModule);
+            unsafe.putObjectVolatile(config, allConfigurationsOffset, allConfigurations);
+        }
+    }
+
+    static ConfigurationAccess getConfigurationAccess() {
+        ConfigurationAccess cached = CONFIG_ACCESS;
+        if (cached != null) return cached;
+        synchronized (Helper.class) {
+            cached = CONFIG_ACCESS;
+            if (cached != null) return cached;
+            try {
+                Unsafe unsafe = getUnsafeInstance();
+                if (unsafe == null) return null;
+                java.lang.reflect.Field modules = java.lang.module.Configuration.class.getDeclaredField("modules");
+                java.lang.reflect.Field nameToModule = java.lang.module.Configuration.class.getDeclaredField("nameToModule");
+                java.lang.reflect.Field allConfigurations = java.lang.module.Configuration.class.getDeclaredField("allConfigurations");
+                if (modules.getType() != Set.class || nameToModule.getType() != Map.class
+                        || allConfigurations.getType() != List.class) return null;
+                cached = new ConfigurationAccess(unsafe, unsafe.objectFieldOffset(modules),
+                        unsafe.objectFieldOffset(nameToModule), unsafe.objectFieldOffset(allConfigurations));
+                CONFIG_ACCESS = cached;
+                return cached;
+            } catch (Throwable t) {
+                log("Configuration access unavailable", t);
+                return null;
+            }
+        }
     }
 
     public static Unsafe getUnsafeInstance() {
@@ -231,38 +301,101 @@ public final class Helper {
 
     @SuppressWarnings({"unchecked", "rawtypes"})
     public static boolean coexistenceCoreAndMod() {
+        class ConfigTxn {
+            final Object config;
+            final ConfigurationAccess access;
+            final Object oldModules;
+            final Object oldNameToModule;
+            final Object oldAllConfigurations;
+            final Object newModules;
+            final Object newNameToModule;
+            boolean modulesWritten;
+            boolean nameToModuleWritten;
+            boolean allConfigurationsWritten;
+
+            ConfigTxn(Object config, ConfigurationAccess access,
+                      Object oldModules, Object oldNameToModule,
+                      Object oldAllConfigurations, Object newModules,
+                      Object newNameToModule) {
+                this.config = config;
+                this.access = access;
+                this.oldModules = oldModules;
+                this.oldNameToModule = oldNameToModule;
+                this.oldAllConfigurations = oldAllConfigurations;
+                this.newModules = newModules;
+                this.newNameToModule = newNameToModule;
+            }
+        }
+
+        List<ConfigTxn> transactions = new ArrayList<>();
+        List<NamedPath> foundSnapshot = null;
+        List<NamedPath> found = null;
         try {
             VarHandle foundVH = getStaticVarHandle(ModDirTransformerDiscoverer.class, "found", List.class);
             if (foundVH == null) {
                 log("coexistenceCoreAndMod: cannot access ModDirTransformerDiscoverer.found");
                 return false;
             }
-            List<NamedPath> found = (List<NamedPath>) foundVH.get();
+            found = (List<NamedPath>) foundVH.get();
             if (found == null) {
                 log("coexistenceCoreAndMod: ModDirTransformerDiscoverer.found is null");
                 return false;
             }
-            String helperJar = getJarPath(Helper.class);
-            found.removeIf(np -> np != null && np.paths() != null && np.paths().length > 0
-                    && helperJar.equals(np.paths()[0].toString()));
+            synchronized (found) {
+                foundSnapshot = new ArrayList<>(found);
+            }
+
+            Module helperModule = Helper.class.getModule();
+            String moduleName = helperModule.getName();
+            if (moduleName == null || moduleName.isEmpty()) {
+                log("coexistenceCoreAndMod: Helper is in unnamed module; refusing metadata surgery");
+                return false;
+            }
+            String helperLoader = String.valueOf(Helper.class.getClassLoader());
+            log("coexistenceCoreAndMod: Helper.class module=" + moduleName
+                    + " loader=" + helperLoader);
 
             VarHandle launcherInstVH = getStaticVarHandle(Launcher.class, "INSTANCE", Launcher.class);
-            if (launcherInstVH == null) return false;
+            if (launcherInstVH == null) {
+                log("coexistenceCoreAndMod: Launcher.INSTANCE handle unavailable");
+                return false;
+            }
             Object launcherInst = launcherInstVH.get();
-            if (launcherInst == null) return false;
+            if (launcherInst == null) {
+                log("coexistenceCoreAndMod: Launcher.INSTANCE is null");
+                return false;
+            }
 
             VarHandle mlhVH = getVarHandle(Launcher.class, "moduleLayerHandler", ModuleLayerHandler.class);
-            if (mlhVH == null) return false;
+            if (mlhVH == null) {
+                log("coexistenceCoreAndMod: moduleLayerHandler handle unavailable");
+                return false;
+            }
             Object mlh = mlhVH.get(launcherInst);
-            if (mlh == null) return false;
+            if (mlh == null) {
+                log("coexistenceCoreAndMod: moduleLayerHandler is null");
+                return false;
+            }
 
             VarHandle completedLayersVH = getVarHandle(ModuleLayerHandler.class, "completedLayers", EnumMap.class);
-            if (completedLayersVH == null) return false;
+            if (completedLayersVH == null) {
+                log("coexistenceCoreAndMod: completedLayers handle unavailable");
+                return false;
+            }
             EnumMap<?, ?> completedLayers = (EnumMap<?, ?>) completedLayersVH.get(mlh);
-            if (completedLayers == null) return false;
+            if (completedLayers == null) {
+                log("coexistenceCoreAndMod: completedLayers is null");
+                return false;
+            }
 
-            String moduleName = Helper.class.getModule().getName();
+            ConfigurationAccess configAccess = getConfigurationAccess();
+            if (configAccess == null) {
+                log("coexistenceCoreAndMod: Configuration Unsafe access unavailable");
+                return false;
+            }
+
             boolean moduleSeen = false;
+            boolean configAlreadyPruned = false;
             for (Object layerInfo : completedLayers.values()) {
                 if (layerInfo == null) continue;
                 VarHandle layerVH = getVarHandle(layerInfo.getClass(), "layer", ModuleLayer.class);
@@ -270,29 +403,112 @@ public final class Helper {
                 ModuleLayer layer = (ModuleLayer) layerVH.get(layerInfo);
                 if (layer == null) continue;
                 for (Module module : layer.modules()) {
-                    if (!moduleName.equals(module.getName())) continue;
+                    // Module identity is preferred; name is the controlled fallback because
+                    // parallel ModLauncher layers create distinct Module objects for one jar.
+                    if (module != helperModule && !moduleName.equals(module.getName())) continue;
                     moduleSeen = true;
-                    VarHandle modulesVH = getVarHandle(layer.configuration().getClass(), "modules", Set.class);
-                    VarHandle nameToModuleVH = getVarHandle(layer.configuration().getClass(), "nameToModule", Map.class);
-                    if (modulesVH == null || nameToModuleVH == null) return false;
-                    try {
-                        Set<ResolvedModule> modules = new HashSet<>((Set<ResolvedModule>) modulesVH.get(layer.configuration()));
-                        Map<String, ResolvedModule> nameToModule = new HashMap<>((Map<String, ResolvedModule>) nameToModuleVH.get(layer.configuration()));
-                        modules.remove(nameToModule.remove(moduleName));
-                        modulesVH.set(layer.configuration(), modules);
-                        nameToModuleVH.set(layer.configuration(), nameToModule);
-                    } catch (Throwable e) {
-                        log("coexistenceCoreAndMod: failed to update layer configuration", e);
+                    log("coexistenceCoreAndMod: completed layer module=" + module.getName()
+                            + " loader=" + module.getClassLoader()
+                            + " layer=" + layer);
+                    java.lang.module.Configuration config = layer.configuration();
+                    Set<ResolvedModule> oldModules = configAccess.modules(config);
+                    Map<String, ResolvedModule> oldNameToModule = configAccess.nameToModule(config);
+                    Object oldAllConfigurations = configAccess.allConfigurations(config);
+                    if (oldModules == null || oldNameToModule == null) {
+                        log("coexistenceCoreAndMod: configuration collections unavailable");
                         return false;
                     }
+                    Set<ResolvedModule> modules = new HashSet<>(oldModules);
+                    Map<String, ResolvedModule> nameToModule = new HashMap<>(oldNameToModule);
+                    ResolvedModule target = nameToModule.get(moduleName);
+                    if (target == null || !modules.contains(target)) {
+                        configAlreadyPruned = true;
+                        continue;
+                    }
+                    modules.remove(target);
+                    nameToModule.remove(moduleName);
+                    transactions.add(new ConfigTxn(config, configAccess,
+                            oldModules, oldNameToModule, oldAllConfigurations,
+                            modules, nameToModule));
                 }
             }
             if (!moduleSeen) {
-                log("coexistenceCoreAndMod: LOS module not present in completed layers");
+                log("coexistenceCoreAndMod: no matching module in completed layers (wanted " + moduleName + ")");
                 return false;
             }
+            if (transactions.isEmpty() && !configAlreadyPruned) {
+                log("coexistenceCoreAndMod: target missing from nameToModule");
+                return false;
+            }
+
+            // Commit configuration metadata only after every matching layer passed preflight.
+            try {
+                for (ConfigTxn tx : transactions) {
+                    tx.access.write((java.lang.module.Configuration) tx.config,
+                            (Set<ResolvedModule>) tx.newModules,
+                            (Map<String, ResolvedModule>) tx.newNameToModule);
+                    tx.modulesWritten = true;
+                    tx.nameToModuleWritten = true;
+                    tx.allConfigurationsWritten = true;
+                }
+            } catch (Throwable commitFailure) {
+                for (int i = transactions.size() - 1; i >= 0; --i) {
+                    ConfigTxn tx = transactions.get(i);
+                    try {
+                        if (tx.modulesWritten || tx.nameToModuleWritten || tx.allConfigurationsWritten) {
+                            tx.access.restore((java.lang.module.Configuration) tx.config,
+                                    tx.oldModules, tx.oldNameToModule, tx.oldAllConfigurations);
+                        }
+                    } catch (Throwable rollbackFailure) {
+                        log("coexistenceCoreAndMod: configuration rollback failed", rollbackFailure);
+                    }
+                }
+                log("coexistenceCoreAndMod: configuration commit rolled back", commitFailure);
+                return false;
+            }
+
+            // Discovery removal is the final commit step. If it fails, restore both the
+            // configuration metadata and the original discovery list before reporting failure.
+            String helperJar = getJarPath(Helper.class);
+            int removedCount = 0;
+            try {
+                synchronized (found) {
+                    for (java.util.Iterator<NamedPath> it = found.iterator(); it.hasNext();) {
+                        NamedPath np = it.next();
+                        if (np == null || np.paths() == null || np.paths().length == 0 || np.paths()[0] == null) continue;
+                        String candidate = np.paths()[0].toString();
+                        if (helperJar.equals(candidate)) {
+                            it.remove();
+                            removedCount++;
+                        }
+                    }
+                }
+            } catch (Throwable discoveryFailure) {
+                for (int i = transactions.size() - 1; i >= 0; --i) {
+                    ConfigTxn tx = transactions.get(i);
+                    try {
+                        tx.access.restore((java.lang.module.Configuration) tx.config,
+                                tx.oldModules, tx.oldNameToModule, tx.oldAllConfigurations);
+                    } catch (Throwable rollbackFailure) {
+                        log("coexistenceCoreAndMod: discovery rollback failed", rollbackFailure);
+                    }
+                }
+                try {
+                    synchronized (found) {
+                        found.clear();
+                        found.addAll(foundSnapshot);
+                    }
+                } catch (Throwable rollbackFailure) {
+                    log("coexistenceCoreAndMod: found-list rollback failed", rollbackFailure);
+                }
+                log("coexistenceCoreAndMod: discovery commit rolled back", discoveryFailure);
+                return false;
+            }
+            log("coexistenceCoreAndMod: committed module=" + moduleName
+                    + " layers=" + transactions.size() + " foundRemoved=" + removedCount);
             return true;
         } catch (Throwable t) {
+            // No discovery or configuration mutation occurs before preflight/commit.
             log("coexistenceCoreAndMod failed", t);
             return false;
         }

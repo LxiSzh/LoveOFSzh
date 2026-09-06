@@ -62,18 +62,6 @@ public class JSNI {
     public static volatile boolean normalRenderFlag = false;
 
     /**
-     * KlassPtr 守护状态机标志（仅 Native 层 KlassPtr 守护读取）。
-     * antiUnarmFlag — AntiUnarm 功能是否开启（期望 klass = God）
-     * deadFlag — Dead 功能是否激活（期望 klass = Death）
-     * losInInvFlag — LOS 剑是否在背包（期望 klass = God，优先级低于 AU/Dead）
-     * Java 端直接写此字段（微秒级，无自旋等待），Native poller 每 5ms 读取。
-     * 期望 klass 规则（优先级从高到低）：AntiUnarm → God；Dead → Death；LOS 在背包 → God；其他 → LocalPlayer。
-     */
-    public static volatile boolean antiUnarmFlag = false;
-    public static volatile boolean deadFlag = false;
-    public static volatile boolean losInInvFlag = false;
-
-    /**
      * LxEntity 端外渲染快速通道（无自旋等待）。
      * Java 渲染线程每帧直接写这些字段，native poller 每 5ms 读取，
      * 替代原 JSNI.request("UploadLxEntityState"/"RenderLxEntityNative") 每帧 2 次自旋等待导致的卡顿。
@@ -128,9 +116,10 @@ public class JSNI {
                 return null;
             }
         }
-        // ReapplyMixinPro 跳过 bridge 调用 — bridge 超时（10s）会导致 Native 端处理完但 Java 端不知道，
-        // 降级到本地自旋时 Native 端已清除 cmd，新的 cmd 不会被处理，Java 端永久自旋。
-        boolean skipBridge = "ReapplyMixinPro".equals(_cmd);
+        // 所有命令（包括 ReapplyMixinPro）都优先路由到 LAYER SERVICE 副本。
+        // native poller 绑定的是该副本的静态字段；跳过 bridge 会把命令写入
+        // TRANSFORMER 副本，导致请求不可见并在超时后毒化整个 JSNI 通道。
+        boolean skipBridge = false;
 
         // 防止 bridge 循环：如果当前线程正在 bridge 转发中（LAYER SERVICE JSNI 被调用），
         // 不再 bridge，直接走本地自旋（native 端能看到 LAYER SERVICE 的 JSNI 字段）。
@@ -264,81 +253,6 @@ public class JSNI {
         }
         // 本地字段写 — native poller 读取此字段
         normalRenderFlag = enabled;
-    }
-
-    /**
-     * setAntiUnarmFlag — 同步 AntiUnarm 状态到 Native 层（KlassPtr 守护状态机）。
-     * <p>
-     * Java 端直接写 antiUnarmFlag volatile 字段（微秒级，无自旋等待）。
-     * Native poller 每 5ms 读取此字段确定期望 klass（AntiUnarm 开启 → God）。
-     * <p>
-     * Bridge 场景（TRANSFORMER ClassLoader）：反射设置 LAYER SERVICE JSNI 的 antiUnarmFlag，
-     * 因为 native poller 轮询的是 LAYER SERVICE 的字段。
-     */
-    public static void setAntiUnarmFlag(boolean enabled) {
-        if (!IN_BRIDGE.get() && bridgeClass != null) {
-            // Bridge: 反射设置 LAYER SERVICE JSNI.antiUnarmFlag
-            try {
-                java.lang.reflect.Field f = bridgeClass.getDeclaredField("antiUnarmFlag");
-                f.setAccessible(true);
-                f.setBoolean(null, enabled);
-                return;
-            } catch (Throwable t) {
-                // bridge 反射失败，降级到本地字段写
-            }
-        }
-        // 本地字段写 — native poller 读取此字段
-        antiUnarmFlag = enabled;
-    }
-
-    /**
-     * setDeadFlag — 同步 Dead 状态到 Native 层（KlassPtr 守护状态机）。
-     * <p>
-     * Java 端直接写 deadFlag volatile 字段（微秒级，无自旋等待）。
-     * Native poller 每 5ms 读取此字段确定期望 klass（Dead 开启 → Death）。
-     * <p>
-     * Bridge 场景（TRANSFORMER ClassLoader）：反射设置 LAYER SERVICE JSNI 的 deadFlag，
-     * 因为 native poller 轮询的是 LAYER SERVICE 的字段。
-     */
-    public static void setDeadFlag(boolean enabled) {
-        if (!IN_BRIDGE.get() && bridgeClass != null) {
-            // Bridge: 反射设置 LAYER SERVICE JSNI.deadFlag
-            try {
-                java.lang.reflect.Field f = bridgeClass.getDeclaredField("deadFlag");
-                f.setAccessible(true);
-                f.setBoolean(null, enabled);
-                return;
-            } catch (Throwable t) {
-                // bridge 反射失败，降级到本地字段写
-            }
-        }
-        // 本地字段写 — native poller 读取此字段
-        deadFlag = enabled;
-    }
-
-    /**
-     * setLosInInvFlag — 同步 LOS 剑是否在背包到 Native 层（KlassPtr 守护状态机）。
-     * <p>
-     * Java 端直接写 losInInvFlag volatile 字段（微秒级，无自旋等待）。
-     * Native poller 每 5ms 读取此字段确定期望 klass（LOS 在背包 → God，优先级低于 AU/Dead）。
-     * <p>
-     * Bridge 场景（TRANSFORMER ClassLoader）：反射设置 LAYER SERVICE JSNI 的 losInInvFlag，
-     * 因为 native poller 轮询的是 LAYER SERVICE 的字段。
-     */
-    public static void setLosInInvFlag(boolean enabled) {
-        if (!IN_BRIDGE.get() && bridgeClass != null) {
-            // Bridge: 反射设置 LAYER SERVICE JSNI.losInInvFlag
-            try {
-                java.lang.reflect.Field f = bridgeClass.getDeclaredField("losInInvFlag");
-                f.setAccessible(true);
-                f.setBoolean(null, enabled);
-                return;
-            } catch (Throwable t) {
-                // bridge 反射失败，降级到本地字段写
-            }
-        }
-        // 本地字段写 — native poller 读取此字段
-        losInInvFlag = enabled;
     }
 
     private static void ensureFastPathBridge() {
