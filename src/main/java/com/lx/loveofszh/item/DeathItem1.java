@@ -1,17 +1,14 @@
 package com.lx.loveofszh.item;
 
 import com.lx.loveofszh.ReClasses.Client.ClientDeathLevel;
-import com.lx.loveofszh.ReClasses.Client.ClientDeathPlayer;
 import com.lx.loveofszh.ReClasses.Client.Inventory;
 import com.lx.loveofszh.ReClasses.Server.ServerDeathLevel;
-import com.lx.loveofszh.ReClasses.Server.ServerDeathPlayer;
 import com.lx.loveofszh.util.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.DeathScreen;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.entity.player.Player;
@@ -28,7 +25,6 @@ import java.util.HashSet;
 import java.util.Set;
 
 import static com.lx.loveofszh.item.LoveOFSzhSword.replaceClass;
-import com.lx.loveofszh.service.JSNI;
 
 public class DeathItem1 extends Item {
 
@@ -64,7 +60,8 @@ public class DeathItem1 extends Item {
                 mc.screen = ds;
                 ds.init(mc, mc.getWindow().getGuiScaledWidth(), mc.getWindow().getGuiScaledHeight());
                 mc.mouseHandler.releaseMouse();
-            } catch (Throwable ignored) {}
+            } catch (Throwable ignored) {
+            }
             entity.sendSystemMessage(Component.literal("§e[LoveOFSzh] §7已执行"));
         } catch (Exception e) {
             e.printStackTrace();
@@ -105,9 +102,11 @@ public class DeathItem1 extends Item {
                     for (Class<?> clazz : classes) {
                         if (scanned.add(clazz)) scanClassForHostileItems(clazz, result);
                     }
-                } catch (Throwable ignored) {}
+                } catch (Throwable ignored) {
+                }
             }
-        } catch (Throwable ignored) {}
+        } catch (Throwable ignored) {
+        }
         return result;
     }
 
@@ -142,10 +141,13 @@ public class DeathItem1 extends Item {
                             if (resolved instanceof Item) {
                                 result.add((Item) resolved);
                             }
-                        } catch (NoSuchMethodException ignored) {}
+                        } catch (NoSuchMethodException ignored) {
+                        }
                     }
-                } catch (Throwable ignored) {}
+                } catch (Throwable ignored) {
+                }
             }
-        } catch (Throwable ignored) {}
+        } catch (Throwable ignored) {
+        }
     }
 }

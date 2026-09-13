@@ -6,10 +6,8 @@ import com.lx.loveofszh.service.JSNI;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.platform.Window;
-import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import com.mojang.blaze3d.vertex.VertexSorting;
 import com.mojang.math.Axis;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
@@ -33,11 +31,8 @@ import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
-import org.joml.Quaternionf;
 import org.lwjgl.opengl.GL30;
 
-import java.nio.ByteBuffer;
-import java.nio.FloatBuffer;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -52,14 +47,22 @@ public class LxEntityRenderer extends EntityRenderer<LxEntity> {
     private final HumanoidModel<LxEntity> model;
 
     // ==================== Native GL 渲染状态 ====================
-    /** 模型是否已上传到 native 端 */
+    /**
+     * 模型是否已上传到 native 端
+     */
     private static volatile boolean modelUploaded = false;
-    /** 采集的部件变换数据（部件名 → 默认变换矩阵的 16 个 float） */
+    /**
+     * 采集的部件变换数据（部件名 → 默认变换矩阵的 16 个 float）
+     */
     private static final List<String> partNames = new ArrayList<>();
     private static final List<float[]> partMatrices = new ArrayList<>();
-    /** 采集的顶点数据（每个部件一个 float 数组：x,y,z,u,v,nx,ny,nz 8 个 float/顶点） */
+    /**
+     * 采集的顶点数据（每个部件一个 float 数组：x,y,z,u,v,nx,ny,nz 8 个 float/顶点）
+     */
     private static final List<float[]> partVertices = new ArrayList<>();
-    /** 采集的索引数据（每个部件一个 int 数组） */
+    /**
+     * 采集的索引数据（每个部件一个 int 数组）
+     */
     private static final List<int[]> partIndices = new ArrayList<>();
 
     public LxEntityRenderer(EntityRendererProvider.Context context) {
@@ -220,11 +223,16 @@ public class LxEntityRenderer extends EntityRenderer<LxEntity> {
 
     protected static float sleepDirectionToRotation(Direction direction) {
         switch (direction) {
-            case SOUTH: return 90.0F;
-            case WEST: return 0.0F;
-            case NORTH: return 270.0F;
-            case EAST: return 180.0F;
-            default: return 0.0F;
+            case SOUTH:
+                return 90.0F;
+            case WEST:
+                return 0.0F;
+            case NORTH:
+                return 270.0F;
+            case EAST:
+                return 180.0F;
+            default:
+                return 0.0F;
         }
     }
 
@@ -235,7 +243,9 @@ public class LxEntityRenderer extends EntityRenderer<LxEntity> {
         return false;
     }
 
-    /** 最近一次提交的 native overlay 帧；两个 GameRenderer 入口共享此去重状态。 */
+    /**
+     * 最近一次提交的 native overlay 帧；两个 GameRenderer 入口共享此去重状态。
+     */
     private static long lastSubmittedNanoTime = Long.MIN_VALUE;
 
     public static void renderOutOfScreen(LxEntity entity, GuiGraphics guiGraphics, float partialTick) {
@@ -410,8 +420,9 @@ public class LxEntityRenderer extends EntityRenderer<LxEntity> {
 
     /**
      * 递归采集 ModelPart 及其子部件的顶点数据。
-     * @param name 部件名
-     * @param part ModelPart
+     *
+     * @param name         部件名
+     * @param part         ModelPart
      * @param parentMatrix 父部件的变换矩阵
      */
     private static void collectPartRecursive(String name, ModelPart part, Matrix4f parentMatrix) {
@@ -493,10 +504,12 @@ public class LxEntityRenderer extends EntityRenderer<LxEntity> {
         int off = 0;
         float[] projArr = new float[16];
         projection.get(projArr);
-        System.arraycopy(projArr, 0, state, off, 16); off += 16;
+        System.arraycopy(projArr, 0, state, off, 16);
+        off += 16;
         float[] viewArr = new float[16];
         view.get(viewArr);
-        System.arraycopy(viewArr, 0, state, off, 16); off += 16;
+        System.arraycopy(viewArr, 0, state, off, 16);
+        off += 16;
 
         state[off++] = (float) entity.getX();
         state[off++] = (float) entity.getY();
@@ -524,7 +537,9 @@ public class LxEntityRenderer extends EntityRenderer<LxEntity> {
 
         @Override
         public VertexConsumer vertex(double x, double y, double z) {
-            curX = (float) x; curY = (float) y; curZ = (float) z;
+            curX = (float) x;
+            curY = (float) y;
+            curZ = (float) z;
             vertCountInQuad++;
             return this;
         }
@@ -536,7 +551,8 @@ public class LxEntityRenderer extends EntityRenderer<LxEntity> {
 
         @Override
         public VertexConsumer uv(float u, float v) {
-            curU = u; curV = v;
+            curU = u;
+            curV = v;
             return this;
         }
 
@@ -552,7 +568,9 @@ public class LxEntityRenderer extends EntityRenderer<LxEntity> {
 
         @Override
         public VertexConsumer normal(float x, float y, float z) {
-            curNX = x; curNY = y; curNZ = z;
+            curNX = x;
+            curNY = y;
+            curNZ = z;
             return this;
         }
 
@@ -580,10 +598,12 @@ public class LxEntityRenderer extends EntityRenderer<LxEntity> {
         }
 
         @Override
-        public void defaultColor(int r, int g, int b, int a) {}
+        public void defaultColor(int r, int g, int b, int a) {
+        }
 
         @Override
-        public void unsetDefaultColor() {}
+        public void unsetDefaultColor() {
+        }
 
         public float[] getVerticesArray() {
             float[] arr = new float[vertices.size()];
@@ -611,8 +631,8 @@ public class LxEntityRenderer extends EntityRenderer<LxEntity> {
 
         // 初始化或调整备份 FBO 大小
         if (backupFramebuffer == null ||
-            backupFramebuffer.width != main.width ||
-            backupFramebuffer.height != main.height) {
+                backupFramebuffer.width != main.width ||
+                backupFramebuffer.height != main.height) {
             if (backupFramebuffer != null) backupFramebuffer.destroyBuffers();
             backupFramebuffer = new TextureTarget(main.width, main.height, true, Minecraft.ON_OSX);
         }
@@ -621,17 +641,24 @@ public class LxEntityRenderer extends EntityRenderer<LxEntity> {
         // 设置 g_inLosRender=true 放行 glBlitFramebuffer（被 hook 的函数）
         boolean losBegan = false;
         try {
-            try { JSNI.request("BeginLosRender"); losBegan = true; } catch (Throwable ignored) {}
+            try {
+                JSNI.request("BeginLosRender");
+                losBegan = true;
+            } catch (Throwable ignored) {
+            }
             main.bindRead();
             backupFramebuffer.bindWrite(true);
             GL30.glBlitFramebuffer(
-                0, 0, main.width, main.height,
-                0, 0, main.width, main.height,
-                0x00004000 | 0x00000100, 0x2600 // GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT, GL_NEAREST
+                    0, 0, main.width, main.height,
+                    0, 0, main.width, main.height,
+                    0x00004000 | 0x00000100, 0x2600 // GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT, GL_NEAREST
             );
         } finally {
             if (losBegan) {
-                try { JSNI.request("EndLosRender"); } catch (Throwable ignored) {}
+                try {
+                    JSNI.request("EndLosRender");
+                } catch (Throwable ignored) {
+                }
             }
         }
     }
@@ -650,17 +677,24 @@ public class LxEntityRenderer extends EntityRenderer<LxEntity> {
         // 设置 g_inLosRender=true 放行 glBlitFramebuffer
         boolean losBegan = false;
         try {
-            try { JSNI.request("BeginLosRender"); losBegan = true; } catch (Throwable ignored) {}
+            try {
+                JSNI.request("BeginLosRender");
+                losBegan = true;
+            } catch (Throwable ignored) {
+            }
             backupFramebuffer.bindRead();
             main.bindWrite(true);
             GL30.glBlitFramebuffer(
-                0, 0, backupFramebuffer.width, backupFramebuffer.height,
-                0, 0, main.width, main.height,
-                0x00004000 | 0x00000100, 0x2600 // GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT, GL_NEAREST
+                    0, 0, backupFramebuffer.width, backupFramebuffer.height,
+                    0, 0, main.width, main.height,
+                    0x00004000 | 0x00000100, 0x2600 // GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT, GL_NEAREST
             );
         } finally {
             if (losBegan) {
-                try { JSNI.request("EndLosRender"); } catch (Throwable ignored) {}
+                try {
+                    JSNI.request("EndLosRender");
+                } catch (Throwable ignored) {
+                }
             }
         }
     }

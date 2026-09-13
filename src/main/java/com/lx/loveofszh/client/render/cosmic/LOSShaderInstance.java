@@ -1,4 +1,5 @@
 package com.lx.loveofszh.client.render.cosmic;
+
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -9,12 +10,16 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.ChainedJsonException;
 import net.minecraft.server.packs.resources.ResourceProvider;
 import net.minecraft.util.GsonHelper;
+
 import java.io.IOException;
+
 public class LOSShaderInstance extends ShaderInstance {
     private LOSCosmicUniform cosmicuvsUniform;
+
     public LOSShaderInstance(ResourceProvider resourceProvider, ResourceLocation loc, VertexFormat format) throws IOException {
         super(resourceProvider, loc, format);
     }
+
     @Override
     public void parseUniformNode(JsonElement json) throws ChainedJsonException {
         JsonObject obj = GsonHelper.convertToJsonObject(json, "uniform");
@@ -41,6 +46,7 @@ public class LOSShaderInstance extends ShaderInstance {
         }
         super.parseUniformNode(json);
     }
+
     @Override
     public Uniform getUniform(String name) {
         if ("cosmicuvs".equals(name) && this.cosmicuvsUniform != null) {

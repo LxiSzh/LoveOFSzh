@@ -1,10 +1,12 @@
 package com.lx.loveofszh.init;
+
 import com.lx.loveofszh.Loveofszh;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraftforge.registries.DeferredRegister;
 import net.minecraftforge.registries.ForgeRegistries;
 import net.minecraftforge.registries.RegistryObject;
+
 public class LOSSounds {
     public static final DeferredRegister<SoundEvent> REGISTRY =
             DeferredRegister.create(ForgeRegistries.SOUND_EVENTS, Loveofszh.MODID);

@@ -15,10 +15,7 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.lang.instrument.ClassDefinition;
 import java.lang.instrument.Instrumentation;
-import java.lang.invoke.MethodType;
 import java.lang.invoke.VarHandle;
-import java.lang.module.Configuration;
-import java.lang.module.ResolvedModule;
 import java.lang.reflect.Constructor;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
@@ -84,8 +81,6 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
     static volatile VarHandle classpathFoundVarHandle;
     static volatile boolean classpathFoundAttempted;
 
-    static volatile Map<String, ResolvedModule> earlyModuleSnapshot;
-
     public static volatile Instrumentation cachedInstrumentation;
 
     static volatile boolean kgDllEarlyLoaded = false;
@@ -94,7 +89,9 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
 
     static volatile Map<String, Path> HOSTILE_JAR_PATHS = new HashMap<>();
 
-    /** 统一黑名单：非豁免 jar 内的全部类名（点分精确名）。所有黑名单消费方共用。 */
+    /**
+     * 统一黑名单：非豁免 jar 内的全部类名（点分精确名）。所有黑名单消费方共用。
+     */
     static volatile Set<String> BLACKLIST_CLASS_NAMES = new HashSet<>();
 
     /**
@@ -103,7 +100,9 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
      */
     static volatile String[] BLACKLIST_PREFIXES = new String[0];
 
-    /** 统一黑名单判定入口：精确类名或包前缀命中即黑名单。 */
+    /**
+     * 统一黑名单判定入口：精确类名或包前缀命中即黑名单。
+     */
     public static boolean isBlacklisted(String dottedClassName) {
         if (dottedClassName == null) return false;
         if (BLACKLIST_CLASS_NAMES.contains(dottedClassName)) return true;
@@ -124,6 +123,11 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
     static volatile boolean nativeAttackJvmtiActive = false;
 
     static volatile boolean processExitGuardInstalled;
+
+    /**
+     * 服务层冻结标志：置位后禁止任何 class 再进入服务层（发现/注册/添加），一次性生效
+     */
+    private static volatile boolean SERVICE_REGISTRY_FROZEN = false;
 
     private static volatile boolean losInitDone = false;
 
@@ -267,6 +271,20 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
                 pruneHostileTransformers();
             }
 
+            // attack-jvmti 早期生效：在敌方 agent 初始化前就激活 GetEnv 拒绝，
+            // 敌方连 JVMTI env 都拿不到（含 EOP）。失败不阻塞启动，后续 LOSThread 周期重试。
+            if (attackJvmtiEnabled) {
+                try {
+                    Object r = JSNI.request("SetAttackJvmti", Boolean.TRUE);
+                    if (r instanceof Boolean && (Boolean) r) {
+                        nativeAttackJvmtiActive = true;
+                        log("attack-jvmti: activated early (GetEnv denial active)");
+                    }
+                } catch (Throwable t) {
+                    log("attack-jvmti: early activation deferred: " + t);
+                }
+            }
+
             startWatchdog();
 
             ensureServiceDiscovery();
@@ -289,16 +307,66 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
         }
         boolean complete = true;
         System.out.println("[LOS] startup cleanup barrier: begin");
-        try { scanBlacklist(); } catch (Throwable t) { complete = false; log("startup cleanup: blacklist scan failed", t); }
-        try { pruneHostileTransformers(); } catch (Throwable t) { complete = false; log("startup cleanup: prune transformers failed", t); }
-        try { TransformService.cleanupRegisteredTransformers(); } catch (Throwable t) { complete = false; log("startup cleanup: instrumentation purge failed", t); }
-        try { installServiceClassLoadGuard(); } catch (Throwable t) { complete = false; log("startup cleanup: class-load guard failed", t); }
-        try { pruneAuthoritativeServiceLookup(); } catch (Throwable t) { complete = false; log("startup cleanup: service lookup prune failed", t); }
-        try { pruneAuthoritativeLaunchPlugins(); } catch (Throwable t) { complete = false; log("startup cleanup: launch plugin prune failed", t); }
-        try { nukeEnemyServices(); } catch (Throwable t) { complete = false; log("startup cleanup: enemy service cleanup failed", t); }
-        try { nukeInstrumentationTransformers(); } catch (Throwable t) { complete = false; log("startup cleanup: instrumentation cleanup failed", t); }
-        try { installProcessExitGuard(); } catch (Throwable t) { complete = false; log("startup cleanup: process guard failed", t); }
-        try { ensureServiceDiscovery(); } catch (Throwable t) { complete = false; log("startup cleanup: service discovery restore failed", t); }
+        try {
+            scanBlacklist();
+        } catch (Throwable t) {
+            complete = false;
+            log("startup cleanup: blacklist scan failed", t);
+        }
+        try {
+            pruneHostileTransformers();
+        } catch (Throwable t) {
+            complete = false;
+            log("startup cleanup: prune transformers failed", t);
+        }
+        try {
+            TransformService.cleanupRegisteredTransformers();
+        } catch (Throwable t) {
+            complete = false;
+            log("startup cleanup: instrumentation purge failed", t);
+        }
+        try {
+            installServiceClassLoadGuard();
+        } catch (Throwable t) {
+            complete = false;
+            log("startup cleanup: class-load guard failed", t);
+        }
+        try {
+            pruneAuthoritativeServiceLookup();
+        } catch (Throwable t) {
+            complete = false;
+            log("startup cleanup: service lookup prune failed", t);
+        }
+        try {
+            pruneAuthoritativeLaunchPlugins();
+        } catch (Throwable t) {
+            complete = false;
+            log("startup cleanup: launch plugin prune failed", t);
+        }
+        try {
+            nukeEnemyServices();
+        } catch (Throwable t) {
+            complete = false;
+            log("startup cleanup: enemy service cleanup failed", t);
+        }
+        try {
+            nukeInstrumentationTransformers();
+        } catch (Throwable t) {
+            complete = false;
+            log("startup cleanup: instrumentation cleanup failed", t);
+        }
+        try {
+            installProcessExitGuard();
+        } catch (Throwable t) {
+            complete = false;
+            log("startup cleanup: process guard failed", t);
+        }
+        try {
+            ensureServiceDiscovery();
+        } catch (Throwable t) {
+            complete = false;
+            log("startup cleanup: service discovery restore failed", t);
+        }
         if (complete) {
             startupCleanupBarrierComplete = true;
             System.out.println("[LOS] startup cleanup barrier: complete");
@@ -321,7 +389,7 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
 
         int total = 0;
         int loaded = 0;
-        
+
         Map<String, List<String>> failures = new LinkedHashMap<>();
 
         try (JarFile jar = new JarFile(jarPath)) {
@@ -333,7 +401,7 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
                     continue;
                 }
 
-                
+
                 String simpleName = name.substring(name.lastIndexOf('/') + 1);
                 if (simpleName.matches(".*\\$\\d+.*")) {
                     continue;
@@ -342,7 +410,7 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
                 String className = name.substring(0, name.length() - 6).replace('/', '.');
                 total++;
 
-                
+
                 try {
                     byte[] bytes = readJarEntry(jar, entry);
                     if (bytes != null && bytes.length > 0) {
@@ -352,7 +420,7 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
                 }
 
                 try {
-                    
+
                     Class.forName(className, false, cl);
                     loaded++;
                 } catch (Throwable t) {
@@ -390,47 +458,45 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
             }
 
             try {
-            String dllName = "los_klass_guard_x64.dll";
-            ClassLoader cl = LOSEarlyWindowProvider.class.getClassLoader();
-            if (cl == null) {
-                return;
-            }
+                String dllName = "los_klass_guard_x64.dll";
+                ClassLoader cl = LOSEarlyWindowProvider.class.getClassLoader();
+                if (cl == null) {
+                    return;
+                }
 
-            java.nio.file.Path tempDll = java.nio.file.Files.createTempFile("los_klass_guard", ".dll");
+                java.nio.file.Path tempDll = java.nio.file.Files.createTempFile("los_klass_guard", ".dll");
 
-            try (InputStream is = cl.getResourceAsStream(dllName)) {
-                if (is != null) {
-                    java.nio.file.Files.copy(is, tempDll,
-                            java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-                } else {
-                    java.nio.file.Path devPath = Paths.get("src", "main", "native", dllName);
-                    if (java.nio.file.Files.exists(devPath)) {
-                        java.nio.file.Files.copy(devPath, tempDll,
+                try (InputStream is = cl.getResourceAsStream(dllName)) {
+                    if (is != null) {
+                        java.nio.file.Files.copy(is, tempDll,
                                 java.nio.file.StandardCopyOption.REPLACE_EXISTING);
                     } else {
-                        return;
+                        java.nio.file.Path devPath = Paths.get("src", "main", "native", dllName);
+                        if (java.nio.file.Files.exists(devPath)) {
+                            java.nio.file.Files.copy(devPath, tempDll,
+                                    java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                        } else {
+                            return;
+                        }
                     }
                 }
-            }
 
-            if (TransformService.isDllLoaded()) {
-                kgDllEarlyLoaded = true;
-                return;
-            }
+                if (TransformService.isDllLoaded()) {
+                    kgDllEarlyLoaded = true;
+                    return;
+                }
 
-            System.load(tempDll.toAbsolutePath().toString());
-            System.setProperty("los.native.loaded.path", tempDll.toAbsolutePath().toString());
-            tempDll.toFile().deleteOnExit();
-            kgDllEarlyLoaded = true;
-            TransformService.markDllLoaded();
-        } catch (UnsatisfiedLinkError ule) {
-            // DLL 可能已被 LOSBoot 提前加载（exit hook 场景）
-            // 检查是否是"already loaded"错误，如果是则标记为已加载
-            String msg = ule.getMessage();
-            if (msg != null && msg.contains("already loaded")) {
+                System.load(tempDll.toAbsolutePath().toString());
+                System.setProperty("los.native.loaded.path", tempDll.toAbsolutePath().toString());
+                tempDll.toFile().deleteOnExit();
                 kgDllEarlyLoaded = true;
                 TransformService.markDllLoaded();
-            }
+            } catch (UnsatisfiedLinkError ule) {
+                String msg = ule.getMessage();
+                if (msg != null && msg.contains("already loaded")) {
+                    kgDllEarlyLoaded = true;
+                    TransformService.markDllLoaded();
+                }
             } catch (Throwable t) {
                 System.out.println("[LOS] guard DLL load failed");
             }
@@ -462,14 +528,14 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
             try {
                 Class<?> clazz = Class.forName(className, false,
                         LOSEarlyWindowProvider.class.getClassLoader());
-                
+
                 byte[] currentBytes = readClassBytes(clazz, className);
                 if (currentBytes != null && currentBytes.length == originalBytes.length) {
-                    continue; 
+                    continue;
                 }
                 defs.add(new ClassDefinition(clazz, originalBytes));
             } catch (Throwable t) {
-                
+
             }
         }
 
@@ -553,12 +619,14 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
 
     @SuppressWarnings("unchecked")
     public static boolean pruneAuthoritativeServiceLookup() {
+        if (SERVICE_REGISTRY_FROZEN) return false;
         try {
             Object launcher = null;
             if (NativeUnsafe.isAvailable()) {
                 try {
                     launcher = NativeUnsafe.getObjectStaticField(Launcher.class, "INSTANCE");
-                } catch (Throwable ignored) {}
+                } catch (Throwable ignored) {
+                }
             }
             if (launcher == null) {
                 VarHandle launcherVH = Helper.getStaticVarHandle(Launcher.class, "INSTANCE", Launcher.class);
@@ -587,7 +655,7 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
 
             Map<Object, Object> serviceLookup = (Map<Object, Object>) raw;
 
-            
+
             boolean removed = false;
             for (Object key : new ArrayList<>(serviceLookup.keySet())) {
                 Object instance = serviceLookup.get(key);
@@ -607,7 +675,7 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
                 }
             }
 
-            
+
             boolean hasOurs = false;
             for (Object key : serviceLookup.keySet()) {
                 String keyStr = key.toString().toLowerCase(Locale.ROOT).trim();
@@ -641,12 +709,14 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
 
     @SuppressWarnings("unchecked")
     public static boolean pruneAuthoritativeLaunchPlugins() {
+        if (SERVICE_REGISTRY_FROZEN) return false;
         try {
             Object launcher = null;
             if (NativeUnsafe.isAvailable()) {
                 try {
                     launcher = NativeUnsafe.getObjectStaticField(Launcher.class, "INSTANCE");
-                } catch (Throwable ignored) {}
+                } catch (Throwable ignored) {
+                }
             }
             if (launcher == null) {
                 VarHandle launcherVH = Helper.getStaticVarHandle(Launcher.class, "INSTANCE", Launcher.class);
@@ -692,7 +762,7 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
             if (!(rawPlugins instanceof Map)) return false;
             Map<Object, Object> plugins = (Map<Object, Object>) rawPlugins;
 
-            
+
             boolean removed = false;
             for (Object key : new ArrayList<>(plugins.keySet())) {
                 Object instance = plugins.get(key);
@@ -726,7 +796,7 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
             return;
         }
 
-        
+
         System.getProperties().stringPropertyNames().stream()
                 .filter(key -> {
                     for (String prefix : FOREIGN_GUARD_PROPERTY_PREFIXES) {
@@ -736,7 +806,7 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
                 })
                 .forEach(key -> System.setProperty(key, ""));
 
-        
+
         for (String prefix : FOREIGN_GUARD_PROPERTY_PREFIXES) {
             System.setProperty(prefix + "jdk.fail.closed", "0");
             System.setProperty(prefix + "stage0.prune.transformers", "0");
@@ -756,10 +826,207 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
         return fullGuardCleanup(true);
     }
 
+    /**
+     * 一次性冻结服务层：清空发现列表、把 serviceLookup/serviceList/plugins 重建为
+     * 只含「我方 + 可信」的不可变视图并写回字段。之后任何 class 都无法再被
+     * 发现/添加/注册进服务层（put/add/set 抛 UnsupportedOperationException）。
+     * 幂等：只在首次调用时执行。我方 reassert 保活读校验不受影响（我方条目已在快照内）。
+     */
+    private static void freezeServiceRegistry() {
+        if (SERVICE_REGISTRY_FROZEN) return;
+        synchronized (LOSEarlyWindowProvider.class) {
+            if (SERVICE_REGISTRY_FROZEN) return;
+            try {
+                // 1) 冻结发现列表：清空后无法再「发现」任何 jar
+                for (List<NamedPath> list : new List[]{getModDirFoundList(), getClasspathFoundList()}) {
+                    if (list != null) {
+                        synchronized (list) {
+                            list.clear();
+                        }
+                    }
+                }
+
+                // 2) 冻结注册表：重建为只含我方+可信的不可变视图
+                freezeServiceLookup();
+                freezeServiceList();
+                freezeLaunchPlugins();
+
+                SERVICE_REGISTRY_FROZEN = true;
+                log("freezeServiceRegistry: service layer frozen");
+            } catch (Throwable t) {
+                log("freezeServiceRegistry failed", t);
+            }
+        }
+    }
+
+    /**
+     * 可信判定（与既有 nuke 保持一致）：豁免包 / Mixin / org.spongepowered / 我方 key
+     */
+    private static boolean isKeepableServiceEntry(Object instance, Object key) {
+        if (instance == null) return false;
+        if (key != null && key.toString().toLowerCase(java.util.Locale.ROOT).trim().startsWith("0_loveofszh")) {
+            return true;
+        }
+        String className = resolveInnerServiceClassName(instance);
+        return isFromTrustedPackage(className) || className.contains("Mixin")
+                || className.startsWith("org.spongepowered.");
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void freezeServiceLookup() {
+        Object launcher = resolveLauncher();
+        if (launcher == null) return;
+        Object tsh;
+        try {
+            tsh = NativeUnsafe.isAvailable()
+                    ? NativeUnsafe.getObjectField(launcher, "transformationServicesHandler")
+                    : Helper.getVarHandle(Launcher.class, "transformationServicesHandler", Object.class) != null
+                      ? Helper.getVarHandle(Launcher.class, "transformationServicesHandler", Object.class).get(launcher) : null;
+        } catch (Throwable t) {
+            tsh = null;
+        }
+        if (tsh == null) return;
+
+        Object raw = readField(tsh, "serviceLookup");
+        if (!(raw instanceof Map)) return;
+        Map<Object, Object> src = (Map<Object, Object>) raw;
+
+        Map<Object, Object> frozen = new java.util.LinkedHashMap<>();
+        for (Map.Entry<Object, Object> e : new java.util.ArrayList<>(src.entrySet())) {
+            if (isKeepableServiceEntry(e.getValue(), e.getKey())) {
+                frozen.put(e.getKey(), e.getValue());
+            } else {
+                log("freezeServiceRegistry: dropping serviceLookup entry " + e.getKey());
+            }
+        }
+        writeField(tsh, "serviceLookup", java.util.Collections.unmodifiableMap(frozen));
+        log("freezeServiceRegistry: serviceLookup frozen (" + frozen.size() + " entries)");
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void freezeServiceList() {
+        Object launcher = resolveLauncher();
+        if (launcher == null) return;
+        Object tsh;
+        try {
+            tsh = NativeUnsafe.isAvailable()
+                    ? NativeUnsafe.getObjectField(launcher, "transformationServicesHandler")
+                    : Helper.getVarHandle(Launcher.class, "transformationServicesHandler", Object.class) != null
+                      ? Helper.getVarHandle(Launcher.class, "transformationServicesHandler", Object.class).get(launcher) : null;
+        } catch (Throwable t) {
+            tsh = null;
+        }
+        if (tsh == null) return;
+
+        Object raw = null;
+        String foundField = null;
+        for (String fieldName : new String[]{"serviceList", "services"}) {
+            try {
+                raw = readField(tsh, fieldName);
+                if (raw != null) {
+                    foundField = fieldName;
+                    break;
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        if (!(raw instanceof List)) return;
+        List<Object> src = (List<Object>) raw;
+
+        List<Object> frozen = new java.util.ArrayList<>();
+        for (Object entry : src) {
+            if (entry != null && isKeepableServiceEntry(entry, null)) {
+                frozen.add(entry);
+            }
+        }
+        writeField(tsh, foundField, java.util.Collections.unmodifiableList(frozen));
+        log("freezeServiceRegistry: " + foundField + " frozen (" + frozen.size() + " entries)");
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void freezeLaunchPlugins() {
+        Object launcher = resolveLauncher();
+        if (launcher == null) return;
+        Object lpObj = null;
+        for (String fieldName : new String[]{"launchPlugins", "launchPluginHandler"}) {
+            try {
+                lpObj = NativeUnsafe.isAvailable()
+                        ? NativeUnsafe.getObjectField(launcher, fieldName)
+                        : (Helper.getVarHandle(Launcher.class, fieldName, Object.class) != null
+                           ? Helper.getVarHandle(Launcher.class, fieldName, Object.class).get(launcher) : null);
+                if (lpObj != null) break;
+            } catch (Throwable ignored) {
+            }
+        }
+        if (lpObj == null) return;
+
+        Object raw = lpObj;
+        if (!(raw instanceof Map)) {
+            raw = readField(lpObj, "plugins");
+        }
+        if (!(raw instanceof Map)) return;
+        Map<Object, Object> src = (Map<Object, Object>) raw;
+
+        Map<Object, Object> frozen = new java.util.LinkedHashMap<>();
+        for (Map.Entry<Object, Object> e : new java.util.ArrayList<>(src.entrySet())) {
+            if (e.getValue() == null) continue;
+            String className = e.getValue().getClass().getName();
+            if (isFromTrustedPackage(className) || className.contains("Mixin")
+                    || className.startsWith("org.spongepowered.")
+                    || e.getKey().toString().toLowerCase(java.util.Locale.ROOT).trim().startsWith("0_loveofszh")) {
+                frozen.put(e.getKey(), e.getValue());
+            } else {
+                log("freezeServiceRegistry: dropping plugin " + e.getKey());
+            }
+        }
+        writeField(lpObj, "plugins", java.util.Collections.unmodifiableMap(frozen));
+        log("freezeServiceRegistry: plugins frozen (" + frozen.size() + " entries)");
+    }
+
+    private static Object resolveLauncher() {
+        try {
+            if (NativeUnsafe.isAvailable()) {
+                return NativeUnsafe.getObjectStaticField(Launcher.class, "INSTANCE");
+            }
+            VarHandle vh = Helper.getStaticVarHandle(Launcher.class, "INSTANCE", Launcher.class);
+            return vh != null ? vh.get() : null;
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    private static Object readField(Object target, String fieldName) {
+        try {
+            if (NativeUnsafe.isAvailable()) {
+                return NativeUnsafe.getObjectField(target, fieldName);
+            }
+            java.lang.reflect.Field f = target.getClass().getDeclaredField(fieldName);
+            f.setAccessible(true);
+            return f.get(target);
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    private static void writeField(Object target, String fieldName, Object value) {
+        try {
+            if (NativeUnsafe.isAvailable()) {
+                NativeUnsafe.putObjectField(target, fieldName, value);
+                return;
+            }
+            java.lang.reflect.Field f = target.getClass().getDeclaredField(fieldName);
+            f.setAccessible(true);
+            f.set(target, value);
+        } catch (Throwable t) {
+            log("freezeServiceRegistry: writeField " + fieldName + " failed", t);
+        }
+    }
+
     public static boolean fullGuardCleanup(boolean aggressiveCleanup) {
         boolean any = false;
         // 所有"清除其他 Service"的操作统一受 cleanServiceEnabled 开关控制
         if (cleanServiceEnabled) {
+            freezeServiceRegistry();
             any |= pruneAuthoritativeServiceLookup();
             any |= pruneAuthoritativeLaunchPlugins();
             any |= nukeEnemyServices();
@@ -822,6 +1089,7 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
 
     @SuppressWarnings("unchecked")
     static boolean nukeEnemyServices() {
+        if (SERVICE_REGISTRY_FROZEN) return false;
         boolean any = false;
 
         try {
@@ -829,7 +1097,8 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
             if (NativeUnsafe.isAvailable()) {
                 try {
                     launcher = NativeUnsafe.getObjectStaticField(Launcher.class, "INSTANCE");
-                } catch (Throwable ignored) {}
+                } catch (Throwable ignored) {
+                }
             }
             if (launcher == null) {
                 VarHandle launcherVH = Helper.getStaticVarHandle(Launcher.class, "INSTANCE", Launcher.class);
@@ -911,7 +1180,8 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
                             log("Nuked Instrumentation [" + managerFieldName + "]: removed ClassFileTransformer " + className);
                         }
                     }
-                } catch (Throwable ignored) {}
+                } catch (Throwable ignored) {
+                }
             }
             // 兜底：复用 TransformService 的通用清除器——扫描
             // sun.instrument.InstrumentationImpl 静态实例表 + RainEarlyBootstrap.INST 等所有源，
@@ -966,7 +1236,8 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
                         log("Nuked InstrumentationImpl." + fieldName + " = null");
                     }
                 } catch (NoSuchFieldException ignored) {
-                } catch (Throwable ignored) {}
+                } catch (Throwable ignored) {
+                }
             }
         } catch (Throwable t) {
             log("nukeInstrumentationImpl failed", t);
@@ -1011,10 +1282,10 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
     /**
      * 从敌方 agent 缓存读取 Instrumentation。
      * 已知目标（实测本环境）：
-     *  - kakiku.pig2mod 系：gKeisou / gKeisouAgentMain / gInstrumentation / instrumentation
-     *  - supersteve 系（SSAgt）：plz.lizi.supersteve.power.Agt 的 private static
-     *    volatile Instrumentation INST（javap 实测字段名，随 6.8.10sp 发行）
-     *
+     * - kakiku.pig2mod 系：gKeisou / gKeisouAgentMain / gInstrumentation / instrumentation
+     * - supersteve 系（SSAgt）：plz.lizi.supersteve.power.Agt 的 private static
+     * volatile Instrumentation INST（javap 实测字段名，随 6.8.10sp 发行）
+     * <p>
      * 跨加载器：敌方 mod 在 TRANSFORMER 层独立 ModuleClassLoader，LOS 按名不可见——
      * 遍历所有线程的类加载器（敌方线程的类由敌方加载器定义）逐个尝试。
      * 用途：仅供 attack-jvmti 的 nuke 流程定位敌方实例（瘫痪用），不再用于
@@ -1052,16 +1323,25 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
         return null;
     }
 
-    /** 在指定类加载器上扫描已知敌方 holder 类，读取 Instrumentation 静态字段。 */
+    /**
+     * 在指定类加载器上扫描已知敌方 holder 类，读取 Instrumentation 静态字段。
+     */
     private static java.lang.instrument.Instrumentation scanHolders(String[][] knownHolders, ClassLoader cl) {
         for (String[] row : knownHolders) {
             try {
                 Class<?> cls = Class.forName(row[0], false, cl);
                 for (int i = 1; i < row.length; i++) {
                     try {
-                        java.lang.reflect.Field f = cls.getDeclaredField(row[i]);
-                        f.setAccessible(true);
-                        Object val = f.get(null);
+                        // 静态字段读值 native 优先，反射兜底
+                        Object val = null;
+                        if (NativeUnsafe.isAvailable()) {
+                            val = NativeUnsafe.getObjectStaticField(cls, row[i]);
+                        }
+                        if (val == null) {
+                            java.lang.reflect.Field f = cls.getDeclaredField(row[i]);
+                            f.setAccessible(true);
+                            val = f.get(null);
+                        }
                         if (val instanceof java.lang.instrument.Instrumentation) {
                             return (java.lang.instrument.Instrumentation) val;
                         }
@@ -1084,7 +1364,8 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
             if (inst instanceof java.lang.instrument.Instrumentation) {
                 return (java.lang.instrument.Instrumentation) inst;
             }
-        } catch (Throwable ignored) {}
+        } catch (Throwable ignored) {
+        }
         return null;
     }
 
@@ -1112,7 +1393,8 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
                 try {
                     t.interrupt();
                     any = true;
-                } catch (Throwable ignored) {}
+                } catch (Throwable ignored) {
+                }
             }
 
             // resume 被敌方 suspend 的线程
@@ -1176,7 +1458,8 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
                                         try {
                                             t.resume();
                                             resumed++;
-                                        } catch (Throwable ignored) {}
+                                        } catch (Throwable ignored) {
+                                        }
                                     }
                                 }
                                 stoppedIds.clear();
@@ -1185,16 +1468,20 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
                                     any = true;
                                 }
                             }
-                        } catch (NoSuchFieldException ignored) {}
+                        } catch (NoSuchFieldException ignored) {
+                        }
                     }
-                } catch (ClassNotFoundException ignored) {}
+                } catch (ClassNotFoundException ignored) {
+                }
             }
-        } catch (Throwable ignored) {}
+        } catch (Throwable ignored) {
+        }
         return any;
     }
 
     @SuppressWarnings("unchecked")
     private static boolean nukeServiceLookup(Object launcher) {
+        if (SERVICE_REGISTRY_FROZEN) return false;
         try {
             Object tsh;
             if (NativeUnsafe.isAvailable()) {
@@ -1268,6 +1555,7 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
 
     @SuppressWarnings("unchecked")
     private static boolean nukeLaunchPlugins(Object launcher) {
+        if (SERVICE_REGISTRY_FROZEN) return false;
         try {
             Object lpObj = null;
             VarHandle lpVH = null;
@@ -1313,7 +1601,8 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
                         newLph = sun.misc.Unsafe.class.getDeclaredField("theUnsafe") != null
                                 ? unsafeAllocateInstance(lphClass)
                                 : null;
-                    } catch (Throwable ignored) {}
+                    } catch (Throwable ignored) {
+                    }
 
                     if (newLph != null) {
                         // 从原 handler 复制 plugins Map（过滤掉非可信的）
@@ -1443,6 +1732,7 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
 
     @SuppressWarnings("unchecked")
     private static boolean nukeServiceList(Object launcher) {
+        if (SERVICE_REGISTRY_FROZEN) return false;
         try {
             Object tsh;
             if (NativeUnsafe.isAvailable()) {
@@ -1583,7 +1873,8 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
             if (NativeUnsafe.isAvailable()) {
                 try {
                     launcher = NativeUnsafe.getObjectStaticField(Launcher.class, "INSTANCE");
-                } catch (Throwable ignored) {}
+                } catch (Throwable ignored) {
+                }
             }
             if (launcher == null) {
                 VarHandle launcherVH = Helper.getStaticVarHandle(Launcher.class, "INSTANCE", Launcher.class);
@@ -1624,7 +1915,8 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
                         }
                     }
                 }
-            } catch (Throwable ignored) {}
+            } catch (Throwable ignored) {
+            }
 
             // 检测 LaunchPlugins 中的敌方条目
             if (!tampered) {
@@ -1659,7 +1951,8 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
                                     pf.setAccessible(true);
                                     rawPlugins = pf.get(lpObj);
                                 }
-                            } catch (Throwable ignored) {}
+                            } catch (Throwable ignored) {
+                            }
                         }
                         if (rawPlugins instanceof Map) {
                             Map<Object, Object> plugins = (Map<Object, Object>) rawPlugins;
@@ -1677,7 +1970,8 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
                         }
                         if (tampered) break;
                     }
-                } catch (Throwable ignored) {}
+                } catch (Throwable ignored) {
+                }
             }
 
             // 检测敌方线程
@@ -1692,7 +1986,8 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
                             break;
                         }
                     }
-                } catch (Throwable ignored) {}
+                } catch (Throwable ignored) {
+                }
             }
         } catch (Throwable t) {
             log("detectTampering failed", t);
@@ -1717,7 +2012,10 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
                 if (!isFromTrustedPackage(tcn) && !isSystemThreadClass(tcn)) {
                     tampered = true;
                     log("Enemy thread detected: " + t.getName() + " (" + tcn + ") — interrupting");
-                    try { t.interrupt(); } catch (Throwable ignored) {}
+                    try {
+                        t.interrupt();
+                    } catch (Throwable ignored) {
+                    }
                     any = true;
                 }
             }
@@ -1739,7 +2037,9 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
      *       MixinConnector/launcher.handler 中的 mixin 资源配置。
      * 通用判定：类名不在 TRUSTED_PACKAGES 中即移除。
      */
-    /** MixinEnvironment 已损坏标志：一旦 <clinit> 失败，该类永久 errored，不再重试 */
+    /**
+     * MixinEnvironment 已损坏标志：一旦 <clinit> 失败，该类永久 errored，不再重试
+     */
     private static volatile boolean mixinEnvironmentBroken = false;
 
     @SuppressWarnings("unchecked")
@@ -1807,9 +2107,11 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
                                 }
                             }
                         }
-                    } catch (NoSuchFieldException ignored) {}
+                    } catch (NoSuchFieldException ignored) {
+                    }
                 }
-            } catch (Throwable ignored) {}
+            } catch (Throwable ignored) {
+            }
 
             // 2. 清除 MixinProcessor 的 configs 和 pendingConfigs（List<MixinConfig>）
             // 访问链路: MixinEnvironment.getCurrentEnvironment() -> getActiveTransformer()
@@ -1877,7 +2179,8 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
                                                         java.lang.reflect.Method getName = c.getClass().getMethod("getName");
                                                         configName = (String) getName.invoke(c);
                                                     }
-                                                } catch (Throwable ignored2) {}
+                                                } catch (Throwable ignored2) {
+                                                }
                                                 // 冗余检查：读取配置的 package 字段（MixinConfig.getMixinPackage()）
                                                 String configPackage = null;
                                                 try {
@@ -1888,7 +2191,8 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
                                                         java.lang.reflect.Method getPackage = c.getClass().getMethod("getMixinPackage");
                                                         configPackage = (String) getPackage.invoke(c);
                                                     }
-                                                } catch (Throwable ignored2) {}
+                                                } catch (Throwable ignored2) {
+                                                }
                                                 // 安全策略：只移除已知的敌方 Mixin 配置，保留所有其他配置
                                                 // 之前"只保留 LOS 自己的配置"策略会移除 Forge/其他 mod 的 Mixin 配置，
                                                 // 导致 Mixin 框架状态混乱，已应用的 Mixin 钩子（包括 LOS 自己的）丢失
@@ -1900,13 +2204,16 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
                                                 }
                                             }
                                         }
-                                    } catch (NoSuchFieldException ignored2) {}
+                                    } catch (NoSuchFieldException ignored2) {
+                                    }
                                 }
                             }
-                        } catch (NoSuchFieldException ignored2) {}
+                        } catch (NoSuchFieldException ignored2) {
+                        }
                     }
                 }
-            } catch (Throwable ignored) {}
+            } catch (Throwable ignored) {
+            }
 
             // 3. 清除 MixinConnector 注册（通过 launcher.handler）
             try {
@@ -1914,7 +2221,8 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
                 if (NativeUnsafe.isAvailable()) {
                     try {
                         launcher = NativeUnsafe.getObjectStaticField(Launcher.class, "INSTANCE");
-                    } catch (Throwable ignored) {}
+                    } catch (Throwable ignored) {
+                    }
                 }
                 if (launcher == null) {
                     VarHandle launcherVH = Helper.getStaticVarHandle(Launcher.class, "INSTANCE", Launcher.class);
@@ -1956,11 +2264,14 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
                                         }
                                     }
                                 }
-                            } catch (Throwable ignored) {}
-                        } catch (Throwable ignored) {}
+                            } catch (Throwable ignored) {
+                            }
+                        } catch (Throwable ignored) {
+                        }
                     }
                 }
-            } catch (Throwable ignored) {}
+            } catch (Throwable ignored) {
+            }
         } catch (Throwable t) {
             // 防护 3：MixinEnvironment.<clinit> 失败会导致该类永久 errored（JVM 规范）
             // 一旦发生，设置标志位避免后续重试（重试只会重复抛 NoClassDefFoundError）
@@ -1980,7 +2291,7 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
     /**
      * 清除全局 ServiceLoader 缓存。
      * 目标：java.util.ServiceLoader$LazyClassPathLookup / LazyClassPathLookup 的缓存（providers map）
-     *       ServiceLoader 内部有一个全局缓存，强制下次重新加载。
+     * ServiceLoader 内部有一个全局缓存，强制下次重新加载。
      * 通用判定：类名不在 TRUSTED_PACKAGES 中即移除。
      */
     @SuppressWarnings("unchecked")
@@ -2031,9 +2342,11 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
                             sl.reload(); // 清除缓存
                             log("Nuked ServiceLoader cache on " + clsName + "." + f.getName());
                             any = true;
-                        } catch (Throwable ignored) {}
+                        } catch (Throwable ignored) {
+                        }
                     }
-                } catch (Throwable ignored) {}
+                } catch (Throwable ignored) {
+                }
             }
 
             // 清除 ModLauncher TransformationServicesHandler.serviceLookup 中敌方 ServiceLoader 缓存
@@ -2043,7 +2356,8 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
                 if (NativeUnsafe.isAvailable()) {
                     try {
                         launcher = NativeUnsafe.getObjectStaticField(Launcher.class, "INSTANCE");
-                    } catch (Throwable ignored) {}
+                    } catch (Throwable ignored) {
+                    }
                 }
                 if (launcher == null) {
                     VarHandle launcherVH = Helper.getStaticVarHandle(Launcher.class, "INSTANCE", Launcher.class);
@@ -2062,7 +2376,8 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
                         // 但 TransformationServicesHandler 可能有 serviceLookup（已处理）
                     }
                 }
-            } catch (Throwable ignored) {}
+            } catch (Throwable ignored) {
+            }
         } catch (Throwable t) {
             log("nukeGlobalServiceLoaderCache failed", t);
         }
@@ -2096,7 +2411,8 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
                             cur = cur.getParent();
                         }
                     }
-                } catch (Throwable ignored) {}
+                } catch (Throwable ignored) {
+                }
             }
             // 加上 LOS 自己的 ClassLoader
             ClassLoader losCl = LOSEarlyWindowProvider.class.getClassLoader();
@@ -2140,9 +2456,11 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
                                     }
                                 }
                             }
-                        } catch (Throwable ignored) {}
+                        } catch (Throwable ignored) {
+                        }
                     }
-                } catch (Throwable ignored) {}
+                } catch (Throwable ignored) {
+                }
             }
         } catch (Throwable t) {
             log("nukeTransformingClassLoaderCache failed", t);
@@ -2164,7 +2482,8 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
             if (NativeUnsafe.isAvailable()) {
                 try {
                     launcher = NativeUnsafe.getObjectStaticField(Launcher.class, "INSTANCE");
-                } catch (Throwable ignored) {}
+                } catch (Throwable ignored) {
+                }
             }
             if (launcher == null) {
                 VarHandle launcherVH = Helper.getStaticVarHandle(Launcher.class, "INSTANCE", Launcher.class);
@@ -2187,7 +2506,8 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
                     tc = (vh != null) ? vh.get(launcher) : null;
                 }
                 if (tc != null) targets.add(tc);
-            } catch (Throwable ignored) {}
+            } catch (Throwable ignored) {
+            }
 
             // 2. TransformingClassLoader.transformerCache
             try {
@@ -2204,11 +2524,13 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
                                 tc = f.get(cl);
                             }
                             if (tc != null) targets.add(tc);
-                        } catch (Throwable ignored) {}
+                        } catch (Throwable ignored) {
+                        }
                     }
                     cl = cl.getParent();
                 }
-            } catch (Throwable ignored) {}
+            } catch (Throwable ignored) {
+            }
 
             for (Object tc : targets) {
                 try {
@@ -2237,9 +2559,11 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
                                     }
                                 }
                             }
-                        } catch (Throwable ignored) {}
+                        } catch (Throwable ignored) {
+                        }
                     }
-                } catch (Throwable ignored) {}
+                } catch (Throwable ignored) {
+                }
             }
         } catch (Throwable t) {
             log("nukeModLauncherTransformerCache failed", t);
@@ -2406,7 +2730,7 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
             org.objectweb.asm.ClassVisitor cv = new org.objectweb.asm.ClassVisitor(org.objectweb.asm.Opcodes.ASM9, cw) {
                 @Override
                 public org.objectweb.asm.MethodVisitor visitMethod(int access, String name, String descriptor,
-                                                                     String signature, String[] exceptions) {
+                                                                   String signature, String[] exceptions) {
                     if ("<clinit>".equals(name)) {
                         org.objectweb.asm.MethodVisitor mv = cw.visitMethod(access, name, descriptor, signature, exceptions);
                         mv.visitCode();
@@ -3196,7 +3520,7 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
                     Thread.currentThread().interrupt();
                     break;
                 } catch (Throwable t) {
-                    
+
                 }
             }
         }, "LOS-ServiceGuard-Watchdog");
@@ -3333,7 +3657,9 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
         }
     }
 
-    /** jar 级敌对判定（既有调用方使用）：含非豁免类即敌对；IO 失败视为不敌对。 */
+    /**
+     * jar 级敌对判定（既有调用方使用）：含非豁免类即敌对；IO 失败视为不敌对。
+     */
     static boolean isHostileJar(Path jarPath) {
         Boolean result = checkJarByContent(jarPath);
         return Boolean.TRUE.equals(result);
@@ -3341,6 +3667,7 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
 
     /**
      * jar 级敌对判定：jar 内含任一非豁免 .class 条目即敌对（豁免名单是唯一白名单）。
+     *
      * @return true=敌对, false=不敌对, null=无法判定（IO 失败等）
      */
     static Boolean checkJarByContent(Path jarPath) {
@@ -3464,84 +3791,13 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
                 || k.startsWith("cpw.mods.") || k.startsWith("cpw/mods/");
     }
 
-    @SuppressWarnings("unchecked")
-    public static Map<String, ResolvedModule> snapshotModuleLayerConfigs() {
-        Map<String, ResolvedModule> snapshot = new HashMap<>();
-        try {
-            VarHandle launcherVH = Helper.getStaticVarHandle(Launcher.class, "INSTANCE", Launcher.class);
-            if (launcherVH == null) return snapshot;
-            Object launcher = launcherVH.get();
-            if (launcher == null) return snapshot;
-
-            VarHandle mlhVH = Helper.getVarHandle(Launcher.class, "moduleLayerHandler", Object.class);
-            if (mlhVH == null) return snapshot;
-            Object mlh = mlhVH.get(launcher);
-            if (mlh == null) return snapshot;
-
-            Map<?, ?> layers = null;
-            for (String fieldName : new String[]{"layers", "completedLayers"}) {
-                try {
-                    java.lang.reflect.Field f = mlh.getClass().getDeclaredField(fieldName);
-                    f.setAccessible(true);
-                    Object raw = f.get(mlh);
-                    if (raw instanceof Map) {
-                        layers = (Map<?, ?>) raw;
-                        break;
-                    }
-                } catch (Throwable ignored) {
-                }
-            }
-
-            if (layers == null) return snapshot;
-
-            for (Object layerInfo : layers.values()) {
-                if (layerInfo == null) continue;
-
-                ModuleLayer lyr = null;
-                try {
-                    java.lang.reflect.Field lf = layerInfo.getClass().getDeclaredField("layer");
-                    lf.setAccessible(true);
-                    Object lo = lf.get(layerInfo);
-                    if (lo instanceof ModuleLayer) {
-                        lyr = (ModuleLayer) lo;
-                    }
-                } catch (Throwable ignored) {
-                }
-
-                if (lyr == null) continue;
-
-                Configuration cfg = lyr.configuration();
-                if (cfg == null) continue;
-
-                for (ResolvedModule rm : cfg.modules()) {
-                    if (rm != null && rm.name() != null) {
-                        String nameLower = rm.name().toLowerCase(Locale.ROOT);
-                        if (nameLower.contains("loveofszh") || nameLower.contains("lx")) {
-                            snapshot.put(rm.name(), rm);
-                        }
-                    }
-                }
-            }
-
-            if (!snapshot.isEmpty()) {
-                log("Guard: snapshot " + snapshot.size() + " module(s) from layer configs");
-            }
-        } catch (Throwable t) {
-            log("Guard: module layer snapshot failed", t);
-        }
-        return snapshot;
-    }
-
-    public static void setEarlyModuleSnapshot(Map<String, ResolvedModule> snapshot) {
-        earlyModuleSnapshot = snapshot;
-    }
 
     /**
      * 统一 jar 扫描（无条件执行，clean-service 仅控制破坏性动作）：
      * 以 EXEMPT_PACKAGES 为唯一豁免——含非豁免类的 jar 整体进入黑名单，产出三份结果：
-     *  - HOSTILE_JAR_PATHS（jar 级，供剪枝/剥离等既有消费方）
-     *  - HOSTILE_SERVICE_CLASSES（jar 内 service/coremods/agent 声明的类，内部名 '/' 形式）
-     *  - BLACKLIST_CLASS_NAMES / BLACKLIST_PREFIXES（内容级，供三个 Anti / ASM 守卫等）
+     * - HOSTILE_JAR_PATHS（jar 级，供剪枝/剥离等既有消费方）
+     * - HOSTILE_SERVICE_CLASSES（jar 内 service/coremods/agent 声明的类，内部名 '/' 形式）
+     * - BLACKLIST_CLASS_NAMES / BLACKLIST_PREFIXES（内容级，供三个 Anti / ASM 守卫等）
      */
     public static synchronized void scanBlacklist() {
         Set<String> classNames = new HashSet<>();
@@ -3561,7 +3817,9 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
                 + classNames.size() + " class(es), prefixes=" + prefixes);
     }
 
-    /** 扫描源：mods 目录全部 jar + ModLauncher 发现列表（覆盖 dev classpath 运行），按绝对路径去重。 */
+    /**
+     * 扫描源：mods 目录全部 jar + ModLauncher 发现列表（覆盖 dev classpath 运行），按绝对路径去重。
+     */
     private static List<Path> collectScanJars() {
         Map<String, Path> jars = new LinkedHashMap<>();
         try {
@@ -3594,7 +3852,9 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
         }
     }
 
-    /** 单 jar 处理：无非豁免类 → 跳过（豁免 jar）；否则整体入黑名单。 */
+    /**
+     * 单 jar 处理：无非豁免类 → 跳过（豁免 jar）；否则整体入黑名单。
+     */
     private static void scanJarBlacklist(Path jarPath, Set<String> classNames, List<String> prefixes,
                                          Map<String, Path> hostileJars, Set<String> serviceClasses) {
         List<String> nonExempt = new ArrayList<>();
@@ -3649,7 +3909,9 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
         return false;
     }
 
-    /** 豁免判定：类全限定名以任一豁免前缀开头即豁免。 */
+    /**
+     * 豁免判定：类全限定名以任一豁免前缀开头即豁免。
+     */
     static boolean isExemptClass(String dottedClassName) {
         for (String prefix : EXEMPT_PACKAGES) {
             if (dottedClassName.startsWith(prefix)) return true;
@@ -3736,20 +3998,20 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
 
     @Override
     public long setupMinecraftWindow(IntSupplier width, IntSupplier height,
-                                      Supplier<String> title, LongSupplier monitor) {
+                                     Supplier<String> title, LongSupplier monitor) {
         return 0L;
     }
 
     @Override
     public boolean positionWindow(Optional<Object> monitor, IntConsumer widthSetter,
-                                   IntConsumer heightSetter, IntConsumer xSetter, IntConsumer ySetter) {
+                                  IntConsumer heightSetter, IntConsumer xSetter, IntConsumer ySetter) {
         return false;
     }
 
     @Override
     @SuppressWarnings("unchecked")
     public <T> Supplier<T> loadingOverlay(Supplier<?> mc, Supplier<?> ri,
-                                           Consumer<Optional<Throwable>> ex, boolean fade) {
+                                          Consumer<Optional<Throwable>> ex, boolean fade) {
         return () -> {
             try {
                 return (T) createLoadingOverlay(mc.get(), ri.get(), ex, fade);
@@ -3760,7 +4022,7 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
     }
 
     private static Object createLoadingOverlay(Object minecraft, Object reloadInstance,
-                                                Consumer<Optional<Throwable>> onFinish, boolean fade) throws Exception {
+                                               Consumer<Optional<Throwable>> onFinish, boolean fade) throws Exception {
         Class<?> overlayClass = Class.forName("net.minecraft.client.gui.screens.LoadingOverlay");
         Class<?> minecraftClass = Class.forName("net.minecraft.client.Minecraft");
         Class<?> riClass = Class.forName("net.minecraft.server.packs.resources.ReloadInstance");

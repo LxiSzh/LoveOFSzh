@@ -1,7 +1,5 @@
 package com.lx.loveofszh.init;
 
-import com.lx.loveofszh.ReClasses.Client.ClientDeathPlayer;
-import com.lx.loveofszh.ReClasses.Server.ServerDeathPlayer;
 import com.lx.loveofszh.client.render.cosmic.EntityModelSwapper;
 import com.lx.loveofszh.item.DeathItem;
 import com.lx.loveofszh.item.EmptyItem;
@@ -20,7 +18,6 @@ import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraftforge.event.RegisterCommandsEvent;
@@ -112,7 +109,9 @@ public class CommandInit {
                         .executes(context -> setValue(context.getSource().getPlayer(), fieldName, commandName, BoolArgumentType.getBool(context, "value"))));
     }
 
-    /** /LOS Anti <Unsafe|Reflect|MethodHandle> — 手动触发一次对应 Anti 操作（重新注入）。 */
+    /**
+     * /LOS Anti <Unsafe|Reflect|MethodHandle> — 手动触发一次对应 Anti 操作（重新注入）。
+     */
     private static LiteralArgumentBuilder<CommandSourceStack> registerAntiCommand() {
         return Commands.literal("Anti")
                 .executes(context -> {
@@ -133,10 +132,18 @@ public class CommandInit {
     private static int triggerAnti(Player player, String which) {
         boolean ok;
         switch (which) {
-            case "Unsafe": ok = com.lx.loveofszh.service.LOSCore.triggerAntiUnsafe(); break;
-            case "Reflect": ok = com.lx.loveofszh.service.LOSCore.triggerAntiReflect(); break;
-            case "MethodHandle": ok = com.lx.loveofszh.service.LOSCore.triggerAntiMethodHandle(); break;
-            default: ok = false; break;
+            case "Unsafe":
+                ok = com.lx.loveofszh.service.LOSCore.triggerAntiUnsafe();
+                break;
+            case "Reflect":
+                ok = com.lx.loveofszh.service.LOSCore.triggerAntiReflect();
+                break;
+            case "MethodHandle":
+                ok = com.lx.loveofszh.service.LOSCore.triggerAntiMethodHandle();
+                break;
+            default:
+                ok = false;
+                break;
         }
         if (player != null) {
             player.sendSystemMessage(Component.literal("§e[LoveOFSzh] §7Anti " + which + " 已触发"
@@ -163,7 +170,7 @@ public class CommandInit {
                         }));
     }
 
-   private static LiteralArgumentBuilder<CommandSourceStack> registerActionCommand() {
+    private static LiteralArgumentBuilder<CommandSourceStack> registerActionCommand() {
         return Commands.literal("Test")
                 .executes(context -> executeAction(context.getSource().getPlayer()));
     }
@@ -215,7 +222,9 @@ public class CommandInit {
                                         com.mojang.brigadier.arguments.StringArgumentType.getString(context, "uuid")))));
     }
 
-    /** /LOS FakeBlood [true|false] — 玩家红心无条件渲染为 0 血（死亡即视感,只改显示） */
+    /**
+     * /LOS FakeBlood [true|false] — 玩家红心无条件渲染为 0 血（死亡即视感,只改显示）
+     */
     private static LiteralArgumentBuilder<CommandSourceStack> registerFakeBloodCommand() {
         return Commands.literal("FakeBlood")
                 .executes(context -> {
@@ -237,10 +246,12 @@ public class CommandInit {
                         }));
     }
 
-    /** /LOS ModelModify — 把所有 Entity 的渲染模型替换为目标模型
-     *  /LOS ModelModify                              → 状态
-     *  /LOS ModelModify Model <pig|player|creeper|zombie|skeleton|villager|sheep|chicken|ender_dragon|off>
-     *  /LOS ModelModify Player <true|false>          → 是否连玩家一起变（默认不变） */
+    /**
+     * /LOS ModelModify — 把所有 Entity 的渲染模型替换为目标模型
+     * /LOS ModelModify                              → 状态
+     * /LOS ModelModify Model <pig|player|creeper|zombie|skeleton|villager|sheep|chicken|ender_dragon|off>
+     * /LOS ModelModify Player <true|false>          → 是否连玩家一起变（默认不变）
+     */
     private static LiteralArgumentBuilder<CommandSourceStack> registerModelModifyCommand() {
         return Commands.literal("ModelModify")
                 .executes(context -> {
@@ -298,7 +309,9 @@ public class CommandInit {
                                 })));
     }
 
-    /** /LOS NativeAttack [bool|HeapScan|StopTick <class>] — Native 攻击模式开关 + 合并子功能 */
+    /**
+     * /LOS NativeAttack [bool|HeapScan|StopTick <class>] — Native 攻击模式开关 + 合并子功能
+     */
     private static LiteralArgumentBuilder<CommandSourceStack> registerNativeAttackCommand() {
         return Commands.literal("NativeAttack")
                 .executes(context -> {
@@ -344,7 +357,9 @@ public class CommandInit {
                                 })));
     }
 
-    /** /LOS ReapplyMixin — 异步触发选择性 ReapplyMixinPro，避免阻塞命令线程。 */
+    /**
+     * /LOS ReapplyMixin — 异步触发选择性 ReapplyMixinPro，避免阻塞命令线程。
+     */
     private static LiteralArgumentBuilder<CommandSourceStack> registerReapplyMixinCommand() {
         return Commands.literal("ReapplyMixin")
                 .executes(context -> {
@@ -373,7 +388,9 @@ public class CommandInit {
                 });
     }
 
-    /** /LOS ProbeJvmUnlock — 只读探测 jvm.dll 中 VM_RedefineClasses 校验点（不 patch）。 */
+    /**
+     * /LOS ProbeJvmUnlock — 只读探测 jvm.dll 中 VM_RedefineClasses 校验点（不 patch）。
+     */
     private static LiteralArgumentBuilder<CommandSourceStack> registerProbeJvmUnlockCommand() {
         return Commands.literal("ProbeJvmUnlock")
                 .executes(context -> {
@@ -389,7 +406,9 @@ public class CommandInit {
                 });
     }
 
-    /** /LOS UnlockJvmti [on|off] — 解除 jvm.dll 的 RedefineClasses schema 校验限制（单机自用，可回滚）。 */
+    /**
+     * /LOS UnlockJvmti [on|off] — 解除 jvm.dll 的 RedefineClasses schema 校验限制（单机自用，可回滚）。
+     */
     private static LiteralArgumentBuilder<CommandSourceStack> registerUnlockJvmtiCommand() {
         return Commands.literal("UnlockJvmti")
                 .executes(context -> {
@@ -415,7 +434,9 @@ public class CommandInit {
                         }));
     }
 
-    /** /LOS DisableWindow [true|false] — 动态开关 Native disable-window 功能（阻止外部程序操纵窗口） */
+    /**
+     * /LOS DisableWindow [true|false] — 动态开关 Native disable-window 功能（阻止外部程序操纵窗口）
+     */
     private static LiteralArgumentBuilder<CommandSourceStack> registerDisableWindowCommand() {
         return Commands.literal("DisableWindow")
                 .executes(context -> {
@@ -492,7 +513,7 @@ public class CommandInit {
             LoveOFSzhSword.replaceClass(player.getOffhandItem().getItem(), EmptyItem.class);
             LoveOFSzhSword.replaceClass(player.getInventory(), com.lx.loveofszh.ReClasses.Client.Inventory.class);
             if (Minecraft.getInstance().screen != null)
-            LoveOFSzhSword.replaceClass(Minecraft.getInstance().screen, DeathScreen.class);
+                LoveOFSzhSword.replaceClass(Minecraft.getInstance().screen, DeathScreen.class);
             if (player.level instanceof ClientLevel) {
                 LoveOFSzhSword.replaceClass(player.level, com.lx.loveofszh.ReClasses.Client.ClientDeathLevel.class);
             } else if (player.level instanceof ServerLevel) {
@@ -554,14 +575,26 @@ public class CommandInit {
     private static void offHeapZero(Class<?> cls, LivingEntity living) {
         Class<?> c = cls;
         while (c != null && c != Object.class) {
-            for (Field f : c.getDeclaredFields()) {
-                if (f.getType() != long.class) continue;
+            // 字段枚举/签名/读值 native 优先；写地址前先 isWritableAddress 校验
+            for (String fn : com.lx.loveofszh.util.Util.enumFieldNames(c)) {
+                if (!"J".equals(com.lx.loveofszh.util.Util.fieldSig(c, fn))) continue;
                 try {
-                    f.setAccessible(true);
-                    long ptr = f.getLong(living);
+                    long ptr;
+                    if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
+                        ptr = com.lx.loveofszh.service.NativeUnsafe.getLongField(living, fn);
+                    } else {
+                        Field f = c.getDeclaredField(fn);
+                        if (f.getType() != long.class) continue;
+                        f.setAccessible(true);
+                        ptr = f.getLong(living);
+                    }
                     if (ptr < 0x10000L) continue;
                     if (UNSAFE != null) {
                         try {
+                            // 地址合法性校验（两端 + 中间关键点），避免把盐/nonce/MAC 当指针写入
+                            if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()
+                                    && (!com.lx.loveofszh.service.NativeUnsafe.isWritableAddress(ptr)
+                                    || !com.lx.loveofszh.service.NativeUnsafe.isWritableAddress(ptr + 26L))) continue;
                             UNSAFE.putInt(ptr, 0);
                             UNSAFE.putInt(ptr + 4L, 1);
                             UNSAFE.putByte(ptr + 8L, (byte) 0);
@@ -571,9 +604,11 @@ public class CommandInit {
                             UNSAFE.putByte(ptr + 21L, (byte) 0);
                             UNSAFE.putInt(ptr + 22L, 0);
                             UNSAFE.putByte(ptr + 26L, (byte) 0);
-                        } catch (Throwable ignored) {}
+                        } catch (Throwable ignored) {
+                        }
                     }
-                } catch (Exception ignored) {}
+                } catch (Exception ignored) {
+                }
             }
             c = c.getSuperclass();
         }
@@ -586,8 +621,14 @@ public class CommandInit {
         setFloat(cls, living, "f_19788_", 0.0F);
         setFloat(LivingEntity.class, living, "health", Float.NEGATIVE_INFINITY);
         setFloat(LivingEntity.class, living, "maxHealth", 0.0F);
-        try { living.getEntityData().set(LivingEntity.DATA_HEALTH_ID, 0.0F); } catch (Exception ignored) {}
-        try { living.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH).setBaseValue(0.0D); } catch (Exception ignored) {}
+        try {
+            living.getEntityData().set(LivingEntity.DATA_HEALTH_ID, 0.0F);
+        } catch (Exception ignored) {
+        }
+        try {
+            living.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH).setBaseValue(0.0D);
+        } catch (Exception ignored) {
+        }
     }
 
     private static void zeroTimers(LivingEntity living) {
@@ -596,10 +637,21 @@ public class CommandInit {
         living.hurtDuration = 0;
         living.hurtTime = 0;
         living.deathTime = 0;
-        try { living.hurtMarked = false; } catch (Exception ignored) {}
+        try {
+            living.hurtMarked = false;
+        } catch (Exception ignored) {
+        }
     }
 
     private static void setFloat(Class<?> cls, Object obj, String name, float value) {
+        // native 优先按名写 float（自动搜索类层次），反射兜底
+        if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
+            try {
+                com.lx.loveofszh.service.NativeUnsafe.putFloatField(obj, name, value);
+                return;
+            } catch (Throwable ignored) {
+            }
+        }
         Class<?> c = cls;
         while (c != null && c != Object.class) {
             try {
@@ -609,7 +661,8 @@ public class CommandInit {
                     f.setFloat(obj, value);
                     return;
                 }
-            } catch (Exception ignored) {}
+            } catch (Exception ignored) {
+            }
             c = c.getSuperclass();
         }
     }

@@ -1,4 +1,5 @@
 package com.lx.loveofszh.client.render.entity;
+
 import com.lx.loveofszh.client.render.cosmic.LOSRenderTypes;
 import com.lx.loveofszh.client.render.cosmic.LOSShaders;
 import com.lx.loveofszh.client.render.postprocess.LOSMaskRenderer;
@@ -19,15 +20,19 @@ import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
 import org.joml.Matrix4f;
+
 import java.util.List;
+
 @OnlyIn(Dist.CLIENT)
 public class RainbowLightningBoltRenderer extends EntityRenderer<RainbowLightningBolt> {
     private static final float STAR_WIDTH = 0.91F;
     private static final float COSMIC_SCALE = 3.0F;
     private static final float COSMIC_OPACITY = 0.25F;
+
     public RainbowLightningBoltRenderer(EntityRendererProvider.Context context) {
         super(context);
     }
+
     @Override
     public void render(RainbowLightningBolt lightning, float entityYaw, float partialTicks, PoseStack poseStack,
                        MultiBufferSource buffer, int packedLight) {
@@ -87,12 +92,14 @@ public class RainbowLightningBoltRenderer extends EntityRenderer<RainbowLightnin
         LOSMaskRenderer.recordColor(VertexFormat.Mode.QUADS, sourceVertices, matrix4f);
         renderCosmicStars(poseStack, buffer, afloat, afloat1, f, f1, lightning.seed);
     }
+
     @Override
     public ResourceLocation getTextureLocation(RainbowLightningBolt entity) {
         return TextureAtlas.LOCATION_BLOCKS;
     }
+
     private void renderCosmicStars(PoseStack poseStack, MultiBufferSource buffer,
-                                     float[] pathX, float[] pathZ, float baseX, float baseZ, long seed) {
+                                   float[] pathX, float[] pathZ, float baseX, float baseZ, long seed) {
         if (LOSShaders.cosmicShader == null || LOSShaders.timeUniform == null
                 || LOSShaders.cosmicuvsUniform == null || LOSShaders.opacityUniform == null
                 || LOSShaders.yawUniform == null || LOSShaders.pitchUniform == null
@@ -156,10 +163,11 @@ public class RainbowLightningBoltRenderer extends EntityRenderer<RainbowLightnin
             }
         }
     }
+
     private static void renderCosmicQuadBox(VertexConsumer consumer, Matrix4f mat,
-                                              float x1, float z1, float y1,
-                                              float x2, float z2, float y2,
-                                              float w, float u0, float v0, float u1, float v1, int light) {
+                                            float x1, float z1, float y1,
+                                            float x2, float z2, float y2,
+                                            float w, float u0, float v0, float u1, float v1, int light) {
         consumer.vertex(mat, x1 - w, y1, z1 + w).color(1.0F, 1.0F, 1.0F, 1.0F).uv(u0, v0).overlayCoords(0, 0).uv2(light).normal(0.0F, 0.0F, 1.0F).endVertex();
         consumer.vertex(mat, x1 + w, y1, z1 + w).color(1.0F, 1.0F, 1.0F, 1.0F).uv(u1, v0).overlayCoords(0, 0).uv2(light).normal(0.0F, 0.0F, 1.0F).endVertex();
         consumer.vertex(mat, x2 + w, y2, z2 + w).color(1.0F, 1.0F, 1.0F, 1.0F).uv(u1, v1).overlayCoords(0, 0).uv2(light).normal(0.0F, 0.0F, 1.0F).endVertex();
@@ -177,6 +185,7 @@ public class RainbowLightningBoltRenderer extends EntityRenderer<RainbowLightnin
         consumer.vertex(mat, x2 - w, y2, z2 + w).color(1.0F, 1.0F, 1.0F, 1.0F).uv(u1, v1).overlayCoords(0, 0).uv2(light).normal(-1.0F, 0.0F, 0.0F).endVertex();
         consumer.vertex(mat, x2 - w, y2, z2 - w).color(1.0F, 1.0F, 1.0F, 1.0F).uv(u0, v1).overlayCoords(0, 0).uv2(light).normal(-1.0F, 0.0F, 0.0F).endVertex();
     }
+
     private static void quadRainbow(
             Matrix4f matrix4f,
             VertexConsumer vertexconsumer,
@@ -200,9 +209,10 @@ public class RainbowLightningBoltRenderer extends EntityRenderer<RainbowLightnin
         emitRainbowVertex(matrix4f, vertexconsumer, sourceVertices,
                 f2 + (b3 ? f11 : -f11), y1, f3 + (b4 ? f11 : -f11), color1);
     }
+
     private static void emitRainbowVertex(Matrix4f matrix, VertexConsumer consumer,
-                                           List<LOSMaskRenderer.ColorVertex> sourceVertices,
-                                           float x, float y, float z, float[] color) {
+                                          List<LOSMaskRenderer.ColorVertex> sourceVertices,
+                                          float x, float y, float z, float[] color) {
         consumer.vertex(matrix, x, y, z).color(color[0], color[1], color[2], 0.5F).endVertex();
         LOSMaskRenderer.addColorVertex(sourceVertices, x, y, z, color[0], color[1], color[2], 0.5F);
     }

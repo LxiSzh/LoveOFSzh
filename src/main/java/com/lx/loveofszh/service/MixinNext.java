@@ -9,11 +9,7 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.lang.annotation.*;
 import java.lang.reflect.Modifier;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
+import java.util.*;
 
 public final class MixinNext {
 
@@ -57,11 +53,16 @@ public final class MixinNext {
         } catch (Throwable t) {
             System.out.println("[LOS] mixin parse failed");
         } finally {
-            try { is.close(); } catch (Throwable ignored) { }
+            try {
+                is.close();
+            } catch (Throwable ignored) {
+            }
         }
     }
 
-    /** 返回所有 MixinPro 目标类名（clazz() 字段的去重集合），供预筛选使用 */
+    /**
+     * 返回所有 MixinPro 目标类名（clazz() 字段的去重集合），供预筛选使用
+     */
     public java.util.Set<String> getTargetClassNames() {
         java.util.Set<String> names = new java.util.HashSet<>();
         for (LxMixinPlus anno : methods.keySet()) {
@@ -138,14 +139,18 @@ public final class MixinNext {
         return applied;
     }
 
-    /** Clone the input tree so an accidental schema mutation can be rolled back. */
+    /**
+     * Clone the input tree so an accidental schema mutation can be rolled back.
+     */
     private static ClassNode copyClassNode(ClassNode source) {
         ClassNode copy = new ClassNode();
         source.accept(copy);
         return copy;
     }
 
-    /** Restore every ClassNode component, including methods and fields. */
+    /**
+     * Restore every ClassNode component, including methods and fields.
+     */
     private static void restoreClassNode(ClassNode target, ClassNode snapshot) {
         target.version = snapshot.version;
         target.access = snapshot.access;
@@ -200,12 +205,18 @@ public final class MixinNext {
             int methodCount = 0;
 
             while ((line = br.readLine()) != null) {
-                if (!headerSkipped) { headerSkipped = true; continue; }
+                if (!headerSkipped) {
+                    headerSkipped = true;
+                    continue;
+                }
                 if (line.isEmpty()) continue;
 
                 int tabCount = 0;
                 int i = 0;
-                while (i < line.length() && line.charAt(i) == '\t') { tabCount++; i++; }
+                while (i < line.length() && line.charAt(i) == '\t') {
+                    tabCount++;
+                    i++;
+                }
                 if (tabCount != 1) continue;
 
                 String rest = line.substring(1);
@@ -240,7 +251,10 @@ public final class MixinNext {
             char c = desc.charAt(i);
             if (c == 'L') {
                 int end = desc.indexOf(';', i);
-                if (end < 0) { sb.append(desc.substring(i)); break; }
+                if (end < 0) {
+                    sb.append(desc.substring(i));
+                    break;
+                }
                 String cls = desc.substring(i + 1, end);
                 int lastSlash = cls.lastIndexOf('/');
                 if (lastSlash > 0) {
@@ -259,9 +273,11 @@ public final class MixinNext {
         return sb.toString();
     }
 
-    /** Finds a MethodNode by MCP name, falling back to SRG→MCP TSRG lookup. */
+    /**
+     * Finds a MethodNode by MCP name, falling back to SRG→MCP TSRG lookup.
+     */
     private static MethodNode findTargetMethod(List<MethodNode> methods,
-                                                String mcpName, String desc) {
+                                               String mcpName, String desc) {
         // 1) direct MCP name match (already remapped classes)
         for (MethodNode mn : methods) {
             if (mn.name.equals(mcpName) && mn.desc.equals(desc)) return mn;
@@ -307,8 +323,10 @@ public final class MixinNext {
                         method = (String) value;
                     } else if ("mode".equals(key)) {
                         if (value instanceof String[] arr && arr.length >= 2) {
-                            try { mode = Mode.valueOf(arr[1]); }
-                            catch (Throwable ignored) { }
+                            try {
+                                mode = Mode.valueOf(arr[1]);
+                            } catch (Throwable ignored) {
+                            }
                         }
                     } else if ("extra".equals(key)) {
                         extra = (Boolean) value;
@@ -334,7 +352,7 @@ public final class MixinNext {
     // -- mode implementations --
 
     private void applyOverride(MethodNode mn, boolean isStatic, int returnOpcode,
-                                String hookName, String hookDesc) {
+                               String hookName, String hookDesc) {
         mn.instructions.clear();
         mn.tryCatchBlocks.clear();
         mn.localVariables.clear();
@@ -351,8 +369,8 @@ public final class MixinNext {
     }
 
     private void applyInsert(MethodNode mn, boolean isStatic, int local,
-                              Type returnType, int returnOpcode,
-                              String hookName, String hookDesc) {
+                             Type returnType, int returnOpcode,
+                             String hookName, String hookDesc) {
         InsnList il = new InsnList();
         il.add(new TypeInsnNode(187, Type.getInternalName(Call.class)));
         il.add(new InsnNode(89));
@@ -394,8 +412,8 @@ public final class MixinNext {
     }
 
     private void applyAppend(MethodNode mn, boolean isStatic, int local,
-                              Type returnType, int returnOpcode,
-                              String hookName, String hookDesc) {
+                             Type returnType, int returnOpcode,
+                             String hookName, String hookDesc) {
         AbstractInsnNode insn = mn.instructions.getFirst();
         while (insn != null) {
             AbstractInsnNode next = insn.getNext();
@@ -481,15 +499,24 @@ public final class MixinNext {
 
     private static String getWrapperClass(Type type) {
         switch (type.getSort()) {
-            case Type.BOOLEAN: return "java/lang/Boolean";
-            case Type.CHAR:    return "java/lang/Character";
-            case Type.BYTE:    return "java/lang/Byte";
-            case Type.SHORT:   return "java/lang/Short";
-            case Type.INT:     return "java/lang/Integer";
-            case Type.FLOAT:   return "java/lang/Float";
-            case Type.LONG:    return "java/lang/Long";
-            case Type.DOUBLE:  return "java/lang/Double";
-            default:           return null;
+            case Type.BOOLEAN:
+                return "java/lang/Boolean";
+            case Type.CHAR:
+                return "java/lang/Character";
+            case Type.BYTE:
+                return "java/lang/Byte";
+            case Type.SHORT:
+                return "java/lang/Short";
+            case Type.INT:
+                return "java/lang/Integer";
+            case Type.FLOAT:
+                return "java/lang/Float";
+            case Type.LONG:
+                return "java/lang/Long";
+            case Type.DOUBLE:
+                return "java/lang/Double";
+            default:
+                return null;
         }
     }
 
@@ -510,27 +537,63 @@ public final class MixinNext {
         if (wrapper == null) return;
         String methodName;
         switch (type.getSort()) {
-            case Type.BOOLEAN: methodName = "booleanValue"; break;
-            case Type.CHAR:    methodName = "charValue";    break;
-            case Type.BYTE:    methodName = "byteValue";    break;
-            case Type.SHORT:   methodName = "shortValue";   break;
-            case Type.INT:     methodName = "intValue";     break;
-            case Type.FLOAT:   methodName = "floatValue";   break;
-            case Type.LONG:    methodName = "longValue";    break;
-            case Type.DOUBLE:  methodName = "doubleValue";  break;
-            default:           methodName = null;           break;
+            case Type.BOOLEAN:
+                methodName = "booleanValue";
+                break;
+            case Type.CHAR:
+                methodName = "charValue";
+                break;
+            case Type.BYTE:
+                methodName = "byteValue";
+                break;
+            case Type.SHORT:
+                methodName = "shortValue";
+                break;
+            case Type.INT:
+                methodName = "intValue";
+                break;
+            case Type.FLOAT:
+                methodName = "floatValue";
+                break;
+            case Type.LONG:
+                methodName = "longValue";
+                break;
+            case Type.DOUBLE:
+                methodName = "doubleValue";
+                break;
+            default:
+                methodName = null;
+                break;
         }
         String desc;
         switch (type.getSort()) {
-            case Type.BOOLEAN: desc = "()Z"; break;
-            case Type.CHAR:    desc = "()C"; break;
-            case Type.BYTE:    desc = "()B"; break;
-            case Type.SHORT:   desc = "()S"; break;
-            case Type.INT:     desc = "()I"; break;
-            case Type.FLOAT:   desc = "()F"; break;
-            case Type.LONG:    desc = "()J"; break;
-            case Type.DOUBLE:  desc = "()D"; break;
-            default:           desc = null;  break;
+            case Type.BOOLEAN:
+                desc = "()Z";
+                break;
+            case Type.CHAR:
+                desc = "()C";
+                break;
+            case Type.BYTE:
+                desc = "()B";
+                break;
+            case Type.SHORT:
+                desc = "()S";
+                break;
+            case Type.INT:
+                desc = "()I";
+                break;
+            case Type.FLOAT:
+                desc = "()F";
+                break;
+            case Type.LONG:
+                desc = "()J";
+                break;
+            case Type.DOUBLE:
+                desc = "()D";
+                break;
+            default:
+                desc = null;
+                break;
         }
         if (methodName != null && desc != null) {
             il.add(new TypeInsnNode(192, wrapper));
@@ -550,14 +613,17 @@ public final class MixinNext {
         }
     }
 
-    public enum Mode { OVERRIDE, INSERT, APPEND, CLEAR }
+    public enum Mode {OVERRIDE, INSERT, APPEND, CLEAR}
 
     @Target(ElementType.METHOD)
     @Retention(RetentionPolicy.RUNTIME)
     public @interface LxMixinPlus {
         String clazz();
+
         String method();
+
         Mode mode() default Mode.OVERRIDE;
+
         boolean extra() default true;
     }
 
@@ -565,19 +631,40 @@ public final class MixinNext {
         private boolean canceled = false;
         private T result = null;
 
-        public Call(T result) { this.result = result; }
-        public void cancel() { this.canceled = true; }
-        public void cancel(T result) { this.canceled = true; this.result = result; }
-        public boolean canceled() { return this.canceled; }
-        public T result() { return this.result; }
+        public Call(T result) {
+            this.result = result;
+        }
+
+        public void cancel() {
+            this.canceled = true;
+        }
+
+        public void cancel(T result) {
+            this.canceled = true;
+            this.result = result;
+        }
+
+        public boolean canceled() {
+            return this.canceled;
+        }
+
+        public T result() {
+            return this.result;
+        }
     }
 
     private static final class HookInfo {
         final String name, desc;
-        HookInfo(String n, String d) { name = n; desc = d; }
+
+        HookInfo(String n, String d) {
+            name = n;
+            desc = d;
+        }
     }
 
-    /** Structural signature that is legal to preserve during class redefinition. */
+    /**
+     * Structural signature that is legal to preserve during class redefinition.
+     */
     private static final class ClassSchema {
         final String name;
         final String superName;
@@ -595,13 +682,13 @@ public final class MixinNext {
             fields = new ArrayList<>();
             if (cn.fields != null) {
                 for (FieldNode fn : cn.fields) {
-                    fields.add(fn.name + "\\u0000" + fn.desc + "\\u0000" + fn.access);
+                    fields.add(fn.name + "|" + fn.desc + "|" + fn.access);
                 }
             }
             methods = new ArrayList<>();
             if (cn.methods != null) {
                 for (MethodNode mn : cn.methods) {
-                    methods.add(mn.name + "\\u0000" + mn.desc + "\\u0000" + mn.access);
+                    methods.add(mn.name + "|" + mn.desc + "|" + mn.access);
                 }
             }
         }
@@ -629,13 +716,37 @@ public final class MixinNext {
         private final String clazz, method;
         private final Mode mode;
         private final boolean extra;
+
         LxMixinPlusImpl(String c, String m, Mode mode, boolean e) {
-            clazz = c; method = m; this.mode = mode; extra = e;
+            clazz = c;
+            method = m;
+            this.mode = mode;
+            extra = e;
         }
-        @Override public String clazz() { return clazz; }
-        @Override public String method() { return method; }
-        @Override public Mode mode() { return mode; }
-        @Override public boolean extra() { return extra; }
-        @Override public Class<? extends Annotation> annotationType() { return LxMixinPlus.class; }
+
+        @Override
+        public String clazz() {
+            return clazz;
+        }
+
+        @Override
+        public String method() {
+            return method;
+        }
+
+        @Override
+        public Mode mode() {
+            return mode;
+        }
+
+        @Override
+        public boolean extra() {
+            return extra;
+        }
+
+        @Override
+        public Class<? extends Annotation> annotationType() {
+            return LxMixinPlus.class;
+        }
     }
 }

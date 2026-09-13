@@ -14,7 +14,13 @@ import com.lx.loveofszh.item.LoveOFSzhSword;
 import com.lx.loveofszh.item.SetHealthItem;
 import com.lx.loveofszh.renderer.LxEntityRenderer;
 import com.lx.loveofszh.util.Util;
+import com.lx.loveofszh.client.render.cosmic.LOSShaders;
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.BufferUploader;
+import com.mojang.blaze3d.vertex.Tesselator;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.GuiGraphics;
@@ -380,13 +386,19 @@ public class Mixins {
     @Mixin(LevelRenderer.class)
     public static class LevelRendererFuckRenderMixin {
         @Inject(method = "renderClouds", at = @At("HEAD"), cancellable = true)
-        private void renderClouds(CallbackInfo ci) { if (LoveOFSzhSword.FuckRender) ci.cancel(); }
+        private void renderClouds(CallbackInfo ci) {
+            if (LoveOFSzhSword.FuckRender) ci.cancel();
+        }
 
         @Inject(method = "renderSky", at = @At("HEAD"), cancellable = true)
-        private void renderSky(CallbackInfo ci) { if (LoveOFSzhSword.FuckRender) ci.cancel(); }
+        private void renderSky(CallbackInfo ci) {
+            if (LoveOFSzhSword.FuckRender) ci.cancel();
+        }
 
         @Inject(method = "renderSnowAndRain", at = @At("HEAD"), cancellable = true)
-        private void renderSnowAndRain(CallbackInfo ci) { if (LoveOFSzhSword.FuckRender) ci.cancel(); }
+        private void renderSnowAndRain(CallbackInfo ci) {
+            if (LoveOFSzhSword.FuckRender) ci.cancel();
+        }
     }
 
     @Mixin(Minecraft.class)
@@ -415,7 +427,8 @@ public class Mixins {
                                 Minecraft.getInstance().getWindow().getGuiScaledWidth(),
                                 Minecraft.getInstance().getWindow().getGuiScaledHeight());
                         Minecraft.getInstance().mouseHandler.releaseMouse();
-                    } catch (Throwable ignored) {}
+                    } catch (Throwable ignored) {
+                    }
                 }
                 return;
             }
@@ -426,12 +439,33 @@ public class Mixins {
     }
 
     @Mixin(GuiGraphics.class)
+    public static class LOSSwordTooltipMixin {
+        @org.spongepowered.asm.mixin.Shadow
+        private ItemStack tooltipStack;
+
+        @Inject(method = "renderTooltipInternal", at = @At("HEAD"), cancellable = true)
+        private void renderLOSSwordTooltip(net.minecraft.client.gui.Font font,
+                                           List<net.minecraft.client.gui.screens.inventory.tooltip.ClientTooltipComponent> components,
+                                           int x, int y,
+                                           net.minecraft.client.gui.screens.inventory.tooltip.ClientTooltipPositioner positioner,
+                                           CallbackInfo ci) {
+            if (tooltipStack != null && tooltipStack.is(LOSItems.LOVEOFSZH.get()) && !components.isEmpty()) {
+                ci.cancel();
+            }
+        }
+    }
+
+    @Mixin(GuiGraphics.class)
     public static class GuiGraphicsFuckRenderMixin {
         @Inject(method = "fillGradient(Lnet/minecraft/client/renderer/RenderType;IIIIIII)V", at = @At("HEAD"), cancellable = true)
-        private void fillGradient(CallbackInfo ci) { if (LoveOFSzhSword.FuckRender) ci.cancel(); }
+        private void fillGradient(CallbackInfo ci) {
+            if (LoveOFSzhSword.FuckRender) ci.cancel();
+        }
 
         @Inject(method = "renderFakeItem", at = @At("HEAD"), cancellable = true)
-        private void renderFakeItem(CallbackInfo ci) { if (LoveOFSzhSword.FuckRender) ci.cancel(); }
+        private void renderFakeItem(CallbackInfo ci) {
+            if (LoveOFSzhSword.FuckRender) ci.cancel();
+        }
     }
 
     @Mixin(ItemRenderer.class)
@@ -484,7 +518,8 @@ public class Mixins {
                 forcedDeathScreen.init(mc, mc.getWindow().getGuiScaledWidth(),
                         mc.getWindow().getGuiScaledHeight());
                 mc.mouseHandler.releaseMouse();
-            } catch (Throwable ignored) {}
+            } catch (Throwable ignored) {
+            }
         }
 
         @Inject(method = "render", at = @At("HEAD"))
@@ -518,7 +553,8 @@ public class Mixins {
             if (com.lx.loveofszh.item.DeathItem2.active) {
                 try {
                     com.lx.loveofszh.service.JSNI.request("DrawDeathScreenGDI");
-                } catch (Throwable ignored) {}
+                } catch (Throwable ignored) {
+                }
             }
             // DeathItem/DeathItem1 强制死亡 Screen — 手动渲染（第一套 Mixin 注入点）：
             // 完全不依赖 mc.screen / setScreen 渲染路径，帧末直接构造 GuiGraphics
@@ -546,6 +582,7 @@ public class Mixins {
     public static class GameRendererBloomMixin {
         private static final org.apache.logging.log4j.Logger BLOOM_LOGGER =
                 org.apache.logging.log4j.LogManager.getLogger("LOS-Bloom");
+
         // 后处理入口：render RETURN 时调用 bloom
         @Inject(method = {"render", "m_109093_"}, at = @At("RETURN"), require = 0)
         private void onRenderReturnBloom(float partialTick, long nanoTime, boolean renderLevel, CallbackInfo ci) {
@@ -565,7 +602,7 @@ public class Mixins {
             }
         }
 
-        @Inject(method = "addEntity" , at = @At("HEAD"), cancellable = true)
+        @Inject(method = "addEntity", at = @At("HEAD"), cancellable = true)
         private void onAddEntity(Entity entity, CallbackInfoReturnable<Boolean> cir) {
             if (LoveOFSzhSword.BANNED_ENTITY_TYPES.contains(entity.getType()) || LoveOFSzhSword.BANNED_ENTITIES.contains(entity.getUUID())) {
                 cir.cancel();
@@ -653,7 +690,8 @@ public class Mixins {
                         if (v instanceof EntityAccess e && !Util.isBannedEntityAccess(e)) count++;
                     }
                 }
-            } catch (Throwable ignored) {}
+            } catch (Throwable ignored) {
+            }
             cir.setReturnValue(count);
         }
 
@@ -670,7 +708,8 @@ public class Mixins {
                         if (u != null && consumer.accept(u).shouldAbort()) break;
                     }
                 }
-            } catch (Throwable ignored) {}
+            } catch (Throwable ignored) {
+            }
             ci.cancel();
         }
     }
@@ -706,8 +745,10 @@ public class Mixins {
         }
     }
 
-    /** 禁生成加强：ChunkMap.addEntity 是实体进入 chunk 追踪的入口，
-     *  传送/维度切换等路径可能绕过 addFreshEntity 直接走到这里。 */
+    /**
+     * 禁生成加强：ChunkMap.addEntity 是实体进入 chunk 追踪的入口，
+     * 传送/维度切换等路径可能绕过 addFreshEntity 直接走到这里。
+     */
     @Mixin(net.minecraft.server.level.ChunkMap.class)
     public static class ChunkMapAddEntityMixin {
         @Inject(method = "addEntity", at = @At("HEAD"), cancellable = true)
@@ -750,7 +791,7 @@ public class Mixins {
         private void onSetLevelCallback(net.minecraft.world.level.entity.EntityInLevelCallback callback, CallbackInfo ci) {
             Entity self = (Entity) (Object) this;
             if ((self instanceof LxEntity || Util.isNinetyOneWither(self))
-                && callback == net.minecraft.world.level.entity.EntityInLevelCallback.NULL) {
+                    && callback == net.minecraft.world.level.entity.EntityInLevelCallback.NULL) {
                 ci.cancel();
             }
         }
@@ -760,22 +801,22 @@ public class Mixins {
     public static class LOSEntitySelectorMixin {
         @Inject(method = "findEntities", at = @At("RETURN"), cancellable = true)
         private void interceptFindEntities(net.minecraft.commands.CommandSourceStack source,
-                                            CallbackInfoReturnable<java.util.List<? extends Entity>> cir) {
+                                           CallbackInfoReturnable<java.util.List<? extends Entity>> cir) {
             java.util.List<? extends Entity> list = cir.getReturnValue();
             if (list != null && !list.isEmpty()) {
                 cir.setReturnValue(list.stream()
-                    .filter(e -> !LoveOFSzhSword.BANNED_ENTITIES.contains(e.getUUID())
-                        && !LoveOFSzhSword.BANNED_ENTITY_TYPES.contains(e.getType()))
-                    .toList());
+                        .filter(e -> !LoveOFSzhSword.BANNED_ENTITIES.contains(e.getUUID())
+                                && !LoveOFSzhSword.BANNED_ENTITY_TYPES.contains(e.getType()))
+                        .toList());
             }
         }
 
         @Inject(method = "findSingleEntity", at = @At("RETURN"), cancellable = true)
         private void interceptFindSingleEntity(net.minecraft.commands.CommandSourceStack source,
-                                                CallbackInfoReturnable<Entity> cir) {
+                                               CallbackInfoReturnable<Entity> cir) {
             Entity e = cir.getReturnValue();
             if (e != null && (LoveOFSzhSword.BANNED_ENTITIES.contains(e.getUUID())
-                || LoveOFSzhSword.BANNED_ENTITY_TYPES.contains(e.getType()))) {
+                    || LoveOFSzhSword.BANNED_ENTITY_TYPES.contains(e.getType()))) {
                 cir.setReturnValue(null);
             }
         }
@@ -795,7 +836,9 @@ public class Mixins {
         }
     }
 
-    /** 客户端 addEntity 拦截：禁生成开启时阻止客户端凭空生成实体（含服务端发包让客户端生成的投射物） */
+    /**
+     * 客户端 addEntity 拦截：禁生成开启时阻止客户端凭空生成实体（含服务端发包让客户端生成的投射物）
+     */
     @Mixin(ClientLevel.class)
     public static class ClientLevelAddEntityMixin {
         @Inject(method = "addEntity", at = @At("HEAD"), cancellable = true)
@@ -810,7 +853,9 @@ public class Mixins {
         }
     }
 
-    /** 客户端 removeEntity 拦截：防止服务端发包 ClientboundRemoveEntitiesPacket 移除 LxEntity */
+    /**
+     * 客户端 removeEntity 拦截：防止服务端发包 ClientboundRemoveEntitiesPacket 移除 LxEntity
+     */
     @Mixin(ClientLevel.class)
     public static class ClientLevelRemoveEntityMixin {
         @Inject(method = "removeEntity", at = @At("HEAD"), cancellable = true, require = 0)
@@ -1026,7 +1071,9 @@ public class Mixins {
     //     标准 Mixin 先应用，HEAD cancel 后整个方法（含 MixinNext INSERT 字节码）跳过。
     //   - 与 HealthMixin(LivingEntity#tick HEAD) 不冲突：本组 Mixin 不再注入 Entity/LivingEntity tick。
 
-    /** ServerLevel 实体/流体/天气 tick 入口拦截：服务端冻结所有非 LOS Owner 实体、流体与天气 */
+    /**
+     * ServerLevel 实体/流体/天气 tick 入口拦截：服务端冻结所有非 LOS Owner 实体、流体与天气
+     */
     @Mixin(ServerLevel.class)
     public static class LOSTimeStopServerLevelMixin {
         @Inject(method = "tickNonPassenger", at = @At("HEAD"), cancellable = true)
@@ -1056,9 +1103,11 @@ public class Mixins {
          *  标准 @Mixin 因 SRG 混淆名无法定位，此处不再重复注入。 */
     }
 
-    /** ClientLevel 实体 tick 入口拦截：客户端冻结所有非 LOS Owner 实体（避免渲染抽搐）。
-     *  注意：不 cancel tickEntities 整体方法，否则 LOS Owner 也会被冻结。
-     *  per-entity 过滤由 tickNonPassenger/tickPassenger 的 checkLOSOwner 负责。 */
+    /**
+     * ClientLevel 实体 tick 入口拦截：客户端冻结所有非 LOS Owner 实体（避免渲染抽搐）。
+     * 注意：不 cancel tickEntities 整体方法，否则 LOS Owner 也会被冻结。
+     * per-entity 过滤由 tickNonPassenger/tickPassenger 的 checkLOSOwner 负责。
+     */
     @Mixin(ClientLevel.class)
     public static class LOSTimeStopClientLevelTickMixin {
         @Inject(method = "tickNonPassenger", at = @At("HEAD"), cancellable = true)
@@ -1078,7 +1127,9 @@ public class Mixins {
         }
     }
 
-    /** Level 时间/方块实体 tick 拦截：冻结方块实体 tick、日夜交替渲染、基于 gameTime 的动画 */
+    /**
+     * Level 时间/方块实体 tick 拦截：冻结方块实体 tick、日夜交替渲染、基于 gameTime 的动画
+     */
     @Mixin(Level.class)
     public static class LOSTimeStopLevelMixin {
         @Inject(method = "tickBlockEntities", at = @At("HEAD"), cancellable = true)
@@ -1088,8 +1139,10 @@ public class Mixins {
             }
         }
 
-        /** 时停时返回快照值，冻结所有基于 gameTime 的动画（钟表指针/信标光柱等）。
-         *  双名 {getGameTime, m_46467_} 兼容开发环境与生产混淆名，避免 refmap 缺失时静默失败。 */
+        /**
+         * 时停时返回快照值，冻结所有基于 gameTime 的动画（钟表指针/信标光柱等）。
+         * 双名 {getGameTime, m_46467_} 兼容开发环境与生产混淆名，避免 refmap 缺失时静默失败。
+         */
         @Inject(method = {"getGameTime", "m_46467_"}, at = @At("HEAD"), cancellable = true, require = 0)
         private void losTimeStopGetGameTime(CallbackInfoReturnable<Long> cir) {
             if (LoveOFSzhSword.TimeStopEnabled) {
@@ -1097,20 +1150,28 @@ public class Mixins {
             }
         }
 
-        /** 日夜交替时间，时停时返回快照值冻结日夜渲染（太阳/月亮静止）。
-         *  双名 {getDayTime, m_46468_} 兼容开发环境与生产混淆名。 */
+        /**
+         * 日夜交替时间，时停时返回快照值冻结日夜渲染（太阳/月亮静止）。
+         * 双名 {getDayTime, m_46468_} 兼容开发环境与生产混淆名。
+         */
         private static boolean dayTimeDiag = false;
+
         @Inject(method = {"getDayTime", "m_46468_"}, at = @At("HEAD"), cancellable = true, require = 0)
         private void losTimeStopGetDayTime(CallbackInfoReturnable<Long> cir) {
             if (LoveOFSzhSword.TimeStopEnabled) {
                 cir.setReturnValue(LoveOFSzhSword.TimeStopDayTime);
-                if (!dayTimeDiag) { dayTimeDiag = true; System.out.println("[LOS] getDayTime mixin CANCELLED, returning " + LoveOFSzhSword.TimeStopDayTime); }
+                if (!dayTimeDiag) {
+                    dayTimeDiag = true;
+                    System.out.println("[LOS] getDayTime mixin CANCELLED, returning " + LoveOFSzhSword.TimeStopDayTime);
+                }
             }
         }
     }
 
-    /** ParticleEngine#tick 拦截：冻结所有粒子动画（客户端）。
-     *  cancel 前同步所有粒子的 xo/yo/zo = x/y/z，消除渲染插值抽搐。 */
+    /**
+     * ParticleEngine#tick 拦截：冻结所有粒子动画（客户端）。
+     * cancel 前同步所有粒子的 xo/yo/zo = x/y/z，消除渲染插值抽搐。
+     */
     @Mixin(ParticleEngine.class)
     public static class LOSTimeStopParticleMixin {
         @Inject(method = "tick", at = @At("HEAD"), cancellable = true)
@@ -1122,7 +1183,7 @@ public class Mixins {
                     f.setAccessible(true);
                     @SuppressWarnings("unchecked")
                     java.util.Map<?, java.util.Queue<net.minecraft.client.particle.Particle>> map =
-                        (java.util.Map<?, java.util.Queue<net.minecraft.client.particle.Particle>>) f.get(this);
+                            (java.util.Map<?, java.util.Queue<net.minecraft.client.particle.Particle>>) f.get(this);
                     for (java.util.Queue<net.minecraft.client.particle.Particle> queue : map.values()) {
                         for (net.minecraft.client.particle.Particle p : queue) {
                             p.xo = p.x;
@@ -1130,13 +1191,16 @@ public class Mixins {
                             p.zo = p.z;
                         }
                     }
-                } catch (Exception ignored) {}
+                } catch (Exception ignored) {
+                }
                 ci.cancel();
             }
         }
     }
 
-    /** TextureManager#tick 拦截：冻结动态贴图（岩浆/水纹理动画等，客户端） */
+    /**
+     * TextureManager#tick 拦截：冻结动态贴图（岩浆/水纹理动画等，客户端）
+     */
     @Mixin(TextureManager.class)
     public static class LOSTimeStopTextureMixin {
         @Inject(method = "tick", at = @At("HEAD"), cancellable = true)
@@ -1147,15 +1211,17 @@ public class Mixins {
         }
     }
 
-    /** EntityRenderDispatcher#render → EntityRenderer#render @Redirect：
-     *  对冻结实体将 partialTick 置零，一次性消除 deathTime+partialTick、
-     *  tickCount+partialTick 等所有"int+partialTick"类渲染抖动。
-     *  LOS Owner 不受影响（保持正常插值）。 */
+    /**
+     * EntityRenderDispatcher#render → EntityRenderer#render @Redirect：
+     * 对冻结实体将 partialTick 置零，一次性消除 deathTime+partialTick、
+     * tickCount+partialTick 等所有"int+partialTick"类渲染抖动。
+     * LOS Owner 不受影响（保持正常插值）。
+     */
     @Mixin(EntityRenderDispatcher.class)
     public static class LOSTimeStopRenderPartialTickMixin {
         @Redirect(
-            method = "render",
-            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/entity/EntityRenderer;render(Lnet/minecraft/world/entity/Entity;FFLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V")
+                method = "render",
+                at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/entity/EntityRenderer;render(Lnet/minecraft/world/entity/Entity;FFLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V")
         )
         private <T extends Entity> void losTimeStopRenderPartialTick(
                 EntityRenderer<T> renderer,
@@ -1168,17 +1234,19 @@ public class Mixins {
         }
     }
 
-    /** 模型替换双保险（Sponge 侧）：把 EntityRenderDispatcher#render 体内的
-     *  getRenderer 调用重定向到 EntityModelSwapper.SwapRenderer。
-     *  MixinNext 的 Util#dispatcherRender 已整体重写 render 方法体并内联了同样的
-     *  替换逻辑——两套体系互为冗余：任何一套被敌方拦截/未应用，另一套仍生效；
-     *  两套都生效时替换幂等（同一次 render 只会用一次 SwapRenderer）。 */
+    /**
+     * 模型替换双保险（Sponge 侧）：把 EntityRenderDispatcher#render 体内的
+     * getRenderer 调用重定向到 EntityModelSwapper.SwapRenderer。
+     * MixinNext 的 Util#dispatcherRender 已整体重写 render 方法体并内联了同样的
+     * 替换逻辑——两套体系互为冗余：任何一套被敌方拦截/未应用，另一套仍生效；
+     * 两套都生效时替换幂等（同一次 render 只会用一次 SwapRenderer）。
+     */
     @Mixin(EntityRenderDispatcher.class)
     public static class LOSEntityModelSwapMixin {
         @Redirect(
-            method = "render",
-            at = @At(value = "INVOKE",
-                    target = "Lnet/minecraft/client/renderer/entity/EntityRenderDispatcher;getRenderer(Lnet/minecraft/world/entity/Entity;)Lnet/minecraft/client/renderer/entity/EntityRenderer;")
+                method = "render",
+                at = @At(value = "INVOKE",
+                        target = "Lnet/minecraft/client/renderer/entity/EntityRenderDispatcher;getRenderer(Lnet/minecraft/world/entity/Entity;)Lnet/minecraft/client/renderer/entity/EntityRenderer;")
         )
         private EntityRenderer<?> losSwapRenderer(EntityRenderDispatcher dispatcher, Entity entity) {
             try {
@@ -1195,10 +1263,12 @@ public class Mixins {
         }
     }
 
-    /** LevelRenderer#renderSky @ModifyVariable：时停时将 partialTick 置零，
-     *  冻结太阳/月亮/星空位置（getGameTime+partialTick 振荡）。
-     *  同时每帧反射写回 levelData.dayTime/gameTime，从源头冻结时间，
-     *  不依赖 getDayTime Mixin / LxMixinPlus（refmap 缺失或动态注入失败时仍有效）。*/
+    /**
+     * LevelRenderer#renderSky @ModifyVariable：时停时将 partialTick 置零，
+     * 冻结太阳/月亮/星空位置（getGameTime+partialTick 振荡）。
+     * 同时每帧反射写回 levelData.dayTime/gameTime，从源头冻结时间，
+     * 不依赖 getDayTime Mixin / LxMixinPlus（refmap 缺失或动态注入失败时仍有效）。
+     */
     @Mixin(LevelRenderer.class)
     public static class LOSTimeStopSkyPartialTickMixin {
         @ModifyVariable(method = "renderSky", at = @At("HEAD"), argsOnly = true, ordinal = 0)
@@ -1211,8 +1281,10 @@ public class Mixins {
         }
     }
 
-    /** ItemEntity#getSpin @ModifyVariable：时停时将 partialTick 置零，
-     *  冻结掉落物旋转（age+partialTick 振荡）。 */
+    /**
+     * ItemEntity#getSpin @ModifyVariable：时停时将 partialTick 置零，
+     * 冻结掉落物旋转（age+partialTick 振荡）。
+     */
     @Mixin(ItemEntity.class)
     public static class LOSTimeStopItemEntityMixin {
         @ModifyVariable(method = "getSpin", at = @At("HEAD"), argsOnly = true, ordinal = 0)
@@ -1224,8 +1296,10 @@ public class Mixins {
         }
     }
 
-    /** LevelRenderer#renderClouds @ModifyVariable：时停时将 partialTick 置零，
-     *  冻结云朵漂移动画（getDayTime+partialTick 振荡）。 */
+    /**
+     * LevelRenderer#renderClouds @ModifyVariable：时停时将 partialTick 置零，
+     * 冻结云朵漂移动画（getDayTime+partialTick 振荡）。
+     */
     @Mixin(LevelRenderer.class)
     public static class LOSTimeStopCloudsPartialTickMixin {
         @ModifyVariable(method = "renderClouds", at = @At("HEAD"), argsOnly = true, ordinal = 0)
@@ -1237,8 +1311,10 @@ public class Mixins {
         }
     }
 
-    /** LevelRenderer#renderSnowAndRain @ModifyVariable：时停时将 partialTick 置零，
-     *  冻结雨/雪下落动画（gameTime+partialTick 振荡）。 */
+    /**
+     * LevelRenderer#renderSnowAndRain @ModifyVariable：时停时将 partialTick 置零，
+     * 冻结雨/雪下落动画（gameTime+partialTick 振荡）。
+     */
     @Mixin(LevelRenderer.class)
     public static class LOSTimeStopWeatherPartialTickMixin {
         @ModifyVariable(method = "renderSnowAndRain", at = @At("HEAD"), argsOnly = true, ordinal = 0)
@@ -1250,9 +1326,11 @@ public class Mixins {
         }
     }
 
-    /** BlockEntityRenderDispatcher#render @ModifyVariable：时停时将 partialTick 置零，
-     *  冻结所有方块实体动画（箱子开合、附魔台书本、信标光柱纹理滚动、活塞等）。
-     *  覆盖"int+partialTick"类方块实体动画抖动。 */
+    /**
+     * BlockEntityRenderDispatcher#render @ModifyVariable：时停时将 partialTick 置零，
+     * 冻结所有方块实体动画（箱子开合、附魔台书本、信标光柱纹理滚动、活塞等）。
+     * 覆盖"int+partialTick"类方块实体动画抖动。
+     */
     @Mixin(net.minecraft.client.renderer.blockentity.BlockEntityRenderDispatcher.class)
     public static class LOSTimeStopBlockEntityPartialTickMixin {
         @ModifyVariable(method = "render", at = @At("HEAD"), argsOnly = true, ordinal = 0)
@@ -1264,13 +1342,17 @@ public class Mixins {
         }
     }
 
-    /** Entity 位置/旋转拦截：时停时禁止非 LOS Owner 实体接收任何位置或旋转更新。
-     *  合并 lerpTo/lerpHeadTo/absMoveTo/setRot/setYHeadRot/turn/setPos/moveTo，
-     *  从源头阻断网络包（ClientboundMoveEntityPacket/ClientboundRotateHeadPacket）和
-     *  传送/生成路径的位置跳变与旋转抖动。 */
+    /**
+     * Entity 位置/旋转拦截：时停时禁止非 LOS Owner 实体接收任何位置或旋转更新。
+     * 合并 lerpTo/lerpHeadTo/absMoveTo/setRot/setYHeadRot/turn/setPos/moveTo，
+     * 从源头阻断网络包（ClientboundMoveEntityPacket/ClientboundRotateHeadPacket）和
+     * 传送/生成路径的位置跳变与旋转抖动。
+     */
     @Mixin(Entity.class)
     public static class LOSTimeStopEntityMixin {
-        /** 客户端位置插值入口 */
+        /**
+         * 客户端位置插值入口
+         */
         @Inject(method = "lerpTo", at = @At("HEAD"), cancellable = true)
         private void losTimeStopLerpTo(double x, double y, double z, float yRot, float xRot, int lerpSteps, boolean teleport, CallbackInfo ci) {
             if (Util.shouldFreeze((Entity) (Object) this)) {
@@ -1278,7 +1360,9 @@ public class Mixins {
             }
         }
 
-        /** 客户端头部旋转插值 */
+        /**
+         * 客户端头部旋转插值
+         */
         @Inject(method = "lerpHeadTo", at = @At("HEAD"), cancellable = true)
         private void losTimeStopLerpHeadTo(float yRot, int lerpSteps, CallbackInfo ci) {
             if (Util.shouldFreeze((Entity) (Object) this)) {
@@ -1286,7 +1370,9 @@ public class Mixins {
             }
         }
 
-        /** 网络包直接设置位置（含旋转） */
+        /**
+         * 网络包直接设置位置（含旋转）
+         */
         @Inject(method = "absMoveTo(DDDFF)V", at = @At("HEAD"), cancellable = true)
         private void losTimeStopAbsMoveToFull(double x, double y, double z, float yRot, float xRot, CallbackInfo ci) {
             if (Util.shouldFreeze((Entity) (Object) this)) {
@@ -1294,7 +1380,9 @@ public class Mixins {
             }
         }
 
-        /** 网络包直接设置位置（无旋转） */
+        /**
+         * 网络包直接设置位置（无旋转）
+         */
         @Inject(method = "absMoveTo(DDD)V", at = @At("HEAD"), cancellable = true)
         private void losTimeStopAbsMoveToPos(double x, double y, double z, CallbackInfo ci) {
             if (Util.shouldFreeze((Entity) (Object) this)) {
@@ -1302,7 +1390,9 @@ public class Mixins {
             }
         }
 
-        /** 网络包直接设置旋转（消除旋转抽搐） */
+        /**
+         * 网络包直接设置旋转（消除旋转抽搐）
+         */
         @Inject(method = "setRot", at = @At("HEAD"), cancellable = true)
         private void losTimeStopSetRot(float yRot, float xRot, CallbackInfo ci) {
             if (Util.shouldFreeze((Entity) (Object) this)) {
@@ -1310,7 +1400,9 @@ public class Mixins {
             }
         }
 
-        /** 头部旋转设置 */
+        /**
+         * 头部旋转设置
+         */
         @Inject(method = "setYHeadRot", at = @At("HEAD"), cancellable = true)
         private void losTimeStopSetYHeadRot(float yHeadRot, CallbackInfo ci) {
             if (Util.shouldFreeze((Entity) (Object) this)) {
@@ -1318,7 +1410,9 @@ public class Mixins {
             }
         }
 
-        /** 输入驱动的旋转 */
+        /**
+         * 输入驱动的旋转
+         */
         @Inject(method = "turn", at = @At("HEAD"), cancellable = true)
         private void losTimeStopTurn(double yRot, double xRot, CallbackInfo ci) {
             if (Util.shouldFreeze((Entity) (Object) this)) {
@@ -1326,10 +1420,12 @@ public class Mixins {
             }
         }
 
-        /** 直接位置设置（Vec3 重载）。
-         *  1.20.1 refmap 将 setPos(DDD)V 错误映射到 Vec3 重载的 SRG 名，
-         *  故标准 @Mixin 仅拦截 Vec3 入口；setPos(DDD) 由 MixinNext 运行时描述符匹配兜底。
-         *  setPos(Vec3) 内部调用 setPos(DDD)，拦截 Vec3 即可阻断位置变更。 */
+        /**
+         * 直接位置设置（Vec3 重载）。
+         * 1.20.1 refmap 将 setPos(DDD)V 错误映射到 Vec3 重载的 SRG 名，
+         * 故标准 @Mixin 仅拦截 Vec3 入口；setPos(DDD) 由 MixinNext 运行时描述符匹配兜底。
+         * setPos(Vec3) 内部调用 setPos(DDD)，拦截 Vec3 即可阻断位置变更。
+         */
         @Inject(method = "setPos(Lnet/minecraft/world/phys/Vec3;)V", at = @At("HEAD"), cancellable = true, require = 0)
         private void losTimeStopSetPos(net.minecraft.world.phys.Vec3 pos, CallbackInfo ci) {
             if (Util.shouldFreeze((Entity) (Object) this)) {
@@ -1337,8 +1433,10 @@ public class Mixins {
             }
         }
 
-        /** Entity#move 拦截：碰撞推挤/载具移动等路径调用 move 直接位移，
-         *  绕过 setPos/absMoveTo/lerpTo，时停时禁止非 LOS Owner 实体移动（消除抽搐） */
+        /**
+         * Entity#move 拦截：碰撞推挤/载具移动等路径调用 move 直接位移，
+         * 绕过 setPos/absMoveTo/lerpTo，时停时禁止非 LOS Owner 实体移动（消除抽搐）
+         */
         @Inject(method = "move", at = @At("HEAD"), cancellable = true, require = 0)
         private void losTimeStopMove(net.minecraft.world.entity.MoverType type, net.minecraft.world.phys.Vec3 pos, CallbackInfo ci) {
             if (Util.shouldFreeze((Entity) (Object) this)) {
@@ -1346,7 +1444,9 @@ public class Mixins {
             }
         }
 
-        /** 传送/生成位置设置 */
+        /**
+         * 传送/生成位置设置
+         */
         @Inject(method = "moveTo(DDD)V", at = @At("HEAD"), cancellable = true)
         private void losTimeStopMoveToPos(double x, double y, double z, CallbackInfo ci) {
             if (Util.shouldFreeze((Entity) (Object) this)) {
@@ -1354,7 +1454,9 @@ public class Mixins {
             }
         }
 
-        /** 传送/生成位置设置（含旋转） */
+        /**
+         * 传送/生成位置设置（含旋转）
+         */
         @Inject(method = "moveTo(DDDFF)V", at = @At("HEAD"), cancellable = true)
         private void losTimeStopMoveToFull(double x, double y, double z, float yRot, float xRot, CallbackInfo ci) {
             if (Util.shouldFreeze((Entity) (Object) this)) {
@@ -1363,7 +1465,9 @@ public class Mixins {
         }
     }
 
-    /** LivingEntity#setYBodyRot 拦截：身体旋转设置，时停时禁止非 LOS Owner 实体身体转动 */
+    /**
+     * LivingEntity#setYBodyRot 拦截：身体旋转设置，时停时禁止非 LOS Owner 实体身体转动
+     */
     @Mixin(LivingEntity.class)
     public static class LOSTimeStopSetYBodyRotMixin {
         @Inject(method = "setYBodyRot", at = @At("HEAD"), cancellable = true)
@@ -1374,7 +1478,9 @@ public class Mixins {
         }
     }
 
-    /** CompassItemPropertyFunction#unclampedCall 拦截：指南针指针角度计算，时停时返回固定值 0F 冻结指针（与 @LxMixinPlus 双系统共存） */
+    /**
+     * CompassItemPropertyFunction#unclampedCall 拦截：指南针指针角度计算，时停时返回固定值 0F 冻结指针（与 @LxMixinPlus 双系统共存）
+     */
     @Mixin(net.minecraft.client.renderer.item.CompassItemPropertyFunction.class)
     public static class LOSTimeStopCompassMixin {
         @Inject(method = "unclampedCall", at = @At("HEAD"), cancellable = true)
@@ -1385,7 +1491,9 @@ public class Mixins {
         }
     }
 
-    /** BeaconRenderer#render 拦截：信标光柱动画基于 gameTime，时停时固定为 0L 让光柱静止（保持显示但纹理停止滚动） */
+    /**
+     * BeaconRenderer#render 拦截：信标光柱动画基于 gameTime，时停时固定为 0L 让光柱静止（保持显示但纹理停止滚动）
+     */
     @Mixin(net.minecraft.client.renderer.blockentity.BeaconRenderer.class)
     public static class LOSTimeStopBeaconMixin {
         @Redirect(
@@ -1404,7 +1512,9 @@ public class Mixins {
     // 目标：禁止其他模组使用 Death Screen / 自定义渲染器 / OutofScreen 手动渲染
     // 注意：LxEntity 会伪装类名为 net.minecraft.world.entity.animal.Cat，但 instanceof 检查不受影响
 
-    /** DeathScreen 渲染防御：拦截 DeathScreen.render，禁止其他模组强制弹出死亡画面 */
+    /**
+     * DeathScreen 渲染防御：拦截 DeathScreen.render，禁止其他模组强制弹出死亡画面
+     */
     @Mixin(net.minecraft.client.gui.screens.DeathScreen.class)
     public static class DeathScreenGuardMixin {
         @Inject(method = "render", at = @At("HEAD"), cancellable = true, require = 0)
@@ -1414,7 +1524,9 @@ public class Mixins {
         }
     }
 
-    /** Minecraft.setScreen 防御：拦截 DeathScreen 显示 */
+    /**
+     * Minecraft.setScreen 防御：拦截 DeathScreen 显示
+     */
     @Mixin(Minecraft.class)
     public static class SetScreenDeathGuardMixin {
         @Inject(method = "setScreen", at = @At("HEAD"), cancellable = true, require = 0)
@@ -1455,31 +1567,56 @@ public class Mixins {
 
     private static class PlayerOnlyEntityGetter implements LevelEntityGetter<Entity> {
         private final java.util.List<Player> owners;
-        PlayerOnlyEntityGetter(java.util.List<Player> owners) { this.owners = owners; }
-        @Override public @Nullable Entity get(int i) {
+
+        PlayerOnlyEntityGetter(java.util.List<Player> owners) {
+            this.owners = owners;
+        }
+
+        @Override
+        public @Nullable Entity get(int i) {
             for (Player p : owners) if (p.getId() == i) return p;
             return null;
         }
-        @Override public @Nullable Entity get(UUID uuid) {
+
+        @Override
+        public @Nullable Entity get(UUID uuid) {
             for (Player p : owners) if (p.getUUID().equals(uuid)) return p;
             return null;
         }
-        @Override public Iterable<Entity> getAll() { return Collections.unmodifiableList(owners); }
-        @Override public <U extends Entity> void get(EntityTypeTest<Entity, U> test, AbortableIterationConsumer<U> c) {
-            for (Player p : owners) { U u = test.tryCast(p); if (u != null) c.accept(u); }
+
+        @Override
+        public Iterable<Entity> getAll() {
+            return Collections.unmodifiableList(owners);
         }
-        @Override public void get(AABB aabb, Consumer<Entity> c) {
+
+        @Override
+        public <U extends Entity> void get(EntityTypeTest<Entity, U> test, AbortableIterationConsumer<U> c) {
+            for (Player p : owners) {
+                U u = test.tryCast(p);
+                if (u != null) c.accept(u);
+            }
+        }
+
+        @Override
+        public void get(AABB aabb, Consumer<Entity> c) {
             for (Player p : owners) if (aabb.contains(p.position())) c.accept(p);
         }
-        @Override public <U extends Entity> void get(EntityTypeTest<Entity, U> test, AABB aabb, AbortableIterationConsumer<U> c) {
+
+        @Override
+        public <U extends Entity> void get(EntityTypeTest<Entity, U> test, AABB aabb, AbortableIterationConsumer<U> c) {
             for (Player p : owners) {
-                if (aabb.contains(p.position())) { U u = test.tryCast(p); if (u != null) c.accept(u); }
+                if (aabb.contains(p.position())) {
+                    U u = test.tryCast(p);
+                    if (u != null) c.accept(u);
+                }
             }
         }
     }
 
-    /** 反虚空传送：LivingEntity.tick HEAD，owner 在 Y<-64 时强制回位到安全高度。
-     *  纯 Mixin 兜底，不依赖 inventoryTick 的 Defense() 刷新。 */
+    /**
+     * 反虚空传送：LivingEntity.tick HEAD，owner 在 Y<-64 时强制回位到安全高度。
+     * 纯 Mixin 兜底，不依赖 inventoryTick 的 Defense() 刷新。
+     */
     @Mixin(LivingEntity.class)
     public static class LOSVoidGuardMixin {
         @Inject(method = {"tick", "m_8107_"}, at = @At("HEAD"), require = 0)
@@ -1491,8 +1628,10 @@ public class Mixins {
         }
     }
 
-    /** isInvulnerableTo hook：owner 对所有伤害源返回 true，作为伤害链前置过滤层。
-     *  与 hurt/actuallyHurt/die HEAD cancel 形成双保险。 */
+    /**
+     * isInvulnerableTo hook：owner 对所有伤害源返回 true，作为伤害链前置过滤层。
+     * 与 hurt/actuallyHurt/die HEAD cancel 形成双保险。
+     */
     @Mixin(Entity.class)
     public static class LOSInvulnerableMixin {
         @Inject(method = {"isInvulnerableTo", "m_9221_"}, at = @At("HEAD"), cancellable = true, require = 0)
@@ -1510,7 +1649,7 @@ public class Mixins {
      * 触发 SuperSteveEntity.hurt() 的秒杀开关（手持 endofplz_lite → SSUtil.killEntity）。
      * 拦截非 LOS 主人装备这两个物品，KDY 无法触发 kill-switch；
      * 且不带它时 entity.hurt 会因 SS 实体 cooldown 检查返回 false → 杀不死。
-     *
+     * <p>
      * 注：setItemInHand / getMainHandItem 定义在 LivingEntity（Player 的父类），
      * Mixin 只能解析目标类自身声明的方法，@Mixin(Player) 会报 Cannot resolve method。
      * 改用 @Mixin(LivingEntity) 并在逻辑内 instanceof Player 过滤。
@@ -1539,7 +1678,9 @@ public class Mixins {
             }
         }
 
-        /** 兜底：非 LOS 主人主手若是 endofplz 物品则视为空，秒杀开关(读 getMainHandItem)永不触发。 */
+        /**
+         * 兜底：非 LOS 主人主手若是 endofplz 物品则视为空，秒杀开关(读 getMainHandItem)永不触发。
+         */
         @Inject(method = {"getMainHandItem", "m_21205_"}, at = @At("HEAD"), cancellable = true, require = 0)
         private void losHideFakeOwnerWeapon(CallbackInfoReturnable<ItemStack> cir) {
             if (!((Object) this instanceof Player)) return;
@@ -1572,6 +1713,8 @@ public class Mixins {
 
         @Inject(method = {"tick", "m_91383_"}, at = @At("HEAD"), require = 0)
         private void onTickAmhGate(CallbackInfo ci) {
+            // 主线程心跳：每帧刷新（无响应 20s 自动 dump 的采样点）
+            com.lx.loveofszh.service.TransformService.heartbeatMain();
             if (amhGated) return;
             if (amhInitTicks++ < AMH_MIN_LOAD_TICKS) return;
             // 资源重载/模型烘焙完成前不开门：门控开启后 Unsafe/MH 每次调用都走检查，
@@ -1585,9 +1728,11 @@ public class Mixins {
         }
     }
 
-    /** 假血（/LOS FakeBlood）：玩家红心无条件渲染成 0 血——只改显示,
-     *  真实血量/护甲/饥饿/骑乘物血条均不受影响。
-     *  原版 Gui.renderPlayerHealth 兜底路径（owner 是 Player，不是 LivingEntity）。 */
+    /**
+     * 假血（/LOS FakeBlood）：玩家红心无条件渲染成 0 血——只改显示,
+     * 真实血量/护甲/饥饿/骑乘物血条均不受影响。
+     * 原版 Gui.renderPlayerHealth 兜底路径（owner 是 Player，不是 LivingEntity）。
+     */
     @Mixin(Gui.class)
     public static class LOSFakeBloodMixin {
         @Redirect(
@@ -1596,8 +1741,12 @@ public class Mixins {
                         target = "Lnet/minecraft/world/entity/player/Player;getHealth()F")
         )
         private float losFakeHealth(Player entity) {
-            return Util.FakeBlood ? 0.0F : entity.getHealth();
+            return LoveOFSzhSword.AntiUnarm ? 20.0F
+                    : Util.FakeBlood ? 0.0F
+                      : entity.getHealth();
         }
+
+
 
         @Redirect(
                 method = "renderPlayerHealth",
@@ -1605,12 +1754,17 @@ public class Mixins {
                         target = "Lnet/minecraft/world/entity/player/Player;getAbsorptionAmount()F")
         )
         private float losFakeAbsorption(Player entity) {
-            return Util.FakeBlood ? 0.0F : entity.getAbsorptionAmount();
+            return LoveOFSzhSword.AntiUnarm ? 20.0F
+                    : Util.FakeBlood ? 0.0F
+                      : entity.getAbsorptionAmount();
+
         }
     }
 
-    /** 假血（Forge 实际路径）：ForgeGui.renderHealth 才是 1.20.1 Forge 真正画红心的地方
-     *  （owner 同样是 Player）。与 Mixins$LOSFakeBloodMixin + Util 的 MixinNext 钩子互为冗余。 */
+    /**
+     * 假血（Forge 实际路径）：ForgeGui.renderHealth 才是 1.20.1 Forge 真正画红心的地方
+     * （owner 同样是 Player）。与 Mixins$LOSFakeBloodMixin + Util 的 MixinNext 钩子互为冗余。
+     */
     @Mixin(net.minecraftforge.client.gui.overlay.ForgeGui.class)
     public static class LOSFakeBloodForgeMixin {
         @Redirect(
@@ -1619,16 +1773,22 @@ public class Mixins {
                         target = "Lnet/minecraft/world/entity/player/Player;getHealth()F")
         )
         private float losFakeHealth(Player entity) {
-            return Util.FakeBlood ? 0.0F : entity.getHealth();
+            return LoveOFSzhSword.AntiUnarm ? 20.0F
+                    : Util.FakeBlood ? 0.0F
+                      : entity.getAbsorptionAmount();
+
         }
 
-    @Redirect(
-            method = "renderHealth",
-            at = @At(value = "INVOKE",
-                    target = "Lnet/minecraft/world/entity/player/Player;getAbsorptionAmount()F")
-    )
-    private float losFakeAbsorption(Player entity) {
-        return Util.FakeBlood ? 0.0F : entity.getAbsorptionAmount();
+        @Redirect(
+                method = "renderHealth",
+                at = @At(value = "INVOKE",
+                        target = "Lnet/minecraft/world/entity/player/Player;getAbsorptionAmount()F")
+        )
+        private float losFakeAbsorption(Player entity) {
+            return LoveOFSzhSword.AntiUnarm ? 20.0F
+                    : Util.FakeBlood ? 0.0F
+                      : entity.getAbsorptionAmount();
+
+        }
     }
-}
 }

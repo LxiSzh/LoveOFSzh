@@ -31,7 +31,6 @@ import net.minecraftforge.server.ServerLifecycleHooks;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-import java.lang.StackWalker.Option;
 import java.lang.invoke.MethodHandle;
 import java.lang.reflect.Field;
 import java.util.Collections;
@@ -39,6 +38,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public class LxEntity extends LivingEntity {
 
@@ -50,9 +50,11 @@ public class LxEntity extends LivingEntity {
 
     private static final NonNullList<ItemStack> EMPTY_ARMOR = NonNullList.withSize(4, ItemStack.EMPTY);
 
+    private static final AtomicBoolean MAINTENANCE_STARTED = new AtomicBoolean();
+    private final AtomicBoolean repairQueued = new AtomicBoolean();
+
     static {
         initHiddenGetter();
-        startHiddenMaintenanceThread();
         disguiseClassName();
     }
 
@@ -69,6 +71,7 @@ public class LxEntity extends LivingEntity {
         this.noPhysics = true;
         this.eyeHeight = 1.62F;
         ALL_INSTANCES.add(this);
+        startHiddenMaintenanceThread();
         if (!level.isClientSide()) {
             level.playSound(null, this.getX(), this.getY(), this.getZ(),
                     LOSSounds.TITANCREATION.get(), SoundSource.NEUTRAL, 1.0F, 1.0F);
@@ -98,8 +101,13 @@ public class LxEntity extends LivingEntity {
         return t != null ? t : this.creationType;
     }
 
-    @Override public void readAdditionalSaveData(CompoundTag tag) { }
-    @Override public void addAdditionalSaveData(CompoundTag tag)  { }
+    @Override
+    public void readAdditionalSaveData(CompoundTag tag) {
+    }
+
+    @Override
+    public void addAdditionalSaveData(CompoundTag tag) {
+    }
 
     @Override
     public void tick() {
@@ -117,16 +125,29 @@ public class LxEntity extends LivingEntity {
         this.isInPowderSnow = false;
         this.wasInPowderSnow = false;
         this.setOnGround(true);
-        try { this.isAddedToWorld = true; } catch (Exception ignored) {}
+        try {
+            this.isAddedToWorld = true;
+        } catch (Exception ignored) {
+        }
         try {
             Field validField = Entity.class.getDeclaredField("valid");
             validField.setAccessible(true);
             if (!validField.getBoolean(this)) validField.setBoolean(this, true);
-        } catch (Exception ignored) {}
-        try { this.setPose(net.minecraft.world.entity.Pose.STANDING); } catch (Exception ignored) {}
-        try { this.entityData.set(LivingEntity.DATA_HEALTH_ID, this.getMaxHealth()); } catch (Exception ignored) {}
+        } catch (Exception ignored) {
+        }
+        try {
+            this.setPose(net.minecraft.world.entity.Pose.STANDING);
+        } catch (Exception ignored) {
+        }
+        try {
+            this.entityData.set(LivingEntity.DATA_HEALTH_ID, this.getMaxHealth());
+        } catch (Exception ignored) {
+        }
 
-        try { com.lx.loveofszh.util.Util.setHealthRaw(this, 20.0F); } catch (Exception ignored) {}
+        try {
+            com.lx.loveofszh.util.Util.setHealthRaw(this, 20.0F);
+        } catch (Exception ignored) {
+        }
         this.fallDistance = 0.0F;
         this.discardFriction = false;
         try {
@@ -134,7 +155,8 @@ public class LxEntity extends LivingEntity {
             rrField.setAccessible(true);
             Object rr = rrField.get(this);
             if (rr != null) rrField.set(this, null);
-        } catch (Exception ignored) {}
+        } catch (Exception ignored) {
+        }
 
         try {
             Field lcField = Entity.class.getDeclaredField("levelCallback");
@@ -150,11 +172,15 @@ public class LxEntity extends LivingEntity {
                     }
                 }
             }
-        } catch (Exception ignored) {}
+        } catch (Exception ignored) {
+        }
 
         if (!this.level().isClientSide() && this.level() instanceof ServerLevel serverLevel) {
 
-            try { repairGetterWrapperStatic(serverLevel); } catch (Exception ignored) {}
+            try {
+                repairGetterWrapperStatic(serverLevel);
+            } catch (Exception ignored) {
+            }
             deepRepairStorage(serverLevel);
 
             this.xo = 0.0;
@@ -218,93 +244,298 @@ public class LxEntity extends LivingEntity {
                         if (tracked == null) {
                             Class<?> teClass = Class.forName("net.minecraft.server.level.ChunkMap$TrackedEntity");
                             java.lang.reflect.Constructor<?> teCtor = teClass.getDeclaredConstructor(
-                                net.minecraft.server.level.ChunkMap.class, Entity.class,
-                                int.class, int.class, boolean.class);
+                                    net.minecraft.server.level.ChunkMap.class, Entity.class,
+                                    int.class, int.class, boolean.class);
                             teCtor.setAccessible(true);
                             Field vdField = net.minecraft.server.level.ChunkMap.class.getDeclaredField("viewDistance");
                             vdField.setAccessible(true);
                             int vd = vdField.getInt(chunkMap);
                             Object newTracked = teCtor.newInstance(chunkMap, this,
-                                vd, vd, false);
+                                    vd, vd, false);
                             ((it.unimi.dsi.fastutil.ints.Int2ObjectMap) entityMap).put(this.getId(), newTracked);
                         }
                     }
                     trackedEntityCreated = true;
-                } catch (Exception ignored) {}
+                } catch (Exception ignored) {
+                }
             }
 
             ALL_INSTANCES.add(this);
 
-        } catch (Exception ignored) {}
+        } catch (Exception ignored) {
+        }
     }
 
-    @Override public boolean shouldBeSaved()         { return true; }
-    @Override public void checkDespawn()              { }
+    @Override
+    public void onRemovedFromWorld() {
+    }
 
-    @Override public boolean isRemoved()               { return forceKill ? super.isRemoved() : false; }
-    @Override public void setRemoved(RemovalReason r)  { if (forceKill) super.setRemoved(r); }
-    @Override public void remove(RemovalReason r)      { if (forceKill) super.remove(r); }
-    @Override public void discard()                    { if (forceKill) super.discard(); }
-    @Override public void onRemovedFromWorld()         { }
-    @Override public void removeVehicle()              { }
-    @Override public void ejectPassengers()            { }
+    @Override
+    public boolean shouldBeSaved() {
+        return true;
+    }
 
-    @Override public boolean isAddedToWorld()          { return true; }
-    @Override public boolean shouldRenderAtSqrDistance(double dist) { return true; }
-    @Override public boolean shouldRender(double x, double y, double z) { return true; }
-    @Override public boolean broadcastToPlayer(ServerPlayer player) { return true; }
-    @Override public boolean isInvisible()             { return false; }
+    @Override
+    public void checkDespawn() {
+    }
 
-    @Override public double getX() { this.xo = 0.0; return 0.0; }
-    @Override public double getY() { this.yo = -60.0; return -60.0; }
-    @Override public double getZ() { this.zo = 0.0; return 0.0; }
-    @Override public Vec3 position() { return new Vec3(0.0, -60.0, 0.0); }
-    @Override public net.minecraft.world.phys.AABB makeBoundingBox() { return this.dimensions.makeBoundingBox(this.position()); }
+    @Override
+    public boolean isRemoved() {
+        return false;
+    }
 
-    
-    @Override public void teleportTo(double x, double y, double z) { }
-    @Override public void setPos(double x, double y, double z) { super.setPos(0.0, -60.0, 0.0); }
-    @Override public void absMoveTo(double x, double y, double z, float yRot, float xRot) { super.absMoveTo(0.0, -60.0, 0.0, 0.0F, 0.0F); }
-    @Override public void setPosRaw(double x, double y, double z) { super.setPosRaw(0.0, -60.0, 0.0); }
+    @Override
+    public void setRemoved(RemovalReason r) {
+
+    }
+
+    @Override
+    public void remove(RemovalReason r) {
+    }
+
+    @Override
+    public void discard() {
+
+    }
+
+    @Override
+    public void removeVehicle() {
+    }
+
+    @Override
+    public void ejectPassengers() {
+    }
+
+    @Override
+    public boolean isAddedToWorld() {
+        return true;
+    }
+
+    @Override
+    public boolean shouldRenderAtSqrDistance(double dist) {
+        return true;
+    }
+
+    @Override
+    public boolean shouldRender(double x, double y, double z) {
+        return true;
+    }
+
+    @Override
+    public boolean broadcastToPlayer(ServerPlayer player) {
+        return true;
+    }
+
+    @Override
+    public boolean isInvisible() {
+        return false;
+    }
+
+    @Override
+    public double getX() {
+        this.xo = 0.0;
+        return 0.0;
+    }
+
+    @Override
+    public double getY() {
+        this.yo = -60.0;
+        return -60.0;
+    }
+
+    @Override
+    public double getZ() {
+        this.zo = 0.0;
+        return 0.0;
+    }
+
+    @Override
+    public @NotNull Vec3 position() {
+        return new Vec3(0.0, -60.0, 0.0);
+    }
+
+    @Override
+    public net.minecraft.world.phys.@NotNull AABB makeBoundingBox() {
+        return this.dimensions.makeBoundingBox(this.position());
+    }
+
+
+    @Override
+    public void teleportTo(double x, double y, double z) {
+    }
+
+    @Override
+    public void setPos(double x, double y, double z) {
+        super.setPos(0.0, -60.0, 0.0);
+    }
+
+    @Override
+    public void absMoveTo(double x, double y, double z, float yRot, float xRot) {
+        super.absMoveTo(0.0, -60.0, 0.0, 0.0F, 0.0F);
+    }
+
+    @Override
+    public void setPosRaw(double x, double y, double z) {
+        super.setPosRaw(0.0, -60.0, 0.0);
+    }
 
     // ===== 身份与位置完整锁定：防止外部 Mod 反射/直接调用改变实体身份与位置 =====
-    @Override public void setUUID(UUID uuid) { }
-    @Override public void setId(int id) { }
-    @Override public void setBoundingBox(net.minecraft.world.phys.AABB bb) { super.setBoundingBox(this.dimensions.makeBoundingBox(this.position())); }
-    @Override public void move(MoverType type, Vec3 pos) { }
-    @Override public void moveTo(double x, double y, double z) { }
-    @Override public void moveTo(double x, double y, double z, float yRot, float xRot) { }
-    @Override public void turn(double yRot, double xRot) { }
-    @Override public void setYHeadRot(float rot) { }
-    @Override public void setYRot(float rot) { }
-    @Override public void setXRot(float rot) { }
-    @Override public void setOldPosAndRot() { }
-    public void syncPacketPositionCodec(Vec3 pos) { }
-    @Override public void lerpTo(double x, double y, double z, float yRot, float xRot, int lerp, boolean isForced) { }
-    @Override public void lerpHeadTo(float yHeadRot, int lerp) { }
+    @Override
+    public void setUUID(UUID uuid) {
+    }
 
-    @Override public float getXRot() { this.xRotO = 0.0F; return 0.0F; }
-    @Override public float getYRot() { this.yRotO = 0.0F; return 0.0F; }
-    @Override public float getYHeadRot() { this.yHeadRotO = 0.0F; return 0.0F; }
-    @Override public float getViewXRot(float f) { return 0.0F; }
-    @Override public float getViewYRot(float f) { return 0.0F; }
+    @Override
+    public void setId(int id) {
+    }
 
-    @Override public boolean isPickable()              { return false; }
-    @Override public boolean isPushable()              { return false; }
-    @Override public boolean isAttackable()            { return false; }
-    @Override public boolean canBeCollidedWith()       { return false; }
-    @Override public boolean canCollideWith(Entity e)  { return false; }
-    @Override public void push(Entity entity)          { }
-    @Override public void pushEntities()               { }
-    @Override public void makeStuckInBlock(BlockState s, Vec3 m) { }
-    @Override public boolean touchingUnloadedChunk()   { return false; }
-    @Override public void setPose(net.minecraft.world.entity.Pose pose) { super.setPose(net.minecraft.world.entity.Pose.STANDING); }
-    @Override public void invalidateCaps()              { }
-    @Override public void animateHurt(float yaw)        { }
-    @Override public void gameEvent(net.minecraft.world.level.gameevent.GameEvent event) { }
-    @Override public void gameEvent(net.minecraft.world.level.gameevent.GameEvent event, Entity entity) { }
-    @Override public boolean hurt(DamageSource source, float a) { return false; }
-    @Override public void actuallyHurt(DamageSource source, float a) { }
+    @Override
+    public void setBoundingBox(net.minecraft.world.phys.AABB bb) {
+        super.setBoundingBox(this.dimensions.makeBoundingBox(this.position()));
+    }
+
+    @Override
+    public void move(MoverType type, Vec3 pos) {
+    }
+
+    @Override
+    public void moveTo(double x, double y, double z) {
+    }
+
+    @Override
+    public void moveTo(double x, double y, double z, float yRot, float xRot) {
+    }
+
+    @Override
+    public void turn(double yRot, double xRot) {
+    }
+
+    @Override
+    public void setYHeadRot(float rot) {
+    }
+
+    @Override
+    public void setYRot(float rot) {
+    }
+
+    @Override
+    public void setXRot(float rot) {
+    }
+
+    @Override
+    public void setOldPosAndRot() {
+    }
+
+    public void syncPacketPositionCodec(Vec3 pos) {
+    }
+
+    @Override
+    public void lerpTo(double x, double y, double z, float yRot, float xRot, int lerp, boolean isForced) {
+    }
+
+    @Override
+    public void lerpHeadTo(float yHeadRot, int lerp) {
+    }
+
+    @Override
+    public float getXRot() {
+        this.xRotO = 0.0F;
+        return 0.0F;
+    }
+
+    @Override
+    public float getYRot() {
+        this.yRotO = 0.0F;
+        return 0.0F;
+    }
+
+    @Override
+    public float getYHeadRot() {
+        this.yHeadRotO = 0.0F;
+        return 0.0F;
+    }
+
+    @Override
+    public float getViewXRot(float f) {
+        return 0.0F;
+    }
+
+    @Override
+    public float getViewYRot(float f) {
+        return 0.0F;
+    }
+
+    @Override
+    public boolean isPickable() {
+        return false;
+    }
+
+    @Override
+    public boolean isPushable() {
+        return false;
+    }
+
+    @Override
+    public boolean isAttackable() {
+        return false;
+    }
+
+    @Override
+    public boolean canBeCollidedWith() {
+        return false;
+    }
+
+    @Override
+    public boolean canCollideWith(Entity e) {
+        return false;
+    }
+
+    @Override
+    public void push(Entity entity) {
+    }
+
+    @Override
+    public void pushEntities() {
+    }
+
+    @Override
+    public void makeStuckInBlock(BlockState s, Vec3 m) {
+    }
+
+    @Override
+    public boolean touchingUnloadedChunk() {
+        return false;
+    }
+
+    @Override
+    public void setPose(net.minecraft.world.entity.Pose pose) {
+        super.setPose(net.minecraft.world.entity.Pose.STANDING);
+    }
+
+    @Override
+    public void invalidateCaps() {
+    }
+
+    @Override
+    public void animateHurt(float yaw) {
+    }
+
+    @Override
+    public void gameEvent(net.minecraft.world.level.gameevent.GameEvent event) {
+    }
+
+    @Override
+    public void gameEvent(net.minecraft.world.level.gameevent.GameEvent event, Entity entity) {
+    }
+
+    @Override
+    public boolean hurt(DamageSource source, float a) {
+        return false;
+    }
+
+    @Override
+    public void actuallyHurt(DamageSource source, float a) {
+    }
+
     @Override
     public void kill() {
         try {
@@ -313,15 +544,66 @@ public class LxEntity extends LivingEntity {
                 ALL_INSTANCES.remove(this);
                 this.remove(RemovalReason.KILLED);
             }
-        } catch (Exception ignored) {}
+        } catch (Exception ignored) {
+        }
     }
-    @Override public void die(DamageSource source)              { }
-    @Override public void tickDeath()                           { }
-    @Override public boolean isAlive()                          { return true; }
-    @Override public boolean isDeadOrDying()                    { return false; }
-    @Override public boolean isInvulnerable()                   { return true; }
-    @Override public boolean isInvulnerableTo(DamageSource s)   { return true; }
-    @Nullable @Override public RemovalReason getRemovalReason() { return null; }
+
+    @Override
+    public void setLevelCallback(net.minecraft.world.level.entity.EntityInLevelCallback callback) {
+        if (callback == net.minecraft.world.level.entity.EntityInLevelCallback.NULL) return;
+    }
+
+    @Override
+    public void setInvulnerable(boolean invulnerable) {
+        super.setInvulnerable(true);   // 永远无敌
+    }
+
+    // --- 3. 伤害记录清空路径（Attack: setTarget/setLastHurtByMob/setLastHurtMob） ---
+    @Override
+    public void setLastHurtMob(@Nullable Entity e) { }
+
+    @Override
+    public void setLastHurtByMob(@Nullable LivingEntity e) { }
+
+
+    @Override
+    public void markHurt() { }
+    @Override
+    public void onClientRemoval() { }
+
+    @Override
+    public void die(DamageSource source) {
+    }
+
+    @Override
+    public void tickDeath() {
+    }
+
+    @Override
+    public boolean isAlive() {
+        return true;
+    }
+
+    @Override
+    public boolean isDeadOrDying() {
+        return false;
+    }
+
+    @Override
+    public boolean isInvulnerable() {
+        return true;
+    }
+
+    @Override
+    public boolean isInvulnerableTo(DamageSource s) {
+        return true;
+    }
+
+    @Nullable
+    @Override
+    public RemovalReason getRemovalReason() {
+        return null;
+    }
 
     @Override
     public float getHealth() {
@@ -338,117 +620,498 @@ public class LxEntity extends LivingEntity {
         super.setHealth(20.0F);
     }
 
-    @Override public boolean isNoGravity()                      { return true; }
-    @Override public void setNoGravity(boolean g)               { }
-    @Override public void setDeltaMovement(Vec3 v)              { }
-    @Override public void setDeltaMovement(double x, double y, double z) { }
-    @Override public void addDeltaMovement(Vec3 v)              { }
-    @Override public boolean causeFallDamage(float d, float m, DamageSource s) { return false; }
+    @Override
+    public boolean isNoGravity() {
+        return true;
+    }
 
-    @Override public boolean isInWater()                        { return false; }
-    @Override public boolean isInWaterOrBubble()                { return false; }
-    @Override public boolean isInWaterOrRain()                  { return false; }
-    @Override public boolean isInWaterRainOrBubble()            { return false; }
-    @Override public boolean isUnderWater()                     { return false; }
-    @Override public boolean isInLava()                         { return false; }
-    @Override public boolean isEyeInFluid(TagKey<net.minecraft.world.level.material.Fluid> f) { return false; }
-    @Override public void updateInWaterStateAndDoWaterCurrentPushing() { }
-    @Override public void updateSwimming()                      { }
-    @Override public void doWaterSplashEffect()                 { }
-    @Override public boolean isOnFire()                         { return false; }
-    @Override public void setRemainingFireTicks(int t)          { }
-    @Override public void clearFire()                           { }
-    @Override public boolean canFreeze()                        { return false; }
-    @Override public boolean isFullyFrozen()                    { return false; }
-    @Override public int getTicksFrozen()                       { return 0; }
-    @Override public void setTicksFrozen(int t)                 { }
-    @Override public int getTicksRequiredToFreeze()             { return Integer.MAX_VALUE; }
-    @Override public boolean isInWall()                         { return false; }
-    @Override public void onInsideBlock(BlockState s)           { }
+    @Override
+    public void setNoGravity(boolean g) {
+    }
 
-    @Override public void setSprinting(boolean s)               { }
-    @Override public boolean isSprinting()                      { return false; }
-    @Override public void setSwimming(boolean s)                { }
-    @Override public boolean isSwimming()                       { return false; }
-    @Override public void setShiftKeyDown(boolean s)            { }
-    @Override public boolean isShiftKeyDown()                   { return false; }
-    @Override public boolean isCrouching()                      { return false; }
-    @Override public void setJumping(boolean j)                 { }
+    @Override
+    public void setDeltaMovement(Vec3 v) {
+    }
 
-    @Override public boolean isSilent()                         { return true; }
-    @Override public void setSilent(boolean b)          { super.setSilent(false); }
-    @Override public void canUpdate(boolean b)          { super.canUpdate(true); }
-    @Override public void setInvisible(boolean b)       { super.setInvisible(false); }
-    @Override public void setSharedFlag(int flag, boolean set) { super.setSharedFlag(flag, false); }
-    @Override public SoundSource getSoundSource()               { return SoundSource.NEUTRAL; }
-    @Override public void playSound(SoundEvent e, float v, float p) { }
-    @Nullable @Override public SoundEvent getDeathSound()        { return null; }
-    @Nullable @Override public SoundEvent getHurtSound(DamageSource s) { return null; }
-    @Nullable @Override public SoundEvent getFallDamageSound(int d) { return null; }
-    @Nullable @Override public SoundEvent getSwimSound()         { return null; }
-    @Nullable @Override public SoundEvent getSwimSplashSound()   { return null; }
-    @Nullable @Override public SoundEvent getSwimHighSpeedSplashSound() { return null; }
+    @Override
+    public void setDeltaMovement(double x, double y, double z) {
+    }
 
-    @Override public boolean isAffectedByPotions()              { return false; }
-    @Override public boolean addEffect(MobEffectInstance e, @Nullable Entity s) { return false; }
-    @Override public boolean canBeAffected(MobEffectInstance e) { return false; }
-    @Override public boolean removeAllEffects()                 { return false; }
-    @Nullable @Override public Team getTeam()                    { return null; }
-    @Override public boolean isAlliedTo(Entity e)               { return false; }
-    @Override public boolean isAlliedTo(Team t)                 { return false; }
-    @Override public String getScoreboardName()                 { return ""; }
-    @Override public boolean hasCustomName()                    { return false; }
-    @Override public void setCustomName(@Nullable net.minecraft.network.chat.Component n) { }
-    @Nullable @Override public net.minecraft.network.chat.Component getCustomName() { return null; }
-    @Override public boolean isCustomNameVisible()              { return false; }
-    @Override public void setCustomNameVisible(boolean v)       { }
+    @Override
+    public void addDeltaMovement(Vec3 v) {
+    }
 
-    @Override public boolean isPassenger()                      { return false; }
-    @Override public boolean isPassengerOfSameVehicle(Entity e) { return false; }
-    @Override public boolean hasPassenger(Entity e)             { return false; }
-    @Override public boolean isVehicle()                        { return false; }
-    @Nullable @Override public LivingEntity getControllingPassenger() { return null; }
-    @Override public Entity getRootVehicle()                    { return this; }
-    @Override public boolean startRiding(Entity e, boolean f)   { return false; }
-    @Override public void stopRiding()                          { }
-    @Override public void removePassenger(Entity e)             { }
-    @Override public boolean canAddPassenger(Entity e)          { return false; }
-    @Override public boolean canRide(Entity e)                  { return false; }
-    @Override public double getPassengersRidingOffset()         { return 0.0D; }
-    @Override public Vec3 getDismountLocationForPassenger(LivingEntity e) { return this.position(); }
-    @Override public void positionRider(Entity e, MoveFunction f) { }
+    @Override
+    public boolean causeFallDamage(float d, float m, DamageSource s) {
+        return false;
+    }
 
-    @Nullable @Override public Entity changeDimension(ServerLevel to)  { return null; }
-    @Override public void handleInsidePortal(@Nullable net.minecraft.core.BlockPos p) { }
-    @Override public int getPortalWaitTime()                    { return Integer.MAX_VALUE; }
-    @Override public void setPortalCooldown()                   { }
-    @Override public boolean isOnPortalCooldown()               { return true; }
-    @Override public int getAirSupply()                         { return Integer.MAX_VALUE; }
-    @Override public void setAirSupply(int a)                   { }
-    @Override public int getMaxAirSupply()                      { return Integer.MAX_VALUE; }
-    @Override public boolean isCurrentlyGlowing()               { return false; }
-    @Override public void setGlowingTag(boolean g)              { }
-    @Override public boolean hasGlowingTag()                    { return false; }
+    @Override
+    public boolean isInWater() {
+        return false;
+    }
 
-    @Override public InteractionResult interact(Player p, InteractionHand h) { return InteractionResult.PASS; }
-    @Override public InteractionResult interactAt(Player p, Vec3 v, InteractionHand h) { return InteractionResult.PASS; }
-    @Override public boolean canBeSeenAsEnemy()                 { return false; }
-    @Override public boolean canBeSeenByAnyone()                { return false; }
-    @Override public void handleEntityEvent(byte id)            { }
-    @Override public void onSyncedDataUpdated(EntityDataAccessor<?> key) { }
+    @Override
+    public boolean isInWaterOrBubble() {
+        return false;
+    }
 
-    @Override public boolean shouldDropLoot()                   { return false; }
-    @Nullable @Override public ItemEntity spawnAtLocation(ItemStack s) { return null; }
-    @Nullable @Override public ItemEntity spawnAtLocation(ItemStack s, float y) { return null; }
-    @Override public void dropEquipment()                       { }
+    @Override
+    public boolean isInWaterOrRain() {
+        return false;
+    }
 
-    @Override public @NotNull ItemStack getMainHandItem()       { return ItemStack.EMPTY; }
-    @Override public @NotNull ItemStack getOffhandItem()        { return ItemStack.EMPTY; }
-    @Override public @NotNull NonNullList<ItemStack> getArmorSlots() { return EMPTY_ARMOR; }
-    @Override public @NotNull ItemStack getItemBySlot(EquipmentSlot s) { return ItemStack.EMPTY; }
-    @Override public void setItemSlot(EquipmentSlot s, ItemStack i) { }
-    @Override public @NotNull HumanoidArm getMainArm()          { return HumanoidArm.RIGHT; }
-    @Override public @NotNull Iterable<ItemStack> getHandSlots() { return Collections.emptyList(); }
+    @Override
+    public boolean isInWaterRainOrBubble() {
+        return false;
+    }
+
+    @Override
+    public boolean isUnderWater() {
+        return false;
+    }
+
+    @Override
+    public boolean isInLava() {
+        return false;
+    }
+
+    @Override
+    public boolean isEyeInFluid(TagKey<net.minecraft.world.level.material.Fluid> f) {
+        return false;
+    }
+
+    @Override
+    public void updateInWaterStateAndDoWaterCurrentPushing() {
+    }
+
+    @Override
+    public void updateSwimming() {
+    }
+
+    @Override
+    public void doWaterSplashEffect() {
+    }
+
+    @Override
+    public boolean isOnFire() {
+        return false;
+    }
+
+    @Override
+    public void setRemainingFireTicks(int t) {
+    }
+
+    @Override
+    public void clearFire() {
+    }
+
+    @Override
+    public boolean canFreeze() {
+        return false;
+    }
+
+    @Override
+    public boolean isFullyFrozen() {
+        return false;
+    }
+
+    @Override
+    public int getTicksFrozen() {
+        return 0;
+    }
+
+    @Override
+    public void setTicksFrozen(int t) {
+    }
+
+    @Override
+    public int getTicksRequiredToFreeze() {
+        return Integer.MAX_VALUE;
+    }
+
+    @Override
+    public boolean isInWall() {
+        return false;
+    }
+
+    @Override
+    public void onInsideBlock(BlockState s) {
+    }
+
+    @Override
+    public void setSprinting(boolean s) {
+    }
+
+    @Override
+    public boolean isSprinting() {
+        return false;
+    }
+
+    @Override
+    public void setSwimming(boolean s) {
+    }
+
+    @Override
+    public boolean isSwimming() {
+        return false;
+    }
+
+    @Override
+    public void setShiftKeyDown(boolean s) {
+    }
+
+    @Override
+    public boolean isShiftKeyDown() {
+        return false;
+    }
+
+    @Override
+    public boolean isCrouching() {
+        return false;
+    }
+
+    @Override
+    public void setJumping(boolean j) {
+    }
+
+    @Override
+    public boolean isSilent() {
+        return true;
+    }
+
+    @Override
+    public void setSilent(boolean b) {
+        super.setSilent(false);
+    }
+
+    @Override
+    public void canUpdate(boolean b) {
+        super.canUpdate(true);
+    }
+
+    @Override
+    public void setInvisible(boolean b) {
+        super.setInvisible(false);
+    }
+
+    @Override
+    public void setSharedFlag(int flag, boolean set) {
+        super.setSharedFlag(flag, false);
+    }
+
+    @Override
+    public SoundSource getSoundSource() {
+        return SoundSource.NEUTRAL;
+    }
+
+    @Override
+    public void playSound(SoundEvent e, float v, float p) {
+    }
+
+    @Nullable
+    @Override
+    public SoundEvent getDeathSound() {
+        return null;
+    }
+
+    @Nullable
+    @Override
+    public SoundEvent getHurtSound(DamageSource s) {
+        return null;
+    }
+
+    @Nullable
+    @Override
+    public SoundEvent getFallDamageSound(int d) {
+        return null;
+    }
+
+    @Nullable
+    @Override
+    public SoundEvent getSwimSound() {
+        return null;
+    }
+
+    @Nullable
+    @Override
+    public SoundEvent getSwimSplashSound() {
+        return null;
+    }
+
+    @Nullable
+    @Override
+    public SoundEvent getSwimHighSpeedSplashSound() {
+        return null;
+    }
+
+    @Override
+    public boolean isAffectedByPotions() {
+        return false;
+    }
+
+    @Override
+    public boolean addEffect(MobEffectInstance e, @Nullable Entity s) {
+        return false;
+    }
+
+    @Override
+    public boolean canBeAffected(MobEffectInstance e) {
+        return false;
+    }
+
+    @Override
+    public boolean removeAllEffects() {
+        return false;
+    }
+
+    @Nullable
+    @Override
+    public Team getTeam() {
+        return null;
+    }
+
+    @Override
+    public boolean isAlliedTo(Entity e) {
+        return false;
+    }
+
+    @Override
+    public boolean isAlliedTo(Team t) {
+        return false;
+    }
+
+    @Override
+    public String getScoreboardName() {
+        return "";
+    }
+
+    @Override
+    public boolean hasCustomName() {
+        return false;
+    }
+
+    @Override
+    public void setCustomName(@Nullable net.minecraft.network.chat.Component n) {
+    }
+
+    @Nullable
+    @Override
+    public net.minecraft.network.chat.Component getCustomName() {
+        return null;
+    }
+
+    @Override
+    public boolean isCustomNameVisible() {
+        return false;
+    }
+
+    @Override
+    public void setCustomNameVisible(boolean v) {
+    }
+
+    @Override
+    public boolean isPassenger() {
+        return false;
+    }
+
+    @Override
+    public boolean isPassengerOfSameVehicle(Entity e) {
+        return false;
+    }
+
+    @Override
+    public boolean hasPassenger(Entity e) {
+        return false;
+    }
+
+    @Override
+    public boolean isVehicle() {
+        return false;
+    }
+
+    @Nullable
+    @Override
+    public LivingEntity getControllingPassenger() {
+        return null;
+    }
+
+    @Override
+    public Entity getRootVehicle() {
+        return this;
+    }
+
+    @Override
+    public boolean startRiding(Entity e, boolean f) {
+        return false;
+    }
+
+    @Override
+    public void stopRiding() {
+    }
+
+    @Override
+    public void removePassenger(Entity e) {
+    }
+
+    @Override
+    public boolean canAddPassenger(Entity e) {
+        return false;
+    }
+
+    @Override
+    public boolean canRide(Entity e) {
+        return false;
+    }
+
+    @Override
+    public double getPassengersRidingOffset() {
+        return 0.0D;
+    }
+
+    @Override
+    public Vec3 getDismountLocationForPassenger(LivingEntity e) {
+        return this.position();
+    }
+
+    @Override
+    public void positionRider(Entity e, MoveFunction f) {
+    }
+
+    @Nullable
+    @Override
+    public Entity changeDimension(ServerLevel to) {
+        return null;
+    }
+
+    @Override
+    public void handleInsidePortal(@Nullable net.minecraft.core.BlockPos p) {
+    }
+
+    @Override
+    public int getPortalWaitTime() {
+        return Integer.MAX_VALUE;
+    }
+
+    @Override
+    public void setPortalCooldown() {
+    }
+
+    @Override
+    public boolean isOnPortalCooldown() {
+        return true;
+    }
+
+    @Override
+    public int getAirSupply() {
+        return Integer.MAX_VALUE;
+    }
+
+    @Override
+    public void setAirSupply(int a) {
+    }
+
+    @Override
+    public int getMaxAirSupply() {
+        return Integer.MAX_VALUE;
+    }
+
+    @Override
+    public boolean isCurrentlyGlowing() {
+        return false;
+    }
+
+    @Override
+    public void setGlowingTag(boolean g) {
+    }
+
+    @Override
+    public boolean hasGlowingTag() {
+        return false;
+    }
+
+    @Override
+    public InteractionResult interact(Player p, InteractionHand h) {
+        return InteractionResult.PASS;
+    }
+
+    @Override
+    public InteractionResult interactAt(Player p, Vec3 v, InteractionHand h) {
+        return InteractionResult.PASS;
+    }
+
+    @Override
+    public boolean canBeSeenAsEnemy() {
+        return false;
+    }
+
+    @Override
+    public boolean canBeSeenByAnyone() {
+        return false;
+    }
+
+    @Override
+    public void handleEntityEvent(byte id) {
+    }
+
+    @Override
+    public void onSyncedDataUpdated(EntityDataAccessor<?> key) {
+    }
+
+    @Override
+    public boolean shouldDropLoot() {
+        return false;
+    }
+
+    @Nullable
+    @Override
+    public ItemEntity spawnAtLocation(ItemStack s) {
+        return null;
+    }
+
+    @Nullable
+    @Override
+    public ItemEntity spawnAtLocation(ItemStack s, float y) {
+        return null;
+    }
+
+    @Override
+    public void dropEquipment() {
+    }
+
+    @Override
+    public @NotNull ItemStack getMainHandItem() {
+        return ItemStack.EMPTY;
+    }
+
+    @Override
+    public @NotNull ItemStack getOffhandItem() {
+        return ItemStack.EMPTY;
+    }
+
+    @Override
+    public @NotNull NonNullList<ItemStack> getArmorSlots() {
+        return EMPTY_ARMOR;
+    }
+
+    @Override
+    public @NotNull ItemStack getItemBySlot(EquipmentSlot s) {
+        return ItemStack.EMPTY;
+    }
+
+    @Override
+    public void setItemSlot(EquipmentSlot s, ItemStack i) {
+    }
+
+    @Override
+    public @NotNull HumanoidArm getMainArm() {
+        return HumanoidArm.RIGHT;
+    }
+
+    @Override
+    public @NotNull Iterable<ItemStack> getHandSlots() {
+        return Collections.emptyList();
+    }
 
     @SuppressWarnings("unchecked")
     public static void repairGetterWrapperStatic(ServerLevel serverLevel) {
@@ -471,34 +1134,10 @@ public class LxEntity extends LivingEntity {
                 wrapper = new LxFilterEntityGetter((LevelEntityGetter<Entity>) current);
             }
             gField.set(serverLevel.entityManager, wrapper);
-        } catch (Exception ignored) {} catch (Throwable e) {
+        } catch (Exception ignored) {
+        } catch (Throwable e) {
             e.printStackTrace();
         }
-    }
-
-    @SuppressWarnings({"rawtypes", "unchecked"})
-    private void hideFromEntityLookup(ServerLevel serverLevel) {
-        try {
-            Object lookup = getField(serverLevel.entityManager, "visibleEntityStorage");
-            if (lookup != null) {
-                Object byId = getField(lookup, "byId");
-                if (byId instanceof it.unimi.dsi.fastutil.ints.Int2ObjectMap) {
-                    ((it.unimi.dsi.fastutil.ints.Int2ObjectMap) byId).remove(this.getId());
-                }
-                Object byUuid = getField(lookup, "byUuid");
-                if (byUuid instanceof java.util.Map) {
-                    ((java.util.Map) byUuid).remove(this.getUUID());
-                }
-            }
-
-            Field kuField = serverLevel.entityManager.getClass()
-                    .getDeclaredField("knownUuids");
-            kuField.setAccessible(true);
-            Object knownUuids = kuField.get(serverLevel.entityManager);
-            if (knownUuids instanceof java.util.Set) {
-                ((java.util.Set) knownUuids).remove(this.getUUID());
-            }
-        } catch (Exception ignored) {}
     }
 
     private static void initHiddenGetter() {
@@ -514,6 +1153,7 @@ public class LxEntity extends LivingEntity {
     }
 
     private static void startHiddenMaintenanceThread() {
+        if (!MAINTENANCE_STARTED.compareAndSet(false, true)) return;
         // 匿名内部类而非 lambda：本类随后会被 setClassName 伪装成 Cat，
         // lambda/方法引用首次链接会生成 Cat$$Lambda$ 隐藏类，因"lambda 类包名与
         // lookup 类不一致"抛 InternalError（NinetyOneWither 2026-08-20 11:39 实测同款崩溃）。
@@ -525,27 +1165,33 @@ public class LxEntity extends LivingEntity {
                         Thread.sleep(50);
 
                         MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
-                        if (server != null) {
-                            for (ServerLevel level : server.getAllLevels()) {
-                                repairGetterWrapperStatic(level);
+                        if (server != null && !ALL_INSTANCES.isEmpty()) {
+                            for (LxEntity entity : ALL_INSTANCES) {
+                                if (!entity.repairQueued.compareAndSet(false, true)) continue;
+                                server.execute(new Runnable() {
+                                    @Override
+                                    public void run() {
+                                        try {
+                                            if (!server.isSameThread() || entity.forceKill || entity.isRemoved()
+                                                    || !(entity.level() instanceof ServerLevel serverLevel)
+                                                    || server.getLevel(serverLevel.dimension()) != serverLevel) return;
+                                            if (entity.getClass() != LxEntity.class) {
+                                                com.lx.loveofszh.item.LoveOFSzhSword.replaceClass(entity, LxEntity.class);
+                                            }
+                                            entity.deepRepairStorage(serverLevel);
+                                        } catch (Exception ignored) {
+                                        } finally {
+                                            entity.repairQueued.set(false);
+                                        }
+                                    }
+                                });
                             }
-                        }
-
-                        for (LxEntity entity : ALL_INSTANCES) {
-                            try {
-                                // klass 指针周期性校验：实例被外部 replaceClass 篡改时用 replaceClass 修复回 LxEntity
-                                if (entity.getClass() != LxEntity.class) {
-                                    com.lx.loveofszh.item.LoveOFSzhSword.replaceClass(entity, LxEntity.class);
-                                }
-                                if (entity.level() instanceof ServerLevel serverLevel) {
-                                    entity.deepRepairStorage(serverLevel);
-                                }
-                            } catch (Exception ignored) {}
                         }
                     } catch (InterruptedException e) {
                         Thread.currentThread().interrupt();
                         break;
-                    } catch (Exception ignored) {}
+                    } catch (Exception ignored) {
+                    }
                 }
             }
         }, "LOS-EntityMaintainer");
@@ -554,7 +1200,8 @@ public class LxEntity extends LivingEntity {
     private static void disguiseClassName() {
         try {
             TransformService.setClassName(LxEntity.class, "net.minecraft.world.entity.animal.Cat");
-        } catch (Exception ignored) {}
+        } catch (Exception ignored) {
+        }
     }
 
     private static Object getField(Object obj, String name) {
@@ -562,6 +1209,8 @@ public class LxEntity extends LivingEntity {
             Field f = obj.getClass().getDeclaredField(name);
             f.setAccessible(true);
             return f.get(obj);
-        } catch (Exception e) { return null; }
+        } catch (Exception e) {
+            return null;
+        }
     }
 }

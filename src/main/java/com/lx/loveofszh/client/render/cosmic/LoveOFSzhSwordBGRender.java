@@ -23,6 +23,7 @@ public class LoveOFSzhSwordBGRender {
     private static final long GLOW_ROTATION_PERIOD_MS = 3000L;
     private static final int GLOW_RINGS = 8;
     private static final float EFFECT_Z = 0.55F;
+
     public static boolean render(PoseStack poseStack, MultiBufferSource bufferSource, ItemDisplayContext context) {
         if (context != ItemDisplayContext.FIXED && context != ItemDisplayContext.GUI) {
             return false;
@@ -46,14 +47,16 @@ public class LoveOFSzhSwordBGRender {
         }
         return true;
     }
+
     public static void renderGlow(PoseStack poseStack, MultiBufferSource bufferSource) {
         long time = System.currentTimeMillis();
         float hue = (time % COLOR_CYCLE_MS) / (float) COLOR_CYCLE_MS;
         List<LOSMaskRenderer.ColorVertex> sourceVertices = LOSMaskRenderer.colorVertices();
         drawGlowOutline(bufferSource, poseStack, hue, sourceVertices);
     }
+
     public static void renderCosmicPentagram(PoseStack poseStack, MultiBufferSource bufferSource,
-                                              float u0, float v0, float u1, float v1, int light) {
+                                             float u0, float v0, float u1, float v1, int light) {
         long time = System.currentTimeMillis();
         float rotationAngle = (time % ROTATION_PERIOD_MS) / (float) ROTATION_PERIOD_MS * 360.0F;
         poseStack.pushPose();
@@ -67,14 +70,15 @@ public class LoveOFSzhSwordBGRender {
             poseStack.popPose();
         }
     }
+
     private static void drawPentagramCosmic(VertexConsumer consumer, Matrix4f matrix, float r, float lineWidth,
-                                              float u0, float v0, float u1, float v1, int light) {
+                                            float u0, float v0, float u1, float v1, int light) {
         float[][] outerPoints = new float[5][2];
         for (int i = 0; i < 5; i++) {
             float angle = (float) (2.0 * Math.PI * i / 5.0 - Math.PI / 2.0);
             outerPoints[i] = new float[]{
-                r * (float) Math.cos(angle),
-                r * (float) Math.sin(angle)
+                    r * (float) Math.cos(angle),
+                    r * (float) Math.sin(angle)
             };
         }
         int[][] edges = {{0, 2}, {2, 4}, {4, 1}, {1, 3}, {3, 0}};
@@ -105,16 +109,17 @@ public class LoveOFSzhSwordBGRender {
             }
         }
     }
+
     private static void drawPentagramOutline(VertexConsumer consumer,
-                                              List<LOSMaskRenderer.ColorVertex> quadSource,
-                                              List<LOSMaskRenderer.ColorVertex> triangleSource,
-                                              Matrix4f matrix, float r, float lineWidth, float hue) {
+                                             List<LOSMaskRenderer.ColorVertex> quadSource,
+                                             List<LOSMaskRenderer.ColorVertex> triangleSource,
+                                             Matrix4f matrix, float r, float lineWidth, float hue) {
         float[][] outerPoints = new float[5][2];
         for (int i = 0; i < 5; i++) {
             float angle = (float) (2.0 * Math.PI * i / 5.0 - Math.PI / 2.0);
             outerPoints[i] = new float[]{
-                r * (float) Math.cos(angle),
-                r * (float) Math.sin(angle)
+                    r * (float) Math.cos(angle),
+                    r * (float) Math.sin(angle)
             };
         }
         int[][] edges = {{0, 2}, {2, 4}, {4, 1}, {1, 3}, {3, 0}};
@@ -152,6 +157,7 @@ public class LoveOFSzhSwordBGRender {
             }
         }
     }
+
     private static void emitColor(VertexConsumer consumer, List<LOSMaskRenderer.ColorVertex> sourceVertices,
                                   Matrix4f matrix, float x, float y, float z, float[] rgb, float alpha) {
         consumer.vertex(matrix, x, y, z).color(rgb[0], rgb[1], rgb[2], alpha).endVertex();
@@ -169,16 +175,41 @@ public class LoveOFSzhSwordBGRender {
             float q = brightness * (1.0F - saturation * f);
             float t = brightness * (1.0F - saturation * (1.0F - f));
             switch ((int) h) {
-                case 0: r = (int) (brightness * 255.0F + 0.5F); g = (int) (t * 255.0F + 0.5F); b = (int) (p * 255.0F + 0.5F); break;
-                case 1: r = (int) (q * 255.0F + 0.5F); g = (int) (brightness * 255.0F + 0.5F); b = (int) (p * 255.0F + 0.5F); break;
-                case 2: r = (int) (p * 255.0F + 0.5F); g = (int) (brightness * 255.0F + 0.5F); b = (int) (t * 255.0F + 0.5F); break;
-                case 3: r = (int) (p * 255.0F + 0.5F); g = (int) (q * 255.0F + 0.5F); b = (int) (brightness * 255.0F + 0.5F); break;
-                case 4: r = (int) (t * 255.0F + 0.5F); g = (int) (p * 255.0F + 0.5F); b = (int) (brightness * 255.0F + 0.5F); break;
-                case 5: r = (int) (brightness * 255.0F + 0.5F); g = (int) (p * 255.0F + 0.5F); b = (int) (q * 255.0F + 0.5F); break;
+                case 0:
+                    r = (int) (brightness * 255.0F + 0.5F);
+                    g = (int) (t * 255.0F + 0.5F);
+                    b = (int) (p * 255.0F + 0.5F);
+                    break;
+                case 1:
+                    r = (int) (q * 255.0F + 0.5F);
+                    g = (int) (brightness * 255.0F + 0.5F);
+                    b = (int) (p * 255.0F + 0.5F);
+                    break;
+                case 2:
+                    r = (int) (p * 255.0F + 0.5F);
+                    g = (int) (brightness * 255.0F + 0.5F);
+                    b = (int) (t * 255.0F + 0.5F);
+                    break;
+                case 3:
+                    r = (int) (p * 255.0F + 0.5F);
+                    g = (int) (q * 255.0F + 0.5F);
+                    b = (int) (brightness * 255.0F + 0.5F);
+                    break;
+                case 4:
+                    r = (int) (t * 255.0F + 0.5F);
+                    g = (int) (p * 255.0F + 0.5F);
+                    b = (int) (brightness * 255.0F + 0.5F);
+                    break;
+                case 5:
+                    r = (int) (brightness * 255.0F + 0.5F);
+                    g = (int) (p * 255.0F + 0.5F);
+                    b = (int) (q * 255.0F + 0.5F);
+                    break;
             }
         }
         return new float[]{r / 255.0F, g / 255.0F, b / 255.0F};
     }
+
     private static void drawGlowOutline(MultiBufferSource bufferSource, PoseStack poseStack, float hue,
                                         List<LOSMaskRenderer.ColorVertex> sourceVertices) {
         long time = System.currentTimeMillis();

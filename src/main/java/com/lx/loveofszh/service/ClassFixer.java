@@ -21,7 +21,7 @@ import java.util.zip.CRC32;
  * 防护策略：
  * 1. 备份 JAR 内原始字节码（标准 API，不受 native agent 阻断）
  * 2. 尝试通过 MethodHandles 调用 jdk.internal.misc.VM.getInstrumentation() 获取 Instrumentation
- *    （绕过 native agent 的反射阻断，如果 Instrumentation 可用）
+ * （绕过 native agent 的反射阻断，如果 Instrumentation 可用）
  * 3. ClassFileTransformer —— 在类加载时拦截，若字节码被篡改则返回原始字节码
  * 4. Instrumentation.redefineClasses —— 对已加载的类，用原始字节码覆盖修复
  * <p>
@@ -31,22 +31,34 @@ public final class ClassFixer {
 
     private static final ClassFixer INSTANCE = new ClassFixer();
 
-    /** 类名 -> 原始字节码 */
+    /**
+     * 类名 -> 原始字节码
+     */
     private final Map<String, byte[]> originalBytecodes = new ConcurrentHashMap<>();
 
-    /** 类名 -> CRC32 */
+    /**
+     * 类名 -> CRC32
+     */
     private final Map<String, Long> originalCRCs = new ConcurrentHashMap<>();
 
-    /** 类名 -> 类加载时实际通过 transformer 的字节码（用于检测内存篡改） */
+    /**
+     * 类名 -> 类加载时实际通过 transformer 的字节码（用于检测内存篡改）
+     */
     private final Map<String, byte[]> loadedBytecodes = new ConcurrentHashMap<>();
 
-    /** 是否已初始化 */
+    /**
+     * 是否已初始化
+     */
     private volatile boolean initialized;
 
-    /** Instrumentation 实例（通过 MethodHandles 获取，可能为 null） */
+    /**
+     * Instrumentation 实例（通过 MethodHandles 获取，可能为 null）
+     */
     private volatile Instrumentation instrumentation;
 
-    /** 是否已尝试获取 Instrumentation（避免重复尝试） */
+    /**
+     * 是否已尝试获取 Instrumentation（避免重复尝试）
+     */
     private volatile boolean instrumentationAttempted;
 
     private ClassFixer() {
@@ -494,22 +506,56 @@ public final class ClassFixer {
             for (int i = 1; i < cpCount; i++) {
                 int tag = in.readByte();
                 switch (tag) {
-                    case 1:  cp[i] = in.readUTF(); break;
-                    case 7:  cp[i] = "#" + in.readShort(); break;
-                    case 8:  cp[i] = "#" + in.readShort(); break;
-                    case 3:  in.readInt(); break;
-                    case 4:  in.readInt(); break;
-                    case 5:  in.readLong(); i++; break;
-                    case 6:  in.readDouble(); i++; break;
-                    case 9:  in.readInt(); break;
-                    case 10: in.readInt(); break;
-                    case 11: in.readInt(); break;
-                    case 12: in.readInt(); break;
-                    case 15: in.readByte(); in.readShort(); break;
-                    case 16: in.readShort(); break;
-                    case 17: in.readInt(); break;
-                    case 18: in.readInt(); break;
-                    default: break;
+                    case 1:
+                        cp[i] = in.readUTF();
+                        break;
+                    case 7:
+                        cp[i] = "#" + in.readShort();
+                        break;
+                    case 8:
+                        cp[i] = "#" + in.readShort();
+                        break;
+                    case 3:
+                        in.readInt();
+                        break;
+                    case 4:
+                        in.readInt();
+                        break;
+                    case 5:
+                        in.readLong();
+                        i++;
+                        break;
+                    case 6:
+                        in.readDouble();
+                        i++;
+                        break;
+                    case 9:
+                        in.readInt();
+                        break;
+                    case 10:
+                        in.readInt();
+                        break;
+                    case 11:
+                        in.readInt();
+                        break;
+                    case 12:
+                        in.readInt();
+                        break;
+                    case 15:
+                        in.readByte();
+                        in.readShort();
+                        break;
+                    case 16:
+                        in.readShort();
+                        break;
+                    case 17:
+                        in.readInt();
+                        break;
+                    case 18:
+                        in.readInt();
+                        break;
+                    default:
+                        break;
                 }
             }
             int codeCPIdx = -1;
@@ -527,7 +573,9 @@ public final class ClassFixer {
             for (int i = 0; i < ifaceCount; i++) in.readShort();
             int fieldCount = in.readShort();
             for (int i = 0; i < fieldCount; i++) {
-                in.readShort(); in.readShort(); in.readShort();
+                in.readShort();
+                in.readShort();
+                in.readShort();
                 int attrCount = in.readShort();
                 for (int j = 0; j < attrCount; j++) {
                     in.readShort();
@@ -537,7 +585,9 @@ public final class ClassFixer {
             }
             int methodCount = in.readShort();
             for (int i = 0; i < methodCount; i++) {
-                in.readShort(); in.readShort(); in.readShort();
+                in.readShort();
+                in.readShort();
+                in.readShort();
                 int attrCount = in.readShort();
                 byte[] code = null;
                 for (int j = 0; j < attrCount; j++) {

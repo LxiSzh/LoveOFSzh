@@ -25,15 +25,25 @@ import java.util.List;
 public class LOSBakedModelCosmic extends LOSBakedModelRenderer {
 
     // ==================== 彩虹描边配置参数 ====================
-    /** 视图空间 XY 偏移量（0.015 = 较细描边，缓解斜视角厚边） */
+    /**
+     * 视图空间 XY 偏移量（0.015 = 较细描边，缓解斜视角厚边）
+     */
     private static final float OUTLINE_OFFSET = 0.015F;
-    /** 色相循环周期（毫秒），5000ms = 5秒一圈彩虹 */
+    /**
+     * 色相循环周期（毫秒），5000ms = 5秒一圈彩虹
+     */
     private static final long OUTLINE_HUE_CYCLE_MS = 5000L;
-    /** 描边透明度（0.0~1.0） */
+    /**
+     * 描边透明度（0.0~1.0）
+     */
     private static final float OUTLINE_ALPHA = 1.0F;
-    /** 色彩饱和度（0.0~1.0，0.85 = 微降，保持鲜明但不刺眼） */
+    /**
+     * 色彩饱和度（0.0~1.0，0.85 = 微降，保持鲜明但不刺眼）
+     */
     private static final float OUTLINE_SATURATION = 0.85F;
-    /** 色彩亮度（0.0~1.0，1.0 = 最亮） */
+    /**
+     * 色彩亮度（0.0~1.0，1.0 = 最亮）
+     */
     private static final float OUTLINE_BRIGHTNESS = 1.0F;
 
     private final ResourceLocation maskTexture;
@@ -133,7 +143,7 @@ public class LOSBakedModelCosmic extends LOSBakedModelRenderer {
             LOSShaders.opacityUniform.set(1.0F);
 
             TextureAtlasSprite maskSprite = textureAtlas.getSprite(this.maskTexture);
-            TextureAtlasSprite[] textureAtlasSprites = new TextureAtlasSprite[] { maskSprite };
+            TextureAtlasSprite[] textureAtlasSprites = new TextureAtlasSprite[]{maskSprite};
 
             VertexConsumer vertexConsumer = multiBufferSource.getBuffer(LOSRenderTypes.COSMIC_RENDER_TYPE);
             itemRenderer.renderQuadList(poseStack, vertexConsumer, LOSRenderUtils.bakeItem(textureAtlasSprites), stack, packedLight, packedOverlay);
@@ -146,24 +156,24 @@ public class LOSBakedModelCosmic extends LOSBakedModelRenderer {
 
     /**
      * 渲染剑身彩虹描边（Inverted Hull 反转外壳 + 视图空间 XY 偏移 + 自定义 Rainbow Outline 着色器）
-     *
+     * <p>
      * 视图空间偏移方案（B4，解决 B3 厚边视角依赖残留 + 径向不对称）：
      * 1. 原模型已渲染并写入深度缓冲区（透明像素被 alpha 测试丢弃，不写深度）
      * 2. 顶点写【模型空间】坐标，着色器内做 ModelViewMat 变换  视图空间
-     *    - 着色器 ModelViewMat 由 RenderSystem 在 draw 时自动设置，时机正确
-     *    - 避开 B2 的 getModelViewMatrix 时机坑（Java 端预变换导致双重变换  描边消失）
+     * - 着色器 ModelViewMat 由 RenderSystem 在 draw 时自动设置，时机正确
+     * - 避开 B2 的 getModelViewMatrix 时机坑（Java 端预变换导致双重变换  描边消失）
      * 3. 着色器在视图空间 XY（=屏幕平面）做偏移：
-     *    - 视线方向是 -Z，XY 偏移天然清零视线分量  与朝向无关消厚边
-     *    - 法线 XY 为主：垂直于边  等宽（解决径向不对称，端头边也能推出）
-     *    - 翻转对立法线：前后大面同向偏移  无厚边
-     *    - centervertex 兜底：薄片正对镜头、法线 XY0 退化时不塌缩
+     * - 视线方向是 -Z，XY 偏移天然清零视线分量  与朝向无关消厚边
+     * - 法线 XY 为主：垂直于边  等宽（解决径向不对称，端头边也能推出）
+     * - 翻转对立法线：前后大面同向偏移  无厚边
+     * - centervertex 兜底：薄片正对镜头、法线 XY0 退化时不塌缩
      * 4. LEQUAL 深度测试 + glCullFace(GL_FRONT)：背面在原模型内被挡，只在轮廓外露出
      * 5. 自定义 rainbow_outline 着色器：fsh 纹理只贡献 alpha（裁形状），RGB 用顶点彩虹色
      * 6. 顶点色相基于模型空间位置梯度（沿长度80% + 宽度20%），分布均匀、过渡平滑
      */
     private void renderRainbowOutline(PoseStack poseStack, MultiBufferSource multiBufferSource,
-                                       BakedModel model, ItemStack stack, Minecraft mc,
-                                       int packedLight, int packedOverlay, ItemRenderer itemRenderer) {
+                                      BakedModel model, ItemStack stack, Minecraft mc,
+                                      int packedLight, int packedOverlay, ItemRenderer itemRenderer) {
         // 收集模型所有 quad
         List<BakedQuad> allQuads = new ArrayList<>();
         RandomSource random = RandomSource.create();
@@ -196,9 +206,12 @@ public class LOSBakedModelCosmic extends LOSBakedModelRenderer {
                 float x = Float.intBitsToFloat(vertices[i * vertexSize + 0]);
                 float y = Float.intBitsToFloat(vertices[i * vertexSize + 1]);
                 float z = Float.intBitsToFloat(vertices[i * vertexSize + 2]);
-                if (x < minX) minX = x; if (x > maxX) maxX = x;
-                if (y < minY) minY = y; if (y > maxY) maxY = y;
-                if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
+                if (x < minX) minX = x;
+                if (x > maxX) maxX = x;
+                if (y < minY) minY = y;
+                if (y > maxY) maxY = y;
+                if (z < minZ) minZ = z;
+                if (z > maxZ) maxZ = z;
             }
         }
         float cx = (minX + maxX) * 0.5F;
@@ -238,9 +251,9 @@ public class LOSBakedModelCosmic extends LOSBakedModelRenderer {
 
                 // 读取法线（传给着色器，用于视图空间法线 XY 偏移 + 翻转对立法线）
                 int normalPacked = vertices[i * vertexSize + 7];
-                float nx = ((byte)(normalPacked & 0xFF)) / 127.0F;
-                float ny = ((byte)((normalPacked >> 8) & 0xFF)) / 127.0F;
-                float nz = ((byte)((normalPacked >> 16) & 0xFF)) / 127.0F;
+                float nx = ((byte) (normalPacked & 0xFF)) / 127.0F;
+                float ny = ((byte) ((normalPacked >> 8) & 0xFF)) / 127.0F;
+                float nz = ((byte) ((normalPacked >> 16) & 0xFF)) / 127.0F;
 
                 // 色相基于模型空间位置梯度（沿长度方向为主，宽度方向为辅）
                 // 优点：分布均匀（不依赖极角，细长形状不再挤在一侧）
@@ -327,12 +340,36 @@ public class LOSBakedModelCosmic extends LOSBakedModelRenderer {
             float q = brightness * (1.0F - saturation * f);
             float t = brightness * (1.0F - saturation * (1.0F - f));
             switch ((int) h) {
-                case 0: r = brightness; g = t; b = p; break;
-                case 1: r = q; g = brightness; b = p; break;
-                case 2: r = p; g = brightness; b = t; break;
-                case 3: r = p; g = q; b = brightness; break;
-                case 4: r = t; g = p; b = brightness; break;
-                default: r = brightness; g = p; b = q; break;
+                case 0:
+                    r = brightness;
+                    g = t;
+                    b = p;
+                    break;
+                case 1:
+                    r = q;
+                    g = brightness;
+                    b = p;
+                    break;
+                case 2:
+                    r = p;
+                    g = brightness;
+                    b = t;
+                    break;
+                case 3:
+                    r = p;
+                    g = q;
+                    b = brightness;
+                    break;
+                case 4:
+                    r = t;
+                    g = p;
+                    b = brightness;
+                    break;
+                default:
+                    r = brightness;
+                    g = p;
+                    b = q;
+                    break;
             }
         }
         return new float[]{r, g, b};

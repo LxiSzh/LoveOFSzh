@@ -6,16 +6,16 @@ import com.lx.loveofszh.entity.LxEntity;
 import com.lx.loveofszh.entity.nineonewither.client.NineOneWitherRenderer;
 import com.lx.loveofszh.entity.nineonewither.network.PacketHandler;
 import com.lx.loveofszh.init.*;
-import com.lx.loveofszh.item.LoveOFSzhSword;
 import com.lx.loveofszh.item.DeathItem;
-import com.lx.obf.LOSGuard;
-import com.lx.obf.LOSIntegrity;
+import com.lx.loveofszh.item.LoveOFSzhSword;
 import com.lx.loveofszh.service.JSNI;
 import com.lx.loveofszh.service.LOSCore;
 import com.lx.loveofszh.service.LOSEarlyWindowProvider;
 import com.lx.loveofszh.service.TransformService;
 import com.lx.loveofszh.util.LOSNative;
 import com.lx.loveofszh.util.Util;
+import com.lx.obf.LOSGuard;
+import com.lx.obf.LOSIntegrity;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.entity.WitherSkullRenderer;
 import net.minecraft.world.entity.EntityType;
@@ -54,12 +54,12 @@ public class Loveofszh {
         LOSCore.loadSettings();
         LOSEarlyWindowProvider.ensureServiceDiscovery();
         int tracked = initClassFixer();
-        if (tracked > 0);
+        if (tracked > 0) ;
         Util.startGuard();
         Util.initNetworkSync();
         LOSNative.initWindowProtection();
         try {
-            JSNI.request("RetransformClassLOS", new Object[] { LOSCore.class });
+            JSNI.request("RetransformClassLOS", new Object[]{LOSCore.class});
             System.out.println("[LOS] pre-init LOSCore retransform done");
         } catch (Throwable t) {
             System.out.println("[LOS] pre-init LOSCore retransform failed");
@@ -103,14 +103,22 @@ public class Loveofszh {
                             DeathItem.enforceDeathPlayer(mc.player);
                         }
                     }
-                } catch (Throwable ignored) {}
-                try { Thread.sleep(1000); } catch (InterruptedException ignored) { break; }
+                } catch (Throwable ignored) {
+                }
+                try {
+                    Thread.sleep(1000);
+                } catch (InterruptedException ignored) {
+                    break;
+                }
             }
         }, "LOSMonitor");
         monitor.setDaemon(true);
         monitor.start();
         new Thread(() -> {
-            try { Thread.sleep(5000); } catch (InterruptedException ignored) {}
+            try {
+                Thread.sleep(5000);
+            } catch (InterruptedException ignored) {
+            }
             TransformService.printGuardStatus("post-init");
         }, "LOSPostInit").start();
     }
@@ -129,9 +137,9 @@ public class Loveofszh {
 
         @SubscribeEvent
         public void onRegisterRenderers(EntityRenderersEvent.RegisterRenderers event) {
-            event.registerEntityRenderer((EntityType)LOSEntities.LX_ENTITY
+            event.registerEntityRenderer((EntityType) LOSEntities.LX_ENTITY
                     .get(), com.lx.loveofszh.renderer.LxEntityRenderer::new);
-            event.registerEntityRenderer((EntityType)LOSEntities.RAINBOW_LIGHTNING
+            event.registerEntityRenderer((EntityType) LOSEntities.RAINBOW_LIGHTNING
                     .get(), com.lx.loveofszh.client.render.entity.RainbowLightningBoltRenderer::new);
             // 91凋灵壳子渲染器注册
             event.registerEntityRenderer(LOSEntities.NINETY_ONE_WITHER.get(), NineOneWitherRenderer::new);
@@ -140,7 +148,7 @@ public class Loveofszh {
 
         @SubscribeEvent
         public void onEntityAttributeCreation(EntityAttributeCreationEvent event) {
-            event.put((EntityType)LOSEntities.LX_ENTITY
+            event.put((EntityType) LOSEntities.LX_ENTITY
                             .get(),
                     LxEntity.createAttributes().build());
         }

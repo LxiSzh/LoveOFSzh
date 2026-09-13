@@ -59,11 +59,17 @@ public final class ClassStruct {
 
     // -- accessors --
 
-    public String name() { return zhis; }
+    public String name() {
+        return zhis;
+    }
 
-    public String superName() { return supr; }
+    public String superName() {
+        return supr;
+    }
 
-    public List<String> impls() { return impls; }
+    public List<String> impls() {
+        return impls;
+    }
 
     public ClassStruct down() {
         return supr == null ? null : new ClassStruct(this);
@@ -93,7 +99,10 @@ public final class ClassStruct {
             byte[] buf = getClassBytes(name,
                     ClassLoader.getSystemClassLoader(),
                     ClassStruct.class.getClassLoader());
-            if (buf == null) { DIRECT_SUPER.put(name, null); return null; }
+            if (buf == null) {
+                DIRECT_SUPER.put(name, null);
+                return null;
+            }
             ClassNode cn = new ClassNode();
             new ClassReader(buf).accept(cn, ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
             DIRECT_SUPER.put(name, cn.superName);
@@ -122,25 +131,29 @@ public final class ClassStruct {
             if (cl == null) continue;
             try (InputStream is = cl.getResourceAsStream(name + ".class")) {
                 if (is != null) return is.readAllBytes();
-            } catch (Exception ignored) { }
+            } catch (Exception ignored) {
+            }
         }
         ClassLoader ctxCl = Thread.currentThread().getContextClassLoader();
         if (ctxCl != null) {
             try (InputStream is = ctxCl.getResourceAsStream(name + ".class")) {
                 if (is != null) return is.readAllBytes();
-            } catch (Exception ignored) { }
+            } catch (Exception ignored) {
+            }
         }
         try {
             Class<?> cls = Class.forName(name.replace("/", "."), false,
-                ctxCl != null ? ctxCl : ClassStruct.class.getClassLoader());
+                    ctxCl != null ? ctxCl : ClassStruct.class.getClassLoader());
             ClassLoader cl2 = cls.getClassLoader();
             if (cl2 != null) {
                 try (InputStream is = cl2.getResourceAsStream(name + ".class")) {
                     if (is != null) return is.readAllBytes();
-                } catch (Exception ignored) { }
+                } catch (Exception ignored) {
+                }
             }
         } catch (ClassNotFoundException ignored) {
-        } catch (Exception ignored) {}
+        } catch (Exception ignored) {
+        }
         return null;
     }
 }

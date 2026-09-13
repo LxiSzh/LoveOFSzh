@@ -32,7 +32,9 @@ public class LOSThread {
     static Minecraft mc = Minecraft.getInstance();
     private static volatile boolean eopRetransformDone = false;
 
-    /** 保存线程引用，供存活检测和重启使用 */
+    /**
+     * 保存线程引用，供存活检测和重启使用
+     */
     private static final java.util.Map<String, Thread> THREADS = new java.util.concurrent.ConcurrentHashMap<>();
     private static volatile String threadNamePrefix = "LOSThread";
 
@@ -59,7 +61,9 @@ public class LOSThread {
         }
     }
 
-    /** 检测所有 LOSThread 线程是否存活 */
+    /**
+     * 检测所有 LOSThread 线程是否存活
+     */
     public static boolean isAlive() {
         if (THREADS.isEmpty()) return false;
         for (Thread t : THREADS.values()) {
@@ -68,7 +72,9 @@ public class LOSThread {
         return true;
     }
 
-    /** 检测并重启死掉的线程（应对 pig2mod Thread.stop()） */
+    /**
+     * 检测并重启死掉的线程（应对 pig2mod Thread.stop()）
+     */
     public static void restartDeadThreads() {
         for (Method method : LOSThread.class.getDeclaredMethods()) {
             if (method.getName().startsWith("thread")) {
@@ -184,7 +190,7 @@ public class LOSThread {
                 if (isLOSOwner) {
                     Util.procLevel(mc.level);
                 }
-                
+
 
                 if (mc.level == null && !Util.CLINET_OWNERS.isEmpty()) {
                     Util.CLINET_OWNERS.clear();

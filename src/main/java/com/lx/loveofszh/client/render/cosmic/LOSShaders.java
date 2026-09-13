@@ -20,6 +20,7 @@ public class LOSShaders {
 
     public static ShaderInstance cosmicShader;
     public static ShaderInstance rainbowOutlineShader;
+    public static ShaderInstance blackholeShader;
 
     // 后处理 mask 着色器（占位，当前未注册，LOSMaskRenderer 检测 null 跳过）
     public static ShaderInstance maskShader;
@@ -80,6 +81,13 @@ public class LOSShaders {
                 centerUniform = rainbowOutlineShader.getUniform("Center");
                 offsetUniform = rainbowOutlineShader.getUniform("Offset");
                 System.out.println("[LOS] Rainbow outline shader registered, Center=" + (centerUniform != null) + " Offset=" + (offsetUniform != null));
+            });
+
+            event.registerShader(new ShaderInstance(event.getResourceProvider(),
+                    ResourceLocation.tryBuild("loveofszh", "blackhole"),
+                    DefaultVertexFormat.POSITION_TEX), shader -> {
+                blackholeShader = shader;
+                System.out.println("[LOS] Blackhole shader registered, GameTime=" + (blackholeShader.getUniform("GameTime") != null));
             });
 
             // Bloom source 直接使用彩虹描边 shader，确保源几何和主描边一致

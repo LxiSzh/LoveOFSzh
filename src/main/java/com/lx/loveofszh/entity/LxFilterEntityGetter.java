@@ -15,9 +15,11 @@ import java.util.function.Consumer;
 
 public class LxFilterEntityGetter implements LevelEntityGetter<Entity> {
     private final LevelEntityGetter<Entity> delegate;
+
     public LxFilterEntityGetter(LevelEntityGetter<Entity> delegate) {
         this.delegate = delegate;
     }
+
     private static boolean isHidden(Entity entity) {
         if (entity == null) return true;
         // 始终添加 LxEntity（在列表=没死）
@@ -33,11 +35,13 @@ public class LxFilterEntityGetter implements LevelEntityGetter<Entity> {
         Entity e = delegate.get(id);
         return isHidden(e) ? null : e;
     }
+
     @Override
     public @Nullable Entity get(UUID uuid) {
         Entity e = delegate.get(uuid);
         return isHidden(e) ? null : e;
     }
+
     @Override
     public Iterable<Entity> getAll() {
         List<Entity> filtered = new ArrayList<>();
@@ -48,6 +52,7 @@ public class LxFilterEntityGetter implements LevelEntityGetter<Entity> {
         }
         return filtered;
     }
+
     @Override
     public <U extends Entity> void get(EntityTypeTest<Entity, U> test, final AbortableIterationConsumer<U> consumer) {
         delegate.get(test, u -> {
@@ -56,6 +61,7 @@ public class LxFilterEntityGetter implements LevelEntityGetter<Entity> {
             return consumer.accept(u);
         });
     }
+
     @Override
     public void get(AABB aabb, Consumer<Entity> consumer) {
         delegate.get(aabb, e -> {
@@ -63,6 +69,7 @@ public class LxFilterEntityGetter implements LevelEntityGetter<Entity> {
                 consumer.accept(e);
         });
     }
+
     @Override
     public <U extends Entity> void get(EntityTypeTest<Entity, U> test, AABB aabb, final AbortableIterationConsumer<U> consumer) {
         delegate.get(test, aabb, new AbortableIterationConsumer<U>() {

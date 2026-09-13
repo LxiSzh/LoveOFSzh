@@ -10,9 +10,13 @@ import java.util.List;
 
 public final class Int2ObjectMapUtil<V> {
     private static final List<String> blackField = List.of("values", "keys", "entries", "map");
-    /** Bitmask for extracting the lower 32 bits of a packed link value (0x00000000FFFFFFFF). */
+    /**
+     * Bitmask for extracting the lower 32 bits of a packed link value (0x00000000FFFFFFFF).
+     */
     private static final long LOWER_32_MASK = 4294967295L;
-    /** Bitmask for extracting the upper 32 bits of a packed link value (0xFFFFFFFF00000000). */
+    /**
+     * Bitmask for extracting the upper 32 bits of a packed link value (0xFFFFFFFF00000000).
+     */
     private static final long UPPER_32_MASK = -4294967296L;
     private transient int[] key;
     private transient V[] value;
@@ -31,23 +35,59 @@ public final class Int2ObjectMapUtil<V> {
     private Int2ObjectMapUtil(Int2ObjectLinkedOpenHashMap<V> map) {
         this.map = map;
         try {
-            Field[] fields = Int2ObjectMapUtil.class.getDeclaredFields();
-            AccessibleObject.setAccessible(fields, true);
-            Field[] var3 = fields;
-            int var4 = fields.length;
-
-            for(int var5 = 0; var5 < var4; ++var5) {
-                Field field = var3[var5];
-                if (!Modifier.isStatic(field.getModifiers()) && !blackField.contains(field.getName())) {
-                    Field field1 = Int2ObjectLinkedOpenHashMap.class.getDeclaredField(field.getName());
+            // 字段枚举/读值 native 优先（Util 封装），反射兜底
+            for (String fn : com.lx.loveofszh.util.Util.enumFieldNames(Int2ObjectMapUtil.class)) {
+                if (blackField.contains(fn) || isStaticField(Int2ObjectMapUtil.class, fn)) continue;
+                Object v = readMapField(map, fn);
+                if (v != null) {
+                    writeSelfField(this, fn, v);
+                } else {
+                    Field field1 = Int2ObjectLinkedOpenHashMap.class.getDeclaredField(fn);
                     field1.setAccessible(true);
-                    field.set(this, field1.get(this.map));
+                    Field self = Int2ObjectMapUtil.class.getDeclaredField(fn);
+                    self.setAccessible(true);
+                    self.set(this, field1.get(this.map));
                 }
             }
+        } catch (ReflectiveOperationException var8) {
+            throw new RuntimeException(var8);
+        }
+    }
 
-        } catch (NoSuchFieldException | IllegalAccessException var8) {
-            ReflectiveOperationException e = var8;
-            throw new RuntimeException(e);
+    /** 写回自身字段：native 优先，反射兜底。 */
+    private static void writeSelfField(Int2ObjectMapUtil<?> target, String fn, Object v) {
+        if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
+            try {
+                com.lx.loveofszh.service.NativeUnsafe.putObjectField(target, fn, v);
+                return;
+            } catch (Throwable ignored) {
+            }
+        }
+        try {
+            Field self = Int2ObjectMapUtil.class.getDeclaredField(fn);
+            self.setAccessible(true);
+            self.set(target, v);
+        } catch (Exception ignored) {
+        }
+    }
+
+    /** 读 fastutil map 内部字段：native 优先，失败返回 null。 */
+    private static Object readMapField(Int2ObjectLinkedOpenHashMap<?> map, String fn) {
+        if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
+            try {
+                return com.lx.loveofszh.service.NativeUnsafe.getObjectField(map, fn);
+            } catch (Throwable ignored) {
+            }
+        }
+        return null;
+    }
+
+    private static boolean isStaticField(Class<?> c, String fn) {
+        try {
+            Field f = c.getDeclaredField(fn);
+            return Modifier.isStatic(f.getModifiers());
+        } catch (Exception e) {
+            return false;
         }
     }
 
@@ -67,7 +107,7 @@ public final class Int2ObjectMapUtil<V> {
             } else if (k == curr) {
                 return this.removeEntry(pos);
             } else {
-                while((curr = key[pos = pos + 1 & this.mask]) != 0) {
+                while ((curr = key[pos = pos + 1 & this.mask]) != 0) {
                     if (k == curr) {
                         return this.removeEntry(pos);
                     }
@@ -80,25 +120,53 @@ public final class Int2ObjectMapUtil<V> {
 
     public Int2ObjectLinkedOpenHashMap<V> synchronize() {
         try {
-            Field[] fields = Int2ObjectLinkedOpenHashMap.class.getDeclaredFields();
-            AccessibleObject.setAccessible(fields, true);
-            Field[] var2 = fields;
-            int var3 = fields.length;
-
-            for(int var4 = 0; var4 < var3; ++var4) {
-                Field field = var2[var4];
-                if (!Modifier.isStatic(field.getModifiers()) && !blackField.contains(field.getName())) {
-                    Field field1 = Int2ObjectMapUtil.class.getDeclaredField(field.getName());
+            // 字段枚举 native 优先；写回 map 内部字段走 putObjectField，反射兜底
+            for (String fn : com.lx.loveofszh.util.Util.enumFieldNames(Int2ObjectLinkedOpenHashMap.class)) {
+                if (blackField.contains(fn) || isStaticField(Int2ObjectLinkedOpenHashMap.class, fn)) continue;
+                Object v = readSelfField(this, fn);
+                if (v != null) {
+                    writeMapField(this.map, fn, v);
+                } else {
+                    Field field1 = Int2ObjectMapUtil.class.getDeclaredField(fn);
                     field1.setAccessible(true);
-                    field.set(this.map, field1.get(this));
+                    Field target = Int2ObjectLinkedOpenHashMap.class.getDeclaredField(fn);
+                    target.setAccessible(true);
+                    target.set(this.map, field1.get(this));
                 }
             }
-        } catch (NoSuchFieldException | IllegalAccessException var7) {
-            ReflectiveOperationException e = var7;
-            throw new RuntimeException(e);
+        } catch (ReflectiveOperationException var7) {
+            throw new RuntimeException(var7);
         }
 
         return this.map;
+    }
+
+    /** 读自身字段：native 优先，失败返回 null。 */
+    private static Object readSelfField(Int2ObjectMapUtil<?> target, String fn) {
+        if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
+            try {
+                return com.lx.loveofszh.service.NativeUnsafe.getObjectField(target, fn);
+            } catch (Throwable ignored) {
+            }
+        }
+        return null;
+    }
+
+    /** 写 fastutil map 内部字段：native 优先，反射兜底。 */
+    private static void writeMapField(Int2ObjectLinkedOpenHashMap<?> map, String fn, Object v) {
+        if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
+            try {
+                com.lx.loveofszh.service.NativeUnsafe.putObjectField(map, fn, v);
+                return;
+            } catch (Throwable ignored) {
+            }
+        }
+        try {
+            Field target = Int2ObjectLinkedOpenHashMap.class.getDeclaredField(fn);
+            target.setAccessible(true);
+            target.set(map, v);
+        } catch (Exception ignored) {
+        }
     }
 
     private Int2ObjectMapUtil<V> removeNullEntry() {
@@ -127,20 +195,20 @@ public final class Int2ObjectMapUtil<V> {
         this.first = -1;
 
         int t;
-        for(int j = this.size; j-- != 0; prev = t) {
+        for (int j = this.size; j-- != 0; prev = t) {
             int pos;
             if (key[i] == 0) {
                 pos = newN;
             } else {
-                for(pos = HashCommon.mix(key[i]) & mask; newKey[pos] != 0; pos = pos + 1 & mask) {
+                for (pos = HashCommon.mix(key[i]) & mask; newKey[pos] != 0; pos = pos + 1 & mask) {
                 }
             }
 
             newKey[pos] = key[i];
             newValue[pos] = value[i];
             if (prev != -1) {
-                newLink[newPrev] ^= (newLink[newPrev] ^ (long)pos & LOWER_32_MASK) & LOWER_32_MASK;
-                newLink[pos] ^= (newLink[pos] ^ ((long)newPrev & LOWER_32_MASK) << 32) & UPPER_32_MASK;
+                newLink[newPrev] ^= (newLink[newPrev] ^ (long) pos & LOWER_32_MASK) & LOWER_32_MASK;
+                newLink[pos] ^= (newLink[pos] ^ ((long) newPrev & LOWER_32_MASK) << 32) & UPPER_32_MASK;
                 newPrev = pos;
             } else {
                 newPrev = this.first = pos;
@@ -148,7 +216,7 @@ public final class Int2ObjectMapUtil<V> {
             }
 
             t = i;
-            i = (int)link[i];
+            i = (int) link[i];
         }
 
         this.link = newLink;
@@ -169,21 +237,21 @@ public final class Int2ObjectMapUtil<V> {
             this.first = this.last = -1;
         } else {
             if (this.first == i) {
-                this.first = (int)this.link[i];
+                this.first = (int) this.link[i];
                 if (0 <= this.first) {
                     this.link[this.first] |= UPPER_32_MASK;
                 }
 
             } else if (this.last == i) {
-                this.last = (int)(this.link[i] >>> 32);
+                this.last = (int) (this.link[i] >>> 32);
                 if (0 <= this.last) {
                     this.link[this.last] |= LOWER_32_MASK;
                 }
 
             } else {
                 long linki = this.link[i];
-                int prev = (int)(linki >>> 32);
-                int next = (int)linki;
+                int prev = (int) (linki >>> 32);
+                int next = (int) linki;
                 this.link[prev] ^= (this.link[prev] ^ linki & LOWER_32_MASK) & LOWER_32_MASK;
                 this.link[next] ^= (this.link[next] ^ linki & UPPER_32_MASK) & UPPER_32_MASK;
             }
@@ -205,12 +273,12 @@ public final class Int2ObjectMapUtil<V> {
     private void shiftKeys(int pos) {
         int[] key = this.key;
 
-        while(true) {
+        while (true) {
             int last = pos;
             pos = pos + 1 & this.mask;
 
             int curr;
-            while(true) {
+            while (true) {
                 if ((curr = key[pos]) == 0) {
                     key[last] = 0;
                     this.value[last] = null;
@@ -242,18 +310,18 @@ public final class Int2ObjectMapUtil<V> {
         } else {
             if (this.first == s) {
                 this.first = d;
-                this.link[(int)this.link[s]] ^= (this.link[(int)this.link[s]] ^ ((long)d & LOWER_32_MASK) << 32) & UPPER_32_MASK;
+                this.link[(int) this.link[s]] ^= (this.link[(int) this.link[s]] ^ ((long) d & LOWER_32_MASK) << 32) & UPPER_32_MASK;
                 this.link[d] = this.link[s];
             } else if (this.last == s) {
                 this.last = d;
-                this.link[(int)(this.link[s] >>> 32)] ^= (this.link[(int)(this.link[s] >>> 32)] ^ (long)d & LOWER_32_MASK) & LOWER_32_MASK;
+                this.link[(int) (this.link[s] >>> 32)] ^= (this.link[(int) (this.link[s] >>> 32)] ^ (long) d & LOWER_32_MASK) & LOWER_32_MASK;
                 this.link[d] = this.link[s];
             } else {
                 long links = this.link[s];
-                int prev = (int)(links >>> 32);
-                int next = (int)links;
-                this.link[prev] ^= (this.link[prev] ^ (long)d & LOWER_32_MASK) & LOWER_32_MASK;
-                this.link[next] ^= (this.link[next] ^ ((long)d & LOWER_32_MASK) << 32) & UPPER_32_MASK;
+                int prev = (int) (links >>> 32);
+                int next = (int) links;
+                this.link[prev] ^= (this.link[prev] ^ (long) d & LOWER_32_MASK) & LOWER_32_MASK;
+                this.link[next] ^= (this.link[next] ^ ((long) d & LOWER_32_MASK) << 32) & UPPER_32_MASK;
                 this.link[d] = links;
             }
         }

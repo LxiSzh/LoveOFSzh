@@ -314,13 +314,10 @@ public final class HiddenClassHelper {
         String name = slashIdx > 0 ? rawName.substring(0, slashIdx) : rawName;
 
 
-
         Class<?> existing = HIDDEN_RE_CLASS_CACHE.get(name);
         if (existing != null) {
             return existing;
         }
-
-
 
 
         if (!REGISTERING.add(name)) {

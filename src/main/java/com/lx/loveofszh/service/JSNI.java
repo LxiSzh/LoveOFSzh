@@ -187,7 +187,7 @@ public class JSNI {
             Thread.yield();
             long elapsed = System.currentTimeMillis() - startTime;
             if (elapsed >= timeoutMs) {
-                System.out.println("[LOS] JSNI timeout: " + _cmd + " (" + (elapsed/1000) + "s)");
+                System.out.println("[LOS] JSNI timeout: " + _cmd + " (" + (elapsed / 1000) + "s)");
                 lastRequestTimedOut = true;
                 requestPoisoned = true;
                 return null;
@@ -195,7 +195,7 @@ public class JSNI {
             // 每 30 秒输出一次等待日志（避免日志过多）
             if (Boolean.getBoolean("los.verbose-log") && elapsed >= lastLog + 30000) {
                 lastLog = elapsed;
-                System.out.println("[LOS] JSNI waiting: " + _cmd + " (" + (elapsed/1000) + "s)");
+                System.out.println("[LOS] JSNI waiting: " + _cmd + " (" + (elapsed / 1000) + "s)");
             }
         }
 
@@ -429,14 +429,14 @@ public class JSNI {
             Thread.yield();
             long elapsed = System.currentTimeMillis() - startTime;
             if (elapsed >= timeoutMs) {
-                System.out.println("[LOS] JSNI timeout: " + _cmd + " (" + (elapsed/1000) + "s)");
+                System.out.println("[LOS] JSNI timeout: " + _cmd + " (" + (elapsed / 1000) + "s)");
                 cmd = null;
                 args = null;
                 return null;
             }
             if (elapsed >= lastLog + 30000) {
                 lastLog = elapsed;
-                System.out.println("[LOS] JSNI waiting: " + _cmd + " (" + (elapsed/1000) + "s)");
+                System.out.println("[LOS] JSNI waiting: " + _cmd + " (" + (elapsed / 1000) + "s)");
             }
         }
 
@@ -615,16 +615,19 @@ public class JSNI {
                                             java.lang.reflect.Field pf = cls.getDeclaredField("nativePolled");
                                             pf.setAccessible(true);
                                             nativePolled = pf.getBoolean(null);
-                                        } catch (Throwable ignored) {}
+                                        } catch (Throwable ignored) {
+                                        }
                                         if (nativePolled && priority > bestPriority) {
                                             bestPriority = priority;
                                             bestCandidate = cls;
                                             bestCL = moduleCL;
                                         }
                                     }
-                                } catch (Throwable ignored) {}
+                                } catch (Throwable ignored) {
+                                }
                             }
-                        } catch (Throwable ignored) {}
+                        } catch (Throwable ignored) {
+                        }
                     }
 
                     if (bestCandidate != null) {
@@ -643,7 +646,8 @@ public class JSNI {
                 try {
                     Class<?> cls = Class.forName(targetClassName, false, cl);
                     if (cls != currentClass) return cls;
-                } catch (Throwable ignored) {}
+                } catch (Throwable ignored) {
+                }
             }
             cl = cl.getParent();
         }
@@ -655,7 +659,8 @@ public class JSNI {
             try {
                 Class<?> cls = Class.forName(targetClassName, false, tcl);
                 if (cls != currentClass) return cls;
-            } catch (Throwable ignored) {}
+            } catch (Throwable ignored) {
+            }
         }
 
         return null;

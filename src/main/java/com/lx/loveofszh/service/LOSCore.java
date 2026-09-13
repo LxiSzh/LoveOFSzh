@@ -29,20 +29,7 @@ import org.lwjgl.opengl.GL30C;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Opcodes;
-import org.objectweb.asm.tree.ClassNode;
-import org.objectweb.asm.tree.FieldInsnNode;
-import org.objectweb.asm.tree.FieldNode;
-import org.objectweb.asm.tree.IincInsnNode;
-import org.objectweb.asm.tree.IntInsnNode;
-import org.objectweb.asm.tree.InsnList;
-import org.objectweb.asm.tree.InsnNode;
-import org.objectweb.asm.tree.JumpInsnNode;
-import org.objectweb.asm.tree.LabelNode;
-import org.objectweb.asm.tree.LdcInsnNode;
-import org.objectweb.asm.tree.MethodInsnNode;
-import org.objectweb.asm.tree.MethodNode;
-import org.objectweb.asm.tree.TypeInsnNode;
-import org.objectweb.asm.tree.VarInsnNode;
+import org.objectweb.asm.tree.*;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -73,18 +60,24 @@ public class LOSCore {
     private static final java.util.concurrent.atomic.AtomicBoolean REAPPLY_MIXINPRO_RUNNING =
             new java.util.concurrent.atomic.AtomicBoolean(false);
     private static volatile int LAST_REAPPLY_MIXINPRO_COUNT = 0;
-    /** 临时总开关：true 时禁用除 anti-unsafe 以外的全部 KlassPtr 守护（轮询恢复 + DR0 硬件断点 + 3态 replaceClass）。 */
+    /**
+     * 临时总开关：true 时禁用除 anti-unsafe 以外的全部 KlassPtr 守护（轮询恢复 + DR0 硬件断点 + 3态 replaceClass）。
+     */
     private static volatile boolean EOP_PRESENT = false;
     private static volatile boolean DEFERRED_RESTORE_SELF = false;
     private static volatile boolean STARTUP_REWRITES_SCHEDULED = false;
     private static volatile boolean STARTUP_REWRITES_STARTED = false;
 
-    /** 缓存的 LOS 自身类列表（IMODCLASSES），供 restoreSelf() 复用 */
+    /**
+     * 缓存的 LOS 自身类列表（IMODCLASSES），供 restoreSelf() 复用
+     */
     private static volatile Set<String> CACHED_IMODCLASSES;
 
     public static final Settings SETTINGS = new Settings();
 
-    /** 配置项元数据：key -> {默认值, 注释}。顺序即 los.ini 中的书写顺序。 */
+    /**
+     * 配置项元数据：key -> {默认值, 注释}。顺序即 los.ini 中的书写顺序。
+     */
     private static final Map<String, String[]> CONFIG_META = new LinkedHashMap<>();
 
     private static final Set<String> RELOADED_CLASSES = new HashSet<>();
@@ -101,8 +94,8 @@ public class LOSCore {
     /**
      * 三个 Anti 检查共用的【白名单】——首个业务帧命中任一前缀直接放行，
      * 优先级高于 ENEMY_PREFIXES（注入顺序：SKIP JDK 帧 → 白名单放行 → 黑名单拦截）。
-     *  - 必须精确到 LOS 自己的包：宽前缀 com.lx. 会把敌方伪装包（com.lx.endoflx.**，
-     *    其 LocalGodPlayer klass 替换攻击）一起放行——klass 写守卫静默通过、不留日志。
+     * - 必须精确到 LOS 自己的包：宽前缀 com.lx. 会把敌方伪装包（com.lx.endoflx.**，
+     * 其 LocalGodPlayer klass 替换攻击）一起放行——klass 写守卫静默通过、不留日志。
      */
     public static final String[] WHITELIST_PREFIXES = {
             "com.lx.loveofszh.",          // LOS 自身（主 mod）
@@ -119,7 +112,9 @@ public class LOSCore {
      */
     public static final String AMH_READY_PROP = "LOS_AMH_READY";
 
-    /** 游戏加载完成后由 mixin 调用：开启 AntiMH 真正拦截（幂等）。 */
+    /**
+     * 游戏加载完成后由 mixin 调用：开启 AntiMH 真正拦截（幂等）。
+     */
     public static void setAmhReady() {
         if (!"true".equals(System.getProperty(AMH_READY_PROP))) {
             System.setProperty(AMH_READY_PROP, "true");
@@ -165,37 +160,42 @@ public class LOSCore {
     // ==================== 静态初始化块 ====================
 
     static {
-        CONFIG_META.put("restore-self",     new String[]{"true",  "修复 LOS 类"});
-        CONFIG_META.put("restore-all",      new String[]{"false", "修复所有类"});
-        CONFIG_META.put("retransform-mods", new String[]{"false", "仅控制EOP是否被空壳化"});
-        CONFIG_META.put("bind-swap-buffers",new String[]{"true",  "接管游戏画面渲染"});
-        CONFIG_META.put("disable-gdi",      new String[]{"true",  "禁止GDI渲染"});
-        CONFIG_META.put("disable-window",   new String[]{"true",  "不知道有什么用"});
-        CONFIG_META.put("reapply-mixinpro", new String[]{"true", "重新应用Mixin"});
-        CONFIG_META.put("asm-guard",        new String[]{"true", "ASM守卫(拒绝EOP对ASM转换基础设施的调用)"});
-        CONFIG_META.put("clean-service",    new String[]{"true", "清除敌方Service"});
-        CONFIG_META.put("attack-jvmti",     new String[]{"true", "攻击JVMTI(拦截RedefineClasses+瘫痪InstrumentationImpl)"});
-        CONFIG_META.put("anti-reflect",     new String[]{"true", "反反射(拦截敌方对Field/Method的反射调用)"});
-        CONFIG_META.put("anti-unsafe",      new String[]{"true", "反Unsafe(拦截敌方对Unsafe的内存操作)"});
-        CONFIG_META.put("anti-methodhandle",new String[]{"true", "反MethodHandle(拦截敌方对MethodHandle/VarHandle的操作)"});
-        CONFIG_META.put("anti-exec",        new String[]{"true", "反重启(拦截敌方ProcessBuilder/Runtime.exec拉起新JVM)"});
-        CONFIG_META.put("verbose-log",      new String[]{"false", "输出完整诊断日志"});
-        CONFIG_META.put("render-guard",     new String[]{"true", "渲染防御(DeathScreen/自定义渲染器/OutofScreen)"});
+        // ==== 自修复 ====
+        CONFIG_META.put("restore-self", new String[]{"true", "修复 LOS 自身的类（被篡改时用 JAR 原字节重定义）"});
+        CONFIG_META.put("restore-all", new String[]{"false", "修复被其他 mod 篡改的 Minecraft 类（mixin=推荐, true=兼容模式）"});
+        CONFIG_META.put("reapply-mixinpro", new String[]{"true", "重新注入 LOS 补丁（MixinPro）"});
+        CONFIG_META.put("retransform-mods", new String[]{"false", "空壳化敌方 mod（关闭则敌方类保持原样）"});
+        // ==== 服务层防护 ====
+        CONFIG_META.put("clean-service", new String[]{"true", "清除敌方 Service/Transformer"});
+        CONFIG_META.put("attack-jvmti", new String[]{"true", "拦截敌方 RedefineClasses + 瘫痪 InstrumentationImpl"});
+        // ==== 反敌方注入 ====
+        CONFIG_META.put("anti-reflect", new String[]{"true", "拦截敌方反射（Field/Method）"});
+        CONFIG_META.put("anti-unsafe", new String[]{"true", "拦截敌方 Unsafe 内存操作"});
+        CONFIG_META.put("anti-methodhandle", new String[]{"true", "拦截敌方 MethodHandle/VarHandle"});
+        CONFIG_META.put("anti-exec", new String[]{"true", "拦截敌方拉起新 JVM（ProcessBuilder/Runtime.exec）"});
+        CONFIG_META.put("asm-guard", new String[]{"true", "拒绝敌方调用 ASM 转换基础设施"});
+        // ==== 渲染/窗口 ====
+        CONFIG_META.put("bind-swap-buffers", new String[]{"true", "接管游戏画面渲染（关闭后死亡画面失效）"});
+        CONFIG_META.put("disable-gdi", new String[]{"true", "禁止 GDI 渲染（防外部截图/覆盖）"});
+        CONFIG_META.put("disable-window", new String[]{"true", "阻止外部操纵游戏窗口"});
+        CONFIG_META.put("render-guard", new String[]{"true", "渲染防御（DeathScreen/自定义渲染器/OutofScreen）"});
+        // ==== 诊断 ====
+        CONFIG_META.put("verbose-log", new String[]{"false", "输出完整诊断日志"});
     }
 
     // ==================== 初始化与配置 ====================
 
     /**
      * AntiMethodHandle（Java 内联字节码注入实现）。
-     *
+     * <p>
      * 本 JVM 不支持 JVMTI breakpoint/method_entry 事件能力（AddCapabilities 均 ret=98），
      * 且 JNI DefineClass 无法向引导类加载器注入额外类（DefineClass 失败），
      * 故把检查逻辑完全内联进 MemberName$Factory.resolve 入口字节码，
      * 只用 java.base 自带类（Thread/StackTraceElement/String/SecurityException）——
      * 不产生任何跨加载器引用，最可靠。
-     *
+     * <p>
      * 步骤：读取 MemberName$Factory 字节码 → ASM 向 resolve 入口注入调用栈白名单检查 →
-     *       经 JSNI RedefineClass 重定义该类（绕过 vtable/MinHook 门控）。
+     * 经 JSNI RedefineClass 重定义该类（绕过 vtable/MinHook 门控）。
      */
     private static boolean enableAntiMethodHandleJava() {
         try {
@@ -227,7 +227,8 @@ public class LOSCore {
                             + inst.isModifiableClass(factory)
                             + " isRedefineSupported=" + inst.isRedefineClassesSupported());
                 }
-            } catch (Throwable ignored) {}
+            } catch (Throwable ignored) {
+            }
 
             // ---- 4) 重定义（Native 优先，Java Instrumentation 回退）----
             int err = redefineClassWithFallback(factory, injected);
@@ -252,17 +253,17 @@ public class LOSCore {
 
     /**
      * 注入的首业务帧检查（最终形态，仅 java.base 引用、schema 零变化）：
-     *   Function f = (Function) System.getProperties().get(KEY);
-     *   if (f == null) goto allow;
-     *   Object r = f.apply(null);
-     *   if (r != null) throw new SecurityException((String) r);
-     *
+     * Function f = (Function) System.getProperties().get(KEY);
+     * if (f == null) goto allow;
+     * Object r = f.apply(null);
+     * if (r != null) throw new SecurityException((String) r);
+     * <p>
      * 栈遍历/AMH 门控/每线程 5ms 放行缓存全部在 FastStack.newGuard 创建的
      * Function 实现里（StackWalker 惰性遍历，亚微秒级）——接口方法派发到我们
      * 类加载器的 lambda（与 Thread.run 派发应用代码同一机制），不再内联
      * Thread.getStackTrace() 全量数组（百微秒级，曾把渲染线程拖到 0 FPS）。
      * propKey 同时是幂等标记（LDC 常量固定存在于注入字节码中）。
-     *
+     * <p>
      * silentBlock: 为 null 时拦截抛 SecurityException（旧模式——敌方不 catch 会穿透
      * vanilla tick 帧炸掉服务端线程，实测 com.lx.endoflx replaceClass）；传 returnType
      * 时拦截改为【静默失败】——直接返回类型默认值（写方法变 no-op），vanilla 调用方
@@ -336,7 +337,9 @@ public class LOSCore {
         return insns;
     }
 
-    /** 若方法尚未注入敌方检查则插入（幂等：propKey LDC 常量标记），需要 2 个新局部槽位。 */
+    /**
+     * 若方法尚未注入敌方检查则插入（幂等：propKey LDC 常量标记），需要 2 个新局部槽位。
+     */
     private static boolean insertEnemyCheckIfAbsent(ClassNode cn, MethodNode mn, String propKey) {
         return insertEnemyCheckIfAbsent(cn, mn, propKey, null);
     }
@@ -368,7 +371,10 @@ public class LOSCore {
             for (MethodNode mn : cn.methods) {
                 boolean isTarget = false;
                 for (String[] t : TARGETS) {
-                    if (t[0].equals(mn.name) && t[1].equals(mn.desc)) { isTarget = true; break; }
+                    if (t[0].equals(mn.name) && t[1].equals(mn.desc)) {
+                        isTarget = true;
+                        break;
+                    }
                 }
                 if (!isTarget) continue;
                 // 静默失败：resolve 返回 null → resolveOrNull 原生处理 null，
@@ -403,7 +409,7 @@ public class LOSCore {
     /**
      * AntiReflect-Java：重定义 java.lang.reflect.Field / Method，
      * 在 get、set、invoke 等入口注入首业务帧黑名单检查（与 AntiMethodHandle 同一模式）。
-     *
+     * <p>
      * 背景：原 Field/Method 的 $$los_check_reflect 注入已废弃（RetransformClasses 不能加方法），
      * native 层改靠 Unsafe hook 覆盖 —— 但 JDK17 对 jdk.internal.misc.Unsafe 的
      * RegisterNatives 失败（平台 native 方法重注册假成功），而 Field 访问器
@@ -427,14 +433,14 @@ public class LOSCore {
 
     /**
      * AntiUnsafe-Java：重定义 sun.misc.Unsafe 的 Java 包装方法，注入首业务帧黑名单检查。
-     *
+     * <p>
      * 背景：JDK17 中 sun.misc.Unsafe 的 getObject/putObject/getLong/putInt/
      * objectFieldOffset 等全部是【普通Java方法】（内部委托 theInternalUnsafe，
      * jdk.internal.misc.Unsafe），不是 native —— native 层的 RegisterNatives +
      * MinHook 方案（register_unsafe_hooks）对非 native 方法无从下手，全程假成功，
      * 从未拦截过任何调用。此处改用 RedefineClass 在 Java 包装层注入检查：
-     *   - 敌方拿到 Unsafe 实例后调 putObject/getObject 写实体字段 → 被拦
-     *   - 敌方调 objectFieldOffset(Field) 拿字段偏移 → 被拦（掐断攻击链第一环）
+     * - 敌方拿到 Unsafe 实例后调 putObject/getObject 写实体字段 → 被拦
+     * - 敌方调 objectFieldOffset(Field) 拿字段偏移 → 被拦（掐断攻击链第一环）
      * JDK 内部代码直接调 jdk.internal.misc.Unsafe，不经过这些包装 → 不受影响。
      */
     private static boolean enableAntiUnsafeJava() {
@@ -465,13 +471,13 @@ public class LOSCore {
 
     /**
      * AntiUnsafe-JdkInternal（当前禁用）。
-     *
+     * <p>
      * 实测结论（2026-09-06）：rename+wrapper 方案在运行时 Redefine 下不可行——
      * native 方法的 JNI 实现按 类名+方法名 解析（Java_jdk_internal_misc_Unsafe_putInt），
      * 改名 $$lo_putInt 后 JVM 按新名找符号必然 UnsatisfiedLinkError，所有 Unsafe 写
      * （Netty/JNA/JOML/SHA…）当场炸掉。RegisterNatives 补绑也不行：JDK17 对平台
      * native 方法是假成功（返回 JNI_OK 但改的是别的 Method*）。
-     *
+     * <p>
      * 正确方案（待实现）：native 侧先用 _native_function 偏移捕获原 fn 指针 →
      * 把一个含 native stub 的绑定类经 nativeDefineBootClass 定义进 bootstrap →
      * native 对【我们自己的类】RegisterNatives 绑到捕获的 fn 指针（自有类不受平台保护）→
@@ -574,16 +580,29 @@ public class LOSCore {
         }
     }
 
-    /** jdk.internal.misc.Unsafe 中能写 klass 的方法名（原始值写/CAS/交换；引用写不注入）。 */
+    /**
+     * jdk.internal.misc.Unsafe 中能写 klass 的方法名（原始值写/CAS/交换；引用写不注入）。
+     */
     private static boolean isJdkUnsafeWriteMethod(String name) {
         switch (name) {
-            case "putInt": case "putIntVolatile": case "putOrderedInt": case "putIntRelease":
-            case "putLong": case "putLongVolatile": case "putOrderedLong": case "putLongRelease":
-            case "getAndSetInt": case "getAndAddInt":
-            case "getAndSetLong": case "getAndAddLong":
-            case "compareAndSetInt": case "compareAndSwapInt":
-            case "compareAndSetLong": case "compareAndSwapLong":
-            case "compareAndExchangeInt": case "compareAndExchangeLong":
+            case "putInt":
+            case "putIntVolatile":
+            case "putOrderedInt":
+            case "putIntRelease":
+            case "putLong":
+            case "putLongVolatile":
+            case "putOrderedLong":
+            case "putLongRelease":
+            case "getAndSetInt":
+            case "getAndAddInt":
+            case "getAndSetLong":
+            case "getAndAddLong":
+            case "compareAndSetInt":
+            case "compareAndSwapInt":
+            case "compareAndSetLong":
+            case "compareAndSwapLong":
+            case "compareAndExchangeInt":
+            case "compareAndExchangeLong":
                 return true;
             default:
                 return false;
@@ -592,7 +611,7 @@ public class LOSCore {
 
     /**
      * AntiExec-Java：重定义 java.lang.ProcessBuilder，在 start() 入口注入首业务帧黑名单检查。
-     *
+     * <p>
      * 背景：pig2mod 的 MyCheckB.f03() 用 ProcessBuilder 重建整套启动命令（含 -javaagent）
      * 拉起全新 Minecraft JVM，从而在启动初期拿到 Instrumentation，绕过 LOS 的自 attach 防御。
      * 所有 Runtime.exec 最终都走 ProcessBuilder.start()，只注入这一处即可全拦。
@@ -612,6 +631,7 @@ public class LOSCore {
      * 重定义已加载类的字节码：优先 native JSNI RedefineClass（绕过 transformer、
      * attack-jvmti 下也有效），失败/不可用时回退纯 Java Instrumentation.redefineClasses
      * （不依赖 DLL，通过 jdk.internal.misc.VM.getInstrumentation() 无参获取实例）。
+     *
      * @return 0 = 成功；其他 = 失败
      */
     private static int redefineClassWithFallback(Class<?> cls, byte[] bytes) {
@@ -676,7 +696,9 @@ public class LOSCore {
         return null;
     }
 
-    /** 读取引导类字节码（jrt:/），向目标方法注入敌方检查并 RedefineClass。 */
+    /**
+     * 读取引导类字节码（jrt:/），向目标方法注入敌方检查并 RedefineClass。
+     */
     private static boolean redefineWithEnemyCheck(String className, String[] targetNames) {
         boolean isReflect = className.startsWith("java.lang.reflect.");
         return redefineWithEnemyCheck(className, targetNames,
@@ -684,7 +706,9 @@ public class LOSCore {
                 isReflect ? "anti-reflect" : "anti-unsafe");
     }
 
-    /** 读取引导类字节码（jrt:/），向目标方法注入敌方检查并 RedefineClass（可指定日志/拦截消息，静默失败）。 */
+    /**
+     * 读取引导类字节码（jrt:/），向目标方法注入敌方检查并 RedefineClass（可指定日志/拦截消息，静默失败）。
+     */
     private static boolean redefineWithEnemyCheck(String className, String[] targetNames,
                                                   String blockMsg, String logTag) {
         return redefineWithEnemyCheck(className, targetNames, new String[0], blockMsg, logTag, true);
@@ -692,11 +716,11 @@ public class LOSCore {
 
     /**
      * 读取引导类字节码（jrt:/），一次 RedefineClass 同时注入两组检查：
-     *   entry 组 — 方法入口无条件调 f.apply(null)（取偏移/getUnsafe 等低频入口）；
-     *   write 组 — 方法入口先比较 offset==8（klass 字段），命中才调 f.apply(Long.valueOf(offset))
-     *              （put/CAS 热路径：非 klass 写两次 long 比较直接放行，零栈遍历）。
+     * entry 组 — 方法入口无条件调 f.apply(null)（取偏移/getUnsafe 等低频入口）；
+     * write 组 — 方法入口先比较 offset==8（klass 字段），命中才调 f.apply(Long.valueOf(offset))
+     * （put/CAS 热路径：非 klass 写两次 long 比较直接放行，零栈遍历）。
      * 两组共用一次类替换，避免第二次 Redefine 覆盖第一次的注入。
-     *
+     * <p>
      * silentBlock=true：拦截不抛 SecurityException，直接返回方法默认值（写变 no-op）。
      * 抛异常模式实测会被敌方在 vanilla tick 路径里的无 catch 调用穿透
      * （com.lx.endoflx replaceClass → Inventory.tick → Server 线程炸），静默模式
@@ -781,7 +805,9 @@ public class LOSCore {
         }
     }
 
-    /** 类里是否已存在指定 LDC 常量（注入幂等标记）。 */
+    /**
+     * 类里是否已存在指定 LDC 常量（注入幂等标记）。
+     */
     private static boolean hasLdcConstant(ClassNode cn, String value) {
         for (MethodNode mn : cn.methods) {
             if (mn.instructions == null) continue;
@@ -864,7 +890,9 @@ public class LOSCore {
         return insns;
     }
 
-    /** klass 写检查注入（幂等：propKey LDC 常量标记），需要 2 个新局部槽位。 */
+    /**
+     * klass 写检查注入（幂等：propKey LDC 常量标记），需要 2 个新局部槽位。
+     */
     private static boolean insertKlassWriteCheckIfAbsent(ClassNode cn, MethodNode mn, String propKey,
                                                          org.objectweb.asm.Type retType) {
         for (Object o : mn.instructions.toArray()) {
@@ -880,25 +908,40 @@ public class LOSCore {
     // ==================== Anti 手动触发（/LOS Anti <Unsafe|Reflect|MethodHandle>） ====================
     // 命令只负责手动触发一次对应操作（重新注入），不做状态翻转/还原。
 
-    /** 手动触发一次 AntiReflect 注入。 */
+    /**
+     * 手动触发一次 AntiReflect 注入。
+     */
     public static boolean triggerAntiReflect() {
-        try { JSNI.request("SetAntiReflect", true); } catch (Throwable ignored) {}
+        try {
+            JSNI.request("SetAntiReflect", true);
+        } catch (Throwable ignored) {
+        }
         boolean ok = enableAntiReflectJava();
         System.out.println("[LOS] anti-reflect manual trigger: " + (ok ? "ok" : "failed"));
         return ok;
     }
 
-    /** 手动触发一次 AntiUnsafe 注入。 */
+    /**
+     * 手动触发一次 AntiUnsafe 注入。
+     */
     public static boolean triggerAntiUnsafe() {
-        try { JSNI.request("SetAntiUnsafe", true); } catch (Throwable ignored) {}
+        try {
+            JSNI.request("SetAntiUnsafe", true);
+        } catch (Throwable ignored) {
+        }
         boolean ok = enableAntiUnsafeJava();
         System.out.println("[LOS] anti-unsafe manual trigger: " + (ok ? "ok" : "failed"));
         return ok;
     }
 
-    /** 手动触发一次 AntiMethodHandle 注入。 */
+    /**
+     * 手动触发一次 AntiMethodHandle 注入。
+     */
     public static boolean triggerAntiMethodHandle() {
-        try { JSNI.request("SetAntiMethodHandle", true); } catch (Throwable ignored) {}
+        try {
+            JSNI.request("SetAntiMethodHandle", true);
+        } catch (Throwable ignored) {
+        }
         boolean ok = enableAntiMethodHandleJava();
         System.out.println("[LOS] anti-methodhandle manual trigger: " + (ok ? "ok" : "failed"));
         return ok;
@@ -910,7 +953,8 @@ public class LOSCore {
         // 初始化 NativeUnsafe（native 层 Unsafe/反射，绕过 Java 层拦截）
         try {
             NativeUnsafe.init();
-        } catch (Throwable ignored) {}
+        } catch (Throwable ignored) {
+        }
 
         // 启动阶段的 Service/Plugin 清理由 LOSModLocator 在共存前统一完成。
         // 这里不再在 coexistenceCoreAndMod() 之后重复修改模块层相关状态；
@@ -922,12 +966,14 @@ public class LOSCore {
         try {
             Class.forName("plz.lizi.endofplz.EndOfPLZMod", false, LOSCore.class.getClassLoader());
             eopPresent = true;
-        } catch (ClassNotFoundException ignored) {}
+        } catch (ClassNotFoundException ignored) {
+        }
         EOP_PRESENT = eopPresent;
         System.out.println("[LOS] EOP detected: " + eopPresent);
         try {
             JSNI.request("SetEOPPresent", eopPresent);
-        } catch (Throwable ignored) {}
+        } catch (Throwable ignored) {
+        }
 
         System.out.println("[LOS] registering ClassLoadHook...");
         if (!LOSEarlyWindowProvider.classLoadGuardInstalled) {
@@ -959,7 +1005,10 @@ public class LOSCore {
             JSNI.request("Return", "Gdi32.dll", "StretchBlt");
             JSNI.request("Return", "Gdi32.dll", "SetPixel");
             // 额外 hook 更多 GDI 函数（BitBlt/TextOut/DrawText/Polyline/Rectangle/FillRect/SetPixelV）
-            try { Util.setGdiGuard(true); } catch (Throwable ignored) {}
+            try {
+                Util.setGdiGuard(true);
+            } catch (Throwable ignored) {
+            }
         }
 
         if (!TransformService.isConfigHandled("disable-window") && TransformService.getConfig("disable-window")) {
@@ -1066,16 +1115,20 @@ public class LOSCore {
 
     // ==================== 注册表保护 ====================
 
-    /** LOS 物品的 ResourceLocation 集合（用于校验是否被反注册） */
+    /**
+     * LOS 物品的 ResourceLocation 集合（用于校验是否被反注册）
+     */
     private static final Set<String> LOS_ITEM_KEYS = new HashSet<>();
-    /** 已冻结的 ForgeRegistry map 引用（用于周期性校验） */
+    /**
+     * 已冻结的 ForgeRegistry map 引用（用于周期性校验）
+     */
     private static volatile boolean registryProtected = false;
 
     /**
      * 防止物品被卸载注册：
      * 1. 记录所有 LOS 物品的 ResourceLocation
      * 2. 冻结 ForgeRegistry 内部 map 为不可修改版本（反射修改会抛 UnsupportedOperationException）
-     *    优先使用 NativeUnsafe（绕过 Java 层反射拦截），原版反射作为 fallback
+     * 优先使用 NativeUnsafe（绕过 Java 层反射拦截），原版反射作为 fallback
      * 3. 周期性校验（由 LOSThread 调用 verifyItemRegistry）
      */
     private static void protectItemRegistry() {
@@ -1178,9 +1231,11 @@ public class LOSCore {
                     } catch (Throwable t) {
                         System.out.println("[LOS] verifyItemRegistry: " + f.getName() + " get() failed — registry tampered");
                     }
-                } catch (Throwable ignored) {}
+                } catch (Throwable ignored) {
+                }
             }
-        } catch (Throwable ignored) {}
+        } catch (Throwable ignored) {
+        }
     }
 
     // ==================== SETTINGS ====================
@@ -1214,7 +1269,8 @@ public class LOSCore {
                     sb.append(e.getKey()).append(" = ").append(e.getValue()[0]).append("\r\n\r\n");
                 }
                 fos.write(sb.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
-            } catch (Throwable ignored) {}
+            } catch (Throwable ignored) {
+            }
         } else {
             // 文件存在：检查 CONFIG_META 中是否有缺失项，缺失则追加（保留用户已改值 + 多余项）
             try {
@@ -1244,7 +1300,8 @@ public class LOSCore {
                         fos.write(sb.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
                     }
                 }
-            } catch (Throwable ignored) {}
+            } catch (Throwable ignored) {
+            }
         }
 
         if (SETTINGS.isEnabled("verbose-log")) {
@@ -1265,7 +1322,7 @@ public class LOSCore {
      * 对应 EOPCore.loadClass()
      */
     public static byte[] loadClass(ClassLoader loader, String vmName, Class<?> classBeingRedefined,
-                                    ProtectionDomain protectionDomain, byte[] classfileBuffer) {
+                                   ProtectionDomain protectionDomain, byte[] classfileBuffer) {
         String className = vmName.replace("/", ".").replace("+", "/");
 
         Set<String> hostile = LOSEarlyWindowProvider.HOSTILE_SERVICE_CLASSES;
@@ -1421,8 +1478,10 @@ public class LOSCore {
                 mh.ypos = mh.minecraft.getWindow().getScreenHeight() / 2;
                 GLFW.glfwSetCursorPos(mh.minecraft.getWindow().getWindow(), mh.xpos, mh.ypos);
                 GLFW.glfwSetInputMode(mh.minecraft.getWindow().getWindow(), 208897, 212993);
-                GLFW.glfwSetKeyCallback(window.getWindow(), (p_90939_, p_90940_, p_90941_, p_90942_, p_90943_) -> {});
-                GLFW.glfwSetCharModsCallback(window.getWindow(), (p_90935_, p_90936_, p_90937_) -> {});
+                GLFW.glfwSetKeyCallback(window.getWindow(), (p_90939_, p_90940_, p_90941_, p_90942_, p_90943_) -> {
+                });
+                GLFW.glfwSetCharModsCallback(window.getWindow(), (p_90935_, p_90936_, p_90937_) -> {
+                });
                 KeyMapping.releaseAll();
                 if (!LOS_DEATH[1]) {
                     LOS_DEATH[1] = true;
@@ -1487,11 +1546,13 @@ public class LOSCore {
                 graphics.drawCenteredString(mc.font, Component.literal("- THE END OF YOU -"), (int) (width / 2 / 3 + x), (int) (18.0 + y), new Random().nextInt() * 10);
                 graphics.pose().popPose();
                 graphics.pose().pushPose();
-                Button button = Button.builder(Component.literal(""), p_280796_ -> {}).bounds(width / 2 - 100, height / 4 + 72, 200, 20).build();
+                Button button = Button.builder(Component.literal(""), p_280796_ -> {
+                }).bounds(width / 2 - 100, height / 4 + 72, 200, 20).build();
                 graphics.setColor(new Random().nextFloat(), new Random().nextFloat(), new Random().nextFloat(), new Random().nextFloat());
                 graphics.blit(AbstractWidget.WIDGETS_LOCATION, button.getX(), button.getY(), 0, 66, 200, 20);
                 graphics.setColor(1.0F, 1.0F, 1.0F, 1.0F);
-                button = Button.builder(Component.literal(""), p_280796_ -> {}).bounds(width / 2 - 100, height / 4 + 96, 200, 20).build();
+                button = Button.builder(Component.literal(""), p_280796_ -> {
+                }).bounds(width / 2 - 100, height / 4 + 96, 200, 20).build();
                 graphics.setColor(new Random().nextFloat(), new Random().nextFloat(), new Random().nextFloat(), new Random().nextFloat());
                 graphics.blit(AbstractWidget.WIDGETS_LOCATION, button.getX(), button.getY(), 0, 66, 200, 20);
                 graphics.setColor(1.0F, 1.0F, 1.0F, 1.0F);
@@ -1588,7 +1649,7 @@ public class LOSCore {
      * 不依赖 ClassFileLoadHook — 直接在传入的字节码上应用 MixinPro。
      * 用于 RetransformEOP（修改 EOP 的 SOURCE 后用 RetransformClass 触发重载）。
      *
-     * @param bytes 原始字节码
+     * @param bytes  原始字节码
      * @param vmName 类的内部名（如 "plz/lizi/endofplz/util/EOPUtil"）
      * @return 修改后的字节码，如果不需要修改则返回 null
      */
@@ -1662,9 +1723,11 @@ public class LOSCore {
         }
     }
 
-    /** 取 Reapply 基线：原始字节 → coreTransform 重新套 Forge/ModLauncher Mixin。
-     *  不依赖 getBytes（它在 hot-reload 模式下拿不到当前字节，永远返回 null）。
-     *  敌方 Mixin 不管（会被 coreTransform 一并重新套上），只保证我们自己的 MixinPro 生效。 */
+    /**
+     * 取 Reapply 基线：原始字节 → coreTransform 重新套 Forge/ModLauncher Mixin。
+     * 不依赖 getBytes（它在 hot-reload 模式下拿不到当前字节，永远返回 null）。
+     * 敌方 Mixin 不管（会被 coreTransform 一并重新套上），只保证我们自己的 MixinPro 生效。
+     */
     private static byte[] getOriginalClassBytesForReapply(Class<?> cls) {
         if (cls == null) return null;
         byte[] bytes = getEopSourceBytes(cls);
@@ -1723,9 +1786,9 @@ public class LOSCore {
         // 收集所有层级 ClassLoader：ContextClassLoader / LOS ClassLoader / SystemClassLoader
         // 同时遍历所有线程的 ContextClassLoader，覆盖更多 ClassLoader 实例
         ClassLoader[] roots = {
-            Thread.currentThread().getContextClassLoader(),
-            LOSCore.class.getClassLoader(),
-            ClassLoader.getSystemClassLoader()
+                Thread.currentThread().getContextClassLoader(),
+                LOSCore.class.getClassLoader(),
+                ClassLoader.getSystemClassLoader()
         };
         for (ClassLoader root : roots) {
             for (ClassLoader cl = root; cl != null && !loaders.contains(cl); cl = cl.getParent()) {
@@ -1740,7 +1803,8 @@ public class LOSCore {
                     loaders.add(cl);
                     cl = cl.getParent();
                 }
-            } catch (Throwable ignored) {}
+            } catch (Throwable ignored) {
+            }
         }
 
         System.out.println("[LOS] getLoadedClassesFallback: collectors=" + loaders.size()
@@ -1782,7 +1846,8 @@ public class LOSCore {
                         found = true;
                         successCount++;
                     }
-                } catch (Throwable ignored) {}
+                } catch (Throwable ignored) {
+                }
                 if (found) break;
             }
         }
@@ -1807,11 +1872,17 @@ public class LOSCore {
                 }
                 // 返回 0 个类 — 可能是被 hook 的 jvmti 环境，短暂等待后重试
                 if (attempt < 2) {
-                    try { Thread.sleep(20); } catch (InterruptedException ignored) {}
+                    try {
+                        Thread.sleep(20);
+                    } catch (InterruptedException ignored) {
+                    }
                 }
             } catch (Throwable ignored) {
                 if (attempt < 2) {
-                    try { Thread.sleep(20); } catch (InterruptedException ie) {}
+                    try {
+                        Thread.sleep(20);
+                    } catch (InterruptedException ie) {
+                    }
                 }
             }
         }
@@ -1862,7 +1933,9 @@ public class LOSCore {
         }
     }
 
-    /** 获取 LOS 自身的类列表（从 JAR 扫描），结果缓存 */
+    /**
+     * 获取 LOS 自身的类列表（从 JAR 扫描），结果缓存
+     */
     public static Set<String> getImodClasses() {
         if (CACHED_IMODCLASSES != null) return CACHED_IMODCLASSES;
         Set<String> imod = new HashSet<>();
@@ -2061,7 +2134,8 @@ public class LOSCore {
                                     ex.getName().replace(suffix, ""),
                                     is.readAllBytes()
                             );
-                        } catch (java.io.IOException ignored) {}
+                        } catch (java.io.IOException ignored) {
+                        }
                     });
         } catch (Throwable t) {
             t.printStackTrace(System.out);
@@ -2166,7 +2240,9 @@ public class LOSCore {
                 || cls == com.lx.loveofszh.entity.nineonewither.NinetyOneWither.class;
     }
 
-    /** 判断 ASM 内部名是否属于 LOS 自身包（含混淆的 LOS 内部包）。 */
+    /**
+     * 判断 ASM 内部名是否属于 LOS 自身包（含混淆的 LOS 内部包）。
+     */
     private static boolean isLosOwnedInternalName(String internalName) {
         return internalName != null
                 && (internalName.startsWith("com/lx/loveofszh/")
@@ -2175,7 +2251,9 @@ public class LOSCore {
                 || internalName.startsWith("com.lx.obf."));
     }
 
-    /** 仅比较 JVM retransform/redefine 不允许改变的类结构 schema。 */
+    /**
+     * 仅比较 JVM retransform/redefine 不允许改变的类结构 schema。
+     */
     private static boolean sameClassSchema(ClassNode baseline, ClassNode patched) {
         if (baseline == null || patched == null
                 || !Objects.equals(baseline.name, patched.name)
@@ -2200,10 +2278,12 @@ public class LOSCore {
         return true;
     }
 
-    /** 比较 patched 字节码与「当前已加载类」的 schema 是否一致。
-     *  全解限 patch 会放过「删除成员」的 rede，但产品 HotSpot 不会迁移 vtable/itable/字段布局，
-     *  直接 rede 会在 jvm.dll 内崩溃。这里用反射取当前已加载类的方法/字段（去 synthetic），
-     *  只要 patched 缺少任何一个已加载成员（即会删掉敌方/Forge Mixin 注入的成员），就返回 false。 */
+    /**
+     * 比较 patched 字节码与「当前已加载类」的 schema 是否一致。
+     * 全解限 patch 会放过「删除成员」的 rede，但产品 HotSpot 不会迁移 vtable/itable/字段布局，
+     * 直接 rede 会在 jvm.dll 内崩溃。这里用反射取当前已加载类的方法/字段（去 synthetic），
+     * 只要 patched 缺少任何一个已加载成员（即会删掉敌方/Forge Mixin 注入的成员），就返回 false。
+     */
     private static boolean matchesLoadedSchema(Class<?> cls, ClassNode patched) {
         if (cls == null || patched == null) return false;
         try {
@@ -2242,6 +2322,7 @@ public class LOSCore {
 
     /**
      * 选择性重新应用 MixinPro — 只处理匹配 MixinPro 目标的已加载类。
+     *
      * @return 成功重定义的类数量
      */
     private static int reapplyMixinProSelective() {
@@ -2263,7 +2344,8 @@ public class LOSCore {
                 try {
                     targetClasses.add(Class.forName(name, false, loader));
                     break;
-                } catch (Throwable ignored) {}
+                } catch (Throwable ignored) {
+                }
             }
         }
         verbose("MixinPro targets loaded: " + targetClasses.size() + " classes");
@@ -2294,7 +2376,7 @@ public class LOSCore {
 
         List<Class<?>> classes = new ArrayList<>(matched);
         int filtered = 0;
-        for (Iterator<Class<?>> it = classes.iterator(); it.hasNext();) {
+        for (Iterator<Class<?>> it = classes.iterator(); it.hasNext(); ) {
             Class<?> cls = it.next();
             if (cls.isArray() || cls.isPrimitive() || cls.isHidden()
                     || (!SETTINGS.isEnabled("retransform-mods")
@@ -2390,6 +2472,7 @@ public class LOSCore {
 
     /**
      * 手动触发选择性 ReapplyMixinPro（/LOS ReapplyMixin 指令用）。
+     *
      * @return 成功重定义的类数量
      */
     public static int reapplyMixinProManual() {
@@ -2681,7 +2764,8 @@ public class LOSCore {
                         }
                     }
                 }
-            } catch (Throwable ignored) {}
+            } catch (Throwable ignored) {
+            }
         }
 
         // 大小写不敏感的 key 查找，容忍 los.ini 手写时的键名大小写差异。

@@ -1,9 +1,11 @@
 package com.lx.loveofszh.client.render.cosmic;
+
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import net.minecraft.client.renderer.RenderStateShard;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.resources.ResourceLocation;
+
 public class LOSRenderTypes {
     public static final RenderType GUI_NO_DEPTH = RenderType.create(
             "loveofszh_gui_no_depth", DefaultVertexFormat.POSITION_COLOR,
@@ -81,7 +83,7 @@ public class LOSRenderTypes {
                     .setCullState(RenderStateShard.NO_CULL)
                     .setWriteMaskState(RenderStateShard.COLOR_WRITE)
                     .createCompositeState(true));
-public static final RenderType COSMIC_LIGHTNING_TYPE = RenderType.create(
+    public static final RenderType COSMIC_LIGHTNING_TYPE = RenderType.create(
             ResourceLocation.tryBuild("loveofszh", "cosmic_lightning").toString(), DefaultVertexFormat.BLOCK,
             VertexFormat.Mode.QUADS, 2097152, true, false,
             RenderType.CompositeState.builder()

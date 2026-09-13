@@ -39,7 +39,7 @@ public class LOSScreenEffect {
     }
 
     /**
-     * 渲染全屏特效
+     * 渲染中央效果（不再绘制额外放大的剑模型和文字）
      */
     public static void render(GuiGraphics guiGraphics, int screenWidth, int screenHeight) {
         if (!active) return;
@@ -57,11 +57,7 @@ public class LOSScreenEffect {
         // 2. 渲染中央散发效果（五角星+光环+星空，放大版）
         renderCenterAura(guiGraphics, mc, centerX, centerY, screenHeight, fadeIn);
 
-        // 3. 渲染中央旋转剑模型（正中心）
-        renderRotatingSword(guiGraphics, mc, centerX, centerY, fadeIn, elapsed, screenHeight);
-
-        // 4. 渲染彩虹渐变文字（剑下方）
-        renderRainbowText(guiGraphics, mc, centerX, centerY, screenHeight, fadeIn, elapsed);
+        // 中央放大剑模型和附加文字不在 tooltip 中绘制，避免与背包内原始小图标重复。
     }
 
     /**
@@ -69,7 +65,7 @@ public class LOSScreenEffect {
      * 由中心向外逐渐变淡融入暗背景
      */
     private static void renderSectorBeams(GuiGraphics guiGraphics, float centerX, float centerY,
-                                           int screenWidth, int screenHeight, float fadeIn, long elapsed) {
+                                          int screenWidth, int screenHeight, float fadeIn, long elapsed) {
         PoseStack poseStack = guiGraphics.pose();
         poseStack.pushPose();
 
@@ -113,7 +109,7 @@ public class LOSScreenEffect {
      * 渲染中央散发效果（只保留光环，去掉五角星）
      */
     private static void renderCenterAura(GuiGraphics guiGraphics, Minecraft mc, float centerX, float centerY,
-                                          int screenHeight, float fadeIn) {
+                                         int screenHeight, float fadeIn) {
         PoseStack poseStack = guiGraphics.pose();
         poseStack.pushPose();
 
@@ -140,7 +136,7 @@ public class LOSScreenEffect {
      * 渲染中央旋转剑模型（原始BakedModel，横向360°旋转）+ 炫彩描边
      */
     private static void renderRotatingSword(GuiGraphics guiGraphics, Minecraft mc, float centerX, float centerY,
-                                             float fadeIn, long elapsed, int screenHeight) {
+                                            float fadeIn, long elapsed, int screenHeight) {
         if (hoveredStack.isEmpty()) return;
 
         ItemRenderer itemRenderer = mc.getItemRenderer();
@@ -185,7 +181,7 @@ public class LOSScreenEffect {
      * 渲染大号彩虹渐变文字（"Love OF Szh"），位于剑下方
      */
     private static void renderRainbowText(GuiGraphics guiGraphics, Minecraft mc, float centerX, float centerY,
-                                           int screenHeight, float fadeIn, long elapsed) {
+                                          int screenHeight, float fadeIn, long elapsed) {
         String text = "Love OF Szh";
 
         // 大号字体：用矩阵缩放放大文字（4倍）
@@ -233,12 +229,36 @@ public class LOSScreenEffect {
             float q = brightness * (1.0F - saturation * f);
             float t = brightness * (1.0F - saturation * (1.0F - f));
             switch ((int) h) {
-                case 0: r = brightness; g = t; b = p; break;
-                case 1: r = q; g = brightness; b = p; break;
-                case 2: r = p; g = brightness; b = t; break;
-                case 3: r = p; g = q; b = brightness; break;
-                case 4: r = t; g = p; b = brightness; break;
-                default: r = brightness; g = p; b = q; break;
+                case 0:
+                    r = brightness;
+                    g = t;
+                    b = p;
+                    break;
+                case 1:
+                    r = q;
+                    g = brightness;
+                    b = p;
+                    break;
+                case 2:
+                    r = p;
+                    g = brightness;
+                    b = t;
+                    break;
+                case 3:
+                    r = p;
+                    g = q;
+                    b = brightness;
+                    break;
+                case 4:
+                    r = t;
+                    g = p;
+                    b = brightness;
+                    break;
+                default:
+                    r = brightness;
+                    g = p;
+                    b = q;
+                    break;
             }
         }
         return new float[]{r, g, b};

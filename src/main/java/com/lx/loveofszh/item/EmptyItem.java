@@ -13,6 +13,7 @@ public class EmptyItem extends Item {
     public EmptyItem(Properties p_41383_) {
         super(p_41383_);
     }
+
     @Override
     public void inventoryTick(ItemStack itemStack, Level level, Entity entity, int p_41407_, boolean p_41408_) {
         if (!(entity instanceof Player)) return;

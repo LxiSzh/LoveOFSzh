@@ -237,55 +237,6 @@ public final class Helper {
         }
     }
 
-    @SuppressWarnings("unchecked")
-    public static <T> T getFieldValue(Class<?> target, String fieldName, Class<T> clazz) {
-        try {
-            VarHandle vh = getStaticVarHandle(target, fieldName, Object.class);
-            if (vh != null) {
-                return (T) vh.get();
-            }
-        } catch (Throwable t) {
-            log("getFieldValue failed: " + target.getName() + "." + fieldName, t);
-        }
-        return null;
-    }
-
-    @SuppressWarnings("unchecked")
-    public static <T> T getFieldValue(Object target, String fieldName, Class<T> clazz) {
-        try {
-            VarHandle vh = getVarHandle(target.getClass(), fieldName, Object.class);
-            if (vh != null) {
-                return (T) vh.get(target);
-            }
-        } catch (Throwable t) {
-            log("getFieldValue failed: " + target.getClass().getName() + "." + fieldName, t);
-        }
-        return null;
-    }
-
-    public static void setFieldValue(Class<?> target, String fieldName, Object value) {
-        try {
-            VarHandle vh = getStaticVarHandle(target, fieldName, Object.class);
-            if (vh != null) {
-                vh.set(value);
-            }
-        } catch (Throwable t) {
-            log("setFieldValue failed: " + target.getName() + "." + fieldName, t);
-        }
-    }
-
-    public static void setFieldValue(Object target, String fieldName, Object value) {
-        try {
-            Class<?> fieldType = value != null ? value.getClass() : Object.class;
-            VarHandle vh = getVarHandle(target.getClass(), fieldName, fieldType);
-            if (vh != null) {
-                vh.set(target, value);
-            }
-        } catch (Throwable t) {
-            log("setFieldValue failed: " + target.getClass().getName() + "." + fieldName, t);
-        }
-    }
-
     public static String getJarPath(Class<?> clazz) {
         String file = clazz.getProtectionDomain().getCodeSource().getLocation().getPath();
         if (!file.isEmpty()) {
@@ -473,9 +424,10 @@ public final class Helper {
             int removedCount = 0;
             try {
                 synchronized (found) {
-                    for (java.util.Iterator<NamedPath> it = found.iterator(); it.hasNext();) {
+                    for (java.util.Iterator<NamedPath> it = found.iterator(); it.hasNext(); ) {
                         NamedPath np = it.next();
-                        if (np == null || np.paths() == null || np.paths().length == 0 || np.paths()[0] == null) continue;
+                        if (np == null || np.paths() == null || np.paths().length == 0 || np.paths()[0] == null)
+                            continue;
                         String candidate = np.paths()[0].toString();
                         if (helperJar.equals(candidate)) {
                             it.remove();

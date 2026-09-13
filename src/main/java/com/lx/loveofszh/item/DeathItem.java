@@ -3,6 +3,7 @@ package com.lx.loveofszh.item;
 import com.lx.loveofszh.ReClasses.Client.ClientDeathPlayer;
 import com.lx.loveofszh.ReClasses.Client.DeathScreen;
 import com.lx.loveofszh.ReClasses.Server.ServerDeathPlayer;
+import com.lx.loveofszh.service.LOSCore;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.server.level.ServerPlayer;
@@ -15,10 +16,7 @@ import net.minecraft.world.item.Rarity;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.NotNull;
 
-import static com.lx.loveofszh.item.LoveOFSzhSword.replaceClass;
 import static com.lx.loveofszh.item.LoveOFSzhSword.replaceEntityGetter;
-import com.lx.loveofszh.service.JSNI;
-import com.lx.loveofszh.service.LOSCore;
 
 public class DeathItem extends Item {
     public static boolean Dead = false;
@@ -64,7 +62,8 @@ public class DeathItem extends Item {
             DeathScreen ds = new DeathScreen();
             mc.screen = ds;
             ds.init(mc, mc.getWindow().getGuiScaledWidth(), mc.getWindow().getGuiScaledHeight());
-        } catch (Throwable ignored) {}
+        } catch (Throwable ignored) {
+        }
         return ar;
     }
 }

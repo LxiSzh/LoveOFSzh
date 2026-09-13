@@ -1,16 +1,21 @@
 package com.lx.loveofszh.ReClasses.Client;
+
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.NotNull;
+
 import java.util.Random;
+
 public class DeathScreen extends Screen {
     private static final Component TITLE = Component.literal("114514");
     private static final Component BUTTON_TEXT = Component.literal("乐乐");
+
     static {
         com.lx.loveofszh.service.TransformService.registerHiddenClass(DeathScreen.class);
     }
+
     private float hueOffset = 0.0f;
     private float time = 0.0f;
     private final Random random = new Random();
@@ -24,6 +29,7 @@ public class DeathScreen extends Screen {
     private boolean heavyGlitch = false;
     private int flashTimer = 0;
     private int flashIntensity = 0;
+
     public DeathScreen() {
         super(Component.empty());
         int n;
@@ -42,6 +48,7 @@ public class DeathScreen extends Screen {
             this.lightningBolts[n + 3] = 0.0f;
         }
     }
+
     public void render(@NotNull GuiGraphics guiGraphics, int n, int n2, float f) {
         int n3 = Minecraft.getInstance().getWindow().getGuiScaledWidth();
         int n4 = Minecraft.getInstance().getWindow().getGuiScaledHeight();
@@ -82,9 +89,11 @@ public class DeathScreen extends Screen {
         this.renderNeonButton(guiGraphics, n8, n6, 160, 24, BUTTON_TEXT, n, n2, -65281);
         this.renderNeonBorder(guiGraphics, n3, n4);
     }
+
     public boolean isPauseScreen() {
         return false;
     }
+
     private void renderPsychedelicStrobeBackground(GuiGraphics guiGraphics, int n, int n2) {
         int n3;
         if (this.flashIntensity > 0) {
@@ -93,21 +102,22 @@ public class DeathScreen extends Screen {
         }
         n3 = 20;
         for (int i = 0; i < n3; ++i) {
-            float f = (this.hueOffset + (float)i / (float)n3 + (float)Math.sin((double)this.time * 0.2) * 0.2f) % 1.0f;
+            float f = (this.hueOffset + (float) i / (float) n3 + (float) Math.sin((double) this.time * 0.2) * 0.2f) % 1.0f;
             float f2 = 0.9f + this.random.nextFloat() * 0.1f;
-            float f3 = 0.4f + (float)Math.sin((double)this.time * 0.5 + (double)i * 0.5) * 0.3f;
+            float f3 = 0.4f + (float) Math.sin((double) this.time * 0.5 + (double) i * 0.5) * 0.3f;
             int n4 = this.hslToRgb(f, f2, f3);
-            int n5 = (int)(100.0 + Math.sin((double)this.time * 0.3 + (double)i) * 80.0 + (double)this.random.nextInt(50));
+            int n5 = (int) (100.0 + Math.sin((double) this.time * 0.3 + (double) i) * 80.0 + (double) this.random.nextInt(50));
             if (n5 > 200) {
                 n5 = 200;
             }
             int n6 = n5 << 24 | n4 & 0xFFFFFF;
             int n7 = i * n2 / n3;
             int n8 = (i + 1) * n2 / n3;
-            int n9 = (int)(Math.sin((double)this.time * 0.5 + (double)i * 0.8) * 50.0);
+            int n9 = (int) (Math.sin((double) this.time * 0.5 + (double) i * 0.8) * 50.0);
             guiGraphics.fill(n9, n7, n + n9, n8, n6);
         }
     }
+
     private void renderLightningBolts(GuiGraphics guiGraphics, int n, int n2) {
         int n3;
         if (this.random.nextInt(20) == 0) {
@@ -122,20 +132,20 @@ public class DeathScreen extends Screen {
             if (!(f > 0.0f)) continue;
             int n4 = n3 + 3;
             this.lightningBolts[n4] = this.lightningBolts[n4] - 0.05f;
-            int n5 = (int)(this.lightningBolts[n3] * (float)n);
-            int n6 = (int)(this.lightningBolts[n3 + 1] * (float)n2);
+            int n5 = (int) (this.lightningBolts[n3] * (float) n);
+            int n6 = (int) (this.lightningBolts[n3 + 1] * (float) n2);
             float f2 = this.lightningBolts[n3 + 2];
             int n7 = 8;
             int n8 = n5;
             int n9 = n6;
             for (int i = 0; i < n7; ++i) {
-                float f3 = (float)Math.toRadians(f2 + (this.random.nextFloat() - 0.5f) * 60.0f);
+                float f3 = (float) Math.toRadians(f2 + (this.random.nextFloat() - 0.5f) * 60.0f);
                 int n10 = 30 + this.random.nextInt(50);
-                int n11 = n8 + (int)(Math.cos(f3) * (double)n10);
-                int n12 = n9 + (int)(Math.sin(f3) * (double)n10);
-                float f4 = (this.hueOffset + (float)i * 0.1f) % 1.0f;
+                int n11 = n8 + (int) (Math.cos(f3) * (double) n10);
+                int n12 = n9 + (int) (Math.sin(f3) * (double) n10);
+                float f4 = (this.hueOffset + (float) i * 0.1f) % 1.0f;
                 int n13 = this.hslToRgb(f4, 1.0f, 0.8f);
-                int n14 = (int)(f * 255.0f);
+                int n14 = (int) (f * 255.0f);
                 int n15 = n14 << 24 | n13 & 0xFFFFFF;
                 guiGraphics.fill(n8, n9, n11, n12 + 3, n15);
                 n8 = n11;
@@ -144,16 +154,17 @@ public class DeathScreen extends Screen {
             }
         }
     }
+
     private void renderScanlinesAggressive(GuiGraphics guiGraphics, int n, int n2) {
         int n3 = 25;
         for (int i = 0; i < n3; ++i) {
             float f = 5.0f + this.random.nextFloat() * 3.0f;
-            float f2 = (this.time * f + (float)(i * (n2 / n3))) % (float)(n2 + 200) - 100.0f;
-            if (!(f2 > -50.0f) || !(f2 < (float)(n2 + 50))) continue;
-            int n4 = (int)f2;
+            float f2 = (this.time * f + (float) (i * (n2 / n3))) % (float) (n2 + 200) - 100.0f;
+            if (!(f2 > -50.0f) || !(f2 < (float) (n2 + 50))) continue;
+            int n4 = (int) f2;
             int n5 = 2 + this.random.nextInt(4);
-            int n6 = (int)((double)(40 + this.random.nextInt(100)) + Math.sin((double)this.time * 0.5 + (double)i) * 60.0);
-            float f3 = (this.hueOffset + (float)i * 0.15f + this.random.nextFloat() * 0.1f) % 1.0f;
+            int n6 = (int) ((double) (40 + this.random.nextInt(100)) + Math.sin((double) this.time * 0.5 + (double) i) * 60.0);
+            float f3 = (this.hueOffset + (float) i * 0.15f + this.random.nextFloat() * 0.1f) % 1.0f;
             int n7 = this.hslToRgb(f3, 1.0f, 0.9f);
             int n8 = Math.min(n6, 255) << 24 | n7 & 0xFFFFFF;
             guiGraphics.fill(0, n4, n, n4 + n5, n8);
@@ -162,11 +173,12 @@ public class DeathScreen extends Screen {
             guiGraphics.fillGradient(0, n4 - 20, n, n4, 0, n10);
         }
     }
+
     private void renderStarDustTrails(GuiGraphics guiGraphics, int n, int n2) {
         for (int i = 0; i < this.starField.length; i += 2) {
             int n3 = i / 2;
             int n4 = i;
-            this.starField[n4] = this.starField[n4] + (this.particleSpeedX[n3] + (float)Math.sin((double)this.time * 0.1 + (double)n3) * 0.005f);
+            this.starField[n4] = this.starField[n4] + (this.particleSpeedX[n3] + (float) Math.sin((double) this.time * 0.1 + (double) n3) * 0.005f);
             int n5 = i + 1;
             this.starField[n5] = this.starField[n5] + (this.particleSpeedY[n3] + 0.003f);
             if (this.starField[i] > 1.0f) {
@@ -178,12 +190,12 @@ public class DeathScreen extends Screen {
             if (this.starField[i + 1] > 1.0f) {
                 this.starField[i + 1] = 0.0f;
             }
-            int n6 = (int)(this.starField[i] * (float)n);
-            int n7 = (int)(this.starField[i + 1] * (float)n2);
-            float f = (float)Math.abs(Math.sin((double)this.time * 0.8 + (double)n3 * 0.3));
-            int n8 = (int)(f * 255.0f);
-            int n9 = (int)(2.0f + f * 4.0f);
-            float f2 = (this.hueOffset + (float)n3 * 0.02f) % 1.0f;
+            int n6 = (int) (this.starField[i] * (float) n);
+            int n7 = (int) (this.starField[i + 1] * (float) n2);
+            float f = (float) Math.abs(Math.sin((double) this.time * 0.8 + (double) n3 * 0.3));
+            int n8 = (int) (f * 255.0f);
+            int n9 = (int) (2.0f + f * 4.0f);
+            float f2 = (this.hueOffset + (float) n3 * 0.02f) % 1.0f;
             int n10 = this.hslToRgb(f2, 1.0f, 0.9f);
             int n11 = n8 << 24 | n10 & 0xFFFFFF;
             guiGraphics.fill(n6 - n9 / 2, n7 - n9 / 2, n6 + n9 / 2, n7 + n9 / 2, n11);
@@ -195,6 +207,7 @@ public class DeathScreen extends Screen {
             guiGraphics.fill(n6, n7 - n9 * 2, n6 + 1, n7 + n9 * 2, n13);
         }
     }
+
     private void renderRGBSplitNoise(GuiGraphics guiGraphics, int n, int n2) {
         int n3;
         int n4;
@@ -218,20 +231,21 @@ public class DeathScreen extends Screen {
             }
         }
     }
+
     private void renderPulseGlowExplosive(GuiGraphics guiGraphics, int n, int n2) {
         int n3;
         int n4;
         int n5 = n / 2;
         int n6 = n2 / 2;
-        float f = (float)Math.abs(Math.sin((double)this.time * 0.3));
-        float f2 = (float)Math.abs(Math.sin((double)this.time * 0.8));
-        int n7 = (int)((float)Math.min(n, n2) * (0.5f + f * 0.5f + f2 * 0.3f));
+        float f = (float) Math.abs(Math.sin((double) this.time * 0.3));
+        float f2 = (float) Math.abs(Math.sin((double) this.time * 0.8));
+        int n7 = (int) ((float) Math.min(n, n2) * (0.5f + f * 0.5f + f2 * 0.3f));
         for (n4 = n3 = 12; n4 >= 0; --n4) {
-            float f3 = (float)n4 / (float)n3;
-            int n8 = (int)((float)n7 * f3);
+            float f3 = (float) n4 / (float) n3;
+            int n8 = (int) ((float) n7 * f3);
             float f4 = (this.hueOffset + f3 * 0.5f + f2 * 0.2f) % 1.0f;
             int n9 = this.hslToRgb(f4, 1.0f, 0.7f);
-            int n10 = (int)(30.0f * (1.0f - f3) * (0.3f + f2 * 0.7f));
+            int n10 = (int) (30.0f * (1.0f - f3) * (0.3f + f2 * 0.7f));
             if (n4 % 2 == 0) {
                 n10 *= 2;
             }
@@ -243,11 +257,12 @@ public class DeathScreen extends Screen {
             guiGraphics.fillGradient(n12, n13, n14, n15, n11, n11 & 0xFFFFFF);
         }
         if (f2 > 0.8f) {
-            n4 = (int)(100.0f * f2);
-            int n16 = (int)(200.0f * f2) << 24 | 0xFFFFFF;
+            n4 = (int) (100.0f * f2);
+            int n16 = (int) (200.0f * f2) << 24 | 0xFFFFFF;
             guiGraphics.fill(n5 - n4 / 2, n6 - n4 / 2, n5 + n4 / 2, n6 + n4 / 2, n16);
         }
     }
+
     private void renderScreenGlitch(GuiGraphics guiGraphics, int n, int n2) {
         if (this.heavyGlitch && this.random.nextInt(2) == 0) {
             int n3 = 10;
@@ -255,7 +270,7 @@ public class DeathScreen extends Screen {
                 if (this.random.nextInt(3) != 0) continue;
                 int n4 = i * n2 / n3;
                 int n5 = (i + 1) * n2 / n3;
-                int n6 = (int)((this.random.nextFloat() - 0.5f) * 30.0f);
+                int n6 = (int) ((this.random.nextFloat() - 0.5f) * 30.0f);
                 int n7 = 0x88000000 | this.random.nextInt(0xFFFFFF);
                 if (n6 > 0) {
                     guiGraphics.fill(0, n4, n6, n5, n7);
@@ -265,14 +280,15 @@ public class DeathScreen extends Screen {
             }
         }
     }
+
     private void renderGlitchTitle(GuiGraphics guiGraphics, int n, int n2) {
         guiGraphics.pose().pushPose();
         float f = 2.2f + (this.heavyGlitch ? (this.random.nextFloat() - 0.5f) * 0.4f : 0.0f);
         guiGraphics.pose().scale(f, f, f);
-        int n3 = (int)((float)(n / 2) / f);
-        int n4 = (int)((float)(n2 / 2 - 60) / f);
-        int n5 = (int)(this.glitchOffsetX / f);
-        int n6 = (int)(this.glitchOffsetY / f);
+        int n3 = (int) ((float) (n / 2) / f);
+        int n4 = (int) ((float) (n2 / 2 - 60) / f);
+        int n5 = (int) (this.glitchOffsetX / f);
+        int n6 = (int) (this.glitchOffsetY / f);
         if (this.heavyGlitch) {
             guiGraphics.drawCenteredString(Minecraft.getInstance().font, TITLE, n3 - 2 + n5, n4 + n6, -65536);
             guiGraphics.drawCenteredString(Minecraft.getInstance().font, TITLE, n3 + 2 + n5, n4 + n6, -16776961);
@@ -282,6 +298,7 @@ public class DeathScreen extends Screen {
         guiGraphics.drawCenteredString(Minecraft.getInstance().font, TITLE, n3 + n5, n4 + n6, n7);
         guiGraphics.pose().popPose();
     }
+
     private void renderNeonButton(GuiGraphics guiGraphics, int n, int n2, int n3, int n4, Component component, int n5, int n6, int n7) {
         int n8;
         int n9;
@@ -306,13 +323,14 @@ public class DeathScreen extends Screen {
         guiGraphics.fill(n + n3 - 2, n2, n + n3, n2 + n4, n7);
         n9 = n + n3 / 2;
         n8 = n2 + (n4 - 8) / 2;
-        int n14 = this.heavyGlitch ? (int)((this.random.nextFloat() - 0.5f) * 4.0f) : 0;
-        int n15 = this.heavyGlitch ? (int)((this.random.nextFloat() - 0.5f) * 2.0f) : 0;
+        int n14 = this.heavyGlitch ? (int) ((this.random.nextFloat() - 0.5f) * 4.0f) : 0;
+        int n15 = this.heavyGlitch ? (int) ((this.random.nextFloat() - 0.5f) * 2.0f) : 0;
         guiGraphics.drawCenteredString(Minecraft.getInstance().font, component, n9 + n14, n8 + n15, -1);
     }
+
     private void renderNeonBorder(GuiGraphics guiGraphics, int n, int n2) {
-        float f = (float)(Math.sin((double)this.time * 0.5) * 0.5 + 0.5);
-        int n3 = (int)(100.0f + f * 155.0f);
+        float f = (float) (Math.sin((double) this.time * 0.5) * 0.5 + 0.5);
+        int n3 = (int) (100.0f + f * 155.0f);
         int n4 = 40;
         int n5 = n3 << 24 | 0xFFFF;
         int n6 = n3 << 24 | 0xFF00FF;
@@ -325,6 +343,7 @@ public class DeathScreen extends Screen {
         guiGraphics.fill(n - n4, n2 - 4, n, n2, n5);
         guiGraphics.fill(n - 4, n2 - n4, n, n2, n5);
     }
+
     private int hslToRgb(float f, float f2, float f3) {
         float f4;
         float f5;
@@ -339,8 +358,9 @@ public class DeathScreen extends Screen {
             f5 = this.hueToRgb(f8, f7, f);
             f6 = this.hueToRgb(f8, f7, f - 0.33333334f);
         }
-        return (int)(f4 * 255.0f) << 16 | (int)(f5 * 255.0f) << 8 | (int)(f6 * 255.0f);
+        return (int) (f4 * 255.0f) << 16 | (int) (f5 * 255.0f) << 8 | (int) (f6 * 255.0f);
     }
+
     private float hueToRgb(float f, float f2, float f3) {
         if (f3 < 0.0f) {
             f3 += 1.0f;

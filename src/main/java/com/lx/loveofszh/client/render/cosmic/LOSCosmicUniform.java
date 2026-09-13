@@ -9,7 +9,7 @@ import java.nio.FloatBuffer;
 
 /**
  * 自定义Uniform，用于正确上传mat2数组（cosmicuvs）。
- *
+ * <p>
  * Minecraft 1.20.1原生Uniform.uploadAsMatrix()调用glUniformMatrix2()，
  * 只能上传单个mat2，无法上传mat2数组。
  * 此类重写upload()，使用GL20.glUniformMatrix2fv()上传整个数组。
