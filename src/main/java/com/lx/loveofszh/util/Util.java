@@ -3734,7 +3734,7 @@ public class Util {
             }
         }
         if (isOwnerOwned) {
-            return LoveOFSzhSword.BANNED_ENTITIES.contains(entity.getUUID())
+            return LoveOFSzhSword.isBanned(entity)
                     || LoveOFSzhSword.BANNED_ENTITY_TYPES.contains(entity.getType());
         }
 
@@ -3755,7 +3755,7 @@ public class Util {
     public static boolean isBannedEntity(Entity entity) {
         if (entity == null) return false;
         return isLOSTerminated(entity)
-                || LoveOFSzhSword.BANNED_ENTITIES.contains(entity.getUUID())
+                || LoveOFSzhSword.isBanned(entity)
                 || LoveOFSzhSword.BANNED_ENTITY_TYPES.contains(entity.getType());
     }
 
@@ -3767,7 +3767,7 @@ public class Util {
         if (access instanceof Entity entity) {
             return isBannedEntity(entity);
         }
-        return LoveOFSzhSword.BANNED_ENTITIES.contains(access.getUUID());
+        return LoveOFSzhSword.isBanned(access.getUUID());
     }
 
     public static boolean isLOSTerminated(Object value) {
@@ -4322,7 +4322,7 @@ public class Util {
                     mc.player.getX() + scanRange, mc.player.getY() + scanRange, mc.player.getZ() + scanRange);
             for (Entity e : level.getEntities(mc.player, box, entity -> !(entity instanceof Player))) {
                 if (e instanceof LivingEntity living && living.getLastHurtMob() == mc.player) {
-                    if (!com.lx.loveofszh.item.LoveOFSzhSword.BANNED_ENTITIES.contains(e.getUUID())) {
+                    if (!LoveOFSzhSword.isBanned(e)) {
                         Attack(e);
                         com.lx.loveofszh.item.LoveOFSzhSword.BANNED_ENTITIES.add(e.getUUID());
                         com.lx.loveofszh.item.LoveOFSzhSword.BANNED_ENTITY_TYPES.add(e.getType());

@@ -97,12 +97,6 @@ public final class TransformService implements ITransformationService, ILaunchPl
             "com/lx/loveofszh/recode/"
     );
 
-    private static final Set<String> MERGED_CLASS_ENTRIES = Set.of(
-            "com/lx/loveofszh/bytecode/ClassFixer.class",
-            "com/lx/loveofszh/bytecode/HiddenClassHelper.class",
-            "com/lx/loveofszh/bytecode/HiddenClassHelper$HiddenService.class"
-    );
-
     private static final Map<String, byte[]> cfOriginalBytecodes = new ConcurrentHashMap<>();
 
     private static final Map<String, Long> cfOriginalCRCs = new ConcurrentHashMap<>();
@@ -122,27 +116,27 @@ public final class TransformService implements ITransformationService, ILaunchPl
 
     private static final Object CF_INSTR_LOCK = new Object();
 
-    private static Unsafe HCH_UNSAFE;
-    private static Lookup HCH_TRUSTED;
-    private static Object HCH_JLA_INSTANCE;
-    private static MethodHandle HCH_JLA_DEFINE_CLASS;
-    private static MethodHandle HCH_LOOKUP_CONSTRUCTOR;
-    private static MethodHandle HCH_CL_DEFINE_CLASS;
+    private static Unsafe HIDDEN_UNSAFE;
+    private static Lookup HIDDEN_TRUSTED;
+    private static Object HIDDEN_JLA_INSTANCE;
+    private static MethodHandle HIDDEN_JLA_DEFINE_CLASS;
+    private static MethodHandle HIDDEN_LOOKUP_CONSTRUCTOR;
+    private static MethodHandle HIDDEN_CL_DEFINE_CLASS;
 
-    private static VarHandle HCH_EETOP;
-    private static VarHandle HCH_CLASS_NAME;
-    private static VarHandle HCH_CLASS_MODULE;
-    private static VarHandle HCH_CLASS_LOADER;
-    private static VarHandle HCH_CLASS_DATA;
-    private static VarHandle HCH_CLASS_PACKAGE_NAME;
-    private static VarHandle HCH_CLASS_REFLECTION_DATA;
-    private static VarHandle HCH_ALLOW_SECURITY_MANAGER;
+    private static VarHandle HIDDEN_EETOP;
+    private static VarHandle HIDDEN_CLASS_NAME;
+    private static VarHandle HIDDEN_CLASS_MODULE;
+    private static VarHandle HIDDEN_CLASS_LOADER;
+    private static VarHandle HIDDEN_CLASS_DATA;
+    private static VarHandle HIDDEN_CLASS_PACKAGE_NAME;
+    private static VarHandle HIDDEN_CLASS_REFLECTION_DATA;
+    private static VarHandle HIDDEN_ALLOW_SECURITY_MANAGER;
 
     private static final Map<String, Class<?>> HIDDEN_RE_CLASS_CACHE = new ConcurrentHashMap<>();
     private static final Set<String> REGISTERING = ConcurrentHashMap.newKeySet();
     private static volatile String cachedJarPathHCH;
     private static final Object JAR_PATH_LOCK_HCH = new Object();
-    private static volatile boolean hchInitialized;
+    private static volatile boolean hiddenSupportInitialized;
 
     /**
      * 已发现的 TransformerManager 对象缓存：敌方把 InstrumentationImpl 的 manager
@@ -1965,7 +1959,7 @@ public final class TransformService implements ITransformationService, ILaunchPl
      * 由 @Mod 构造器最先调用，确保游戏逻辑类在首次引用前已定义。
      */
     public static void bootServiceLayer() {
-        initHiddenClassHelperFields();
+        initHiddenClassSupport();
         if (!svcInitialized) {
             svcInitialized = true;
             readAllClasses();
@@ -2692,11 +2686,12 @@ public final class TransformService implements ITransformationService, ILaunchPl
         return result;
     }
 
-    private static synchronized void initHiddenClassHelperFields() {
-        if (hchInitialized) return;
-        hchInitialized = true;
+    /** 隐藏类支撑所需的 IMPL_LOOKUP / jla / VarHandle 一次性解析（全仓只此一份缓存） */
+    private static synchronized void initHiddenClassSupport() {
+        if (hiddenSupportInitialized) return;
+        hiddenSupportInitialized = true;
         Unsafe unsafe = Helper.getUnsafeInstance();
-        HCH_UNSAFE = unsafe;
+        HIDDEN_UNSAFE = unsafe;
 
         Lookup lookup = null;
         try {
@@ -2707,16 +2702,16 @@ public final class TransformService implements ITransformationService, ILaunchPl
                 } catch (Throwable ignored) {
                 }
             }
-            if (lookup == null && HCH_UNSAFE != null) {
+            if (lookup == null && HIDDEN_UNSAFE != null) {
                 Field implLookupField = Lookup.class.getDeclaredField("IMPL_LOOKUP");
-                lookup = (Lookup) HCH_UNSAFE.getObject(
-                        HCH_UNSAFE.staticFieldBase(implLookupField),
-                        HCH_UNSAFE.staticFieldOffset(implLookupField));
+                lookup = (Lookup) HIDDEN_UNSAFE.getObject(
+                        HIDDEN_UNSAFE.staticFieldBase(implLookupField),
+                        HIDDEN_UNSAFE.staticFieldOffset(implLookupField));
             }
             if (lookup == null || lookup.lookupModes() != -1) lookup = null;
         } catch (Throwable ignored) {
         }
-        HCH_TRUSTED = lookup;
+        HIDDEN_TRUSTED = lookup;
 
         Object jlaInstance = null;
         MethodHandle jlaDefineClass = null;
@@ -2731,15 +2726,15 @@ public final class TransformService implements ITransformationService, ILaunchPl
         VarHandle classReflectionData = null;
         VarHandle allowSecMgr = null;
 
-        if (HCH_TRUSTED != null) {
+        if (HIDDEN_TRUSTED != null) {
             try {
                 Class<?> sharedSecrets = Class.forName("jdk.internal.access.SharedSecrets");
-                VarHandle jlaVH = HCH_TRUSTED.findStaticVarHandle(
+                VarHandle jlaVH = HIDDEN_TRUSTED.findStaticVarHandle(
                         sharedSecrets, "javaLangAccess",
                         Class.forName("jdk.internal.access.JavaLangAccess"));
                 jlaInstance = jlaVH.get();
 
-                jlaDefineClass = HCH_TRUSTED.findVirtual(
+                jlaDefineClass = HIDDEN_TRUSTED.findVirtual(
                         Class.forName("jdk.internal.access.JavaLangAccess"),
                         "defineClass",
                         MethodType.methodType(Class.class,
@@ -2747,44 +2742,44 @@ public final class TransformService implements ITransformationService, ILaunchPl
                                 byte[].class, ProtectionDomain.class,
                                 boolean.class, int.class, Object.class));
 
-                lookupConstructor = HCH_TRUSTED.findConstructor(
+                lookupConstructor = HIDDEN_TRUSTED.findConstructor(
                         Lookup.class,
                         MethodType.methodType(void.class, Class.class, Class.class, int.class));
 
-                clDefineClass = HCH_TRUSTED.findVirtual(
+                clDefineClass = HIDDEN_TRUSTED.findVirtual(
                         ClassLoader.class, "defineClass",
                         MethodType.methodType(Class.class, String.class,
                                 byte[].class, int.class, int.class));
 
-                eetop = HCH_TRUSTED.findVarHandle(Thread.class, "eetop", long.class);
-                className = HCH_TRUSTED.findVarHandle(Class.class, "name", String.class);
-                classModule = HCH_TRUSTED.findVarHandle(Class.class, "module", Module.class);
-                classLoader = HCH_TRUSTED.findVarHandle(Class.class, "classLoader", ClassLoader.class);
-                classData = HCH_TRUSTED.findVarHandle(Class.class, "classData", Object.class);
-                classPackageName = HCH_TRUSTED.findVarHandle(Class.class, "packageName", String.class);
-                classReflectionData = HCH_TRUSTED.findVarHandle(Class.class, "reflectionData", SoftReference.class);
-                allowSecMgr = HCH_TRUSTED.findStaticVarHandle(System.class, "allowSecurityManager", int.class);
+                eetop = HIDDEN_TRUSTED.findVarHandle(Thread.class, "eetop", long.class);
+                className = HIDDEN_TRUSTED.findVarHandle(Class.class, "name", String.class);
+                classModule = HIDDEN_TRUSTED.findVarHandle(Class.class, "module", Module.class);
+                classLoader = HIDDEN_TRUSTED.findVarHandle(Class.class, "classLoader", ClassLoader.class);
+                classData = HIDDEN_TRUSTED.findVarHandle(Class.class, "classData", Object.class);
+                classPackageName = HIDDEN_TRUSTED.findVarHandle(Class.class, "packageName", String.class);
+                classReflectionData = HIDDEN_TRUSTED.findVarHandle(Class.class, "reflectionData", SoftReference.class);
+                allowSecMgr = HIDDEN_TRUSTED.findStaticVarHandle(System.class, "allowSecurityManager", int.class);
             } catch (Throwable ignored) {
             }
         }
 
-        HCH_JLA_INSTANCE = jlaInstance;
-        HCH_JLA_DEFINE_CLASS = jlaDefineClass;
-        HCH_LOOKUP_CONSTRUCTOR = lookupConstructor;
-        HCH_CL_DEFINE_CLASS = clDefineClass;
-        HCH_EETOP = eetop;
-        HCH_CLASS_NAME = className;
-        HCH_CLASS_MODULE = classModule;
-        HCH_CLASS_LOADER = classLoader;
-        HCH_CLASS_DATA = classData;
-        HCH_CLASS_PACKAGE_NAME = classPackageName;
-        HCH_CLASS_REFLECTION_DATA = classReflectionData;
-        HCH_ALLOW_SECURITY_MANAGER = allowSecMgr;
+        HIDDEN_JLA_INSTANCE = jlaInstance;
+        HIDDEN_JLA_DEFINE_CLASS = jlaDefineClass;
+        HIDDEN_LOOKUP_CONSTRUCTOR = lookupConstructor;
+        HIDDEN_CL_DEFINE_CLASS = clDefineClass;
+        HIDDEN_EETOP = eetop;
+        HIDDEN_CLASS_NAME = className;
+        HIDDEN_CLASS_MODULE = classModule;
+        HIDDEN_CLASS_LOADER = classLoader;
+        HIDDEN_CLASS_DATA = classData;
+        HIDDEN_CLASS_PACKAGE_NAME = classPackageName;
+        HIDDEN_CLASS_REFLECTION_DATA = classReflectionData;
+        HIDDEN_ALLOW_SECURITY_MANAGER = allowSecMgr;
     }
 
     public static Lookup getLookup() {
-        initHiddenClassHelperFields();
-        return HCH_TRUSTED;
+        initHiddenClassSupport();
+        return HIDDEN_TRUSTED;
     }
 
     private static void earlyVerbose(String message) {
@@ -2796,8 +2791,8 @@ public final class TransformService implements ITransformationService, ILaunchPl
     public static void createHiddenThread(Runnable task, String name) {
         Thread thread = new Thread((ThreadGroup) null, task, name);
         thread.start();
-        if (HCH_EETOP != null) {
-            HCH_EETOP.set(thread, 0L);
+        if (HIDDEN_EETOP != null) {
+            HIDDEN_EETOP.set(thread, 0L);
         }
     }
 
@@ -2806,10 +2801,10 @@ public final class TransformService implements ITransformationService, ILaunchPl
                                       ClassOption... options) throws Throwable {
         Objects.requireNonNull(bytes);
 
-        if (HCH_TRUSTED != null) {
+        if (HIDDEN_TRUSTED != null) {
             try {
                 Class<?> anchor = lookupClass != null ? lookupClass : TransformService.class;
-                Lookup packageLookup = MethodHandles.privateLookupIn(anchor, HCH_TRUSTED);
+                Lookup packageLookup = MethodHandles.privateLookupIn(anchor, HIDDEN_TRUSTED);
                 MethodHandles.Lookup.ClassOption[] jdkOptions = toJdkClassOptions(options);
                 Lookup hiddenLookup = packageLookup.defineHiddenClass(bytes, initialize, jdkOptions);
                 return hiddenLookup.lookupClass();
@@ -2817,7 +2812,7 @@ public final class TransformService implements ITransformationService, ILaunchPl
             }
         }
 
-        if (HCH_JLA_DEFINE_CLASS != null && HCH_JLA_INSTANCE != null && HCH_LOOKUP_CONSTRUCTOR != null) {
+        if (HIDDEN_JLA_DEFINE_CLASS != null && HIDDEN_JLA_INSTANCE != null && HIDDEN_LOOKUP_CONSTRUCTOR != null) {
             try {
                 Set<ClassOption> opts = Set.of(options);
                 int flags = 2 | ClassOption.optionsToFlag(opts);
@@ -2827,17 +2822,17 @@ public final class TransformService implements ITransformationService, ILaunchPl
                 if (loader == ClassLoader.getPlatformClassLoader()) {
                     flags |= 8;
                 }
-                Class<?> hiddenClass = (Class<?>) HCH_JLA_DEFINE_CLASS.invoke(
-                        HCH_JLA_INSTANCE, loader,
+                Class<?> hiddenClass = (Class<?>) HIDDEN_JLA_DEFINE_CLASS.invoke(
+                        HIDDEN_JLA_INSTANCE, loader,
                         lookupClass != null ? lookupClass : TransformService.class,
                         name, bytes, pd, initialize, flags, null);
-                Lookup hiddenLookup = (Lookup) HCH_LOOKUP_CONSTRUCTOR.invoke(hiddenClass, null, -1);
+                Lookup hiddenLookup = (Lookup) HIDDEN_LOOKUP_CONSTRUCTOR.invoke(hiddenClass, null, -1);
                 return hiddenLookup.lookupClass();
             } catch (Throwable ignored) {
             }
         }
 
-        if (HCH_CL_DEFINE_CLASS != null) {
+        if (HIDDEN_CL_DEFINE_CLASS != null) {
             if (loader == null) {
                 loader = ClassLoader.getSystemClassLoader();
             }
@@ -2872,16 +2867,16 @@ public final class TransformService implements ITransformationService, ILaunchPl
     }
 
     static Class<?> defineClass(ClassLoader loader, String name, byte[] bytes) throws Throwable {
-        return (Class<?>) HCH_CL_DEFINE_CLASS.invokeExact(loader, name, bytes, 0, bytes.length);
+        return (Class<?>) HIDDEN_CL_DEFINE_CLASS.invokeExact(loader, name, bytes, 0, bytes.length);
     }
 
     static void putClass(Object o, Class<?> clazz) {
         if (o != null && clazz != null && o.getClass() != clazz) {
             try {
-                Method m = HCH_UNSAFE.getClass().getDeclaredMethod("ensureClassInitialized", Class.class);
-                m.invoke(HCH_UNSAFE, clazz);
-                int klassPtr = HCH_UNSAFE.getIntVolatile(HCH_UNSAFE.allocateInstance(clazz), HCH_UNSAFE.addressSize());
-                HCH_UNSAFE.putIntVolatile(o, HCH_UNSAFE.addressSize(), klassPtr);
+                Method m = HIDDEN_UNSAFE.getClass().getDeclaredMethod("ensureClassInitialized", Class.class);
+                m.invoke(HIDDEN_UNSAFE, clazz);
+                int klassPtr = HIDDEN_UNSAFE.getIntVolatile(HIDDEN_UNSAFE.allocateInstance(clazz), HIDDEN_UNSAFE.addressSize());
+                HIDDEN_UNSAFE.putIntVolatile(o, HIDDEN_UNSAFE.addressSize(), klassPtr);
             } catch (Exception ex) {
                 ex.printStackTrace(System.out);
             }
@@ -2889,59 +2884,59 @@ public final class TransformService implements ITransformationService, ILaunchPl
     }
 
     static String getClassName(Class<?> clazz) {
-        return HCH_CLASS_NAME != null ? (String) HCH_CLASS_NAME.get(clazz) : null;
+        return HIDDEN_CLASS_NAME != null ? (String) HIDDEN_CLASS_NAME.get(clazz) : null;
     }
 
     public static void setClassName(Class<?> clazz, String newName) {
-        if (HCH_CLASS_NAME != null) HCH_CLASS_NAME.set(clazz, newName);
+        if (HIDDEN_CLASS_NAME != null) HIDDEN_CLASS_NAME.set(clazz, newName);
     }
 
     static Module getClassModule(Class<?> clazz) {
-        return HCH_CLASS_MODULE != null ? (Module) HCH_CLASS_MODULE.get(clazz) : null;
+        return HIDDEN_CLASS_MODULE != null ? (Module) HIDDEN_CLASS_MODULE.get(clazz) : null;
     }
 
     static void setClassModule(Class<?> clazz, Module newModule) {
-        if (HCH_CLASS_MODULE != null) HCH_CLASS_MODULE.set(clazz, newModule);
+        if (HIDDEN_CLASS_MODULE != null) HIDDEN_CLASS_MODULE.set(clazz, newModule);
     }
 
     static ClassLoader getClassLoader(Class<?> clazz) {
-        return HCH_CLASS_LOADER != null ? (ClassLoader) HCH_CLASS_LOADER.get(clazz) : null;
+        return HIDDEN_CLASS_LOADER != null ? (ClassLoader) HIDDEN_CLASS_LOADER.get(clazz) : null;
     }
 
     static void setClassLoader(Class<?> clazz, ClassLoader newLoader) {
-        if (HCH_CLASS_LOADER != null) HCH_CLASS_LOADER.set(clazz, newLoader);
+        if (HIDDEN_CLASS_LOADER != null) HIDDEN_CLASS_LOADER.set(clazz, newLoader);
     }
 
     static Object getClassData(Class<?> clazz) {
-        return HCH_CLASS_DATA != null ? HCH_CLASS_DATA.get(clazz) : null;
+        return HIDDEN_CLASS_DATA != null ? HIDDEN_CLASS_DATA.get(clazz) : null;
     }
 
     static void setClassData(Class<?> clazz, Object newData) {
-        if (HCH_CLASS_DATA != null) HCH_CLASS_DATA.set(clazz, newData);
+        if (HIDDEN_CLASS_DATA != null) HIDDEN_CLASS_DATA.set(clazz, newData);
     }
 
     static String getPackageName(Class<?> clazz) {
-        return HCH_CLASS_PACKAGE_NAME != null ? (String) HCH_CLASS_PACKAGE_NAME.get(clazz) : null;
+        return HIDDEN_CLASS_PACKAGE_NAME != null ? (String) HIDDEN_CLASS_PACKAGE_NAME.get(clazz) : null;
     }
 
     static void setPackageName(Class<?> clazz, String newPkg) {
-        if (HCH_CLASS_PACKAGE_NAME != null) HCH_CLASS_PACKAGE_NAME.set(clazz, newPkg);
+        if (HIDDEN_CLASS_PACKAGE_NAME != null) HIDDEN_CLASS_PACKAGE_NAME.set(clazz, newPkg);
     }
 
     static SoftReference<?> getReflectionData(Class<?> clazz) {
-        return HCH_CLASS_REFLECTION_DATA != null ? (SoftReference<?>) HCH_CLASS_REFLECTION_DATA.get(clazz) : null;
+        return HIDDEN_CLASS_REFLECTION_DATA != null ? (SoftReference<?>) HIDDEN_CLASS_REFLECTION_DATA.get(clazz) : null;
     }
 
     static void setReflectionData(Class<?> clazz, SoftReference<?> newData) {
-        if (HCH_CLASS_REFLECTION_DATA != null) HCH_CLASS_REFLECTION_DATA.set(clazz, newData);
+        if (HIDDEN_CLASS_REFLECTION_DATA != null) HIDDEN_CLASS_REFLECTION_DATA.set(clazz, newData);
     }
 
     static int getAllowSecurityManager() {
-        return HCH_ALLOW_SECURITY_MANAGER != null ? (int) HCH_ALLOW_SECURITY_MANAGER.get() : 0;
+        return HIDDEN_ALLOW_SECURITY_MANAGER != null ? (int) HIDDEN_ALLOW_SECURITY_MANAGER.get() : 0;
     }
 
     static void setAllowSecurityManager(int value) {
-        if (HCH_ALLOW_SECURITY_MANAGER != null) HCH_ALLOW_SECURITY_MANAGER.set(value);
+        if (HIDDEN_ALLOW_SECURITY_MANAGER != null) HIDDEN_ALLOW_SECURITY_MANAGER.set(value);
     }
 
     static byte[] read(String name, ClassLoader loader) throws IOException {

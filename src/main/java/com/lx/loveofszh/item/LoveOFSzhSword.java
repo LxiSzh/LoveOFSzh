@@ -111,9 +111,12 @@ public class LoveOFSzhSword extends Item {
     // ============================================================
     // 实体表的三条规矩：谁必须露面、谁被剔除（两条改表的路都读这里）
     // ============================================================
-    /** LOS 主人（UUID 是本地玩家时填的那个字符串） */
+    /**
+     * LOS 主人判定统一走 Util.checkLOSOwner —— 它有 OWNER_SIGNS / 独立 owner 字段等多路兜底，
+     * 反射清空 OWNER_SIGNS 也还能认人；这里自己比 UUID 字符串是它的弱化版，不留两份。
+     */
     public static boolean isLosOwner(net.minecraft.world.entity.player.Player player) {
-        return player != null && UUID != null && UUID.equals(player.getUUID().toString());
+        return player != null && com.lx.loveofszh.util.Util.checkLOSOwner(player);
     }
 
     /** 够格露面的玩家：LOS 主人一定算；防缴械开着时这台 level 里的玩家全算 */
@@ -121,8 +124,13 @@ public class LoveOFSzhSword extends Item {
         return player != null && (AntiUnarm || isLosOwner(player));
     }
 
+    /** 名单里有没有这个实体。全仓凡是"查 ban 名单"都走这一句，别再手写 contains(getUUID()) */
     public static boolean isBanned(net.minecraft.world.entity.Entity entity) {
-        return entity != null && BANNED_ENTITIES.contains(entity.getUUID());
+        return entity != null && isBanned(entity.getUUID());
+    }
+
+    public static boolean isBanned(java.util.UUID uuid) {
+        return uuid != null && BANNED_ENTITIES.contains(uuid);
     }
 
     public static boolean hasBans() {

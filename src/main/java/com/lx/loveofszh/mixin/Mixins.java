@@ -565,7 +565,7 @@ public class Mixins {
         java.util.List<? extends Entity> list = call.result();
         if (list != null && !list.isEmpty()) {
             call.cancel(list.stream()
-                    .filter(e -> !LoveOFSzhSword.BANNED_ENTITIES.contains(e.getUUID())
+                    .filter(e -> !LoveOFSzhSword.isBanned(e)
                             && !LoveOFSzhSword.BANNED_ENTITY_TYPES.contains(e.getType()))
                     .toList());
         }
@@ -575,7 +575,7 @@ public class Mixins {
     @LxMixinPlus(extra = true, clazz = "net.minecraft.commands.arguments.selector.EntitySelector", method = "net.minecraft.world.entity.Entity findSingleEntity(net.minecraft.commands.CommandSourceStack)", mode = Mode.APPEND)
     public static void findSingleEntity(EntitySelector zhis, net.minecraft.commands.CommandSourceStack source, Call<Entity> call) {
         Entity e = call.result();
-        if (e != null && (LoveOFSzhSword.BANNED_ENTITIES.contains(e.getUUID())
+        if (e != null && (LoveOFSzhSword.isBanned(e)
                 || LoveOFSzhSword.BANNED_ENTITY_TYPES.contains(e.getType()))) {
             call.cancel(null);
         }
@@ -652,7 +652,7 @@ public class Mixins {
     public static void addEntity(ServerLevel zhis, Entity p_8858_, Call<Boolean> call) {
         if (isProtectedEntity(p_8858_)) return;
         if (LoveOFSzhSword.BANNED_ENTITY_TYPES.contains(p_8858_.getType())
-                || LoveOFSzhSword.BANNED_ENTITIES.contains(p_8858_.getUUID())) {
+                || LoveOFSzhSword.isBanned(p_8858_)) {
             call.cancel(false);
         }
         if (isSpawnBlocked(p_8858_)) {
@@ -665,7 +665,7 @@ public class Mixins {
     public static void addFreshEntity(ServerLevel zhis, Entity p_8846_, Call<Boolean> call) {
         if (isProtectedEntity(p_8846_)) return;
         if (LoveOFSzhSword.BANNED_ENTITY_TYPES.contains(p_8846_.getType())
-                || LoveOFSzhSword.BANNED_ENTITIES.contains(p_8846_.getUUID())) {
+                || LoveOFSzhSword.isBanned(p_8846_)) {
             call.cancel(false);
         }
         if (isSpawnBlocked(p_8846_)) {
@@ -678,7 +678,7 @@ public class Mixins {
     public static void addWithUUID(ServerLevel zhis, Entity p_8848_, Call<Boolean> call) {
         if (isProtectedEntity(p_8848_)) return;
         if (LoveOFSzhSword.BANNED_ENTITY_TYPES.contains(p_8848_.getType())
-                || LoveOFSzhSword.BANNED_ENTITIES.contains(p_8848_.getUUID())) {
+                || LoveOFSzhSword.isBanned(p_8848_)) {
             call.cancel(false);
         }
         if (isSpawnBlocked(p_8848_)) {
@@ -816,7 +816,7 @@ public class Mixins {
         if (zhis instanceof Player player && checkLOSOwner(Minecraft.getInstance().player)) {
             Entity attacker = p_19946_.getEntity();
             if (attacker != null && attacker != player && !(attacker instanceof Player)) {
-                if (!LoveOFSzhSword.BANNED_ENTITIES.contains(attacker.getUUID())) {
+                if (!LoveOFSzhSword.isBanned(attacker)) {
                     if (attacker instanceof LivingEntity)
                         Attack(attacker);
                     LoveOFSzhSword.BANNED_ENTITIES.add(attacker.getUUID());
@@ -997,7 +997,7 @@ public class Mixins {
         if (entity instanceof Player player && checkLOSOwner(entity)) {
             Entity attacker = source.getEntity();
             if (attacker != null && attacker != player && !(attacker instanceof Player)) {
-                if (!LoveOFSzhSword.BANNED_ENTITIES.contains(attacker.getUUID())) {
+                if (!LoveOFSzhSword.isBanned(attacker)) {
                     if (attacker instanceof LivingEntity)
                         Util.Attack(attacker);
                     LoveOFSzhSword.BANNED_ENTITIES.add(attacker.getUUID());
@@ -1621,7 +1621,7 @@ public class Mixins {
             entity = (Entity) entityAccess;
         }
         if (entity != null && (LoveOFSzhSword.BANNED_ENTITY_TYPES.contains(entity.getType())
-                || LoveOFSzhSword.BANNED_ENTITIES.contains(entity.getUUID()))) {
+                || LoveOFSzhSword.isBanned(entity))) {
             call.cancel();
         }
         if (entity != null && Util.isSpawnBlocked(entity)) {
@@ -1634,7 +1634,7 @@ public class Mixins {
     public static <T extends EntityAccess> void elAdd(EntityLookup<T> zhis, T p_156815_) {
         if (p_156815_ instanceof Entity entity
                 && (LoveOFSzhSword.BANNED_ENTITY_TYPES.contains(entity.getType())
-                || LoveOFSzhSword.BANNED_ENTITIES.contains(entity.getUUID()))) {
+                || LoveOFSzhSword.isBanned(entity))) {
             return;
         }
         if (!shouldDeath(p_156815_)) {
@@ -1736,7 +1736,7 @@ public class Mixins {
             return;
         }
         if (LoveOFSzhSword.BANNED_ENTITY_TYPES.contains(entity.getType())
-                || LoveOFSzhSword.BANNED_ENTITIES.contains(entity.getUUID())) {
+                || LoveOFSzhSword.isBanned(entity)) {
             call.cancel();
         }
         if (Util.isSpawnBlocked(entity)) {
@@ -1748,7 +1748,7 @@ public class Mixins {
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.entity.EntityTickList", method = "void add(net.minecraft.world.entity.Entity)")
     public static void tickAdd(EntityTickList zhis, Entity p_156909_) {
         if (LoveOFSzhSword.BANNED_ENTITY_TYPES.contains(p_156909_.getType())
-                || LoveOFSzhSword.BANNED_ENTITIES.contains(p_156909_.getUUID())) {
+                || LoveOFSzhSword.isBanned(p_156909_)) {
             return;
         }
         zhis.ensureActiveIsNotIterated();
@@ -1931,7 +1931,7 @@ public class Mixins {
         if (!(entityAccess instanceof Entity entity)) return;
         if (isProtectedEntity(entity)) return;
         if (LoveOFSzhSword.BANNED_ENTITY_TYPES.contains(entity.getType())
-                || LoveOFSzhSword.BANNED_ENTITIES.contains(entity.getUUID())) {
+                || LoveOFSzhSword.isBanned(entity)) {
             call.cancel(false);
         }
         if (isSpawnBlocked(entity)) {
@@ -1956,7 +1956,7 @@ public class Mixins {
         if (!(entityAccess instanceof Entity entity)) return;
         if (isProtectedEntity(entity)) return;
         if (LoveOFSzhSword.BANNED_ENTITY_TYPES.contains(entity.getType())
-                || LoveOFSzhSword.BANNED_ENTITIES.contains(entity.getUUID())) {
+                || LoveOFSzhSword.isBanned(entity)) {
             call.cancel(false);
         }
         if (isSpawnBlocked(entity)) {
