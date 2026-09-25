@@ -1,4 +1,6 @@
 package com.lx.loveofszh.mixin;
+import com.lx.loveofszh.recode.LOSVisibleEntityGetter;
+import com.lx.loveofszh.recode.LOSEntityGetter;
 
 import com.google.common.collect.Iterables;
 import com.lx.loveofszh.bytecode.MixinNext.Call;
@@ -10,7 +12,7 @@ import com.lx.loveofszh.client.render.cosmic.LOSModels;
 import com.lx.loveofszh.client.render.cosmic.LOSSwordTooltipRenderer;
 import com.lx.loveofszh.core.LOSCore;
 import com.lx.loveofszh.entity.LxEntity;
-import com.lx.loveofszh.entity.LxFilterEntityGetter;
+
 import com.lx.loveofszh.entity.nineonewither.NinetyOneWither;
 import com.lx.loveofszh.init.LOSItems;
 import com.lx.loveofszh.item.DeathItem;
@@ -75,7 +77,7 @@ import static com.lx.loveofszh.util.Util.*;
  * - 原 Mixins.java 55 个 SMixin 内类全部转为 LxMixinPlus;
  * - Util.java 原有 146 个 LxMixinPlus 钩子全部移入此文件;
  * - renderForcedDeathScreen 统合后的渲染入口;
- * - PlayerOnlyEntityGetter 内部 helper 类。
+ * - LOSVisibleEntityGetter（recode 包）负责"只数主人"那张表。
  */
 public class Mixins {
 
@@ -1521,9 +1523,9 @@ public class Mixins {
                     owners.add(p);
                 }
             }
-            call.cancel(new PlayerOnlyEntityGetter(owners));
+            call.cancel(new LOSVisibleEntityGetter(owners));
         } else {
-            call.cancel(new LxFilterEntityGetter(call.result()));
+            call.cancel(LOSEntityGetter.filter(call.result()));
         }
     }
 
@@ -2178,51 +2180,4 @@ public static void renderForcedDeathScreen(float partialTick, long nanoTime) {
         }
     }
 
-    private static class PlayerOnlyEntityGetter implements LevelEntityGetter<Entity> {
-        private final java.util.List<Player> owners;
-
-        PlayerOnlyEntityGetter(java.util.List<Player> owners) {
-            this.owners = owners;
-        }
-
-        @Override
-        public @Nullable Entity get(int i) {
-            for (Player p : owners) if (p.getId() == i) return p;
-            return null;
-        }
-
-        @Override
-        public @Nullable Entity get(UUID uuid) {
-            for (Player p : owners) if (p.getUUID().equals(uuid)) return p;
-            return null;
-        }
-
-        @Override
-        public Iterable<Entity> getAll() {
-            return Collections.unmodifiableList(owners);
-        }
-
-        @Override
-        public <U extends Entity> void get(EntityTypeTest<Entity, U> test, AbortableIterationConsumer<U> c) {
-            for (Player p : owners) {
-                U u = test.tryCast(p);
-                if (u != null) c.accept(u);
-            }
-        }
-
-        @Override
-        public void get(AABB aabb, Consumer<Entity> c) {
-            for (Player p : owners) if (aabb.contains(p.position())) c.accept(p);
-        }
-
-        @Override
-        public <U extends Entity> void get(EntityTypeTest<Entity, U> test, AABB aabb, AbortableIterationConsumer<U> c) {
-            for (Player p : owners) {
-                if (aabb.contains(p.position())) {
-                    U u = test.tryCast(p);
-                    if (u != null) c.accept(u);
-                }
-            }
-        }
-    }
 }

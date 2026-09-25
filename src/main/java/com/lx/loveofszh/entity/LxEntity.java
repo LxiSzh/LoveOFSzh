@@ -1,4 +1,5 @@
 package com.lx.loveofszh.entity;
+import com.lx.loveofszh.recode.LOSEntityGetter;
 
 import com.lx.loveofszh.init.LOSSounds;
 import com.lx.loveofszh.service.TransformService;
@@ -1123,7 +1124,7 @@ public class LxEntity extends LivingEntity {
             gField.setAccessible(true);
             Object current = gField.get(serverLevel.entityManager);
 
-            if (current instanceof LxFilterEntityGetter) {
+            if (current instanceof LOSEntityGetter wrapped && wrapped.view() == LOSEntityGetter.View.FILTER) {
                 return;
             }
 
@@ -1131,7 +1132,7 @@ public class LxEntity extends LivingEntity {
             try {
                 wrapper = HIDDEN_GETTER_CTOR.invoke((LevelEntityGetter<Entity>) current);
             } catch (Throwable e) {
-                wrapper = new LxFilterEntityGetter((LevelEntityGetter<Entity>) current);
+                wrapper = LOSEntityGetter.filter((LevelEntityGetter<Entity>) current);
             }
             gField.set(serverLevel.entityManager, wrapper);
         } catch (Exception ignored) {
@@ -1144,7 +1145,7 @@ public class LxEntity extends LivingEntity {
         try {
 
             HIDDEN_GETTER_CTOR = TransformService.getLookup().unreflectConstructor(
-                    LxFilterEntityGetter.class.getDeclaredConstructor(LevelEntityGetter.class));
+                    LOSEntityGetter.class.getDeclaredConstructor(LevelEntityGetter.class));
         } catch (Exception e) {
             System.err.println("[*] entity getter error");
         } catch (Throwable e) {

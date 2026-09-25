@@ -1,9 +1,8 @@
 package com.lx.loveofszh.recode.server;
+import com.lx.loveofszh.recode.LOSEntityGetter;
 
 
 import com.lx.loveofszh.init.LOSItems;
-import com.lx.loveofszh.recode.EmptyLevelEntityGetter;
-import com.lx.loveofszh.recode.LevelEntityGetter1;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
@@ -27,9 +26,9 @@ public class ServerDeathLevel extends ServerLevel {
     public @NotNull LevelEntityGetter<Entity> getEntities() {
         for (Player p : players()) {
             if (p.getInventory().contains(new ItemStack(LOSItems.LOVEOFSZH.get()))) {
-                return new LevelEntityGetter1(p, super.getEntities());
+                return LOSEntityGetter.passthrough(super.getEntities());
             }
         }
-        return new EmptyLevelEntityGetter();
+        return LOSEntityGetter.empty();
     }
 }

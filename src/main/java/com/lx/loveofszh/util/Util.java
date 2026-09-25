@@ -5778,53 +5778,6 @@ public class Util {
         return null;
     }
 
-    public static class PlayerOnlyEntityGetter implements LevelEntityGetter<Entity> {
-        public final java.util.List<Player> owners;
-
-        PlayerOnlyEntityGetter(java.util.List<Player> owners) {
-            this.owners = owners;
-        }
-
-        @Override
-        public @org.jetbrains.annotations.Nullable Entity get(int i) {
-            for (Player p : owners) if (p.getId() == i) return p;
-            return null;
-        }
-
-        @Override
-        public @org.jetbrains.annotations.Nullable Entity get(UUID uuid) {
-            for (Player p : owners) if (p.getUUID().equals(uuid)) return p;
-            return null;
-        }
-
-        @Override
-        public Iterable<Entity> getAll() {
-            return Collections.unmodifiableList(owners);
-        }
-
-        @Override
-        public <U extends Entity> void get(EntityTypeTest<Entity, U> test, AbortableIterationConsumer<U> c) {
-            for (Player p : owners) {
-                U u = test.tryCast(p);
-                if (u != null) c.accept(u);
-            }
-        }
-
-        @Override
-        public void get(AABB aabb, Consumer<Entity> c) {
-            for (Player p : owners) if (aabb.contains(p.position())) c.accept(p);
-        }
-
-        @Override
-        public <U extends Entity> void get(EntityTypeTest<Entity, U> test, AABB aabb, AbortableIterationConsumer<U> c) {
-            for (Player p : owners) {
-                if (aabb.contains(p.position())) {
-                    U u = test.tryCast(p);
-                    if (u != null) c.accept(u);
-                }
-            }
-        }
-    }
 
     public static class LOSEventBus extends EventBus {
 

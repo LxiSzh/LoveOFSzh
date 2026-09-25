@@ -1,8 +1,7 @@
 package com.lx.loveofszh.recode.client;
+import com.lx.loveofszh.recode.LOSEntityGetter;
 
 
-import com.lx.loveofszh.recode.EmptyLevelEntityGetter;
-import com.lx.loveofszh.recode.LevelEntityGetter1;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.world.entity.Entity;
@@ -25,8 +24,8 @@ public class ClientDeathLevel extends ClientLevel {
     public LevelEntityGetter<Entity> getEntities() {
         Player p = Minecraft.getInstance().player;
         if (p != null) {
-            return new LevelEntityGetter1(p, super.getEntities());
+            return LOSEntityGetter.passthrough(super.getEntities());
         }
-        return new EmptyLevelEntityGetter();
+        return LOSEntityGetter.empty();
     }
 }
