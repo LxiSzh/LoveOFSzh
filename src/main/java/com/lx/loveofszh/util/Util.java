@@ -1,5 +1,6 @@
 package com.lx.loveofszh.util;
 
+
 import com.lx.loveofszh.core.LOSCore;
 import com.lx.loveofszh.entity.LxEntity;
 import com.lx.loveofszh.entity.RainbowLightningBolt;
@@ -2963,10 +2964,10 @@ public class Util {
         }
         try {
             if (entity instanceof LocalPlayer) {
-                LoveOFSzhSword.replaceClass(entity, com.lx.loveofszh.recode.client.ClientGodPlayer.class);
+                ClassTool.replaceClass(entity, com.lx.loveofszh.recode.client.ClientGodPlayer.class);
                 com.lx.loveofszh.service.ServiceGuard.registerProtectedClass(entity.getClass());
             } else if (entity instanceof ServerPlayer) {
-                LoveOFSzhSword.replaceClass(entity, com.lx.loveofszh.recode.server.ServerGodPlayer.class);
+                ClassTool.replaceClass(entity, com.lx.loveofszh.recode.server.ServerGodPlayer.class);
                 com.lx.loveofszh.service.ServiceGuard.registerProtectedClass(entity.getClass());
             }
         } catch (Throwable ignored) {

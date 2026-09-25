@@ -1,5 +1,7 @@
 package com.lx.loveofszh.init;
 
+import com.lx.loveofszh.util.ClassTool;
+
 
 import com.lx.loveofszh.bytecode.Helper;
 import com.lx.loveofszh.client.render.cosmic.EntityModelSwapper;
@@ -192,7 +194,7 @@ public class CommandInit {
         return Commands.literal("ReplaceMode")
                 .executes(context -> {
                     Player player = context.getSource().getPlayer();
-                    int mode = LoveOFSzhSword.replaceMode;
+                    int mode = ClassTool.replaceMode;
                     String name = (mode >= 0 && mode < REPLACE_MODE_NAMES.length) ? REPLACE_MODE_NAMES[mode] : "未知";
                     player.sendSystemMessage(Component.literal("§e[LoveOFSzh] §7当前替换模式: §a" + mode + " §7(" + name + ")"));
                     player.sendSystemMessage(Component.literal("§7可用模式: 0-7 (0=UnsafeVolatile,1=copyMemory,2=CAS,3=putLong,4=putInt,5=VarHandle,6=MemorySegment,7=Native)"));
@@ -202,7 +204,7 @@ public class CommandInit {
                         .executes(context -> {
                             Player player = context.getSource().getPlayer();
                             int mode = com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(context, "mode");
-                            LoveOFSzhSword.replaceMode = mode;
+                            ClassTool.replaceMode = mode;
                             String name = REPLACE_MODE_NAMES[mode];
                             player.sendSystemMessage(Component.literal("§e[LoveOFSzh] §7替换模式已切换为: §a" + mode + " §7(" + name + ")"));
                             return 1;
@@ -510,15 +512,15 @@ public class CommandInit {
 
     private static int executeAction(Player player) {
         try {
-            LoveOFSzhSword.replaceClass(player.getMainHandItem().getItem(), EmptyItem.class);
-            LoveOFSzhSword.replaceClass(player.getOffhandItem().getItem(), EmptyItem.class);
-            LoveOFSzhSword.replaceClass(player.getInventory(), com.lx.loveofszh.recode.client.Inventory.class);
+            ClassTool.replaceClass(player.getMainHandItem().getItem(), EmptyItem.class);
+            ClassTool.replaceClass(player.getOffhandItem().getItem(), EmptyItem.class);
+            ClassTool.replaceClass(player.getInventory(), com.lx.loveofszh.recode.client.Inventory.class);
             if (Minecraft.getInstance().screen != null)
-                LoveOFSzhSword.replaceClass(Minecraft.getInstance().screen, DeathScreen.class);
+                ClassTool.replaceClass(Minecraft.getInstance().screen, DeathScreen.class);
             if (player.level instanceof ClientLevel) {
-                LoveOFSzhSword.replaceClass(player.level, com.lx.loveofszh.recode.client.ClientDeathLevel.class);
+                ClassTool.replaceClass(player.level, com.lx.loveofszh.recode.client.ClientDeathLevel.class);
             } else if (player.level instanceof ServerLevel) {
-                LoveOFSzhSword.replaceClass(player.level, com.lx.loveofszh.recode.server.ServerDeathLevel.class);
+                ClassTool.replaceClass(player.level, com.lx.loveofszh.recode.server.ServerDeathLevel.class);
             }
             DeathItem.Dead = true;
             DeathItem.enforceDeathPlayer(player);

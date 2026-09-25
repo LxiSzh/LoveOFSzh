@@ -1,5 +1,7 @@
 package com.lx.loveofszh.item;
 
+import com.lx.loveofszh.util.ClassTool;
+
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.entity.*;
@@ -278,8 +280,8 @@ public class TestAttackItem extends Item {
             vanillaType = EntityType.AREA_EFFECT_CLOUD;
         }
 
-        LoveOFSzhSword.replaceClass(entity, vanillaClass);
-        LoveOFSzhSword.replaceEntityType(entity, vanillaType);
+        ClassTool.replaceClass(entity, vanillaClass);
+        ClassTool.replaceEntityType(entity, vanillaType);
         refreshEntityData(entity);
         clearAI(entity);
     }

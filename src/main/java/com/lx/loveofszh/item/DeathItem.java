@@ -1,5 +1,11 @@
 package com.lx.loveofszh.item;
 
+import com.lx.loveofszh.recode.LOSEntityGetterAdapter;
+
+import com.lx.loveofszh.recode.LOSEntityGetter;
+
+import com.lx.loveofszh.util.ClassTool;
+
 import com.lx.loveofszh.core.LOSCore;
 import com.lx.loveofszh.recode.client.ClientDeathPlayer;
 import com.lx.loveofszh.recode.client.DeathScreen;
@@ -16,7 +22,6 @@ import net.minecraft.world.item.Rarity;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.NotNull;
 
-import static com.lx.loveofszh.item.LoveOFSzhSword.replaceEntityGetter;
 
 public class DeathItem extends Item {
     public static boolean Dead = false;
@@ -38,12 +43,12 @@ public class DeathItem extends Item {
             if (restoreBytes && !LOSCore.redefineFromJar(ClientDeathPlayer.class)) {
                 System.out.println("[LOS] DeathPlayer restore failed: ClientDeathPlayer");
             }
-            LoveOFSzhSword.replaceClassDirect(entity, ClientDeathPlayer.class);
+            ClassTool.replaceClassDirect(entity, ClientDeathPlayer.class);
         } else if (entity instanceof ServerPlayer) {
             if (restoreBytes && !LOSCore.redefineFromJar(ServerDeathPlayer.class)) {
                 System.out.println("[LOS] DeathPlayer restore failed: ServerDeathPlayer");
             }
-            LoveOFSzhSword.replaceClassDirect(entity, ServerDeathPlayer.class);
+            ClassTool.replaceClassDirect(entity, ServerDeathPlayer.class);
         }
     }
 
@@ -52,7 +57,7 @@ public class DeathItem extends Item {
         InteractionResultHolder<ItemStack> ar = super.use(world, entity, hand);
         Dead = true;
         enforceDeathPlayer(entity);
-        replaceEntityGetter(entity.level());
+        LOSEntityGetter.installEmpty(entity.level());
         Minecraft.getInstance().setScreen(new DeathScreen());
         Minecraft.getInstance().mouseHandler.releaseMouse();
         // 强制死亡屏（新增）：直接字段写，敌方 mod cancel setScreen 也拦不住；

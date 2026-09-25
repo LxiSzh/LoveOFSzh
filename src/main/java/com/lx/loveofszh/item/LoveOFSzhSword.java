@@ -2,6 +2,8 @@ package com.lx.loveofszh.item;
 import com.lx.loveofszh.recode.LOSEntityGetterAdapter;
 import com.lx.loveofszh.recode.LOSEntityGetter;
 
+import com.lx.loveofszh.util.ClassTool;
+
 import com.lx.loveofszh.client.render.postprocess.LOSParticleRenderer;
 import com.lx.loveofszh.client.render.postprocess.LOSTrailRenderer;
 import com.lx.loveofszh.init.LOSItems;
@@ -97,12 +99,6 @@ public class LoveOFSzhSword extends Item {
         }
     }
 
-    /**
-     * replaceClass 实现方式选择（0-7，默认 0）
-     * 0=Unsafe putIntVolatile, 1=Unsafe copyMemory, 2=Unsafe CAS,
-     * 3=Unsafe putLong, 4=Unsafe putInt, 5=VarHandle, 6=MemorySegment, 7=JNI native
-     */
-    public static int replaceMode = 0;
 
     // KLASS_WRITE_ALLOWED 已移除（NativeKlassPtrProtect 完整移除）
 
@@ -178,59 +174,15 @@ public class LoveOFSzhSword extends Item {
     private static final Random RANDOM = new Random();
     private static int toggleModeState = 0;
 
-    /**
-     * VarHandle 缓存（延迟初始化，可能不可用）
-     */
-    private static volatile VarHandle intBufferVarHandle = null;
-    private static volatile boolean varHandleInitialized = false;
-    /**
-     * Buffer.address 字段（用于获取直接 ByteBuffer 的原生地址）
-     */
-    private static volatile Field bufferAddressField = null;
 
-    /**
-     * MemorySegment API 的反射缓存
-     */
-    private static volatile boolean msChecked = false;
-    private static volatile boolean msAvailable = false;
-    private static volatile java.lang.reflect.Method msOfNative;
-    private static volatile java.lang.reflect.Method msSet;
-    private static volatile Object msJavaInt;
 
-    /**
-     * klass 指针在对象头中的偏移量（HotSpot 固定为 8，mark word 之后）
-     */
-    private static final long KLASS_OFFSET = 8L;
-    /**
-     * 是否使用压缩 klass 指针（决定用 getInt 还是 getLong 读写）
-     */
-    private static final boolean USE_COMPRESSED_KLASS;
 
-    public static boolean usesCompressedKlass() {
-        return USE_COMPRESSED_KLASS;
-    }
 
-    /**
-     * EntityType 字段在 Entity 中的偏移量（延迟检测，用于 replaceEntityType）
-     */
-    private static long TYPE_OFFSET = -1L;
 
     static {
-        boolean compressed = true;
-        try {
-            Field unsafeField = Unsafe.class.getDeclaredField("theUnsafe");
-            unsafeField.setAccessible(true);
-            UNSAFE = (Unsafe) unsafeField.get(null);
-            // 检测是否启用压缩 klass 指针：allocateInstance 一个 Object，读 8 字节，
-            // 如果高 4 字节全 0 则是压缩模式（klass 在低 4 字节）
-            Object o = UNSAFE.allocateInstance(Object.class);
-            long fullKlass = UNSAFE.getLong(o, KLASS_OFFSET);
-            compressed = (fullKlass >>> 32) == 0;
-        } catch (Exception e) {
-            e.printStackTrace();
-        }
-        USE_COMPRESSED_KLASS = compressed;
-        System.out.println("[LOS] replaceClass: USE_COMPRESSED_KLASS=" + compressed + ", KLASS_OFFSET=" + KLASS_OFFSET);
+        // Unsafe 走全仓共享入口（native 优先），不再自己用反射取 theUnsafe；
+        // klass 宽度探测已归位到 util/ClassTool
+        UNSAFE = com.lx.loveofszh.bytecode.Helper.getUnsafeInstance();
     }
 
     public LoveOFSzhSword() {
@@ -339,8 +291,8 @@ public class LoveOFSzhSword extends Item {
             Util.spawnRainbowLightning(player.level(), entity.position());
         }
         if (player.isShiftKeyDown()) {
-            adaptEntityGetter(entity.level(), player);
-            replaceClass(LevelEntityGetter.class, LOSEntityGetterAdapter.class);
+            LOSEntityGetterAdapter.adapt(entity.level(), player);
+            ClassTool.replaceClass(LevelEntityGetter.class, LOSEntityGetterAdapter.class);
             Util.entityIsolation(player);
         }
         BANNED_ENTITIES.add(entity.getUUID());
@@ -366,9 +318,9 @@ public class LoveOFSzhSword extends Item {
             // 其他状态由 Mixins.tick 统一处理，避免与"其他 → LocalPlayer"冲突
             try {
                 if (entity instanceof LocalPlayer)
-                    replaceClass(entity, ClientGodPlayer.class);
+                    ClassTool.replaceClass(entity, ClientGodPlayer.class);
                 if (entity instanceof ServerPlayer)
-                    replaceClass(entity, ServerGodPlayer.class);
+                    ClassTool.replaceClass(entity, ServerGodPlayer.class);
             } catch (Exception ignored) {
             }
             try {
@@ -455,8 +407,8 @@ public class LoveOFSzhSword extends Item {
         playRandomRightClickSound(player);
         if (player.isShiftKeyDown()) {
             Util.entityIsolation(player);
-            adaptEntityGetter(world, player);
-            replaceClass(LevelEntityGetter.class, LOSEntityGetterAdapter.class);
+            LOSEntityGetterAdapter.adapt(world, player);
+            ClassTool.replaceClass(LevelEntityGetter.class, LOSEntityGetterAdapter.class);
         }
     }
 
@@ -969,295 +921,18 @@ public class LoveOFSzhSword extends Item {
         }
     }
 
-    /**
-     * replaceClass 分派入口：根据 replaceMode 选择具体实现方式。
-     * 所有外部调用统一走此方法，切换模式只需修改 replaceMode 字段。
-     * <p>
-     * 传入 {@link #replaceClassForce} 可跳过 class-diff 检查，强制写入 klass 指针。
-     */
-    public static void replaceClass(Object object, Class<?> targetClass) {
-        if (object == null || targetClass == null) return;
-        // 确保目标类已初始化 — 防止 GC 扫描未初始化的 klass 元数据导致 JVM 原生崩溃
-        Class<?> actualClass = TransformService.getHiddenReClass(targetClass.getName());
-        if (actualClass == null) actualClass = targetClass;
-        // class-diff 检查：只有对象当前类与目标类不同时才写 klass 指针。
-        // 避免每 tick 冗余写 klass 指针（JIT 编译的代码假设 klass 稳定，频繁翻转会导致 JIT 崩溃）。
-        if (object.getClass() == actualClass) return;
-        try {
-            UNSAFE.ensureClassInitialized(actualClass);
-        } catch (Throwable t) {
-            System.out.println("[LOS] replaceClass: ensureClassInitialized failed for " + targetClass.getName() + ": " + t);
-        }
-        replaceClassByMode(object, targetClass, replaceMode);
-    }
 
-    /**
-     * 强制替换 klass 指针（跳过 class-diff 检查）。
-     * 用于需要确保 klass 一定被写回的场景（如对方已篡改但类名恰巧相同）。
-     */
-    public static void replaceClassForce(Object object, Class<?> targetClass) {
-        if (object == null || targetClass == null) return;
-        Class<?> actualClass = TransformService.getHiddenReClass(targetClass.getName());
-        if (actualClass == null) actualClass = targetClass;
-        try {
-            UNSAFE.ensureClassInitialized(actualClass);
-        } catch (Throwable t) {
-        }
-        replaceClassByMode(object, targetClass, replaceMode);
-    }
 
-    public static void replaceClassDirect(Object object, Class<?> targetClass) {
-        if (object == null || targetClass == null) return;
-        try {
-            UNSAFE.ensureClassInitialized(targetClass);
-            if (USE_COMPRESSED_KLASS) {
-                int klassPtr = UNSAFE.getIntVolatile(UNSAFE.allocateInstance(targetClass), KLASS_OFFSET);
-                UNSAFE.putIntVolatile(object, KLASS_OFFSET, klassPtr);
-            } else {
-                long klassPtr = UNSAFE.getLong(UNSAFE.allocateInstance(targetClass), KLASS_OFFSET);
-                UNSAFE.putLong(object, KLASS_OFFSET, klassPtr);
-            }
-        } catch (Throwable ignored) {
-        }
-    }
 
-    /**
-     * 根据 mode 分派到具体实现，失败时自动 fallback 到模式 0
-     */
-    public static void replaceClassByMode(Object object, Class<?> targetClass, int mode) {
-        boolean ok = false;
-        switch (mode) {
-            case 1:
-                replaceClassByCopyMemory(object, targetClass);
-                ok = true;
-                break;
-            case 2:
-                ok = replaceClassByCAS(object, targetClass);
-                break;
-            case 3:
-                replaceClassByLong(object, targetClass);
-                ok = true;
-                break;
-            case 4:
-                replaceClassNoVolatile(object, targetClass);
-                ok = true;
-                break;
-            case 5:
-                replaceClassByVarHandle(object, targetClass);
-                ok = varHandleInitialized;
-                break;
-            case 6:
-                replaceClassByMemorySegment(object, targetClass);
-                ok = msAvailable;
-                break;
-            case 7:
-                replaceClassByNative(object, targetClass);
-                ok = true;
-                break;
-            default:
-                replaceClassByUnsafeVolatile(object, targetClass);
-                ok = true;
-                break;
-        }
-        if (!ok) {
-            // fallback 到最可靠的 volatile 写
-            replaceClassByUnsafeVolatile(object, targetClass);
-        }
-        // 非压缩 klass 模式下，4 字节读写模式自动 fallback 到 8 字节模式
-        if (!USE_COMPRESSED_KLASS && mode != 3) {
-            // 4 字节模式在非压缩 JVM 上无效，用 8 字节模式重试
-            replaceClassByLong(object, targetClass);
-        }
-    }
 
-    /**
-     * 方式 1：Unsafe getIntVolatile/putIntVolatile 写 klass 指针（4 字节压缩指针，offset=8）
-     * 最常用的默认实现，volatile 写保证内存可见性。
-     */
-    public static void replaceClassByUnsafeVolatile(Object object, Class<?> targetClass) {
-        if (object == null || targetClass == null) return;
 
-        Class<?> actualClass = TransformService.getHiddenReClass(targetClass.getName());
-        if (actualClass == null) actualClass = targetClass;
 
-        try {
-            int klass_ptr = UNSAFE.getIntVolatile(UNSAFE.allocateInstance(actualClass), KLASS_OFFSET);
-            UNSAFE.putIntVolatile(object, KLASS_OFFSET, klass_ptr);
-        } catch (InstantiationException e) {
-            System.out.println("[LOS] replaceClassByUnsafeVolatile failed: " + e);
-        }
-    }
 
-    /**
-     * 方式 2：Unsafe copyMemory 复制整个对象头（mark word + klass 指针，前 16 字节）
-     * 从模板实例复制完整头部，比单独写 klass 指针更彻底。
-     * 注意：会同时覆盖 mark word（锁状态、GC 年龄等），适合对刚创建的对象使用。
-     */
-    public static void replaceClassByCopyMemory(Object object, Class<?> targetClass) {
-        if (object == null || targetClass == null) return;
 
-        Class<?> actualClass = TransformService.getHiddenReClass(targetClass.getName());
-        if (actualClass == null) actualClass = targetClass;
-
-        try {
-            Object template = UNSAFE.allocateInstance(actualClass);
-            UNSAFE.copyMemory(template, 0L, object, 0L, 16L);
-        } catch (InstantiationException ignored) {
-        }
-    }
-
-    /**
-     * 方式 3：Unsafe compareAndSwapInt 原子替换 klass 指针
-     * 先读取旧值，再用 CAS 原子替换。适合多线程环境下避免竞态。
-     * CAS 失败不重试，返回是否成功。
-     */
-    public static boolean replaceClassByCAS(Object object, Class<?> targetClass) {
-        if (object == null || targetClass == null) return false;
-
-        Class<?> actualClass = TransformService.getHiddenReClass(targetClass.getName());
-        if (actualClass == null) actualClass = targetClass;
-
-        try {
-            Object template = UNSAFE.allocateInstance(actualClass);
-            int oldKlass = UNSAFE.getIntVolatile(object, KLASS_OFFSET);
-            int newKlass = UNSAFE.getIntVolatile(template, KLASS_OFFSET);
-            return UNSAFE.compareAndSwapInt(object, KLASS_OFFSET, oldKlass, newKlass);
-        } catch (InstantiationException ignored) {
-            return false;
-        }
-    }
-
-    /**
-     * 方式 4：Unsafe getLong/putLong 写 8 字节 klass 指针（非压缩指针，offset=8）
-     * 用于未启用压缩指针（-XX:-UseCompressedOops）的 JVM。
-     */
-    public static void replaceClassByLong(Object object, Class<?> targetClass) {
-        if (object == null || targetClass == null) return;
-
-        Class<?> actualClass = TransformService.getHiddenReClass(targetClass.getName());
-        if (actualClass == null) actualClass = targetClass;
-
-        try {
-            long klass_ptr = UNSAFE.getLong(UNSAFE.allocateInstance(actualClass), KLASS_OFFSET);
-            UNSAFE.putLong(object, KLASS_OFFSET, klass_ptr);
-        } catch (InstantiationException ignored) {
-        }
-    }
-
-    /**
-     * 方式 5：Unsafe getInt/putInt 非 volatile 写 klass 指针（4 字节压缩指针，offset=8）
-     * 比 volatile 写更快，但不保证内存可见性。适合单线程或不需要立即对其他线程可见的场景。
-     */
-    public static void replaceClassNoVolatile(Object object, Class<?> targetClass) {
-        if (object == null || targetClass == null) return;
-
-        Class<?> actualClass = TransformService.getHiddenReClass(targetClass.getName());
-        if (actualClass == null) actualClass = targetClass;
-
-        try {
-            int klass_ptr = UNSAFE.getInt(UNSAFE.allocateInstance(actualClass), KLASS_OFFSET);
-            UNSAFE.putInt(object, KLASS_OFFSET, klass_ptr);
-        } catch (InstantiationException ignored) {
-        }
-    }
 
     // ==================== 以下为真正不同的实现途径（非 Unsafe API 变体）====================
 
-    /**
-     * 方式 6：VarHandle + 直接 ByteBuffer 写 klass 指针
-     * <p>
-     * 使用 java.lang.invoke.VarHandle（Java 9+ 标准 API）操作直接 ByteBuffer，
-     * 将模板的 klass 指针写入 ByteBuffer，再通过 Unsafe.copyMemory 复制到目标对象。
-     * 这与直接调用 Unsafe.putIntVolatile 的路径完全不同——写入操作经由 VarHandle 完成。
-     */
-    public static void replaceClassByVarHandle(Object object, Class<?> targetClass) {
-        if (object == null || targetClass == null) return;
 
-        Class<?> actualClass = TransformService.getHiddenReClass(targetClass.getName());
-        if (actualClass == null) actualClass = targetClass;
-
-        try {
-            Object template = UNSAFE.allocateInstance(actualClass);
-            int klassPtr = UNSAFE.getIntVolatile(template, KLASS_OFFSET);
-
-            // 延迟初始化 VarHandle
-            if (!varHandleInitialized) {
-                synchronized (LoveOFSzhSword.class) {
-                    if (!varHandleInitialized) {
-                        intBufferVarHandle = MethodHandles.byteBufferViewVarHandle(
-                                int[].class, ByteOrder.nativeOrder());
-                        bufferAddressField = java.nio.Buffer.class.getDeclaredField("address");
-                        bufferAddressField.setAccessible(true);
-                        varHandleInitialized = true;
-                    }
-                }
-            }
-            if (intBufferVarHandle == null || bufferAddressField == null) return;
-
-            // 用 VarHandle 将 klass 指针写入直接 ByteBuffer 的第 8 字节位置
-            ByteBuffer buf = ByteBuffer.allocateDirect(16);
-            buf.order(ByteOrder.nativeOrder());
-            intBufferVarHandle.set(buf, 8, klassPtr);
-
-            // 读取 ByteBuffer 的原生地址，用 Unsafe.copyMemory 将数据复制到目标对象 offset=8
-            long bufAddr = bufferAddressField.getLong(buf);
-            UNSAFE.copyMemory(null, bufAddr + 8, object, KLASS_OFFSET, 4L);
-        } catch (Exception ignored) {
-        }
-    }
-
-    /**
-     * 方式 7：MemorySegment（Foreign Memory API）写 klass 指针
-     * <p>
-     * 使用 jdk.incubator.foreign.MemorySegment（Java 17 孵育器 API），
-     * 通过 JNI 获取对象的 oop 地址，创建原生 MemorySegment，
-     * 直接在原生地址上写入 klass 指针。
-     * 若孵育器模块不可用则静默失败。
-     */
-    public static void replaceClassByMemorySegment(Object object, Class<?> targetClass) {
-        if (object == null || targetClass == null) return;
-
-        Class<?> actualClass = TransformService.getHiddenReClass(targetClass.getName());
-        if (actualClass == null) actualClass = targetClass;
-
-        try {
-            Object template = UNSAFE.allocateInstance(actualClass);
-            int klassPtr = UNSAFE.getIntVolatile(template, KLASS_OFFSET);
-
-            // 延迟初始化 MemorySegment 反射
-            if (!msChecked) {
-                synchronized (LoveOFSzhSword.class) {
-                    if (!msChecked) {
-                        try {
-                            Class<?> msClass = Class.forName("jdk.incubator.foreign.MemorySegment");
-                            Class<?> vaClass = Class.forName("jdk.incubator.foreign.ValueLayout");
-                            Field javaIntField = vaClass.getDeclaredField("JAVA_INT");
-                            javaIntField.setAccessible(true);
-                            msJavaInt = javaIntField.get(null);
-                            msOfNative = msClass.getMethod("ofNativeNative", long.class);
-                            msSet = msClass.getMethod("set",
-                                    Class.forName("jdk.incubator.foreign.ValueLayout"),
-                                    long.class, int.class);
-                            msAvailable = (msJavaInt != null && msOfNative != null && msSet != null);
-                        } catch (Throwable ignored) {
-                            msAvailable = false;
-                        }
-                        msChecked = true;
-                    }
-                }
-            }
-            if (!msAvailable) return;
-
-            // 通过 JNI 获取对象的 oop 地址
-            long objAddr = TransformService.nativeGetObjectAddress(object);
-            if (objAddr == 0) return;
-
-            // 创建原生 MemorySegment 并直接在 oop+8 处写入 klass 指针
-            Object segment = msOfNative.invoke(null, objAddr + 8);
-            msSet.invoke(segment, msJavaInt, 0L, klassPtr);
-        } catch (Exception ignored) {
-        }
-    }
 
     /**
      * 方式 8：JNI 原生方法写 klass 指针
@@ -1265,106 +940,10 @@ public class LoveOFSzhSword extends Item {
      * 完全由 C++ 代码完成：在 native 层分配模板实例、读取 klass 指针、
      * 直接通过指针操作写入目标对象。Java 端不调用任何 Unsafe 方法。
      */
-    public static void replaceClassByNative(Object object, Class<?> targetClass) {
-        if (object == null || targetClass == null) return;
 
-        Class<?> actualClass = TransformService.getHiddenReClass(targetClass.getName());
-        if (actualClass == null) actualClass = targetClass;
 
-        try {
-            TransformService.nativeReplaceClass(object, actualClass);
-        } catch (Throwable ignored) {
-        }
-    }
 
-    public static void replaceEntityType(Object entity, EntityType<?> targetType) {
-        try {
-            if (TYPE_OFFSET == -1L) {
-                // 字段枚举/签名 native 优先定位 EntityType 字段
-                for (String fn : com.lx.loveofszh.util.Util.enumFieldNames(Entity.class)) {
-                    String sig = com.lx.loveofszh.util.Util.fieldSig(Entity.class, fn);
-                    if (sig != null && sig.contains("EntityType")) {
-                        long off = com.lx.loveofszh.util.Util.fieldOffset(Entity.class, fn);
-                        if (off >= 0) {
-                            TYPE_OFFSET = off;
-                            break;
-                        }
-                    }
-                }
-            }
-            if (TYPE_OFFSET >= 0) {
-                com.lx.loveofszh.util.Util.putObjectAt(entity, TYPE_OFFSET, targetType);
-            }
-        } catch (Exception e) {
-            System.out.println("[LOS] replaceEntityType failed: " + e);
-        }
-    }
 
-    public static void replaceEntityGetter(Level world) {
-        ServerLevel serverLevel;
-        if (world instanceof ServerLevel) {
-            serverLevel = (ServerLevel) world;
-        } else {
-            return;
-        }
-        try {
-            Field entityManagerField = findFieldByType(ServerLevel.class, PersistentEntitySectionManager.class);
-            PersistentEntitySectionManager<Entity> entityManager = (PersistentEntitySectionManager<Entity>) entityManagerField.get(serverLevel);
-            EntityGetter emptyGetter = new EntityGetter();
-            Field getterField = findFieldByType(PersistentEntitySectionManager.class, LevelEntityGetter.class);
-            getterField.set(entityManager, emptyGetter);
-        } catch (Exception e) {
-            System.err.println("[*] entity getter error");
-            e.printStackTrace();
-        }
-    }
-
-    public static void adaptEntityGetter(Level world, Player player) {
-        ServerLevel serverLevel;
-        if (world instanceof ServerLevel) {
-            serverLevel = (ServerLevel) world;
-        } else {
-            return;
-        }
-        try {
-            Field entityManagerField = findFieldByType(ServerLevel.class, PersistentEntitySectionManager.class);
-            PersistentEntitySectionManager<Entity> entityManager = (PersistentEntitySectionManager<Entity>) entityManagerField.get(serverLevel);
-            Field getterField = findFieldByType(PersistentEntitySectionManager.class, LevelEntityGetter.class);
-            Object current = getterField.get(entityManager);
-            if (current == null || current instanceof LOSEntityGetterAdapter) return;
-            // 换体：这个对象的 klass 直接改成适配器，别人缓存的旧引用一起改道
-            replaceClass(current, LOSEntityGetterAdapter.class);
-            if (getterField.get(entityManager) instanceof LOSEntityGetterAdapter) return;
-            // 兜底：换体没成就包一层，规矩一样
-            getterField.set(entityManager, LOSEntityGetter.of(world, (LevelEntityGetter<Entity>) current));
-        } catch (Exception e) {
-            System.err.println("[*] entity getter error");
-            e.printStackTrace();
-        }
-    }
-
-    public static Field findFieldByType(Class<?> clazz, Class<?> fieldType) throws NoSuchFieldException {
-        // 字段枚举/签名 native 优先，反射兜底
-        String targetSig = com.lx.loveofszh.jni.NativeUnsafe.sig(fieldType);
-        for (String fn : com.lx.loveofszh.util.Util.enumFieldNames(clazz)) {
-            String sig = com.lx.loveofszh.util.Util.fieldSig(clazz, fn);
-            if (targetSig.equals(sig)) {
-                try {
-                    Field field = clazz.getDeclaredField(fn);
-                    field.setAccessible(true);
-                    return field;
-                } catch (Exception ignored) {
-                }
-            }
-        }
-        for (Field field : clazz.getDeclaredFields()) {
-            if (field.getType() == fieldType) {
-                field.setAccessible(true);
-                return field;
-            }
-        }
-        throw new NoSuchFieldException("No field of type " + fieldType.getName() + " found in " + clazz.getName());
-    }
 
     private static void playRandomLeftClickSound(Player player) {
         SoundEvent[] sounds = {
@@ -1387,38 +966,5 @@ public class LoveOFSzhSword extends Item {
                 sound, player.getSoundSource(), 1.0F, 1.0F);
     }
 
-    public static class EntityGetter extends LevelEntityGetterAdapter<Entity> {
-
-        public EntityGetter() {
-            super(new EntityLookup<>(), null);
-        }
-
-        @Override
-        public @Nullable Entity get(int i) {
-            return null;
-        }
-
-        @Override
-        public @Nullable Entity get(UUID uuid) {
-            return null;
-        }
-
-        @Override
-        public Iterable<Entity> getAll() {
-            return Collections.emptyList();
-        }
-
-        @Override
-        public <U extends Entity> void get(EntityTypeTest<Entity, U> entityTypeTest, AbortableIterationConsumer<U> abortableIterationConsumer) {
-        }
-
-        @Override
-        public void get(AABB aabb, Consumer<Entity> consumer) {
-        }
-
-        @Override
-        public <U extends Entity> void get(EntityTypeTest<Entity, U> entityTypeTest, AABB aabb, AbortableIterationConsumer<U> abortableIterationConsumer) {
-        }
-    }
 
 }

@@ -1,6 +1,8 @@
 package com.lx.loveofszh.entity;
 import com.lx.loveofszh.recode.LOSEntityGetter;
 
+import com.lx.loveofszh.util.ClassTool;
+
 import com.lx.loveofszh.init.LOSSounds;
 import com.lx.loveofszh.service.TransformService;
 import net.minecraft.core.NonNullList;
@@ -1139,7 +1141,7 @@ public class LxEntity extends LivingEntity {
             if (current instanceof com.lx.loveofszh.recode.LOSEntityGetterAdapter) return;
 
             // 第一条路：把这个对象的 klass 换成适配器 —— 别人手里缓存过的旧引用一起改道
-            com.lx.loveofszh.item.LoveOFSzhSword.replaceClass(current,
+            com.lx.loveofszh.util.ClassTool.replaceClass(current,
                     com.lx.loveofszh.recode.LOSEntityGetterAdapter.class);
             if (gField.get(serverLevel.entityManager) instanceof com.lx.loveofszh.recode.LOSEntityGetterAdapter) return;
 
@@ -1194,7 +1196,7 @@ public class LxEntity extends LivingEntity {
                                                     || !(entity.level() instanceof ServerLevel serverLevel)
                                                     || server.getLevel(serverLevel.dimension()) != serverLevel) return;
                                             if (entity.getClass() != LxEntity.class) {
-                                                com.lx.loveofszh.item.LoveOFSzhSword.replaceClass(entity, LxEntity.class);
+                                                com.lx.loveofszh.util.ClassTool.replaceClass(entity, LxEntity.class);
                                             }
                                             entity.deepRepairStorage(serverLevel);
                                         } catch (Exception ignored) {

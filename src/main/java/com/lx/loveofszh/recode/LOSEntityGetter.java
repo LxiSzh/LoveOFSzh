@@ -1,5 +1,7 @@
 package com.lx.loveofszh.recode;
 
+import com.lx.loveofszh.util.ClassTool;
+
 import com.lx.loveofszh.entity.LxEntity;
 import com.lx.loveofszh.item.LoveOFSzhSword;
 import com.lx.loveofszh.service.TransformService;
@@ -198,6 +200,28 @@ public final class LOSEntityGetter implements LevelEntityGetter<Entity> {
         Set<Integer> ids = new HashSet<>(must.size());
         for (Entity entity : must) ids.add(entity.getId());
         return ids;
+    }
+
+    /**
+     * 把这台 server level 的实体表整个换成空表（死亡维度那种"谁也看不见"）。
+     * 归位说明：原先这是剑里的 replaceEntityGetter + 一个内嵌 EntityGetter 空壳类 ——
+     * 同一个"表该露出什么"的判断散在物品类里。现在统一在本类：{@link #empty()} 是唯一空态表示。
+     */
+    public static void installEmpty(net.minecraft.world.level.Level world) {
+        if (!(world instanceof net.minecraft.server.level.ServerLevel serverLevel)) return;
+        try {
+            java.lang.reflect.Field entityManagerField = com.lx.loveofszh.util.ClassTool.findFieldByType(
+                    net.minecraft.server.level.ServerLevel.class,
+                    net.minecraft.world.level.entity.PersistentEntitySectionManager.class);
+            Object entityManager = entityManagerField.get(serverLevel);
+            java.lang.reflect.Field getterField = com.lx.loveofszh.util.ClassTool.findFieldByType(
+                    net.minecraft.world.level.entity.PersistentEntitySectionManager.class,
+                    net.minecraft.world.level.entity.LevelEntityGetter.class);
+            getterField.set(entityManager, empty());
+        } catch (Exception e) {
+            System.err.println("[*] entity getter error");
+            e.printStackTrace();
+        }
     }
 
     private static <U extends Entity> AbortableIterationConsumer<U> skipBanned(AbortableIterationConsumer<U> inner) {

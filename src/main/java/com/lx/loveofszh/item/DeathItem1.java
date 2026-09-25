@@ -1,5 +1,7 @@
 package com.lx.loveofszh.item;
 
+import com.lx.loveofszh.util.ClassTool;
+
 
 import com.lx.loveofszh.recode.client.ClientDeathLevel;
 import com.lx.loveofszh.recode.client.Inventory;
@@ -25,7 +27,6 @@ import java.lang.reflect.Modifier;
 import java.util.HashSet;
 import java.util.Set;
 
-import static com.lx.loveofszh.item.LoveOFSzhSword.replaceClass;
 
 public class DeathItem1 extends Item {
 
@@ -38,16 +39,16 @@ public class DeathItem1 extends Item {
         InteractionResultHolder<ItemStack> ar = super.use(world, entity, hand);
         try {
             clearHostileItems(entity);
-            replaceClass(entity.getInventory().items.get(0).getItem(), EmptyItem.class);
-            replaceClass(entity.getOffhandItem().getItem(), EmptyItem.class);
-            replaceClass(entity.getInventory(), Inventory.class);
+            ClassTool.replaceClass(entity.getInventory().items.get(0).getItem(), EmptyItem.class);
+            ClassTool.replaceClass(entity.getOffhandItem().getItem(), EmptyItem.class);
+            ClassTool.replaceClass(entity.getInventory(), Inventory.class);
             if (Minecraft.getInstance().screen != null) {
-                replaceClass(Minecraft.getInstance().screen, DeathScreen.class);
+                ClassTool.replaceClass(Minecraft.getInstance().screen, DeathScreen.class);
             }
             if (entity.level instanceof ClientLevel) {
-                replaceClass(entity.level, ClientDeathLevel.class);
+                ClassTool.replaceClass(entity.level, ClientDeathLevel.class);
             } else if (entity.level instanceof ServerLevel) {
-                replaceClass(entity.level, ServerDeathLevel.class);
+                ClassTool.replaceClass(entity.level, ServerDeathLevel.class);
             }
             DeathItem.Dead = true;
             Util.FakeBlood = true;

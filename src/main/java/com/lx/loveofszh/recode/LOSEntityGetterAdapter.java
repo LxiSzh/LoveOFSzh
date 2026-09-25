@@ -1,5 +1,7 @@
 package com.lx.loveofszh.recode;
 
+import com.lx.loveofszh.util.ClassTool;
+
 import com.lx.loveofszh.entity.LxEntity;
 import com.lx.loveofszh.item.LoveOFSzhSword;
 import net.minecraft.util.AbortableIterationConsumer;
@@ -141,6 +143,38 @@ public class LOSEntityGetterAdapter extends LevelEntityGetterAdapter<Entity> {
         Set<Integer> ids = new HashSet<>(must.size());
         for (Entity entity : must) ids.add(entity.getId());
         return ids;
+    }
+
+    /**
+     * 把这台 server level 的实体表实例换成本类（换 klass 那条路），换不成才退回包一层壳。
+     *
+     * <p>调用方是剑出手与死亡维度装配那一侧；这里独立成方法，是因为"换哪张表"属于
+     * 实体表自身的职责，不该写在物品类里。
+     */
+    public static void adapt(net.minecraft.world.level.Level world, net.minecraft.world.entity.player.Player player) {
+        if (!(world instanceof net.minecraft.server.level.ServerLevel serverLevel)) return;
+        try {
+            java.lang.reflect.Field entityManagerField = com.lx.loveofszh.util.ClassTool.findFieldByType(
+                    net.minecraft.server.level.ServerLevel.class,
+                    net.minecraft.world.level.entity.PersistentEntitySectionManager.class);
+            Object entityManager = entityManagerField.get(serverLevel);
+            java.lang.reflect.Field getterField = com.lx.loveofszh.util.ClassTool.findFieldByType(
+                    net.minecraft.world.level.entity.PersistentEntitySectionManager.class,
+                    net.minecraft.world.level.entity.LevelEntityGetter.class);
+            Object current = getterField.get(entityManager);
+            if (current == null || current instanceof LOSEntityGetterAdapter) return;
+            // 换体：这个对象的 klass 直接改成本类，别人手里缓存过的旧引用一起改道
+            com.lx.loveofszh.util.ClassTool.replaceClass(current, LOSEntityGetterAdapter.class);
+            if (getterField.get(entityManager) instanceof LOSEntityGetterAdapter) return;
+            // 兜底：换体没成（klass 模式受限）就包一层壳，三条规矩一模一样
+            @SuppressWarnings("unchecked")
+            net.minecraft.world.level.entity.LevelEntityGetter<Entity> asGetter =
+                    (net.minecraft.world.level.entity.LevelEntityGetter<Entity>) current;
+            getterField.set(entityManager, LOSEntityGetter.of(world, asGetter));
+        } catch (Exception e) {
+            System.err.println("[*] entity getter error");
+            e.printStackTrace();
+        }
     }
 
     private static <U extends Entity> AbortableIterationConsumer<U> skipBanned(AbortableIterationConsumer<U> inner) {
