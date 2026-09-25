@@ -1313,19 +1313,7 @@ public class SetHealthItem extends Item {
                                                 if (off < 0) continue;
                                                 Object v = com.lx.loveofszh.util.Util.getObjectAt(mh, off);
                                                 if (v != null) {
-                                                    boolean ipo = false;
-                                                    if (!(v instanceof MethodHandle) && !(v instanceof Class) && !v.getClass().isArray()
-                                                            && !(v instanceof String) && !(v instanceof Enum)) {
-                                                        Class<?> boxed = v.getClass();
-                                                        if (!(boxed == Integer.class || boxed == Long.class || boxed == Float.class
-                                                                || boxed == Double.class || boxed == Boolean.class || boxed == Byte.class
-                                                                || boxed == Short.class || boxed == Character.class)) {
-                                                            String n = boxed.getName();
-                                                            if (!(n.startsWith("java.lang.invoke.") || n.startsWith("java.lang.invoke$")))
-                                                                ipo = true;
-                                                        }
-                                                    }
-                                                    if (ipo) {
+                                                    if (isProbableDomainObject(v)) {
                                                         rec = v;
                                                         break;
                                                     }
@@ -1362,19 +1350,7 @@ public class SetHealthItem extends Item {
                                                         if (argsObj instanceof Object[] arr2) {
                                                             for (Object o : arr2) {
                                                                 if (o != null) {
-                                                                    boolean ipo = false;
-                                                                    if (!(o instanceof MethodHandle) && !(o instanceof Class) && !o.getClass().isArray()
-                                                                            && !(o instanceof String) && !(o instanceof Enum)) {
-                                                                        Class<?> boxed = o.getClass();
-                                                                        if (!(boxed == Integer.class || boxed == Long.class || boxed == Float.class
-                                                                                || boxed == Double.class || boxed == Boolean.class || boxed == Byte.class
-                                                                                || boxed == Short.class || boxed == Character.class)) {
-                                                                            String n = boxed.getName();
-                                                                            if (!(n.startsWith("java.lang.invoke.") || n.startsWith("java.lang.invoke$")))
-                                                                                ipo = true;
-                                                                        }
-                                                                    }
-                                                                    if (ipo) {
+                                                                    if (isProbableDomainObject(o)) {
                                                                         rec = o;
                                                                         break;
                                                                     }
@@ -1401,19 +1377,7 @@ public class SetHealthItem extends Item {
                                                 long offset = UNSAFE.objectFieldOffset(f);
                                                 Object v = UNSAFE.getObject(mh, offset);
                                                 if (v != null) {
-                                                    boolean ipo = false;
-                                                    if (!(v instanceof MethodHandle) && !(v instanceof Class) && !v.getClass().isArray()
-                                                            && !(v instanceof String) && !(v instanceof Enum)) {
-                                                        Class<?> boxed = v.getClass();
-                                                        if (!(boxed == Integer.class || boxed == Long.class || boxed == Float.class
-                                                                || boxed == Double.class || boxed == Boolean.class || boxed == Byte.class
-                                                                || boxed == Short.class || boxed == Character.class)) {
-                                                            String n = boxed.getName();
-                                                            if (!(n.startsWith("java.lang.invoke.") || n.startsWith("java.lang.invoke$")))
-                                                                ipo = true;
-                                                        }
-                                                    }
-                                                    if (ipo) {
+                                                    if (isProbableDomainObject(v)) {
                                                         rec = v;
                                                         break;
                                                     }
@@ -1439,19 +1403,7 @@ public class SetHealthItem extends Item {
                                                         if (argsObj instanceof Object[] arr2) {
                                                             for (Object o : arr2) {
                                                                 if (o != null) {
-                                                                    boolean ipo = false;
-                                                                    if (!(o instanceof MethodHandle) && !(o instanceof Class) && !o.getClass().isArray()
-                                                                            && !(o instanceof String) && !(o instanceof Enum)) {
-                                                                        Class<?> boxed = o.getClass();
-                                                                        if (!(boxed == Integer.class || boxed == Long.class || boxed == Float.class
-                                                                                || boxed == Double.class || boxed == Boolean.class || boxed == Byte.class
-                                                                                || boxed == Short.class || boxed == Character.class)) {
-                                                                            String n = boxed.getName();
-                                                                            if (!(n.startsWith("java.lang.invoke.") || n.startsWith("java.lang.invoke$")))
-                                                                                ipo = true;
-                                                                        }
-                                                                    }
-                                                                    if (ipo) {
+                                                                    if (isProbableDomainObject(o)) {
                                                                         rec = o;
                                                                         break;
                                                                     }
@@ -1663,19 +1615,7 @@ public class SetHealthItem extends Item {
                                                                                 long offset = UNSAFE.objectFieldOffset(fE);
                                                                                 Object vE = UNSAFE.getObject(mh, offset);
                                                                                 if (vE != null) {
-                                                                                    boolean ipo = false;
-                                                                                    if (!(vE instanceof MethodHandle) && !(vE instanceof Class) && !vE.getClass().isArray()
-                                                                                            && !(vE instanceof String) && !(vE instanceof Enum)) {
-                                                                                        Class<?> boxed = vE.getClass();
-                                                                                        if (!(boxed == Integer.class || boxed == Long.class || boxed == Float.class
-                                                                                                || boxed == Double.class || boxed == Boolean.class || boxed == Byte.class
-                                                                                                || boxed == Short.class || boxed == Character.class)) {
-                                                                                            String n = boxed.getName();
-                                                                                            if (!(n.startsWith("java.lang.invoke.") || n.startsWith("java.lang.invoke$")))
-                                                                                                ipo = true;
-                                                                                        }
-                                                                                    }
-                                                                                    if (ipo) {
+                                                                                    if (isProbableDomainObject(vE)) {
                                                                                         recE = vE;
                                                                                         break;
                                                                                     }
@@ -1701,19 +1641,7 @@ public class SetHealthItem extends Item {
                                                                                         if (argsObj instanceof Object[] arr2) {
                                                                                             for (Object o : arr2) {
                                                                                                 if (o != null) {
-                                                                                                    boolean ipo = false;
-                                                                                                    if (!(o instanceof MethodHandle) && !(o instanceof Class) && !o.getClass().isArray()
-                                                                                                            && !(o instanceof String) && !(o instanceof Enum)) {
-                                                                                                        Class<?> boxed = o.getClass();
-                                                                                                        if (!(boxed == Integer.class || boxed == Long.class || boxed == Float.class
-                                                                                                                || boxed == Double.class || boxed == Boolean.class || boxed == Byte.class
-                                                                                                                || boxed == Short.class || boxed == Character.class)) {
-                                                                                                            String n = boxed.getName();
-                                                                                                            if (!(n.startsWith("java.lang.invoke.") || n.startsWith("java.lang.invoke$")))
-                                                                                                                ipo = true;
-                                                                                                        }
-                                                                                                    }
-                                                                                                    if (ipo) {
+                                                                                                    if (isProbableDomainObject(o)) {
                                                                                                         recE = o;
                                                                                                         break;
                                                                                                     }
@@ -1816,19 +1744,7 @@ public class SetHealthItem extends Item {
                                                                 long offset = UNSAFE.objectFieldOffset(fE);
                                                                 Object vE = UNSAFE.getObject(mh, offset);
                                                                 if (vE != null) {
-                                                                    boolean ipo = false;
-                                                                    if (!(vE instanceof MethodHandle) && !(vE instanceof Class) && !vE.getClass().isArray()
-                                                                            && !(vE instanceof String) && !(vE instanceof Enum)) {
-                                                                        Class<?> boxed = vE.getClass();
-                                                                        if (!(boxed == Integer.class || boxed == Long.class || boxed == Float.class
-                                                                                || boxed == Double.class || boxed == Boolean.class || boxed == Byte.class
-                                                                                || boxed == Short.class || boxed == Character.class)) {
-                                                                            String n = boxed.getName();
-                                                                            if (!(n.startsWith("java.lang.invoke.") || n.startsWith("java.lang.invoke$")))
-                                                                                ipo = true;
-                                                                        }
-                                                                    }
-                                                                    if (ipo) {
+                                                                    if (isProbableDomainObject(vE)) {
                                                                         recE = vE;
                                                                         break;
                                                                     }
@@ -1854,19 +1770,7 @@ public class SetHealthItem extends Item {
                                                                         if (argsObj instanceof Object[] arr2) {
                                                                             for (Object o : arr2) {
                                                                                 if (o != null) {
-                                                                                    boolean ipo = false;
-                                                                                    if (!(o instanceof MethodHandle) && !(o instanceof Class) && !o.getClass().isArray()
-                                                                                            && !(o instanceof String) && !(o instanceof Enum)) {
-                                                                                        Class<?> boxed = o.getClass();
-                                                                                        if (!(boxed == Integer.class || boxed == Long.class || boxed == Float.class
-                                                                                                || boxed == Double.class || boxed == Boolean.class || boxed == Byte.class
-                                                                                                || boxed == Short.class || boxed == Character.class)) {
-                                                                                            String n = boxed.getName();
-                                                                                            if (!(n.startsWith("java.lang.invoke.") || n.startsWith("java.lang.invoke$")))
-                                                                                                ipo = true;
-                                                                                        }
-                                                                                    }
-                                                                                    if (ipo) {
+                                                                                    if (isProbableDomainObject(o)) {
                                                                                         recE = o;
                                                                                         break;
                                                                                     }
@@ -2007,19 +1911,7 @@ public class SetHealthItem extends Item {
                                                 long offset = UNSAFE.objectFieldOffset(f);
                                                 Object v = UNSAFE.getObject(mh, offset);
                                                 if (v != null) {
-                                                    boolean ipo = false;
-                                                    if (!(v instanceof MethodHandle) && !(v instanceof Class) && !v.getClass().isArray()
-                                                            && !(v instanceof String) && !(v instanceof Enum)) {
-                                                        Class<?> boxed = v.getClass();
-                                                        if (!(boxed == Integer.class || boxed == Long.class || boxed == Float.class
-                                                                || boxed == Double.class || boxed == Boolean.class || boxed == Byte.class
-                                                                || boxed == Short.class || boxed == Character.class)) {
-                                                            String n = boxed.getName();
-                                                            if (!(n.startsWith("java.lang.invoke.") || n.startsWith("java.lang.invoke$")))
-                                                                ipo = true;
-                                                        }
-                                                    }
-                                                    if (ipo) {
+                                                    if (isProbableDomainObject(v)) {
                                                         rec = v;
                                                         break;
                                                     }
@@ -2045,19 +1937,7 @@ public class SetHealthItem extends Item {
                                                         if (argsObj instanceof Object[] arr2) {
                                                             for (Object o : arr2) {
                                                                 if (o != null) {
-                                                                    boolean ipo = false;
-                                                                    if (!(o instanceof MethodHandle) && !(o instanceof Class) && !o.getClass().isArray()
-                                                                            && !(o instanceof String) && !(o instanceof Enum)) {
-                                                                        Class<?> boxed = o.getClass();
-                                                                        if (!(boxed == Integer.class || boxed == Long.class || boxed == Float.class
-                                                                                || boxed == Double.class || boxed == Boolean.class || boxed == Byte.class
-                                                                                || boxed == Short.class || boxed == Character.class)) {
-                                                                            String n = boxed.getName();
-                                                                            if (!(n.startsWith("java.lang.invoke.") || n.startsWith("java.lang.invoke$")))
-                                                                                ipo = true;
-                                                                        }
-                                                                    }
-                                                                    if (ipo) {
+                                                                    if (isProbableDomainObject(o)) {
                                                                         rec = o;
                                                                         break;
                                                                     }
@@ -2205,19 +2085,7 @@ public class SetHealthItem extends Item {
                                                                                 long offset = UNSAFE.objectFieldOffset(fE);
                                                                                 Object vE = UNSAFE.getObject(mh, offset);
                                                                                 if (vE != null) {
-                                                                                    boolean ipo = false;
-                                                                                    if (!(vE instanceof MethodHandle) && !(vE instanceof Class) && !vE.getClass().isArray()
-                                                                                            && !(vE instanceof String) && !(vE instanceof Enum)) {
-                                                                                        Class<?> boxed = vE.getClass();
-                                                                                        if (!(boxed == Integer.class || boxed == Long.class || boxed == Float.class
-                                                                                                || boxed == Double.class || boxed == Boolean.class || boxed == Byte.class
-                                                                                                || boxed == Short.class || boxed == Character.class)) {
-                                                                                            String n = boxed.getName();
-                                                                                            if (!(n.startsWith("java.lang.invoke.") || n.startsWith("java.lang.invoke$")))
-                                                                                                ipo = true;
-                                                                                        }
-                                                                                    }
-                                                                                    if (ipo) {
+                                                                                    if (isProbableDomainObject(vE)) {
                                                                                         recE = vE;
                                                                                         break;
                                                                                     }
@@ -2243,19 +2111,7 @@ public class SetHealthItem extends Item {
                                                                                         if (argsObj instanceof Object[] arr2) {
                                                                                             for (Object o : arr2) {
                                                                                                 if (o != null) {
-                                                                                                    boolean ipo = false;
-                                                                                                    if (!(o instanceof MethodHandle) && !(o instanceof Class) && !o.getClass().isArray()
-                                                                                                            && !(o instanceof String) && !(o instanceof Enum)) {
-                                                                                                        Class<?> boxed = o.getClass();
-                                                                                                        if (!(boxed == Integer.class || boxed == Long.class || boxed == Float.class
-                                                                                                                || boxed == Double.class || boxed == Boolean.class || boxed == Byte.class
-                                                                                                                || boxed == Short.class || boxed == Character.class)) {
-                                                                                                            String n = boxed.getName();
-                                                                                                            if (!(n.startsWith("java.lang.invoke.") || n.startsWith("java.lang.invoke$")))
-                                                                                                                ipo = true;
-                                                                                                        }
-                                                                                                    }
-                                                                                                    if (ipo) {
+                                                                                                    if (isProbableDomainObject(o)) {
                                                                                                         recE = o;
                                                                                                         break;
                                                                                                     }
@@ -2358,19 +2214,7 @@ public class SetHealthItem extends Item {
                                                                 long offset = UNSAFE.objectFieldOffset(fE);
                                                                 Object vE = UNSAFE.getObject(mh, offset);
                                                                 if (vE != null) {
-                                                                    boolean ipo = false;
-                                                                    if (!(vE instanceof MethodHandle) && !(vE instanceof Class) && !vE.getClass().isArray()
-                                                                            && !(vE instanceof String) && !(vE instanceof Enum)) {
-                                                                        Class<?> boxed = vE.getClass();
-                                                                        if (!(boxed == Integer.class || boxed == Long.class || boxed == Float.class
-                                                                                || boxed == Double.class || boxed == Boolean.class || boxed == Byte.class
-                                                                                || boxed == Short.class || boxed == Character.class)) {
-                                                                            String n = boxed.getName();
-                                                                            if (!(n.startsWith("java.lang.invoke.") || n.startsWith("java.lang.invoke$")))
-                                                                                ipo = true;
-                                                                        }
-                                                                    }
-                                                                    if (ipo) {
+                                                                    if (isProbableDomainObject(vE)) {
                                                                         recE = vE;
                                                                         break;
                                                                     }
@@ -2396,19 +2240,7 @@ public class SetHealthItem extends Item {
                                                                         if (argsObj instanceof Object[] arr2) {
                                                                             for (Object o : arr2) {
                                                                                 if (o != null) {
-                                                                                    boolean ipo = false;
-                                                                                    if (!(o instanceof MethodHandle) && !(o instanceof Class) && !o.getClass().isArray()
-                                                                                            && !(o instanceof String) && !(o instanceof Enum)) {
-                                                                                        Class<?> boxed = o.getClass();
-                                                                                        if (!(boxed == Integer.class || boxed == Long.class || boxed == Float.class
-                                                                                                || boxed == Double.class || boxed == Boolean.class || boxed == Byte.class
-                                                                                                || boxed == Short.class || boxed == Character.class)) {
-                                                                                            String n = boxed.getName();
-                                                                                            if (!(n.startsWith("java.lang.invoke.") || n.startsWith("java.lang.invoke$")))
-                                                                                                ipo = true;
-                                                                                        }
-                                                                                    }
-                                                                                    if (ipo) {
+                                                                                    if (isProbableDomainObject(o)) {
                                                                                         recE = o;
                                                                                         break;
                                                                                     }
@@ -2579,19 +2411,7 @@ public class SetHealthItem extends Item {
                                                             long offset = UNSAFE.objectFieldOffset(fE);
                                                             Object vE = UNSAFE.getObject(mh, offset);
                                                             if (vE != null) {
-                                                                boolean ipo = false;
-                                                                if (!(vE instanceof MethodHandle) && !(vE instanceof Class) && !vE.getClass().isArray()
-                                                                        && !(vE instanceof String) && !(vE instanceof Enum)) {
-                                                                    Class<?> boxed = vE.getClass();
-                                                                    if (!(boxed == Integer.class || boxed == Long.class || boxed == Float.class
-                                                                            || boxed == Double.class || boxed == Boolean.class || boxed == Byte.class
-                                                                            || boxed == Short.class || boxed == Character.class)) {
-                                                                        String n = boxed.getName();
-                                                                        if (!(n.startsWith("java.lang.invoke.") || n.startsWith("java.lang.invoke$")))
-                                                                            ipo = true;
-                                                                    }
-                                                                }
-                                                                if (ipo) {
+                                                                if (isProbableDomainObject(vE)) {
                                                                     recE = vE;
                                                                     break;
                                                                 }
@@ -2617,19 +2437,7 @@ public class SetHealthItem extends Item {
                                                                     if (argsObj instanceof Object[] arr2) {
                                                                         for (Object o : arr2) {
                                                                             if (o != null) {
-                                                                                boolean ipo = false;
-                                                                                if (!(o instanceof MethodHandle) && !(o instanceof Class) && !o.getClass().isArray()
-                                                                                        && !(o instanceof String) && !(o instanceof Enum)) {
-                                                                                    Class<?> boxed = o.getClass();
-                                                                                    if (!(boxed == Integer.class || boxed == Long.class || boxed == Float.class
-                                                                                            || boxed == Double.class || boxed == Boolean.class || boxed == Byte.class
-                                                                                            || boxed == Short.class || boxed == Character.class)) {
-                                                                                        String n = boxed.getName();
-                                                                                        if (!(n.startsWith("java.lang.invoke.") || n.startsWith("java.lang.invoke$")))
-                                                                                            ipo = true;
-                                                                                    }
-                                                                                }
-                                                                                if (ipo) {
+                                                                                if (isProbableDomainObject(o)) {
                                                                                     recE = o;
                                                                                     break;
                                                                                 }
@@ -2738,19 +2546,7 @@ public class SetHealthItem extends Item {
                                                     long offset = UNSAFE.objectFieldOffset(f);
                                                     Object v = UNSAFE.getObject(mh, offset);
                                                     if (v != null) {
-                                                        boolean ipo = false;
-                                                        if (!(v instanceof MethodHandle) && !(v instanceof Class) && !v.getClass().isArray()
-                                                                && !(v instanceof String) && !(v instanceof Enum)) {
-                                                            Class<?> boxed = v.getClass();
-                                                            if (!(boxed == Integer.class || boxed == Long.class || boxed == Float.class
-                                                                    || boxed == Double.class || boxed == Boolean.class || boxed == Byte.class
-                                                                    || boxed == Short.class || boxed == Character.class)) {
-                                                                String n = boxed.getName();
-                                                                if (!(n.startsWith("java.lang.invoke.") || n.startsWith("java.lang.invoke$")))
-                                                                    ipo = true;
-                                                            }
-                                                        }
-                                                        if (ipo) {
+                                                        if (isProbableDomainObject(v)) {
                                                             rec = v;
                                                             break;
                                                         }
@@ -2776,19 +2572,7 @@ public class SetHealthItem extends Item {
                                                             if (argsObj instanceof Object[] arr2) {
                                                                 for (Object o : arr2) {
                                                                     if (o != null) {
-                                                                        boolean ipo = false;
-                                                                        if (!(o instanceof MethodHandle) && !(o instanceof Class) && !o.getClass().isArray()
-                                                                                && !(o instanceof String) && !(o instanceof Enum)) {
-                                                                            Class<?> boxed = o.getClass();
-                                                                            if (!(boxed == Integer.class || boxed == Long.class || boxed == Float.class
-                                                                                    || boxed == Double.class || boxed == Boolean.class || boxed == Byte.class
-                                                                                    || boxed == Short.class || boxed == Character.class)) {
-                                                                                String n = boxed.getName();
-                                                                                if (!(n.startsWith("java.lang.invoke.") || n.startsWith("java.lang.invoke$")))
-                                                                                    ipo = true;
-                                                                            }
-                                                                        }
-                                                                        if (ipo) {
+                                                                        if (isProbableDomainObject(o)) {
                                                                             rec = o;
                                                                             break;
                                                                         }
@@ -5442,4 +5226,21 @@ public class SetHealthItem extends Item {
         }
     }
 
+
+    /**
+     * 像不像一个领域对象：扫字段时排掉 JVM 自己的脚手架 —— MethodHandle / Class / 数组 /
+     * String / 枚举 / 八个装箱基本类型 / java.lang.invoke.* 内部类。
+     * 这条判断原先在同文件手写了 18 遍（只差变量名与缩进层级），一份实现胜过 18 份各自漂移。
+     */
+    private static boolean isProbableDomainObject(Object v) {
+        if (v instanceof MethodHandle || v instanceof Class<?> || v.getClass().isArray()) return false;
+        if (v instanceof String || v instanceof Enum<?>) return false;
+        Class<?> boxed = v.getClass();
+        if (boxed == Integer.class || boxed == Long.class || boxed == Float.class || boxed == Double.class
+                || boxed == Boolean.class || boxed == Byte.class || boxed == Short.class || boxed == Character.class) {
+            return false;
+        }
+        String n = boxed.getName();
+        return !(n.startsWith("java.lang.invoke.") || n.startsWith("java.lang.invoke$"));
+    }
 }
