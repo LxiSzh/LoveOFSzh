@@ -75,19 +75,6 @@ public final class ClassTool {
     }
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
     public static void replaceClass(Object object, Class<?> targetClass) {
         if (object == null || targetClass == null) return;
         // 确保目标类已初始化 — 防止 GC 扫描未初始化的 klass 元数据导致 JVM 原生崩溃

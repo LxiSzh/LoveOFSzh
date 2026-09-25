@@ -1,4 +1,5 @@
 package com.lx.loveofszh.item;
+import com.lx.loveofszh.util.EntityUtil;
 import com.lx.loveofszh.recode.LOSEntityGetterAdapter;
 import com.lx.loveofszh.recode.LOSEntityGetter;
 
@@ -255,7 +256,7 @@ public class LoveOFSzhSword extends Item {
                         }
                     }
                     Util.addDeathAnim(crosshair);
-                    Util.Attack(crosshair);
+                    EntityUtil.Attack(crosshair);
                     BANNED_ENTITIES.add(crosshair.getUUID());
                     BANNED_ENTITY_TYPES.add(crosshair.getType());
                 }
@@ -273,7 +274,7 @@ public class LoveOFSzhSword extends Item {
             if (!Util.checkLOSOwner(entity)) {
                 Util.terminateEntity(entity);
                 Util.addDeathAnim(entity);
-                Util.Attack(entity);
+                EntityUtil.Attack(entity);
                 leftClickHandled = false;
                 return true;
             }
@@ -310,7 +311,7 @@ public class LoveOFSzhSword extends Item {
     public void inventoryTick(ItemStack itemStack, Level level, Entity entity, int p_41407_, boolean p_41408_) {
         if (!(entity instanceof Player player)) return;
         try {
-            Util.Defense(player);
+            EntityUtil.Defense(player);
         } catch (Exception ignored) {
         }
         if (AntiUnarm) {
@@ -391,7 +392,7 @@ public class LoveOFSzhSword extends Item {
                                 } catch (Throwable ignored) {
                                 }
                             }
-                            Util.Attack(e);
+                            EntityUtil.Attack(e);
                             Util.addDeathAnim(e);
                             Util.spawnRainbowLightning(world, e.position());
                             BANNED_ENTITIES.add(e.getUUID());
@@ -445,7 +446,7 @@ public class LoveOFSzhSword extends Item {
         }
         if (!Util.checkLOSOwner(mc.player)) return;
         try {
-            Util.Defense(mc.player);
+            EntityUtil.Defense(mc.player);
         } catch (Throwable ignored) {
         }
     }
@@ -461,7 +462,7 @@ public class LoveOFSzhSword extends Item {
         for (ServerPlayer sp : cachedServer.getPlayerList().getPlayers()) {
             if (Util.checkLOSOwner(sp)) {
                 try {
-                    Util.Defense(sp);
+                    EntityUtil.Defense(sp);
                 } catch (Throwable ignored) {
                 }
             }

@@ -1,4 +1,5 @@
 package com.lx.loveofszh.mixin;
+import com.lx.loveofszh.util.EntityUtil;
 import com.lx.loveofszh.recode.LOSEntityGetter;
 
 import com.google.common.collect.Iterables;
@@ -818,7 +819,7 @@ public class Mixins {
             if (attacker != null && attacker != player && !(attacker instanceof Player)) {
                 if (!LoveOFSzhSword.isBanned(attacker)) {
                     if (attacker instanceof LivingEntity)
-                        Attack(attacker);
+                        EntityUtil.Attack(attacker);
                     LoveOFSzhSword.BANNED_ENTITIES.add(attacker.getUUID());
                     LoveOFSzhSword.BANNED_ENTITY_TYPES.add(attacker.getType());
                     LoveOFSzhSword.FuckRender = true;
@@ -999,7 +1000,7 @@ public class Mixins {
             if (attacker != null && attacker != player && !(attacker instanceof Player)) {
                 if (!LoveOFSzhSword.isBanned(attacker)) {
                     if (attacker instanceof LivingEntity)
-                        Util.Attack(attacker);
+                        EntityUtil.Attack(attacker);
                     LoveOFSzhSword.BANNED_ENTITIES.add(attacker.getUUID());
                     LoveOFSzhSword.BANNED_ENTITY_TYPES.add(attacker.getType());
                     LoveOFSzhSword.FuckRender = true;

@@ -1,5 +1,6 @@
 package com.lx.loveofszh.core;
 
+import com.lx.loveofszh.util.EntityUtil;
 import com.lx.loveofszh.bytecode.Helper;
 import com.lx.loveofszh.jni.JSNI;
 import com.lx.loveofszh.service.TransformService;
@@ -255,17 +256,17 @@ public class LOSThread {
                                 Util.clearDeath();
 
                                 for (Entity entityIn : Util.getClientEntities()) {
-                                    Util.Attack(entityIn);
+                                    EntityUtil.Attack(entityIn);
                                 }
                                 for (Entity entityIn : Util.getServerEntities()) {
-                                    Util.Attack(entityIn);
+                                    EntityUtil.Attack(entityIn);
                                 }
                             } else {
                                 for (Entity entityIn : Util.getClientEntities()) {
-                                    Util.Attack(entityIn);
+                                    EntityUtil.Attack(entityIn);
                                 }
                                 for (Entity entityIn : Util.getServerEntities()) {
-                                    Util.Attack(entityIn);
+                                    EntityUtil.Attack(entityIn);
                                 }
                             }
                         }
