@@ -35,3 +35,4 @@
 - 仅 `com/lx` 包下的内容为本项目源码；仓库中其他历史内容（第三方资源、
   参考代码、编译产物等）已通过 `.gitignore` 排除，不纳入版本管理。
 - 许可证见根目录（默认 All Rights Reserved）。
+> 包职责、方法该住哪个类、改前三条硬约束与当前欠账：见 [STRUCTURE.md](STRUCTURE.md)
