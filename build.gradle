@@ -1,10 +1,8 @@
 buildscript {
     repositories {
-        maven { url = 'https://repo.spongepowered.org/repository/maven-public/' }
-            mavenCentral()
+        mavenCentral()
         }
         dependencies {
-            classpath 'org.spongepowered:mixingradle:0.7-SNAPSHOT'
             classpath 'com.guardsquare:proguard-gradle:7.5.0'
         }
     }
@@ -13,7 +11,6 @@ buildscript {
         id 'idea'
         id 'net.minecraftforge.gradle' version '[6.0.16,6.2)'
     }
-    apply plugin: 'org.spongepowered.mixin'
     group = mod_group_id
     version = mod_version
     base {
@@ -53,10 +50,6 @@ buildscript {
             }
         }
     }
-    mixin {
-        add sourceSets.main, "${mod_id}.refmap.json"
-        config "${mod_id}.mixins.json"
-    }
     sourceSets.main.resources { srcDir 'src/generated/resources' }
     sourceSets.main.java {
         exclude 'jzbds/**'
@@ -94,7 +87,6 @@ buildscript {
     }
     dependencies {
         minecraft "net.minecraftforge:forge:${minecraft_version}-${forge_version}"
-        annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
         implementation 'it.unimi.dsi:fastutil:8.5.12'
         implementation "com.mojang:authlib:${authlib_version}"
         implementation 'org.luaj:luaj-jse:3.0.1'

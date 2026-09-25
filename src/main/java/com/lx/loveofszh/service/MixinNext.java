@@ -18,12 +18,19 @@ public final class MixinNext {
     private static ClassLoader workingClassLoader;
 
     private final Map<LxMixinPlus, HookInfo> methods = new HashMap<>();
-    private final String hosterOwner;
 
     public MixinNext(Class<?> hoster) {
-        hosterOwner = Type.getInternalName(hoster);
+        addHost(hoster);
+    }
 
-        String resource = hosterOwner + ".class";
+    /**
+     * 向 MixinNext 注册额外的宿主类，扫描其中所有 {@link LxMixinPlus} 静态方法。
+     * 每个 hook 记录其所属宿主 owner，注入时 INVOKESTATIC 会指向正确的宿主类。
+     */
+    public void addHost(Class<?> hoster) {
+        String owner = Type.getInternalName(hoster);
+
+        String resource = owner + ".class";
         ClassLoader cl = hoster.getClassLoader();
         InputStream is = cl.getResourceAsStream(resource);
         if (is == null) {
@@ -43,15 +50,21 @@ public final class MixinNext {
             ClassNode cn = new ClassNode();
             reader.accept(cn, ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
 
+            int added = 0;
             for (MethodNode mn : cn.methods) {
                 LxMixinPlus anno = parseLxMixinPlus(mn);
                 if (anno == null) continue;
                 if (!Modifier.isStatic(mn.access)) continue;
                 if (!Modifier.isPublic(mn.access)) continue;
-                methods.put(anno, new HookInfo(mn.name, mn.desc));
+                methods.put(anno, new HookInfo(mn.name, mn.desc, owner));
+                added++;
+            }
+            if (added > 0) {
+                System.out.println("[LOS] addHost " + hoster.getSimpleName()
+                        + " (" + added + " hooks)");
             }
         } catch (Throwable t) {
-            System.out.println("[LOS] mixin parse failed");
+            System.out.println("[LOS] mixin parse failed: " + hoster.getName());
         } finally {
             try {
                 is.close();
@@ -110,16 +123,18 @@ public final class MixinNext {
             Type returnType = Type.getReturnType(mn.desc);
             boolean isVoid = returnType == Type.VOID_TYPE;
             int returnOpcode = isVoid ? 177 : returnType.getOpcode(172);
-            String hookName = e.getValue().name;
-            String hookDesc = e.getValue().desc;
+            HookInfo hookInfo = e.getValue();
+            String hookName = hookInfo.name;
+            String hookDesc = hookInfo.desc;
+            String hookOwner = hookInfo.owner;
 
             Mode mode = anno.mode();
             if (mode == Mode.OVERRIDE) {
-                applyOverride(mn, isStatic, returnOpcode, hookName, hookDesc);
+                applyOverride(mn, isStatic, returnOpcode, hookName, hookDesc, hookOwner);
             } else if (mode == Mode.INSERT) {
-                applyInsert(mn, isStatic, local, returnType, returnOpcode, hookName, hookDesc);
+                applyInsert(mn, isStatic, local, returnType, returnOpcode, hookName, hookDesc, hookOwner);
             } else if (mode == Mode.APPEND) {
-                applyAppend(mn, isStatic, local, returnType, returnOpcode, hookName, hookDesc);
+                applyAppend(mn, isStatic, local, returnType, returnOpcode, hookName, hookDesc, hookOwner);
             } else if (mode == Mode.CLEAR) {
                 applyClear(mn, returnType);
             }
@@ -352,7 +367,7 @@ public final class MixinNext {
     // -- mode implementations --
 
     private void applyOverride(MethodNode mn, boolean isStatic, int returnOpcode,
-                               String hookName, String hookDesc) {
+                               String hookName, String hookDesc, String hookOwner) {
         mn.instructions.clear();
         mn.tryCatchBlocks.clear();
         mn.localVariables.clear();
@@ -363,14 +378,14 @@ public final class MixinNext {
             il.add(new VarInsnNode(t.getOpcode(21), a));
             a += t.getSize();
         }
-        il.add(new MethodInsnNode(184, hosterOwner, hookName, hookDesc, false));
+        il.add(new MethodInsnNode(184, hookOwner, hookName, hookDesc, false));
         il.add(new InsnNode(returnOpcode));
         mn.instructions.add(il);
     }
 
     private void applyInsert(MethodNode mn, boolean isStatic, int local,
                              Type returnType, int returnOpcode,
-                             String hookName, String hookDesc) {
+                             String hookName, String hookDesc, String hookOwner) {
         InsnList il = new InsnList();
         il.add(new TypeInsnNode(187, Type.getInternalName(Call.class)));
         il.add(new InsnNode(89));
@@ -386,7 +401,7 @@ public final class MixinNext {
             argIdx += argType.getSize();
         }
         il.add(new VarInsnNode(25, callVar));
-        il.add(new MethodInsnNode(184, hosterOwner, hookName, hookDesc, false));
+        il.add(new MethodInsnNode(184, hookOwner, hookName, hookDesc, false));
         LabelNode cont = new LabelNode();
         il.add(new VarInsnNode(25, callVar));
         il.add(new MethodInsnNode(182, Type.getInternalName(Call.class),
@@ -413,7 +428,7 @@ public final class MixinNext {
 
     private void applyAppend(MethodNode mn, boolean isStatic, int local,
                              Type returnType, int returnOpcode,
-                             String hookName, String hookDesc) {
+                             String hookName, String hookDesc, String hookOwner) {
         AbstractInsnNode insn = mn.instructions.getFirst();
         while (insn != null) {
             AbstractInsnNode next = insn.getNext();
@@ -442,7 +457,7 @@ public final class MixinNext {
                     argIdx += argType.getSize();
                 }
                 pil.add(new VarInsnNode(25, callVar));
-                pil.add(new MethodInsnNode(184, hosterOwner, hookName, hookDesc, false));
+                pil.add(new MethodInsnNode(184, hookOwner, hookName, hookDesc, false));
                 LabelNode useOrig = new LabelNode();
                 pil.add(new VarInsnNode(25, callVar));
                 pil.add(new MethodInsnNode(182, Type.getInternalName(Call.class),
@@ -654,11 +669,12 @@ public final class MixinNext {
     }
 
     private static final class HookInfo {
-        final String name, desc;
+        final String name, desc, owner;
 
-        HookInfo(String n, String d) {
+        HookInfo(String n, String d, String o) {
             name = n;
             desc = d;
+            owner = o;
         }
     }
 

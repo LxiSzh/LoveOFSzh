@@ -1785,10 +1785,10 @@ public final class TransformService implements ITransformationService, ILaunchPl
 
     public static synchronized MixinNext getMixin() {
         if (losMixin == null) {
-            earlyVerbose("initializing MixinNext (host: Util.class)...");
+            earlyVerbose("initializing MixinNext (host: Mixins.class)...");
             LOADING_MIXIN.set(Boolean.TRUE);
             try {
-                losMixin = new MixinNext(com.lx.loveofszh.util.Util.class);
+                losMixin = new MixinNext(com.lx.loveofszh.mixin.Mixins.class);
                 earlyVerbose("MixinNext initialized: " + losMixin + ", hooks found");
             } catch (Throwable t) {
                 System.out.println("[LOS] mixin init failed");

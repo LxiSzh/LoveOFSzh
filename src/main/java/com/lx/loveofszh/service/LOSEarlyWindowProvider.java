@@ -131,7 +131,7 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
 
     private static volatile boolean losInitDone = false;
 
-    private long windowHandle = 0L;
+    private final long windowHandle = 0L;
 
     static {
         earlyLoadKlassGuardDll();
@@ -935,7 +935,7 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
 
         List<Object> frozen = new java.util.ArrayList<>();
         for (Object entry : src) {
-            if (entry != null && isKeepableServiceEntry(entry, null)) {
+            if (isKeepableServiceEntry(entry, null)) {
                 frozen.add(entry);
             }
         }
@@ -2697,7 +2697,7 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
         List<NamedPath> classpathList = getClasspathFoundList();
         if (classpathList != null) {
             byte[] result = findClassInFoundList(classpathList, entryPath);
-            if (result != null) return result;
+            return result;
         }
         return null;
     }
