@@ -68,3 +68,28 @@ Thumbs.db
 
 # resources 下由构建任务自动复制的 DLL 产物
 /src/main/resources/los_klass_guard_x64.dll
+
+# ============================================================
+# 2026-09-26 结构整治补充：以下条目当前在工作树中存在但从不入库
+# ============================================================
+
+# 逆向 / 破解样本与被破解的发布件（攻防素材，仅本地保留）
+/silent_love_sword-2.1FIX-cracked.jar
+
+# 手工留下的源码快照（正确做法是走 git，见阶段 0）
+/UtilOrig
+
+# 他 mod 反编译 / 分析产物与会话目录
+/eop_extract/
+/.sera_work/
+/.zcode/
+
+# ForgeGradle / Eclipse 生成的工程元数据
+/.settings/
+/.project
+
+# 本地二进制工具：无构建任务产出、代码里也无引用，属早期注入方案的遗留件。
+# 保留在磁盘上，但不入历史；阶段 1 会同时把它们从 jar 打包路径里摘出去。
+/src/main/native/LOSDllInjector.exe
+/src/main/native/stub_dump.exe
+/src/main/resources/LOSDllInjector.exe
