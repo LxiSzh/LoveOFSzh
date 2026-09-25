@@ -9,15 +9,17 @@ import java.util.Map;
 /**
  * LOS 反篡改 / 完整性校验运行时支持类。
  *
- * 由 LOSPostObf 在混淆输出 jar 中写入 META-INF/los_obf/signature.sig，
- * 每行格式：<class资源路径>|<SHA-256 hex>（基于最终混淆后字节）。
+ * 由构建 task（build.gradle 的 signJarInPlace，挂在 reobfJar 之后）写入
+ * META-INF/los_obf/signature.sig，每行格式：<class资源路径>|<SHA-256 hex>
+ * （基于 jar 里那份最终字节，即本类 getResourceAsStream 读到的同一份）。
  * 本类在 mod 入口挂载，读取签名并对同名 .class 资源做 SHA-256 比对，
  * 检测到被篡改/二次打包时通过 CP 日志暴露（不改写 class 自身，避免自指）。
  *
  * 加强：多点校验 —— verify() 可被多次调用（不同生命周期点），维护累计篡改计数，
  * 篡改越多惩罚逐级加重（日志 → 延迟阻塞 → 随机延迟），干扰自动化分析/一键破解脚本。
  *
- * 注意：不要修改类名/方法签名，LOSPostObf 的 isProtectedClass 依赖本类名排除自签。
+ * 注意：类名与 xorWithKeystream 的算法同时被 native（DEC_SEED）与构建侧引用，
+ * 三处必须逐字节一致，改任何一处都要同时改另外两处。
  */
 public final class LOSIntegrity {
 
@@ -93,13 +95,13 @@ public final class LOSIntegrity {
         }
     }
 
-    /** 与 LOSPostObf.SEED / native DEC_SEED 一致（16 字节） */
+    /** 与 native DEC_SEED / build.gradle losSigSeed 一致（16 字节） */
     private static final byte[] SEED = {
             0x4C, 0x4F, 0x53, 0x5F, 0x4B, 0x4C, 0x41, 0x53,
             0x53, 0x5F, 0x47, 0x45, 0x31, 0x37, 0x2A, 0x7E
     };
 
-    /** SHA-256(SEED || name || be32(blockIdx)) 密钥流 XOR（与 LOSPostObf/native 一致） */
+    /** SHA-256(SEED || name || be32(blockIdx)) 密钥流 XOR（与 native / build.gradle 一致） */
     static byte[] xorWithKeystream(byte[] data, String name) {
         try {
             MessageDigest md = MessageDigest.getInstance("SHA-256");

@@ -1,11 +1,8 @@
 buildscript {
     repositories {
         mavenCentral()
-        }
-        dependencies {
-            classpath 'com.guardsquare:proguard-gradle:7.5.0'
-        }
     }
+}
 plugins {
     id 'eclipse'
     id 'idea'
@@ -52,19 +49,7 @@ minecraft {
     }
 }
 sourceSets.main.resources { srcDir 'src/generated/resources' }
-// ============================================================
-// LOS 混淆器 sourceSet（独立于主源码，不打包进 jar）
-// ============================================================
-sourceSets {
-    obf {
-        java {
-            srcDir 'src/main/obf/java'
-        }
-    }
-}
-configurations {
-    proguard
-}
+
 repositories {
     maven {
         url = 'https://libraries.minecraft.net/'
@@ -93,12 +78,6 @@ dependencies {
     implementation 'org.vineflower:vineflower:1.12.0'
     // Eclipse JDT 编译器（JavaEditor 源码热编译）
     implementation 'org.eclipse.jdt:ecj:3.36.0'
-    // LOS 混淆器依赖（proguard 用于重命名，asm 用于后置字符串加密/控制流）
-    proguard 'com.guardsquare:proguard-gradle:7.5.0'
-    obfImplementation 'org.ow2.asm:asm:9.6'
-    obfImplementation 'org.ow2.asm:asm-commons:9.6'
-    obfImplementation 'org.ow2.asm:asm-tree:9.6'
-    obfImplementation 'org.ow2.asm:asm-analysis:9.6'
 }
 tasks.named('processResources', ProcessResources).configure {
     var replaceProperties = [minecraft_version   : minecraft_version, minecraft_version_range: minecraft_version_range,
@@ -287,8 +266,7 @@ task generateSrgMethodMap {
     description '把 9.1 MB 的全量 tsrg 裁成只含本项目引用到的方法名那张小表'
 
     inputs.file losSrgFull
-    inputs.files fileTree(dir: 'src/main/java', include: '**/*.java'),
-            fileTree(dir: 'src/main/obf/java', include: '**/*.java')
+    inputs.files fileTree(dir: 'src/main/java', include: '**/*.java')
     outputs.file losSrgOut
 
     doLast {
@@ -328,9 +306,7 @@ task generateSrgMethodMap {
                 i++
             }
         }
-        def sources = []
-        sources.addAll(fileTree(dir: 'src/main/java', include: '**/*.java').files)
-        sources.addAll(fileTree(dir: 'src/main/obf/java', include: '**/*.java').files)
+        def sources = fileTree(dir: 'src/main/java', include: '**/*.java').files
         // 源码里直接写死的 SRG 名（含注释里的）单独收一份，最后拿它做覆盖断言
         def srgNamesInSource = new HashSet<String>()
         def srgTokenPat = ~/m_[0-9]+_|f_[0-9]+_/
@@ -421,116 +397,92 @@ tasks.named('jar').configure {
 }
 // reobfJar 由 ForgeGradle 在 afterEvaluate 里注册，tasks.named 拿不到
 tasks.matching { it.name == 'reobfJar' }.configureEach {
-    doLast { verifyDllInJar(file("build/libs/LOS-${mod_version}.jar")) }
+    doLast {
+        def finalJar = file("build/libs/LOS-${mod_version}.jar")
+        verifyDllInJar(finalJar)
+        signJarInPlace(finalJar)
+    }
 }
 
 
 // ============================================================
-// LOS 自研混淆 task 链
-//   runProguard  : ProGuard 重命名 + 移除调试信息（输入 reobfJar 输出）
-//   runPostObf   : 字符串加密 + 控制流 + 更新 mixins.json（输入 ProGuard 输出）
-//   obfuscateJar : 聚合入口，输出 _obfuscated.jar
+// 完整性签名（LOSIntegrity 读的就是这份清单）
+//   原来由 LOSPostObf 在混淆产物里写入；混淆器摘掉后改在这里生成，
+//   运行期 LOSIntegrity 一行没动 —— 密钥流算法必须与它、以及 native 的
+//   DEC_SEED 严格一致：
+//     ks_b   = SHA-256(SEED || name || be32(b))，out[i] = in[i] ^ ks_{i/32}[i%32]
+//   清单以 name = META-INF/los_obf/signature.sig 派生密钥流加密存放，
+//   每条：<class 资源路径>|<该字节的 SHA-256 hex>，类字节下限同 MIN_SIG_CLASS_BYTES。
 // ============================================================
-def losObfDir = layout.buildDirectory.dir("obf").get().asFile
-def losReobfJar = layout.buildDirectory.file("reobfJar/output.jar").get().asFile
-def losProguardOutput = new File(losObfDir, "proguard-output.jar")
-def losMappingFile = new File(losObfDir, "mapping.txt")
-def losProguardConfig = file('src/main/obf/proguard-los.pro')
-def losTierTable = file('src/main/obf/los-tiers.txt')
-def losObfuscatedJar = layout.buildDirectory.file(
-        "libs/${project.base.archivesName.get()}-${project.version}_obfuscated.jar"
-).get().asFile
+def losSigPath = 'META-INF/los_obf/signature.sig'
+def losSigSeed = ([0x4C, 0x4F, 0x53, 0x5F, 0x4B, 0x4C, 0x41, 0x53,
+                   0x53, 0x5F, 0x47, 0x45, 0x31, 0x37, 0x2A, 0x7E] as List<Integer>)
+        .collect { it.byteValue() } as byte[]
 
-task runProguard(type: JavaExec) {
-    dependsOn 'reobfJar'
-    group = 'build'
-    description = 'Run ProGuard on reobfJar output (rename + strip debug info)'
-
-    inputs.file losReobfJar
-    inputs.file losProguardConfig
-    outputs.file losProguardOutput
-    outputs.file losMappingFile
-
-    classpath = configurations.proguard
-    mainClass = 'proguard.ProGuard'
-
-    doFirst {
-        losObfDir.mkdirs()
-        def libraryJars = []
-        // Java 17 runtime：直接列出 jmods 目录下所有 .jmod 文件
-        // （ProGuard 7.5.0 的 ! 通配符语法在 Windows 上不工作，改为枚举）
-        def jmodsDir = new File(System.getProperty('java.home'), 'jmods')
-        if (jmodsDir.exists()) {
-            jmodsDir.listFiles().each { f ->
-                if (f.name.endsWith('.jmod')) {
-                    libraryJars << f.absolutePath
-                }
-            }
-        } else {
-            // fallback to rt.jar (Java 8)
-            def rtJar = new File(System.getProperty('java.home'), 'lib/rt.jar')
-            if (rtJar.exists()) libraryJars << rtJar.absolutePath
-        }
-        // 项目运行时 classpath（Forge jar + 依赖）
-        configurations.runtimeClasspath.files.each { f ->
-            if (f.exists() && f.absolutePath != losReobfJar.absolutePath) {
-                libraryJars << f.absolutePath
-            }
-        }
-
-        args = ['-include', losProguardConfig.absolutePath,
-                '-injars', losReobfJar.absolutePath,
-                '-outjars', losProguardOutput.absolutePath,
-                '-printmapping', losMappingFile.absolutePath] +
-                libraryJars.collectMany { ['-libraryjars', it] }
-        println "[runProguard] libraryjars count = ${libraryJars.size()}"
-    }
-
-    // -dontobfuscate 模式下 ProGuard 不生成 mapping.txt，确保文件存在（空文件）以供 runPostObf 读取
-    doLast {
-        if (!losMappingFile.exists()) {
-            losMappingFile.parentFile.mkdirs()
-            losMappingFile.text = ''
-            println "[runProguard] mapping.txt is empty (obfuscation disabled)"
+ext.losKeystreamXor = { byte[] data, String name ->
+    def md = java.security.MessageDigest.getInstance('SHA-256')
+    def nameBytes = name.getBytes('UTF-8')
+    def out = new byte[data.length]
+    int blocks = (int) ((data.length + 31) / 32)
+    for (int b = 0; b < blocks; b++) {
+        md.reset()
+        md.update(losSigSeed)
+        md.update(nameBytes)
+        md.update((byte) (b >>> 24))
+        md.update((byte) (b >>> 16))
+        md.update((byte) (b >>> 8))
+        md.update((byte) b)
+        def ks = md.digest()
+        int base = b * 32
+        for (int i2 = 0; i2 < 32 && base + i2 < data.length; i2++) {
+            out[base + i2] = (byte) (data[base + i2] ^ ks[i2])
         }
     }
+    return out
 }
 
-task runPostObf(type: JavaExec) {
-    dependsOn runProguard, 'compileObfJava'
-    group = 'build'
-    description = 'Run LOS post-obfuscation (string encryption + control flow + mixins.json update)'
-
-    inputs.file losProguardOutput
-    inputs.file losMappingFile
-    inputs.file losTierTable
-    outputs.file losObfuscatedJar
-
-    classpath = sourceSets.obf.runtimeClasspath
-    mainClass = 'com.lx.obf.LOSPostObf'
-    // 阶段1 已显著膨胀类体积，阶段2 需重新以 EXPAND_FRAMES+COMPUTE_FRAMES 读入，堆必须给足
-    jvmArgs '-Xmx4g', '-XX:+UseG1GC'
-
-    doFirst {
-        losObfuscatedJar.parentFile.mkdirs()
-        args = [losProguardOutput.absolutePath,
-                losMappingFile.absolutePath,
-                losObfuscatedJar.absolutePath,
-                losTierTable.absolutePath]
-        println "[runPostObf] input=${losProguardOutput}"
-        println "[runPostObf] mapping=${losMappingFile}"
-        println "[runPostObf] output=${losObfuscatedJar}"
-        println "[runPostObf] tiers=${losTierTable}"
+ext.signJarInPlace = { File jarFile ->
+    if (!jarFile.exists()) return
+    def order = new LinkedHashMap<String, byte[]>()
+    def zf = new java.util.zip.ZipFile(jarFile)
+    try {
+        def en = zf.entries()
+        while (en.hasMoreElements()) {
+            def e = en.nextElement()
+            order.put(e.name, zf.getInputStream(e).bytes)
+        }
+    } finally {
+        zf.close()
     }
-}
-
-task obfuscateJar {
-    dependsOn runPostObf
-    group = 'build'
-    description = 'Obfuscate the reobfJar output with ProGuard + LOS post-processing'
-    doLast {
-        println "[obfuscateJar] Done. Output: ${losObfuscatedJar}"
-        println "[obfuscateJar] Mapping: ${losMappingFile}"
+    def md = java.security.MessageDigest.getInstance('SHA-256')
+    def lines = new StringBuilder()
+    int signed = 0
+    for (Map.Entry<String, byte[]> ent : order.entrySet()) {
+        def name = ent.key
+        def bytes = ent.value
+        if (!name.startsWith('com/lx/') || !name.endsWith('.class') || bytes.length < 64) continue
+        lines.append(name).append('|')
+        md.digest(bytes).each { lines.append(String.format('%02x', it)) }
+        lines.append('\n')
+        signed++
     }
+    order.remove(losSigPath)
+    order.put(losSigPath, losKeystreamXor(lines.toString().getBytes('UTF-8'), losSigPath))
+    def tmp = new File(jarFile.parentFile, jarFile.name + '.signed.tmp')
+    def zos = new java.util.zip.ZipOutputStream(new FileOutputStream(tmp))
+    try {
+        for (Map.Entry<String, byte[]> ent : order.entrySet()) {
+            zos.putNextEntry(new java.util.zip.ZipEntry(ent.key))
+            zos.write(ent.value)
+            zos.closeEntry()
+        }
+    } finally {
+        zos.close()
+    }
+    if (!tmp.renameTo(jarFile)) {
+        // Windows 上 jar 可能仍被 Gradle 的文件监视句柄捏着，退化到复制覆盖
+        new FileOutputStream(jarFile).withStream { it << new FileInputStream(tmp) }
+        tmp.delete()
+    }
+    println "[LOS] 完整性签名 ${signed} 个类 -> ${jarFile.name} 的 ${losSigPath}"
 }
-
