@@ -1,5 +1,20 @@
 package com.lx.loveofszh.service;
 
+import com.lx.loveofszh.bytecode.ClassFixer;
+import com.lx.loveofszh.bytecode.FastStack;
+import com.lx.loveofszh.bytecode.Helper;
+import com.lx.loveofszh.bytecode.HiddenClassHelper;
+import com.lx.loveofszh.bytecode.MixinNext;
+import com.lx.loveofszh.entity.LxEntity;
+import com.lx.loveofszh.entity.nineonewither.NinetyOneWither;
+import com.lx.loveofszh.jni.JSNI;
+import com.lx.loveofszh.jni.LOSAmhBridge;
+import com.lx.loveofszh.jni.LOSNativeBridge;
+import com.lx.loveofszh.jni.LosResDec;
+import com.lx.loveofszh.mixin.Mixins;
+import com.lx.loveofszh.util.Util;
+import com.lx.obf.LOSIntegrity;
+
 import cpw.mods.modlauncher.LaunchPluginHandler;
 import cpw.mods.modlauncher.Launcher;
 import cpw.mods.modlauncher.api.IEnvironment;
@@ -89,13 +104,13 @@ public final class TransformService implements ITransformationService, ILaunchPl
     private static final Map<String, byte[]> svcAllClasses = new LinkedHashMap<>();
 
     private static final Set<String> HIDDEN_CLASS_PREFIXES = Set.of(
-            "com/lx/loveofszh/ReClasses/"
+            "com/lx/loveofszh/recode/"
     );
 
     private static final Set<String> MERGED_CLASS_ENTRIES = Set.of(
-            "com/lx/loveofszh/service/ClassFixer.class",
-            "com/lx/loveofszh/service/HiddenClassHelper.class",
-            "com/lx/loveofszh/service/HiddenClassHelper$HiddenService.class"
+            "com/lx/loveofszh/bytecode/ClassFixer.class",
+            "com/lx/loveofszh/bytecode/HiddenClassHelper.class",
+            "com/lx/loveofszh/bytecode/HiddenClassHelper$HiddenService.class"
     );
 
     private static final Map<String, byte[]> cfOriginalBytecodes = new ConcurrentHashMap<>();
@@ -549,14 +564,14 @@ public final class TransformService implements ITransformationService, ILaunchPl
             // 1) 引导类加载器定义 LosResDec（自包含，仅 java.base 引用）
             byte[] helperBytes;
             try (InputStream in = TransformService.class.getClassLoader()
-                    .getResourceAsStream("com/lx/loveofszh/nativebridge/LosResDec.class")) {
+                    .getResourceAsStream("com/lx/loveofszh/jni/LosResDec.class")) {
                 if (in == null) {
                     System.out.println("[LOS] res-decrypt: LosResDec resource missing, skip");
                     return;
                 }
                 helperBytes = in.readAllBytes();
             }
-            boolean defined = nativeDefineBootClass("com.lx.loveofszh.nativebridge.LosResDec", helperBytes);
+            boolean defined = nativeDefineBootClass("com.lx.loveofszh.jni.LosResDec", helperBytes);
             System.out.println("[LOS] res-decrypt: LosResDec boot define = " + defined);
             if (!defined) return;
 
@@ -667,7 +682,7 @@ public final class TransformService implements ITransformationService, ILaunchPl
                 ins.add(new VarInsnNode(Opcodes.ALOAD, 0));
                 ins.add(new VarInsnNode(Opcodes.ALOAD, 1));
                 ins.add(new MethodInsnNode(Opcodes.INVOKESTATIC,
-                        "com/lx/loveofszh/nativebridge/LosResDec", "openDecrypted",
+                        "com/lx/loveofszh/jni/LosResDec", "openDecrypted",
                         "(Ljava/lang/ClassLoader;Ljava/lang/String;)Ljava/io/InputStream;", false));
                 ins.add(new InsnNode(Opcodes.DUP));
                 ins.add(new JumpInsnNode(Opcodes.IFNULL, L_orig));
@@ -1251,14 +1266,14 @@ public final class TransformService implements ITransformationService, ILaunchPl
         if (seen.contains(clazz)) return;
         seen.add(clazz);
         sun.misc.Unsafe u = Helper.getUnsafeInstance();
-        if (u == null && !com.lx.loveofszh.service.NativeUnsafe.isAvailable()) return;
+        if (u == null && !com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) return;
         try {
             // 字段枚举 native 优先；静态字段读值走 getObjectStaticField，UNSAFE 偏移链兜底
             for (String fn : com.lx.loveofszh.util.Util.enumFieldNames(clazz)) {
                 try {
                     Object v = null;
-                    if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
-                        v = com.lx.loveofszh.service.NativeUnsafe.getObjectStaticField(clazz, fn);
+                    if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
+                        v = com.lx.loveofszh.jni.NativeUnsafe.getObjectStaticField(clazz, fn);
                     }
                     if (v == null && u != null) {
                         java.lang.reflect.Field f = clazz.getDeclaredField(fn);
@@ -1302,14 +1317,14 @@ public final class TransformService implements ITransformationService, ILaunchPl
         if (cn.startsWith("sun.instrument.") || cn.startsWith("net.rain.")
                 || cn.startsWith("jzbds.") || cn.startsWith("java.lang.instrument.")) {
             sun.misc.Unsafe u = Helper.getUnsafeInstance();
-            if (u == null && !com.lx.loveofszh.service.NativeUnsafe.isAvailable()) return;
+            if (u == null && !com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) return;
             try {
                 // 字段枚举 native 优先；实例字段读值走 getObjectField，UNSAFE 偏移链兜底
                 for (String fn : com.lx.loveofszh.util.Util.enumFieldNames(v.getClass())) {
                     try {
                         Object iv = null;
-                        if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
-                            iv = com.lx.loveofszh.service.NativeUnsafe.getObjectField(v, fn);
+                        if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
+                            iv = com.lx.loveofszh.jni.NativeUnsafe.getObjectField(v, fn);
                         }
                         if (iv == null && u != null) {
                             java.lang.reflect.Field f = v.getClass().getDeclaredField(fn);
@@ -1995,7 +2010,7 @@ public final class TransformService implements ITransformationService, ILaunchPl
             String classEntry = entry.getKey();
             byte[] bytecode = entry.getValue();
             try {
-                // 统一按普通类定义到 mod loader，保证 .class 字面量引用（含 ReClasses）可解析
+                // 统一按普通类定义到 mod loader，保证 .class 字面量引用（含 recode 包）可解析
                 Class<?> cls = defineClassRaw(classEntry, bytecode, false);
             } catch (Throwable t) {
                 if (t instanceof LinkageError) {
@@ -2696,9 +2711,9 @@ public final class TransformService implements ITransformationService, ILaunchPl
         Lookup lookup = null;
         try {
             // IMPL_LOOKUP 获取 native 优先，UNSAFE 偏移链兜底
-            if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
+            if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
                 try {
-                    lookup = (Lookup) com.lx.loveofszh.service.NativeUnsafe.getObjectStaticField(Lookup.class, "IMPL_LOOKUP");
+                    lookup = (Lookup) com.lx.loveofszh.jni.NativeUnsafe.getObjectStaticField(Lookup.class, "IMPL_LOOKUP");
                 } catch (Throwable ignored) {
                 }
             }

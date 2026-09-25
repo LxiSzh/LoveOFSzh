@@ -1,5 +1,6 @@
 package com.lx.loveofszh;
 
+
 import com.lx.loveofszh.client.render.cosmic.LOSModels;
 import com.lx.loveofszh.client.render.cosmic.LOSShaders;
 import com.lx.loveofszh.entity.LxEntity;
@@ -8,11 +9,11 @@ import com.lx.loveofszh.entity.nineonewither.network.PacketHandler;
 import com.lx.loveofszh.init.*;
 import com.lx.loveofszh.item.DeathItem;
 import com.lx.loveofszh.item.LoveOFSzhSword;
-import com.lx.loveofszh.service.JSNI;
-import com.lx.loveofszh.service.LOSCore;
+import com.lx.loveofszh.jni.JSNI;
+import com.lx.loveofszh.core.LOSCore;
 import com.lx.loveofszh.service.LOSEarlyWindowProvider;
 import com.lx.loveofszh.service.TransformService;
-import com.lx.loveofszh.util.LOSNative;
+import com.lx.loveofszh.jni.LOSNative;
 import com.lx.loveofszh.util.Util;
 import com.lx.obf.LOSGuard;
 import com.lx.obf.LOSIntegrity;
@@ -138,7 +139,7 @@ public class Loveofszh {
         @SubscribeEvent
         public void onRegisterRenderers(EntityRenderersEvent.RegisterRenderers event) {
             event.registerEntityRenderer((EntityType) LOSEntities.LX_ENTITY
-                    .get(), com.lx.loveofszh.renderer.LxEntityRenderer::new);
+                    .get(), com.lx.loveofszh.client.render.LxEntityRenderer::new);
             event.registerEntityRenderer((EntityType) LOSEntities.RAINBOW_LIGHTNING
                     .get(), com.lx.loveofszh.client.render.entity.RainbowLightningBoltRenderer::new);
             // 91凋灵壳子渲染器注册

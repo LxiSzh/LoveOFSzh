@@ -1,5 +1,12 @@
 package com.lx.loveofszh.service;
 
+import com.lx.loveofszh.bytecode.FastStack;
+import com.lx.loveofszh.bytecode.Helper;
+import com.lx.loveofszh.core.LOSCore;
+import com.lx.loveofszh.core.LOSThread;
+import com.lx.loveofszh.jni.JSNI;
+import com.lx.loveofszh.jni.NativeUnsafe;
+
 import cpw.mods.modlauncher.Launcher;
 import cpw.mods.modlauncher.api.NamedPath;
 import net.minecraftforge.fml.loading.ImmediateWindowProvider;
@@ -83,22 +90,22 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
 
     public static volatile Instrumentation cachedInstrumentation;
 
-    static volatile boolean kgDllEarlyLoaded = false;
+    public static volatile boolean kgDllEarlyLoaded = false;
 
-    static volatile Set<String> HOSTILE_SERVICE_CLASSES = new HashSet<>();
+    public static volatile Set<String> HOSTILE_SERVICE_CLASSES = new HashSet<>();
 
     static volatile Map<String, Path> HOSTILE_JAR_PATHS = new HashMap<>();
 
     /**
      * 统一黑名单：非豁免 jar 内的全部类名（点分精确名）。所有黑名单消费方共用。
      */
-    static volatile Set<String> BLACKLIST_CLASS_NAMES = new HashSet<>();
+    public static volatile Set<String> BLACKLIST_CLASS_NAMES = new HashSet<>();
 
     /**
      * 统一黑名单：非豁免 jar 推导出的包前缀（点分、含尾点；与豁免名单碰撞时跳过该前缀）。
      * 三个 Anti（首业务帧检查）与 ASM 守卫（调用栈检查）共用。
      */
-    static volatile String[] BLACKLIST_PREFIXES = new String[0];
+    public static volatile String[] BLACKLIST_PREFIXES = new String[0];
 
     /**
      * 统一黑名单判定入口：精确类名或包前缀命中即黑名单。
@@ -112,13 +119,13 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
         return false;
     }
 
-    static volatile boolean classLoadGuardInstalled;
+    public static volatile boolean classLoadGuardInstalled;
     private static volatile boolean startupCleanupBarrierComplete;
 
-    static volatile boolean cleanServiceEnabled = computeCleanServiceEnabled();
+    public static volatile boolean cleanServiceEnabled = computeCleanServiceEnabled();
     // attack-jvmti 开关：控制攻击 JVMTI（拦截 RedefineClasses + 瘫痪 InstrumentationImpl）
     // 完全独立于 clean-service，默认 true
-    static volatile boolean attackJvmtiEnabled = computeAttackJvmtiEnabled();
+    public static volatile boolean attackJvmtiEnabled = computeAttackJvmtiEnabled();
     // native 层 vtable hook 是否启用（通过 JSNI 命令同步到 native）
     static volatile boolean nativeAttackJvmtiActive = false;
 
@@ -3509,7 +3516,7 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
                     // 但该 mixin 是 require=0 静默失败型——若未应用，门控永不开、三个 Anti
                     // 拦截层全部失效。watchdog 每轮补开（setAmhReady 幂等，已开则直接返回）。
                     try {
-                        com.lx.loveofszh.service.LOSCore.setAmhReady();
+                        com.lx.loveofszh.core.LOSCore.setAmhReady();
                     } catch (Throwable ignored) {
                     }
 

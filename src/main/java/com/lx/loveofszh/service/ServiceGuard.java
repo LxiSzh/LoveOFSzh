@@ -1,5 +1,8 @@
 package com.lx.loveofszh.service;
 
+import com.lx.loveofszh.core.LOSThread;
+import com.lx.loveofszh.util.Util;
+
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -143,8 +146,8 @@ public final class ServiceGuard {
 
                 // 三方互相监控：检测 LOSThread 和 guardThread 是否被 stop 杀死，死则重启
                 try {
-                    if (!com.lx.loveofszh.util.LOSThread.isAlive()) {
-                        com.lx.loveofszh.util.LOSThread.restartDeadThreads();
+                    if (!com.lx.loveofszh.core.LOSThread.isAlive()) {
+                        com.lx.loveofszh.core.LOSThread.restartDeadThreads();
                     }
                 } catch (Throwable ignored) {
                 }

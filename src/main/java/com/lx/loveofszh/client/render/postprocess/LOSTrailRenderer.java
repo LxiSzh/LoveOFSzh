@@ -1,5 +1,7 @@
 package com.lx.loveofszh.client.render.postprocess;
 
+import com.lx.loveofszh.client.render.cosmic.LOSBakedModelCosmic;
+
 import com.lx.loveofszh.client.render.cosmic.LOSRenderTypes;
 import com.lx.loveofszh.client.render.cosmic.LOSRenderUtils;
 import com.lx.loveofszh.client.render.cosmic.LOSShaders;

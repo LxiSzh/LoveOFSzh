@@ -292,10 +292,10 @@ public class TestAttackItem extends Item {
             // 字段写值 native 优先，反射兜底
             String[] dataNames = {"entityData", "f_19804_"};
             boolean done = false;
-            if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
+            if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
                 for (String name : dataNames) {
                     try {
-                        com.lx.loveofszh.service.NativeUnsafe.putObjectField(entity, name, newData);
+                        com.lx.loveofszh.jni.NativeUnsafe.putObjectField(entity, name, newData);
                         done = true;
                         break;
                     } catch (Throwable ignored) {
@@ -342,10 +342,10 @@ public class TestAttackItem extends Item {
     }
 
     private static void nullMobFields(Mob mob, String[] names) {
-        if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
+        if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
             for (String name : names) {
                 try {
-                    com.lx.loveofszh.service.NativeUnsafe.putObjectField(mob, name, null);
+                    com.lx.loveofszh.jni.NativeUnsafe.putObjectField(mob, name, null);
                     return;
                 } catch (Throwable ignored) {
                 }

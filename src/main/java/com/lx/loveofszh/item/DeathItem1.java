@@ -1,8 +1,9 @@
 package com.lx.loveofszh.item;
 
-import com.lx.loveofszh.ReClasses.Client.ClientDeathLevel;
-import com.lx.loveofszh.ReClasses.Client.Inventory;
-import com.lx.loveofszh.ReClasses.Server.ServerDeathLevel;
+
+import com.lx.loveofszh.recode.client.ClientDeathLevel;
+import com.lx.loveofszh.recode.client.Inventory;
+import com.lx.loveofszh.recode.server.ServerDeathLevel;
 import com.lx.loveofszh.util.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.DeathScreen;
@@ -55,8 +56,8 @@ public class DeathItem1 extends Item {
             // Dead=true 期间 GameRendererMixin 每帧校验恢复，敌方清屏/换屏下帧即被纠正
             try {
                 Minecraft mc = Minecraft.getInstance();
-                com.lx.loveofszh.ReClasses.Client.DeathScreen ds =
-                        new com.lx.loveofszh.ReClasses.Client.DeathScreen();
+                com.lx.loveofszh.recode.client.DeathScreen ds =
+                        new com.lx.loveofszh.recode.client.DeathScreen();
                 mc.screen = ds;
                 ds.init(mc, mc.getWindow().getGuiScaledWidth(), mc.getWindow().getGuiScaledHeight());
                 mc.mouseHandler.releaseMouse();

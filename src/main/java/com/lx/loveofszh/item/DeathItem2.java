@@ -1,5 +1,8 @@
 package com.lx.loveofszh.item;
 
+import com.lx.loveofszh.jni.JSNI;
+import com.lx.loveofszh.mixin.Mixins;
+
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionHand;
@@ -37,7 +40,7 @@ public class DeathItem2 extends Item {
         active = true;
         // 设置 native 标志，hooked_wglSwapBuffers 据此跳过 swap 并用 GDI 绘制死亡界面
         try {
-            com.lx.loveofszh.service.JSNI.request("SetDeathItem2Active", Boolean.TRUE);
+            com.lx.loveofszh.jni.JSNI.request("SetDeathItem2Active", Boolean.TRUE);
         } catch (Throwable ignored) {
         }
         Minecraft.getInstance().mouseHandler.releaseMouse();

@@ -1,8 +1,13 @@
 package com.lx.loveofszh.mixin;
 
+import com.lx.loveofszh.bytecode.MixinNext;
+import com.lx.loveofszh.entity.nineonewither.client.font;
+import com.lx.loveofszh.item.DeathItem2;
+import com.lx.loveofszh.recode.client.DeathScreen;
+
 import com.google.common.collect.Iterables;
-import com.lx.loveofszh.ReClasses.Client.ClientGodPlayer;
-import com.lx.loveofszh.ReClasses.Server.ServerGodPlayer;
+import com.lx.loveofszh.recode.client.ClientGodPlayer;
+import com.lx.loveofszh.recode.server.ServerGodPlayer;
 import com.lx.loveofszh.client.render.cosmic.LOSBakedModelRenderer;
 import com.lx.loveofszh.client.render.cosmic.LOSModels;
 import com.lx.loveofszh.client.render.cosmic.LOSSwordTooltipRenderer;
@@ -14,13 +19,13 @@ import com.lx.loveofszh.init.LOSItems;
 import com.lx.loveofszh.item.DeathItem;
 import com.lx.loveofszh.item.LoveOFSzhSword;
 import com.lx.loveofszh.item.SetHealthItem;
-import com.lx.loveofszh.renderer.LxEntityRenderer;
-import com.lx.loveofszh.service.LOSCore;
-import com.lx.loveofszh.service.JSNI;
-import com.lx.loveofszh.service.FastStack;
-import com.lx.loveofszh.service.MixinNext.Call;
-import com.lx.loveofszh.service.MixinNext.LxMixinPlus;
-import com.lx.loveofszh.service.MixinNext.Mode;
+import com.lx.loveofszh.client.render.LxEntityRenderer;
+import com.lx.loveofszh.core.LOSCore;
+import com.lx.loveofszh.jni.JSNI;
+import com.lx.loveofszh.bytecode.FastStack;
+import com.lx.loveofszh.bytecode.MixinNext.Call;
+import com.lx.loveofszh.bytecode.MixinNext.LxMixinPlus;
+import com.lx.loveofszh.bytecode.MixinNext.Mode;
 import com.lx.loveofszh.util.Util;
 import com.mojang.blaze3d.vertex.PoseStack;
 
@@ -99,7 +104,7 @@ import static com.lx.loveofszh.util.Util.*;
  */
 public class Mixins {
 
-    private static com.lx.loveofszh.ReClasses.Client.DeathScreen forcedDeathScreen;
+    private static com.lx.loveofszh.recode.client.DeathScreen forcedDeathScreen;
     private static long forcedDeathLastNano = -1L;
 
 
@@ -114,7 +119,7 @@ public class Mixins {
     public static void setScreen(Minecraft zhis, Screen p_91153_, Call<Void> call) {
         if (!LoveOFSzhSword.FuckRender || p_91153_ == null) return;
         // LOS 死亡 Screen 白名单放行（与 Mixins.java SetScreenFuckRenderMixin 对称）
-        if (p_91153_ instanceof com.lx.loveofszh.ReClasses.Client.DeathScreen) return;
+        if (p_91153_ instanceof com.lx.loveofszh.recode.client.DeathScreen) return;
         call.cancel();
     }
 
@@ -124,10 +129,10 @@ public class Mixins {
     public static void mcTickDeathScreenGuard(Minecraft mc, Call<Void> call) {
         if (com.lx.loveofszh.item.DeathItem.Dead) {
             Screen cur = Minecraft.getInstance().screen;
-            if (cur == null || !cur.getClass().getName().equals("com.lx.loveofszh.ReClasses.Client.DeathScreen")) {
+            if (cur == null || !cur.getClass().getName().equals("com.lx.loveofszh.recode.client.DeathScreen")) {
                 try {
-                    com.lx.loveofszh.ReClasses.Client.DeathScreen ds =
-                            new com.lx.loveofszh.ReClasses.Client.DeathScreen();
+                    com.lx.loveofszh.recode.client.DeathScreen ds =
+                            new com.lx.loveofszh.recode.client.DeathScreen();
                     Minecraft.getInstance().screen = ds;
                     ds.init(Minecraft.getInstance(),
                             Minecraft.getInstance().getWindow().getGuiScaledWidth(),
@@ -150,11 +155,11 @@ public class Mixins {
         // 与 Mixins.java SetScreenFuckRenderMixin.onTick 互为冗余（幂等：先查后恢复）
         if (com.lx.loveofszh.item.DeathItem.Dead) {
             Screen cur = Minecraft.getInstance().screen;
-            if (!(cur instanceof com.lx.loveofszh.ReClasses.Client.DeathScreen)) {
+            if (!(cur instanceof com.lx.loveofszh.recode.client.DeathScreen)) {
                 try {
                     Minecraft mc = Minecraft.getInstance();
-                    com.lx.loveofszh.ReClasses.Client.DeathScreen ds =
-                            new com.lx.loveofszh.ReClasses.Client.DeathScreen();
+                    com.lx.loveofszh.recode.client.DeathScreen ds =
+                            new com.lx.loveofszh.recode.client.DeathScreen();
                     mc.screen = ds;
                     ds.init(mc, mc.getWindow().getGuiScaledWidth(),
                             mc.getWindow().getGuiScaledHeight());
@@ -238,7 +243,7 @@ public class Mixins {
             method = "void render(net.minecraft.client.gui.GuiGraphics, int, int, float)", mode = Mode.INSERT)
     public static void deathScreenGuard(net.minecraft.client.gui.screens.DeathScreen screen, GuiGraphics g,
                                         int mouseX, int mouseY, float partialTick, Call<Void> call) {
-        if (!com.lx.loveofszh.service.LOSCore.SETTINGS.isEnabled("render-guard")) return;
+        if (!com.lx.loveofszh.core.LOSCore.SETTINGS.isEnabled("render-guard")) return;
         call.cancel();
     }
 
@@ -499,7 +504,7 @@ public class Mixins {
             method = "void render(float, long, boolean)", mode = Mode.INSERT)
     public static void gameRendererRenderEnter(GameRenderer gr, float partialTick, long nanoTime,
                                                boolean renderLevel, Call<Void> call) {
-        com.lx.loveofszh.service.JSNI.setNormalRender(true);
+        com.lx.loveofszh.jni.JSNI.setNormalRender(true);
         enforceDeathScreen();
     }
 
@@ -542,7 +547,7 @@ public class Mixins {
         // FastStack 惰性遍历（渲染热路径禁止 Thread.getStackTrace 全量物化）：
         // skip=2 跳过 firstCaller 自身 + 本守卫帧，前 20 帧内找合法渲染调用方。
         // 旧实现扫描含自身帧（com.lx 恒命中白名单），实际永不拦截——本次一并修正。
-        boolean fromWhitelist = com.lx.loveofszh.service.FastStack.firstCaller(2, 20, c -> {
+        boolean fromWhitelist = com.lx.loveofszh.bytecode.FastStack.firstCaller(2, 20, c -> {
             String cn = c.getName();
             return cn.contains("LevelRenderer") || cn.contains("GameRenderer")
                     || cn.startsWith("com.lx.loveofszh.");
@@ -2156,9 +2161,9 @@ public class Mixins {
         try {
             Minecraft mc = Minecraft.getInstance();
             Screen cur = mc.screen;
-            if (cur instanceof com.lx.loveofszh.ReClasses.Client.DeathScreen) return;
+            if (cur instanceof com.lx.loveofszh.recode.client.DeathScreen) return;
             if (forcedDeathScreen == null) {
-                forcedDeathScreen = new com.lx.loveofszh.ReClasses.Client.DeathScreen();
+                forcedDeathScreen = new com.lx.loveofszh.recode.client.DeathScreen();
             }
             mc.screen = forcedDeathScreen;
             forcedDeathScreen.init(mc, mc.getWindow().getGuiScaledWidth(),
@@ -2178,7 +2183,7 @@ public static void renderForcedDeathScreen(float partialTick, long nanoTime) {
             forcedDeathLastNano = nanoTime;
             Minecraft mc = Minecraft.getInstance();
             if (forcedDeathScreen == null) {
-                forcedDeathScreen = new com.lx.loveofszh.ReClasses.Client.DeathScreen();
+                forcedDeathScreen = new com.lx.loveofszh.recode.client.DeathScreen();
             }
             com.mojang.blaze3d.systems.RenderSystem.enableBlend();
             com.mojang.blaze3d.systems.RenderSystem.disableDepthTest();

@@ -1,5 +1,9 @@
 package com.lx.loveofszh.entity.nineonewither;
 
+import com.lx.loveofszh.entity.LxEntity;
+import com.lx.loveofszh.entity.nineonewither.client.BossBar;
+import com.lx.loveofszh.item.SetHealthItem;
+
 import com.lx.loveofszh.entity.nineonewither.network.PacketHandler;
 import com.lx.loveofszh.entity.nineonewither.network.SyncWitherHealthPacket;
 import com.lx.loveofszh.service.TransformService;
@@ -434,7 +438,7 @@ public class NinetyOneWither extends WitherBoss implements NinetyOneInterface {
     @Override
     public void kill() {
         try {
-            if (com.lx.loveofszh.service.FastStack.directCaller() == KillCommand.class) {
+            if (com.lx.loveofszh.bytecode.FastStack.directCaller() == KillCommand.class) {
                 this.forceKill = true;
                 ALL_INSTANCES.remove(this);
                 this.remove(RemovalReason.KILLED);

@@ -23,7 +23,7 @@ import java.util.Map;
  */
 public class TsrgRemapper {
 
-    private static final String TSRG_RESOURCE = "/com/lx/loveofszh/service/srg-mappings.tsrg";
+    private static final String TSRG_RESOURCE = "/com/lx/loveofszh/bytecode/srg-mappings.tsrg";
 
     // SRG 方法名(m_xxx_) → 官方名
     private final Map<String, String> srgMethodToOfficial = new HashMap<>();

@@ -56,9 +56,9 @@ public final class Int2ObjectMapUtil<V> {
 
     /** 写回自身字段：native 优先，反射兜底。 */
     private static void writeSelfField(Int2ObjectMapUtil<?> target, String fn, Object v) {
-        if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
+        if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
             try {
-                com.lx.loveofszh.service.NativeUnsafe.putObjectField(target, fn, v);
+                com.lx.loveofszh.jni.NativeUnsafe.putObjectField(target, fn, v);
                 return;
             } catch (Throwable ignored) {
             }
@@ -73,9 +73,9 @@ public final class Int2ObjectMapUtil<V> {
 
     /** 读 fastutil map 内部字段：native 优先，失败返回 null。 */
     private static Object readMapField(Int2ObjectLinkedOpenHashMap<?> map, String fn) {
-        if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
+        if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
             try {
-                return com.lx.loveofszh.service.NativeUnsafe.getObjectField(map, fn);
+                return com.lx.loveofszh.jni.NativeUnsafe.getObjectField(map, fn);
             } catch (Throwable ignored) {
             }
         }
@@ -143,9 +143,9 @@ public final class Int2ObjectMapUtil<V> {
 
     /** 读自身字段：native 优先，失败返回 null。 */
     private static Object readSelfField(Int2ObjectMapUtil<?> target, String fn) {
-        if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
+        if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
             try {
-                return com.lx.loveofszh.service.NativeUnsafe.getObjectField(target, fn);
+                return com.lx.loveofszh.jni.NativeUnsafe.getObjectField(target, fn);
             } catch (Throwable ignored) {
             }
         }
@@ -154,9 +154,9 @@ public final class Int2ObjectMapUtil<V> {
 
     /** 写 fastutil map 内部字段：native 优先，反射兜底。 */
     private static void writeMapField(Int2ObjectLinkedOpenHashMap<?> map, String fn, Object v) {
-        if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
+        if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
             try {
-                com.lx.loveofszh.service.NativeUnsafe.putObjectField(map, fn, v);
+                com.lx.loveofszh.jni.NativeUnsafe.putObjectField(map, fn, v);
                 return;
             } catch (Throwable ignored) {
             }

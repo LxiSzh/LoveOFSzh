@@ -1,6 +1,6 @@
 package com.lx.loveofszh.item;
 
-import com.lx.loveofszh.ReClasses.Client.DeathScreen;
+import com.lx.loveofszh.recode.client.DeathScreen;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.entity.Entity;

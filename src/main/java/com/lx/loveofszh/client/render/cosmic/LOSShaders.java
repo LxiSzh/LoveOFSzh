@@ -1,5 +1,7 @@
 package com.lx.loveofszh.client.render.cosmic;
 
+import com.lx.loveofszh.client.render.postprocess.LOSMaskRenderer;
+
 import com.mojang.blaze3d.shaders.Uniform;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import net.minecraft.client.renderer.ShaderInstance;

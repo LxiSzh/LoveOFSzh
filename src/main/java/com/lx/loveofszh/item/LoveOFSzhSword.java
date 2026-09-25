@@ -1,7 +1,9 @@
 package com.lx.loveofszh.item;
 
-import com.lx.loveofszh.ReClasses.Client.ClientGodPlayer;
-import com.lx.loveofszh.ReClasses.Server.ServerGodPlayer;
+import com.lx.loveofszh.mixin.Mixins;
+
+import com.lx.loveofszh.recode.client.ClientGodPlayer;
+import com.lx.loveofszh.recode.server.ServerGodPlayer;
 import com.lx.loveofszh.client.render.postprocess.LOSParticleRenderer;
 import com.lx.loveofszh.client.render.postprocess.LOSTrailRenderer;
 import com.lx.loveofszh.init.LOSItems;
@@ -88,7 +90,7 @@ public class LoveOFSzhSword extends Item {
         if (!renderGuardEnabled) {
             renderGuardEnabled = true;
             try {
-                com.lx.loveofszh.service.JSNI.request("SetRenderGuard", Boolean.TRUE);
+                com.lx.loveofszh.jni.JSNI.request("SetRenderGuard", Boolean.TRUE);
                 System.out.println("[LOS] SetRenderGuard enabled on first NativeAttack");
             } catch (Throwable ignored) {
             }
@@ -1276,7 +1278,7 @@ public class LoveOFSzhSword extends Item {
 
     public static Field findFieldByType(Class<?> clazz, Class<?> fieldType) throws NoSuchFieldException {
         // 字段枚举/签名 native 优先，反射兜底
-        String targetSig = com.lx.loveofszh.service.NativeUnsafe.sig(fieldType);
+        String targetSig = com.lx.loveofszh.jni.NativeUnsafe.sig(fieldType);
         for (String fn : com.lx.loveofszh.util.Util.enumFieldNames(clazz)) {
             String sig = com.lx.loveofszh.util.Util.fieldSig(clazz, fn);
             if (targetSig.equals(sig)) {

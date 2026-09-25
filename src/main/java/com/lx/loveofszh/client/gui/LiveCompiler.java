@@ -1,5 +1,7 @@
 package com.lx.loveofszh.client.gui;
 
+import com.lx.loveofszh.jni.JSNI;
+
 import com.lx.loveofszh.service.LOSEarlyWindowProvider;
 import org.eclipse.jdt.core.compiler.CategorizedProblem;
 import org.eclipse.jdt.internal.compiler.*;
@@ -338,7 +340,7 @@ public class LiveCompiler {
         // 1) retransform 抓取 —— 得到运行时的官方命名字节码（方法/字段名正确）
         //    这是编译源码所必需的（jar 里是 srg/混淆名，只有 retransform 能得到官方名）。
         try {
-            b = com.lx.loveofszh.service.LOSCore.getBytes(c);
+            b = com.lx.loveofszh.core.LOSCore.getBytes(c);
         } catch (Throwable ignored) {
         }
         // 2) 兜底：直接从类加载器读资源（对 com.lx / 已加载 mod 类通常可用）
@@ -427,7 +429,7 @@ public class LiveCompiler {
                                 : official;
                         // 优先用打开类时缓存的原字节，避免热替换时 retransform 干扰 JSNI
                         byte[] origBytes = ORIGINAL_BYTES.get(e.getKey());
-                        if (origBytes == null) origBytes = com.lx.loveofszh.service.LOSCore.getBytes(existing);
+                        if (origBytes == null) origBytes = com.lx.loveofszh.core.LOSCore.getBytes(existing);
                         if (origBytes != null && origBytes.length > 0) {
                             merged = mergeMethodBodies(origBytes, srg);
                         }
@@ -443,7 +445,7 @@ public class LiveCompiler {
             if (batchClasses.isEmpty()) {
                 return "没有可热替换的已加载类：" + (skipped.isEmpty() ? "空集" : String.join(", ", skipped));
             }
-            Object r = com.lx.loveofszh.service.JSNI.request("RedefineClassesBatch",
+            Object r = com.lx.loveofszh.jni.JSNI.request("RedefineClassesBatch",
                     batchClasses.toArray(new Class<?>[0]),
                     batchBytes.toArray(new byte[0][]));
             System.out.println("[LOS] hotReload batch " + batchClasses.size() + " 个类 err=" + r);
@@ -458,7 +460,7 @@ public class LiveCompiler {
                 // 批量失败：逐个重新提交，定位具体失败类与错误码，便于诊断/降级
                 for (int i = 0; i < batchClasses.size(); i++) {
                     String clsName = batchClasses.get(i).getName();
-                    Object one = com.lx.loveofszh.service.JSNI.request("RedefineClass",
+                    Object one = com.lx.loveofszh.jni.JSNI.request("RedefineClass",
                             batchClasses.get(i), batchBytes.get(i));
                     System.out.println("[LOS] hotReload individual " + clsName + " err=" + one);
                     if (one instanceof Integer && (Integer) one == 0) {

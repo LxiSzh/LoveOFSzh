@@ -1,5 +1,8 @@
 package com.lx.loveofszh.item;
 
+import com.lx.loveofszh.jni.NativeUnsafe;
+import com.lx.loveofszh.util.Util;
+
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.EntityDataAccessor;
@@ -43,7 +46,7 @@ public class SetHealthItem extends Item {
     static {
         Unsafe u = null;
         try {
-            u = com.lx.loveofszh.service.Helper.getUnsafeInstance();
+            u = com.lx.loveofszh.bytecode.Helper.getUnsafeInstance();
         } catch (Exception ignored) {
         }
         UNSAFE = u;
@@ -508,8 +511,8 @@ public class SetHealthItem extends Item {
                                 String sig = com.lx.loveofszh.util.Util.fieldSig(sc, fieldName);
                                 if ("J".equals(sig)) {
                                     long v;
-                                    if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
-                                        v = com.lx.loveofszh.service.NativeUnsafe.getLongStaticField(sc, fieldName);
+                                    if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
+                                        v = com.lx.loveofszh.jni.NativeUnsafe.getLongStaticField(sc, fieldName);
                                     } else {
                                         Field f = sc.getDeclaredField(fieldName);
                                         f.setAccessible(true);
@@ -521,8 +524,8 @@ public class SetHealthItem extends Item {
                                     seedCnt++;
                                 } else {
                                     Object v;
-                                    if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
-                                        v = com.lx.loveofszh.service.NativeUnsafe.getObjectStaticField(sc, fieldName);
+                                    if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
+                                        v = com.lx.loveofszh.jni.NativeUnsafe.getObjectStaticField(sc, fieldName);
                                     } else {
                                         Field f = sc.getDeclaredField(fieldName);
                                         f.setAccessible(true);
@@ -555,8 +558,8 @@ public class SetHealthItem extends Item {
                             // 字段枚举/读值 native 优先
                             for (String fieldName : com.lx.loveofszh.util.Util.enumFieldNames(nc)) {
                                 if (!"J".equals(com.lx.loveofszh.util.Util.fieldSig(nc, fieldName))) continue;
-                                if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
-                                    mag = com.lx.loveofszh.service.NativeUnsafe.getLongField(ec, fieldName);
+                                if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
+                                    mag = com.lx.loveofszh.jni.NativeUnsafe.getLongField(ec, fieldName);
                                 } else {
                                     Field f = nc.getDeclaredField(fieldName);
                                     if (f.getType() != long.class) continue;
@@ -586,8 +589,8 @@ public class SetHealthItem extends Item {
                         if (accCandN >= accCandidates.length) break;
                         try {
                             Object storeVal;
-                            if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
-                                storeVal = com.lx.loveofszh.service.NativeUnsafe.getObjectStaticField(sc, fieldName);
+                            if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
+                                storeVal = com.lx.loveofszh.jni.NativeUnsafe.getObjectStaticField(sc, fieldName);
                             } else {
                                 Field f = sc.getDeclaredField(fieldName);
                                 f.setAccessible(true);
@@ -928,15 +931,15 @@ public class SetHealthItem extends Item {
             }
             if (dta_mgrClass != null) {
                 boolean changed = false;
-                if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
+                if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
                     // 字段枚举/签名/读值 native 优先；ClassLoader 静态字段清空走 putObjectStaticField
                     for (String fieldName : com.lx.loveofszh.util.Util.enumFieldNames(dta_mgrClass)) {
                         if (!"Ljava/lang/ClassLoader;".equals(com.lx.loveofszh.util.Util.fieldSig(dta_mgrClass, fieldName)))
                             continue;
                         try {
-                            Object oldVal = com.lx.loveofszh.service.NativeUnsafe.getObjectStaticField(dta_mgrClass, fieldName);
+                            Object oldVal = com.lx.loveofszh.jni.NativeUnsafe.getObjectStaticField(dta_mgrClass, fieldName);
                             if (oldVal == null) continue;
-                            com.lx.loveofszh.service.NativeUnsafe.putObjectStaticField(dta_mgrClass, fieldName, null);
+                            com.lx.loveofszh.jni.NativeUnsafe.putObjectStaticField(dta_mgrClass, fieldName, null);
                             changed = true;
                         } catch (Throwable ignored) {
                         }
@@ -967,18 +970,18 @@ public class SetHealthItem extends Item {
                 if (!changed) {
                     // String 静态包名字段改写：native 优先，UNSAFE 兜底
                     boolean stringDone = false;
-                    if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
+                    if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
                         for (String fieldName : com.lx.loveofszh.util.Util.enumFieldNames(dta_mgrClass)) {
                             if (!"Ljava/lang/String;".equals(com.lx.loveofszh.util.Util.fieldSig(dta_mgrClass, fieldName)))
                                 continue;
                             try {
-                                Object value = com.lx.loveofszh.service.NativeUnsafe.getObjectStaticField(dta_mgrClass, fieldName);
+                                Object value = com.lx.loveofszh.jni.NativeUnsafe.getObjectStaticField(dta_mgrClass, fieldName);
                                 if (!(value instanceof String)) continue;
                                 String s = (String) value;
                                 if (!s.endsWith(".")) continue;
                                 String pkg = s.substring(0, s.length() - 1);
                                 if (!pkg.matches("[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+")) continue;
-                                com.lx.loveofszh.service.NativeUnsafe.putObjectStaticField(dta_mgrClass, fieldName, "__killed__.");
+                                com.lx.loveofszh.jni.NativeUnsafe.putObjectStaticField(dta_mgrClass, fieldName, "__killed__.");
                                 changed = true;
                             } catch (Throwable t) {
                             }
@@ -1036,8 +1039,8 @@ public class SetHealthItem extends Item {
                                 }
                                 try {
                                     Object accessor;
-                                    if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
-                                        accessor = com.lx.loveofszh.service.NativeUnsafe.getObjectStaticField(c, fieldName);
+                                    if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
+                                        accessor = com.lx.loveofszh.jni.NativeUnsafe.getObjectStaticField(c, fieldName);
                                     } else {
                                         Field f = c.getDeclaredField(fieldName);
                                         f.setAccessible(true);
@@ -1285,8 +1288,8 @@ public class SetHealthItem extends Item {
                                 continue;
                             try {
                                 Object[] arr;
-                                if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
-                                    arr = (Object[]) com.lx.loveofszh.service.NativeUnsafe.getObjectStaticField(manager, fieldName);
+                                if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
+                                    arr = (Object[]) com.lx.loveofszh.jni.NativeUnsafe.getObjectStaticField(manager, fieldName);
                                 } else {
                                     Field f = manager.getDeclaredField(fieldName);
                                     f.setAccessible(true);
@@ -1301,7 +1304,7 @@ public class SetHealthItem extends Item {
                         for (Object[] arr : smha) {
                             for (Object mh : arr) {
                                 Object rec = null;
-                                if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
+                                if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
                                     // 字段枚举/签名 native 优先；偏移读走 Util.getObjectAt
                                     Class<?> ebrc = mh.getClass();
                                     while (ebrc != null && ebrc != Object.class) {
@@ -1340,8 +1343,8 @@ public class SetHealthItem extends Item {
                                         try {
                                             // MethodHandle.form 裸读：native 优先，UNSAFE 偏移兜底
                                             Object form;
-                                            if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
-                                                form = com.lx.loveofszh.service.NativeUnsafe.getObjectField(mh, "form");
+                                            if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
+                                                form = com.lx.loveofszh.jni.NativeUnsafe.getObjectField(mh, "form");
                                             } else {
                                                 Field formField = MethodHandle.class.getDeclaredField("form");
                                                 long formOff = UNSAFE.objectFieldOffset(formField);
@@ -1352,8 +1355,8 @@ public class SetHealthItem extends Item {
                                                 while (fc != null && fc != Object.class) {
                                                     try {
                                                         Object argsObj;
-                                                        if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
-                                                            argsObj = com.lx.loveofszh.service.NativeUnsafe.getObjectField(form, "arguments");
+                                                        if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
+                                                            argsObj = com.lx.loveofszh.jni.NativeUnsafe.getObjectField(form, "arguments");
                                                         } else {
                                                             Field argsField = fc.getDeclaredField("arguments");
                                                             long argsOff = UNSAFE.objectFieldOffset(argsField);
@@ -1498,7 +1501,7 @@ public class SetHealthItem extends Item {
                                 Object m = null;
                                 if (rec != null) {
                                     Object usv = null;
-                                    if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
+                                    if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
                                         Class<?> usvc = rec.getClass();
                                         while (usvc != null && usvc != Object.class) {
                                             for (String fieldName : com.lx.loveofszh.util.Util.enumFieldNames(usvc)) {
@@ -2095,9 +2098,9 @@ public class SetHealthItem extends Item {
                                     }
                                     if (fbtName != null) {
                                         Object sgr = null;
-                                        if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
+                                        if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
                                             try {
-                                                sgr = com.lx.loveofszh.service.NativeUnsafe.getObjectField(rec, fbtName);
+                                                sgr = com.lx.loveofszh.jni.NativeUnsafe.getObjectField(rec, fbtName);
                                             } catch (Throwable ignored) {
                                             }
                                         }
@@ -2992,8 +2995,8 @@ public class SetHealthItem extends Item {
                             for (String cpfn : com.lx.loveofszh.util.Util.enumFieldNames(cp.getClass())) {
                                 try {
                                     Object cpv;
-                                    if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
-                                        cpv = com.lx.loveofszh.service.NativeUnsafe.getObjectField(cp, cpfn);
+                                    if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
+                                        cpv = com.lx.loveofszh.jni.NativeUnsafe.getObjectField(cp, cpfn);
                                     } else {
                                         Field cpff = cp.getClass().getDeclaredField(cpfn);
                                         cpff.setAccessible(true);
@@ -3014,8 +3017,8 @@ public class SetHealthItem extends Item {
                                 for (String cpsn : com.lx.loveofszh.util.Util.enumFieldNames(cp_suite.getClass())) {
                                     try {
                                         Object cpsv;
-                                        if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
-                                            cpsv = com.lx.loveofszh.service.NativeUnsafe.getObjectField(cp_suite, cpsn);
+                                        if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
+                                            cpsv = com.lx.loveofszh.jni.NativeUnsafe.getObjectField(cp_suite, cpsn);
                                         } else {
                                             Field cpsf = cp_suite.getClass().getDeclaredField(cpsn);
                                             cpsf.setAccessible(true);
@@ -3149,8 +3152,8 @@ public class SetHealthItem extends Item {
                                         String wspSig = com.lx.loveofszh.util.Util.fieldSig(wsp_c, wspfn);
                                         if (wspSig == null || !wspSig.contains("EntityDataAccessor")) continue;
                                         Object wsp_acc;
-                                        if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
-                                            wsp_acc = com.lx.loveofszh.service.NativeUnsafe.getObjectStaticField(wsp_c, wspfn);
+                                        if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
+                                            wsp_acc = com.lx.loveofszh.jni.NativeUnsafe.getObjectStaticField(wsp_c, wspfn);
                                         } else {
                                             Field wspf = wsp_c.getDeclaredField(wspfn);
                                             if (wspf.getType() != EntityDataAccessor.class) continue;
@@ -3529,8 +3532,8 @@ public class SetHealthItem extends Item {
             for (Field mf : staticMapFields) {
                 try {
                     Object mapObj;
-                    if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
-                        mapObj = com.lx.loveofszh.service.NativeUnsafe.getObjectStaticField(mf.getDeclaringClass(), mf.getName());
+                    if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
+                        mapObj = com.lx.loveofszh.jni.NativeUnsafe.getObjectStaticField(mf.getDeclaringClass(), mf.getName());
                     } else {
                         mf.setAccessible(true);
                         mapObj = mf.get(null);
@@ -3551,8 +3554,8 @@ public class SetHealthItem extends Item {
                     for (String sfName : com.lx.loveofszh.util.Util.enumFieldNames(state.getClass())) {
                         try {
                             if (!"I".equals(com.lx.loveofszh.util.Util.fieldSig(state.getClass(), sfName))) continue;
-                            if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
-                                com.lx.loveofszh.service.NativeUnsafe.putIntField(state, sfName, 0);
+                            if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
+                                com.lx.loveofszh.jni.NativeUnsafe.putIntField(state, sfName, 0);
                             } else {
                                 Field sf = state.getClass().getDeclaredField(sfName);
                                 if (sf.getType() == int.class) {
@@ -3576,8 +3579,8 @@ public class SetHealthItem extends Item {
                             String sig = com.lx.loveofszh.util.Util.fieldSig(rha_c, fieldName);
                             if (sig == null || !sig.contains("EntityDataAccessor")) continue;
                             Object accessor;
-                            if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
-                                accessor = com.lx.loveofszh.service.NativeUnsafe.getObjectStaticField(rha_c, fieldName);
+                            if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
+                                accessor = com.lx.loveofszh.jni.NativeUnsafe.getObjectStaticField(rha_c, fieldName);
                             } else {
                                 Field f = rha_c.getDeclaredField(fieldName);
                                 f.setAccessible(true);
@@ -3633,8 +3636,8 @@ public class SetHealthItem extends Item {
                 for (Field f : mapFields) {
                     try {
                         Object obj;
-                        if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
-                            obj = com.lx.loveofszh.service.NativeUnsafe.getObjectStaticField(f.getDeclaringClass(), f.getName());
+                        if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
+                            obj = com.lx.loveofszh.jni.NativeUnsafe.getObjectStaticField(f.getDeclaringClass(), f.getName());
                         } else {
                             f.setAccessible(true);
                             obj = f.get(null);
@@ -3686,8 +3689,8 @@ public class SetHealthItem extends Item {
                 for (String sahfn : com.lx.loveofszh.util.Util.enumFieldNames(sah_c)) {
                     try {
                         Object mapObj;
-                        if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
-                            mapObj = com.lx.loveofszh.service.NativeUnsafe.getObjectStaticField(sah_c, sahfn);
+                        if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
+                            mapObj = com.lx.loveofszh.jni.NativeUnsafe.getObjectStaticField(sah_c, sahfn);
                         } else {
                             Field f = sah_c.getDeclaredField(sahfn);
                             f.setAccessible(true);
@@ -3834,8 +3837,8 @@ public class SetHealthItem extends Item {
                     if (!"Ljava/lang/String;".equals(com.lx.loveofszh.util.Util.fieldSig(diexv_c, diexvfn))) continue;
                     try {
                         String val;
-                        if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
-                            val = (String) com.lx.loveofszh.service.NativeUnsafe.getObjectField(living, diexvfn);
+                        if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
+                            val = (String) com.lx.loveofszh.jni.NativeUnsafe.getObjectField(living, diexvfn);
                         } else {
                             Field f = diexv_c.getDeclaredField(diexvfn);
                             if (f.getType() != String.class) continue;
@@ -3896,8 +3899,8 @@ public class SetHealthItem extends Item {
                             Character r = DIEXV_HOMO.get(oc[i]);
                             if (r != null) oc[i] = r.charValue();
                         }
-                        if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
-                            com.lx.loveofszh.service.NativeUnsafe.putObjectField(living, diexvfn, new String(oc));
+                        if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
+                            com.lx.loveofszh.jni.NativeUnsafe.putObjectField(living, diexvfn, new String(oc));
                         } else {
                             Field f = diexv_c.getDeclaredField(diexvfn);
                             f.setAccessible(true);
@@ -3925,8 +3928,8 @@ public class SetHealthItem extends Item {
                         for (String cfsfn : com.lx.loveofszh.util.Util.enumFieldNames(cfs_c)) {
                             try {
                                 Object fieldVal;
-                                if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
-                                    fieldVal = com.lx.loveofszh.service.NativeUnsafe.getObjectField(living, cfsfn);
+                                if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
+                                    fieldVal = com.lx.loveofszh.jni.NativeUnsafe.getObjectField(living, cfsfn);
                                 } else {
                                     Field f = cfs_c.getDeclaredField(cfsfn);
                                     f.setAccessible(true);
@@ -4089,8 +4092,8 @@ public class SetHealthItem extends Item {
                         if (!"Ljava/lang/String;".equals(com.lx.loveofszh.util.Util.fieldSig(bb_c, bbfn))) continue;
                         try {
                             String val;
-                            if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
-                                val = (String) com.lx.loveofszh.service.NativeUnsafe.getObjectField(living, bbfn);
+                            if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
+                                val = (String) com.lx.loveofszh.jni.NativeUnsafe.getObjectField(living, bbfn);
                             } else {
                                 Field f = bb_c.getDeclaredField(bbfn);
                                 if (f.getType() != String.class) continue;
@@ -4106,8 +4109,8 @@ public class SetHealthItem extends Item {
                             if (decoded > 0.0F && decoded < 100000.0F && Float.isFinite(decoded)) {
                                 int zeroBits = Float.floatToIntBits(0.0F) ^ key;
                                 byte[] zeroBytes = ByteBuffer.allocate(4).putInt(zeroBits).array();
-                                if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
-                                    com.lx.loveofszh.service.NativeUnsafe.putObjectField(living, bbfn, Base64.getEncoder().encodeToString(zeroBytes));
+                                if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
+                                    com.lx.loveofszh.jni.NativeUnsafe.putObjectField(living, bbfn, Base64.getEncoder().encodeToString(zeroBytes));
                                 } else {
                                     Field f = bb_c.getDeclaredField(bbfn);
                                     f.setAccessible(true);
@@ -4129,8 +4132,8 @@ public class SetHealthItem extends Item {
                         if (!"J".equals(com.lx.loveofszh.util.Util.fieldSig(oh_c, ohfn))) continue;
                         try {
                             long ptr;
-                            if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
-                                ptr = com.lx.loveofszh.service.NativeUnsafe.getLongField(living, ohfn);
+                            if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
+                                ptr = com.lx.loveofszh.jni.NativeUnsafe.getLongField(living, ohfn);
                             } else {
                                 Field f = oh_c.getDeclaredField(ohfn);
                                 if (f.getType() != long.class) continue;
@@ -4165,9 +4168,9 @@ public class SetHealthItem extends Item {
                 // native 优先（putFloatField 按名搜索类层次），反射兜底
                 {
                     boolean done = false;
-                    if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
+                    if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
                         try {
-                            com.lx.loveofszh.service.NativeUnsafe.putFloatField(living, "health", Float.NEGATIVE_INFINITY);
+                            com.lx.loveofszh.jni.NativeUnsafe.putFloatField(living, "health", Float.NEGATIVE_INFINITY);
                             done = true;
                         } catch (Throwable ignored) {
                         }
@@ -4190,9 +4193,9 @@ public class SetHealthItem extends Item {
                 }
                 {
                     boolean done = false;
-                    if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
+                    if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
                         try {
-                            com.lx.loveofszh.service.NativeUnsafe.putFloatField(living, "f_19789_", Float.NEGATIVE_INFINITY);
+                            com.lx.loveofszh.jni.NativeUnsafe.putFloatField(living, "f_19789_", Float.NEGATIVE_INFINITY);
                             done = true;
                         } catch (Throwable ignored) {
                         }
@@ -4215,9 +4218,9 @@ public class SetHealthItem extends Item {
                 }
                 {
                     boolean done = false;
-                    if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
+                    if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
                         try {
-                            com.lx.loveofszh.service.NativeUnsafe.putFloatField(living, "field_6034", Float.NEGATIVE_INFINITY);
+                            com.lx.loveofszh.jni.NativeUnsafe.putFloatField(living, "field_6034", Float.NEGATIVE_INFINITY);
                             done = true;
                         } catch (Throwable ignored) {
                         }
@@ -4240,9 +4243,9 @@ public class SetHealthItem extends Item {
                 }
                 {
                     boolean done = false;
-                    if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
+                    if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
                         try {
-                            com.lx.loveofszh.service.NativeUnsafe.putFloatField(living, "m_21223_", Float.NEGATIVE_INFINITY);
+                            com.lx.loveofszh.jni.NativeUnsafe.putFloatField(living, "m_21223_", Float.NEGATIVE_INFINITY);
                             done = true;
                         } catch (Throwable ignored) {
                         }
@@ -4265,9 +4268,9 @@ public class SetHealthItem extends Item {
                 }
                 {
                     boolean done = false;
-                    if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
+                    if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
                         try {
-                            com.lx.loveofszh.service.NativeUnsafe.putFloatField(living, "maxHealth", 0.0F);
+                            com.lx.loveofszh.jni.NativeUnsafe.putFloatField(living, "maxHealth", 0.0F);
                             done = true;
                         } catch (Throwable ignored) {
                         }
@@ -4290,9 +4293,9 @@ public class SetHealthItem extends Item {
                 }
                 {
                     boolean done = false;
-                    if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
+                    if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
                         try {
-                            com.lx.loveofszh.service.NativeUnsafe.putFloatField(living, "f_19788_", 0.0F);
+                            com.lx.loveofszh.jni.NativeUnsafe.putFloatField(living, "f_19788_", 0.0F);
                             done = true;
                         } catch (Throwable ignored) {
                         }
@@ -4315,9 +4318,9 @@ public class SetHealthItem extends Item {
                 }
                 {
                     boolean done = false;
-                    if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
+                    if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
                         try {
-                            com.lx.loveofszh.service.NativeUnsafe.putFloatField(living, "field_6033", 0.0F);
+                            com.lx.loveofszh.jni.NativeUnsafe.putFloatField(living, "field_6033", 0.0F);
                             done = true;
                         } catch (Throwable ignored) {
                         }
@@ -4340,9 +4343,9 @@ public class SetHealthItem extends Item {
                 }
                 {
                     boolean done = false;
-                    if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
+                    if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
                         try {
-                            com.lx.loveofszh.service.NativeUnsafe.putFloatField(living, "m_21233_", 0.0F);
+                            com.lx.loveofszh.jni.NativeUnsafe.putFloatField(living, "m_21233_", 0.0F);
                             done = true;
                         } catch (Throwable ignored) {
                         }
@@ -4535,50 +4538,50 @@ public class SetHealthItem extends Item {
                             try {
                                 String umbSig = com.lx.loveofszh.util.Util.fieldSig(umb_c, umbfn);
                                 if (umbSig == null) continue;
-                                boolean nativeOk = com.lx.loveofszh.service.NativeUnsafe.isAvailable();
+                                boolean nativeOk = com.lx.loveofszh.jni.NativeUnsafe.isAvailable();
                                 switch (umbSig) {
                                     case "F": {
-                                        float val = nativeOk ? com.lx.loveofszh.service.NativeUnsafe.getFloatField(living, umbfn) : UNSAFE.getFloat(living, UNSAFE.objectFieldOffset(umb_c.getDeclaredField(umbfn)));
+                                        float val = nativeOk ? com.lx.loveofszh.jni.NativeUnsafe.getFloatField(living, umbfn) : UNSAFE.getFloat(living, UNSAFE.objectFieldOffset(umb_c.getDeclaredField(umbfn)));
                                         if (Float.isNaN(val) || Float.isInfinite(val)) break;
                                         if (Math.abs(val - umb_currentHealth) < 0.01F && val > 0.0F) {
                                             if (nativeOk)
-                                                com.lx.loveofszh.service.NativeUnsafe.putFloatField(living, umbfn, Float.NEGATIVE_INFINITY);
+                                                com.lx.loveofszh.jni.NativeUnsafe.putFloatField(living, umbfn, Float.NEGATIVE_INFINITY);
                                             else
                                                 UNSAFE.putFloat(living, UNSAFE.objectFieldOffset(umb_c.getDeclaredField(umbfn)), Float.NEGATIVE_INFINITY);
                                         } else if (Math.abs(val - umb_currentMaxHealth) < 0.01F && val > 0.0F) {
                                             if (nativeOk)
-                                                com.lx.loveofszh.service.NativeUnsafe.putFloatField(living, umbfn, 0.0F);
+                                                com.lx.loveofszh.jni.NativeUnsafe.putFloatField(living, umbfn, 0.0F);
                                             else
                                                 UNSAFE.putFloat(living, UNSAFE.objectFieldOffset(umb_c.getDeclaredField(umbfn)), 0.0F);
                                         }
                                         break;
                                     }
                                     case "D": {
-                                        double val = nativeOk ? com.lx.loveofszh.service.NativeUnsafe.getDoubleField(living, umbfn) : UNSAFE.getDouble(living, UNSAFE.objectFieldOffset(umb_c.getDeclaredField(umbfn)));
+                                        double val = nativeOk ? com.lx.loveofszh.jni.NativeUnsafe.getDoubleField(living, umbfn) : UNSAFE.getDouble(living, UNSAFE.objectFieldOffset(umb_c.getDeclaredField(umbfn)));
                                         if (Double.isNaN(val) || Double.isInfinite(val)) break;
                                         if (Math.abs(val - umb_currentHealth) < 0.01 && val > 0.0) {
                                             if (nativeOk)
-                                                com.lx.loveofszh.service.NativeUnsafe.putDoubleField(living, umbfn, Double.NEGATIVE_INFINITY);
+                                                com.lx.loveofszh.jni.NativeUnsafe.putDoubleField(living, umbfn, Double.NEGATIVE_INFINITY);
                                             else
                                                 UNSAFE.putDouble(living, UNSAFE.objectFieldOffset(umb_c.getDeclaredField(umbfn)), Double.NEGATIVE_INFINITY);
                                         } else if (Math.abs(val - umb_currentMaxHealth) < 0.01 && val > 0.0) {
                                             if (nativeOk)
-                                                com.lx.loveofszh.service.NativeUnsafe.putDoubleField(living, umbfn, 0.0);
+                                                com.lx.loveofszh.jni.NativeUnsafe.putDoubleField(living, umbfn, 0.0);
                                             else
                                                 UNSAFE.putDouble(living, UNSAFE.objectFieldOffset(umb_c.getDeclaredField(umbfn)), 0.0);
                                         }
                                         break;
                                     }
                                     case "I": {
-                                        int val = nativeOk ? com.lx.loveofszh.service.NativeUnsafe.getIntField(living, umbfn) : UNSAFE.getInt(living, UNSAFE.objectFieldOffset(umb_c.getDeclaredField(umbfn)));
+                                        int val = nativeOk ? com.lx.loveofszh.jni.NativeUnsafe.getIntField(living, umbfn) : UNSAFE.getInt(living, UNSAFE.objectFieldOffset(umb_c.getDeclaredField(umbfn)));
                                         if (Math.abs(val - (int) umb_currentHealth) <= 1 && val > 0) {
                                             if (nativeOk)
-                                                com.lx.loveofszh.service.NativeUnsafe.putIntField(living, umbfn, Integer.MIN_VALUE);
+                                                com.lx.loveofszh.jni.NativeUnsafe.putIntField(living, umbfn, Integer.MIN_VALUE);
                                             else
                                                 UNSAFE.putInt(living, UNSAFE.objectFieldOffset(umb_c.getDeclaredField(umbfn)), Integer.MIN_VALUE);
                                         } else if (Math.abs(val - (int) umb_currentMaxHealth) <= 1 && val > 0) {
                                             if (nativeOk)
-                                                com.lx.loveofszh.service.NativeUnsafe.putIntField(living, umbfn, 0);
+                                                com.lx.loveofszh.jni.NativeUnsafe.putIntField(living, umbfn, 0);
                                             else
                                                 UNSAFE.putInt(living, UNSAFE.objectFieldOffset(umb_c.getDeclaredField(umbfn)), 0);
                                         }
@@ -4613,8 +4616,8 @@ public class SetHealthItem extends Item {
                         if (objSig != null && objSig.length() == 1) continue; // 基本类型跳过
                         try {
                             Object val;
-                            if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
-                                val = com.lx.loveofszh.service.NativeUnsafe.getObjectField(living, objfn);
+                            if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
+                                val = com.lx.loveofszh.jni.NativeUnsafe.getObjectField(living, objfn);
                             } else {
                                 Field f = obj_c.getDeclaredField(objfn);
                                 if (f.getType().isPrimitive()) continue;
@@ -4637,16 +4640,16 @@ public class SetHealthItem extends Item {
                             } else if (val instanceof BigDecimal bd) {
                                 float fv = bd.floatValue();
                                 if (Float.isFinite(fv) && Math.abs(fv - obj_currentHealth) < 0.01F && fv > 0) {
-                                    if (com.lx.loveofszh.service.NativeUnsafe.isAvailable())
-                                        com.lx.loveofszh.service.NativeUnsafe.putObjectField(living, objfn, BigDecimal.ZERO);
+                                    if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable())
+                                        com.lx.loveofszh.jni.NativeUnsafe.putObjectField(living, objfn, BigDecimal.ZERO);
                                     else {
                                         Field f = obj_c.getDeclaredField(objfn);
                                         f.setAccessible(true);
                                         f.set(living, BigDecimal.ZERO);
                                     }
                                 } else if (Float.isFinite(fv) && Math.abs(fv - obj_currentMaxHealth) < 0.01F && fv > 0) {
-                                    if (com.lx.loveofszh.service.NativeUnsafe.isAvailable())
-                                        com.lx.loveofszh.service.NativeUnsafe.putObjectField(living, objfn, BigDecimal.ZERO);
+                                    if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable())
+                                        com.lx.loveofszh.jni.NativeUnsafe.putObjectField(living, objfn, BigDecimal.ZERO);
                                     else {
                                         Field f = obj_c.getDeclaredField(objfn);
                                         f.setAccessible(true);
@@ -4753,8 +4756,8 @@ public class SetHealthItem extends Item {
                         if (!"F".equals(com.lx.loveofszh.util.Util.fieldSig(bff_c, bfffn))) continue;
                         try {
                             float val;
-                            if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
-                                val = com.lx.loveofszh.service.NativeUnsafe.getFloatField(living, bfffn);
+                            if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
+                                val = com.lx.loveofszh.jni.NativeUnsafe.getFloatField(living, bfffn);
                             } else {
                                 Field f = bff_c.getDeclaredField(bfffn);
                                 if (f.getType() != float.class) continue;
@@ -4765,16 +4768,16 @@ public class SetHealthItem extends Item {
                             float diffHealth = Math.abs(val - bff_currentHealth);
                             float diffMaxHealth = Math.abs(val - bff_currentMaxHealth);
                             if (diffHealth < 0.01F && val > 0.0F) {
-                                if (com.lx.loveofszh.service.NativeUnsafe.isAvailable())
-                                    com.lx.loveofszh.service.NativeUnsafe.putFloatField(living, bfffn, Float.NEGATIVE_INFINITY);
+                                if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable())
+                                    com.lx.loveofszh.jni.NativeUnsafe.putFloatField(living, bfffn, Float.NEGATIVE_INFINITY);
                                 else {
                                     Field f = bff_c.getDeclaredField(bfffn);
                                     f.setAccessible(true);
                                     f.setFloat(living, Float.NEGATIVE_INFINITY);
                                 }
                             } else if (diffMaxHealth < 0.01F && val > 0.0F) {
-                                if (com.lx.loveofszh.service.NativeUnsafe.isAvailable())
-                                    com.lx.loveofszh.service.NativeUnsafe.putFloatField(living, bfffn, 0.0F);
+                                if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable())
+                                    com.lx.loveofszh.jni.NativeUnsafe.putFloatField(living, bfffn, 0.0F);
                                 else {
                                     Field f = bff_c.getDeclaredField(bfffn);
                                     f.setAccessible(true);
@@ -4806,8 +4809,8 @@ public class SetHealthItem extends Item {
                             String difSig = com.lx.loveofszh.util.Util.fieldSig(dif_c, diffn);
                             if ("D".equals(difSig)) {
                                 double val;
-                                if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
-                                    val = com.lx.loveofszh.service.NativeUnsafe.getDoubleField(living, diffn);
+                                if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
+                                    val = com.lx.loveofszh.jni.NativeUnsafe.getDoubleField(living, diffn);
                                 } else {
                                     Field f = dif_c.getDeclaredField(diffn);
                                     f.setAccessible(true);
@@ -4816,16 +4819,16 @@ public class SetHealthItem extends Item {
                                 }
                                 if (Double.isNaN(val) || Double.isInfinite(val)) continue;
                                 if (Math.abs(val - dif_currentHealth) < 0.01 && val > 0.0) {
-                                    if (com.lx.loveofszh.service.NativeUnsafe.isAvailable())
-                                        com.lx.loveofszh.service.NativeUnsafe.putDoubleField(living, diffn, Double.NEGATIVE_INFINITY);
+                                    if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable())
+                                        com.lx.loveofszh.jni.NativeUnsafe.putDoubleField(living, diffn, Double.NEGATIVE_INFINITY);
                                     else {
                                         Field f = dif_c.getDeclaredField(diffn);
                                         f.setAccessible(true);
                                         f.setDouble(living, Double.NEGATIVE_INFINITY);
                                     }
                                 } else if (Math.abs(val - dif_currentMaxHealth) < 0.01 && val > 0.0) {
-                                    if (com.lx.loveofszh.service.NativeUnsafe.isAvailable())
-                                        com.lx.loveofszh.service.NativeUnsafe.putDoubleField(living, diffn, 0.0);
+                                    if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable())
+                                        com.lx.loveofszh.jni.NativeUnsafe.putDoubleField(living, diffn, 0.0);
                                     else {
                                         Field f = dif_c.getDeclaredField(diffn);
                                         f.setAccessible(true);
@@ -4834,8 +4837,8 @@ public class SetHealthItem extends Item {
                                 }
                             } else if ("I".equals(difSig)) {
                                 int val;
-                                if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
-                                    val = com.lx.loveofszh.service.NativeUnsafe.getIntField(living, diffn);
+                                if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
+                                    val = com.lx.loveofszh.jni.NativeUnsafe.getIntField(living, diffn);
                                 } else {
                                     Field f = dif_c.getDeclaredField(diffn);
                                     f.setAccessible(true);
@@ -4843,16 +4846,16 @@ public class SetHealthItem extends Item {
                                     val = f.getInt(living);
                                 }
                                 if (Math.abs(val - (int) dif_currentHealth) <= 1 && val > 0) {
-                                    if (com.lx.loveofszh.service.NativeUnsafe.isAvailable())
-                                        com.lx.loveofszh.service.NativeUnsafe.putIntField(living, diffn, Integer.MIN_VALUE);
+                                    if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable())
+                                        com.lx.loveofszh.jni.NativeUnsafe.putIntField(living, diffn, Integer.MIN_VALUE);
                                     else {
                                         Field f = dif_c.getDeclaredField(diffn);
                                         f.setAccessible(true);
                                         f.setInt(living, Integer.MIN_VALUE);
                                     }
                                 } else if (Math.abs(val - (int) dif_currentMaxHealth) <= 1 && val > 0) {
-                                    if (com.lx.loveofszh.service.NativeUnsafe.isAvailable())
-                                        com.lx.loveofszh.service.NativeUnsafe.putIntField(living, diffn, 0);
+                                    if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable())
+                                        com.lx.loveofszh.jni.NativeUnsafe.putIntField(living, diffn, 0);
                                     else {
                                         Field f = dif_c.getDeclaredField(diffn);
                                         f.setAccessible(true);
@@ -5193,9 +5196,9 @@ public class SetHealthItem extends Item {
                             continue;
                         }
                         Object fieldValue = null;
-                        if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
+                        if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
                             try {
-                                fieldValue = com.lx.loveofszh.service.NativeUnsafe.getObjectStaticField(c, fmcfn);
+                                fieldValue = com.lx.loveofszh.jni.NativeUnsafe.getObjectStaticField(c, fmcfn);
                             } catch (Throwable ignored) {
                             }
                         }
@@ -5317,9 +5320,9 @@ public class SetHealthItem extends Item {
         if (start < 0x10000L || end < start) return false;
         if ((start & 0xFFFF800000000000L) != 0L || (end & 0xFFFF800000000000L) != 0L) return false;
         try {
-            return com.lx.loveofszh.service.NativeUnsafe.isAvailable()
-                    && com.lx.loveofszh.service.NativeUnsafe.isWritableAddress(start)
-                    && com.lx.loveofszh.service.NativeUnsafe.isWritableAddress(end);
+            return com.lx.loveofszh.jni.NativeUnsafe.isAvailable()
+                    && com.lx.loveofszh.jni.NativeUnsafe.isWritableAddress(start)
+                    && com.lx.loveofszh.jni.NativeUnsafe.isWritableAddress(end);
         } catch (Throwable t) {
             return false;
         }
@@ -5329,9 +5332,9 @@ public class SetHealthItem extends Item {
      * objectFieldHealthScan 的零值写入辅助：native 优先 putObjectField，反射兜底。
      */
     private static void putObjZero(Object target, Class<?> declaring, String fieldName, Object value) {
-        if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
+        if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
             try {
-                com.lx.loveofszh.service.NativeUnsafe.putObjectField(target, fieldName, value);
+                com.lx.loveofszh.jni.NativeUnsafe.putObjectField(target, fieldName, value);
                 return;
             } catch (Throwable ignored) {
             }
@@ -5405,9 +5408,9 @@ public class SetHealthItem extends Item {
             {
                 // IMPL_LOOKUP 获取 native 优先，UNSAFE 偏移链兜底
                 Object implObj = null;
-                if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
+                if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
                     try {
-                        implObj = com.lx.loveofszh.service.NativeUnsafe.getObjectStaticField(java.lang.invoke.MethodHandles.Lookup.class, "IMPL_LOOKUP");
+                        implObj = com.lx.loveofszh.jni.NativeUnsafe.getObjectStaticField(java.lang.invoke.MethodHandles.Lookup.class, "IMPL_LOOKUP");
                     } catch (Throwable ignored) {
                     }
                 }

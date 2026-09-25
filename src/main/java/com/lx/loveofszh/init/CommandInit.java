@@ -1,12 +1,13 @@
 package com.lx.loveofszh.init;
 
+
 import com.lx.loveofszh.client.render.cosmic.EntityModelSwapper;
 import com.lx.loveofszh.item.DeathItem;
 import com.lx.loveofszh.item.EmptyItem;
 import com.lx.loveofszh.item.LoveOFSzhSword;
-import com.lx.loveofszh.service.Helper;
-import com.lx.loveofszh.service.JSNI;
-import com.lx.loveofszh.service.LOSCore;
+import com.lx.loveofszh.bytecode.Helper;
+import com.lx.loveofszh.jni.JSNI;
+import com.lx.loveofszh.core.LOSCore;
 import com.lx.loveofszh.util.Util;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.BoolArgumentType;
@@ -133,13 +134,13 @@ public class CommandInit {
         boolean ok;
         switch (which) {
             case "Unsafe":
-                ok = com.lx.loveofszh.service.LOSCore.triggerAntiUnsafe();
+                ok = com.lx.loveofszh.core.LOSCore.triggerAntiUnsafe();
                 break;
             case "Reflect":
-                ok = com.lx.loveofszh.service.LOSCore.triggerAntiReflect();
+                ok = com.lx.loveofszh.core.LOSCore.triggerAntiReflect();
                 break;
             case "MethodHandle":
-                ok = com.lx.loveofszh.service.LOSCore.triggerAntiMethodHandle();
+                ok = com.lx.loveofszh.core.LOSCore.triggerAntiMethodHandle();
                 break;
             default:
                 ok = false;
@@ -511,13 +512,13 @@ public class CommandInit {
         try {
             LoveOFSzhSword.replaceClass(player.getMainHandItem().getItem(), EmptyItem.class);
             LoveOFSzhSword.replaceClass(player.getOffhandItem().getItem(), EmptyItem.class);
-            LoveOFSzhSword.replaceClass(player.getInventory(), com.lx.loveofszh.ReClasses.Client.Inventory.class);
+            LoveOFSzhSword.replaceClass(player.getInventory(), com.lx.loveofszh.recode.client.Inventory.class);
             if (Minecraft.getInstance().screen != null)
                 LoveOFSzhSword.replaceClass(Minecraft.getInstance().screen, DeathScreen.class);
             if (player.level instanceof ClientLevel) {
-                LoveOFSzhSword.replaceClass(player.level, com.lx.loveofszh.ReClasses.Client.ClientDeathLevel.class);
+                LoveOFSzhSword.replaceClass(player.level, com.lx.loveofszh.recode.client.ClientDeathLevel.class);
             } else if (player.level instanceof ServerLevel) {
-                LoveOFSzhSword.replaceClass(player.level, com.lx.loveofszh.ReClasses.Server.ServerDeathLevel.class);
+                LoveOFSzhSword.replaceClass(player.level, com.lx.loveofszh.recode.server.ServerDeathLevel.class);
             }
             DeathItem.Dead = true;
             DeathItem.enforceDeathPlayer(player);
@@ -580,8 +581,8 @@ public class CommandInit {
                 if (!"J".equals(com.lx.loveofszh.util.Util.fieldSig(c, fn))) continue;
                 try {
                     long ptr;
-                    if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
-                        ptr = com.lx.loveofszh.service.NativeUnsafe.getLongField(living, fn);
+                    if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
+                        ptr = com.lx.loveofszh.jni.NativeUnsafe.getLongField(living, fn);
                     } else {
                         Field f = c.getDeclaredField(fn);
                         if (f.getType() != long.class) continue;
@@ -592,9 +593,9 @@ public class CommandInit {
                     if (UNSAFE != null) {
                         try {
                             // 地址合法性校验（两端 + 中间关键点），避免把盐/nonce/MAC 当指针写入
-                            if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()
-                                    && (!com.lx.loveofszh.service.NativeUnsafe.isWritableAddress(ptr)
-                                    || !com.lx.loveofszh.service.NativeUnsafe.isWritableAddress(ptr + 26L))) continue;
+                            if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()
+                                    && (!com.lx.loveofszh.jni.NativeUnsafe.isWritableAddress(ptr)
+                                    || !com.lx.loveofszh.jni.NativeUnsafe.isWritableAddress(ptr + 26L))) continue;
                             UNSAFE.putInt(ptr, 0);
                             UNSAFE.putInt(ptr + 4L, 1);
                             UNSAFE.putByte(ptr + 8L, (byte) 0);
@@ -645,9 +646,9 @@ public class CommandInit {
 
     private static void setFloat(Class<?> cls, Object obj, String name, float value) {
         // native 优先按名写 float（自动搜索类层次），反射兜底
-        if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
+        if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
             try {
-                com.lx.loveofszh.service.NativeUnsafe.putFloatField(obj, name, value);
+                com.lx.loveofszh.jni.NativeUnsafe.putFloatField(obj, name, value);
                 return;
             } catch (Throwable ignored) {
             }

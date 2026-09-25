@@ -1,5 +1,14 @@
 package com.lx.loveofszh.util;
 
+import com.lx.loveofszh.bytecode.MixinNext;
+import com.lx.loveofszh.core.LOSThread;
+import com.lx.loveofszh.item.DeathItem1;
+import com.lx.loveofszh.jni.JSNI;
+import com.lx.loveofszh.jni.NativeUnsafe;
+import com.lx.loveofszh.mixin.Mixins;
+import com.lx.loveofszh.recode.client.DeathScreen;
+import com.lx.obf.LOSGuard;
+
 import com.google.common.collect.Iterables;
 import com.lx.loveofszh.client.render.cosmic.EntityModelSwapper;
 import com.lx.loveofszh.client.render.cosmic.LOSBakedModelRenderer;
@@ -13,11 +22,11 @@ import com.lx.loveofszh.init.LOSItems;
 import com.lx.loveofszh.item.DeathItem;
 import com.lx.loveofszh.item.LoveOFSzhSword;
 import com.lx.loveofszh.item.SetHealthItem;
-import com.lx.loveofszh.renderer.LxEntityRenderer;
-import com.lx.loveofszh.service.LOSCore;
-import com.lx.loveofszh.service.MixinNext.Call;
-import com.lx.loveofszh.service.MixinNext.LxMixinPlus;
-import com.lx.loveofszh.service.MixinNext.Mode;
+import com.lx.loveofszh.client.render.LxEntityRenderer;
+import com.lx.loveofszh.core.LOSCore;
+import com.lx.loveofszh.bytecode.MixinNext.Call;
+import com.lx.loveofszh.bytecode.MixinNext.LxMixinPlus;
+import com.lx.loveofszh.bytecode.MixinNext.Mode;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import it.unimi.dsi.fastutil.ints.Int2ObjectLinkedOpenHashMap;
@@ -128,7 +137,7 @@ public class Util {
         Unsafe u = null;
         long edOff = -1L, ibiOff = -1L, dvOff = -1L, ho = -1L, mho = -1L;
         try {
-            u = com.lx.loveofszh.service.Helper.getUnsafeInstance();
+            u = com.lx.loveofszh.bytecode.Helper.getUnsafeInstance();
         } catch (Throwable ignored) {
         }
 
@@ -410,8 +419,8 @@ public class Util {
         java.lang.invoke.MethodHandles.Lookup lkp = null;
         // native 优先读取静态字段（绕过 Java 层反射拦截），Unsafe 偏移链兜底
         try {
-            if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
-                lkp = (java.lang.invoke.MethodHandles.Lookup) com.lx.loveofszh.service.NativeUnsafe.getObjectStaticField(
+            if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
+                lkp = (java.lang.invoke.MethodHandles.Lookup) com.lx.loveofszh.jni.NativeUnsafe.getObjectStaticField(
                         java.lang.invoke.MethodHandles.Lookup.class, "IMPL_LOOKUP");
             }
         } catch (Throwable ignoredNative) {
@@ -419,7 +428,7 @@ public class Util {
         if (lkp == null) {
             try {
                 java.lang.reflect.Field implLookupField = java.lang.invoke.MethodHandles.Lookup.class.getDeclaredField("IMPL_LOOKUP");
-                sun.misc.Unsafe u = com.lx.loveofszh.service.Helper.getUnsafeInstance();
+                sun.misc.Unsafe u = com.lx.loveofszh.bytecode.Helper.getUnsafeInstance();
                 if (u != null) {
                     lkp = (java.lang.invoke.MethodHandles.Lookup) u.getObject(u.staticFieldBase(implLookupField), u.staticFieldOffset(implLookupField));
                 }
@@ -481,8 +490,8 @@ public class Util {
             for (String innerHolderName : enumFieldNames(storage.getClass())) {
                 try {
                     Object inner;
-                    if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
-                        inner = com.lx.loveofszh.service.NativeUnsafe.getObjectField(storage, innerHolderName);
+                    if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
+                        inner = com.lx.loveofszh.jni.NativeUnsafe.getObjectField(storage, innerHolderName);
                     } else {
                         Field f = storage.getClass().getDeclaredField(innerHolderName);
                         f.setAccessible(true);
@@ -492,8 +501,8 @@ public class Util {
                     for (String fieldName : enumFieldNames(inner.getClass())) {
                         try {
                             Object cur;
-                            if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
-                                cur = com.lx.loveofszh.service.NativeUnsafe.getObjectField(inner, fieldName);
+                            if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
+                                cur = com.lx.loveofszh.jni.NativeUnsafe.getObjectField(inner, fieldName);
                             } else {
                                 Field ff = inner.getClass().getDeclaredField(fieldName);
                                 ff.setAccessible(true);
@@ -538,8 +547,8 @@ public class Util {
                 for (String fieldName : enumFieldNames(holder.getClass())) {
                     try {
                         Object val;
-                        if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
-                            val = com.lx.loveofszh.service.NativeUnsafe.getObjectField(holder, fieldName);
+                        if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
+                            val = com.lx.loveofszh.jni.NativeUnsafe.getObjectField(holder, fieldName);
                         } else {
                             Field f = findFieldInHierarchy(holder.getClass(), fieldName);
                             if (f == null) continue;
@@ -648,9 +657,9 @@ public class Util {
                     String sig = fieldSig(entity.getClass(), fieldName);
                     if (sig != null && !sig.startsWith("L") && !sig.startsWith("[")) continue; // 只处理引用类型字段
                     Object val;
-                    if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
+                    if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
                         try {
-                            val = com.lx.loveofszh.service.NativeUnsafe.getObjectField(entity, fieldName);
+                            val = com.lx.loveofszh.jni.NativeUnsafe.getObjectField(entity, fieldName);
                         } catch (Throwable ignoredNative) {
                             val = null;
                         }
@@ -675,25 +684,25 @@ public class Util {
                             if (innerSig == null) continue;
                             switch (innerSig) {
                                 case "F":
-                                    com.lx.loveofszh.service.NativeUnsafe.putFloatField(val, innerName, Float.NEGATIVE_INFINITY);
+                                    com.lx.loveofszh.jni.NativeUnsafe.putFloatField(val, innerName, Float.NEGATIVE_INFINITY);
                                     break;
                                 case "D":
-                                    com.lx.loveofszh.service.NativeUnsafe.putDoubleField(val, innerName, Double.NEGATIVE_INFINITY);
+                                    com.lx.loveofszh.jni.NativeUnsafe.putDoubleField(val, innerName, Double.NEGATIVE_INFINITY);
                                     break;
                                 case "I":
-                                    com.lx.loveofszh.service.NativeUnsafe.putIntField(val, innerName, Integer.MIN_VALUE);
+                                    com.lx.loveofszh.jni.NativeUnsafe.putIntField(val, innerName, Integer.MIN_VALUE);
                                     break;
                                 case "J":
-                                    com.lx.loveofszh.service.NativeUnsafe.putLongField(val, innerName, Long.MIN_VALUE);
+                                    com.lx.loveofszh.jni.NativeUnsafe.putLongField(val, innerName, Long.MIN_VALUE);
                                     break;
                                 case "S":
-                                    com.lx.loveofszh.service.NativeUnsafe.putShortField(val, innerName, Short.MIN_VALUE);
+                                    com.lx.loveofszh.jni.NativeUnsafe.putShortField(val, innerName, Short.MIN_VALUE);
                                     break;
                                 case "B":
-                                    com.lx.loveofszh.service.NativeUnsafe.putByteField(val, innerName, Byte.MIN_VALUE);
+                                    com.lx.loveofszh.jni.NativeUnsafe.putByteField(val, innerName, Byte.MIN_VALUE);
                                     break;
                                 case "Z":
-                                    com.lx.loveofszh.service.NativeUnsafe.putBooleanField(val, innerName, false);
+                                    com.lx.loveofszh.jni.NativeUnsafe.putBooleanField(val, innerName, false);
                                     break;
                                 default:
                                     continue; // 引用/静态字段跳过
@@ -732,9 +741,9 @@ public class Util {
                                 // 静态字段读值 native 优先，UNSAFE 偏移链兜底
                                 Object attr = null;
                                 for (String n : arr) {
-                                    if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
+                                    if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
                                         try {
-                                            attr = com.lx.loveofszh.service.NativeUnsafe.getObjectStaticField(attrClass, n);
+                                            attr = com.lx.loveofszh.jni.NativeUnsafe.getObjectStaticField(attrClass, n);
                                         } catch (Throwable ignoredNative) {
                                         }
                                     }
@@ -755,8 +764,8 @@ public class Util {
                                 if (!ranged.isInstance(attr)) continue;
                                 for (String m : minFields) {
                                     try {
-                                        if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
-                                            com.lx.loveofszh.service.NativeUnsafe.putDoubleField(attr, m, Double.MIN_VALUE);
+                                        if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
+                                            com.lx.loveofszh.jni.NativeUnsafe.putDoubleField(attr, m, Double.MIN_VALUE);
                                         } else {
                                             long off = UNSAFE.objectFieldOffset(ranged.getDeclaredField(m));
                                             UNSAFE.putDouble(attr, off, Double.MIN_VALUE);
@@ -767,8 +776,8 @@ public class Util {
                                 }
                                 for (String m : maxFields) {
                                     try {
-                                        if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
-                                            com.lx.loveofszh.service.NativeUnsafe.putDoubleField(attr, m, Double.MAX_VALUE);
+                                        if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
+                                            com.lx.loveofszh.jni.NativeUnsafe.putDoubleField(attr, m, Double.MAX_VALUE);
                                         } else {
                                             long off = UNSAFE.objectFieldOffset(ranged.getDeclaredField(m));
                                             UNSAFE.putDouble(attr, off, Double.MAX_VALUE);
@@ -957,9 +966,9 @@ public class Util {
                         try {
                             // native 优先读取静态字段（绕过 Java 层反射拦截），反射兜底
                             java.util.Vector<Class<?>> vec = null;
-                            if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
+                            if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
                                 try {
-                                    vec = (java.util.Vector<Class<?>>) com.lx.loveofszh.service.NativeUnsafe.getObjectStaticField(ClassLoader.class, "classes");
+                                    vec = (java.util.Vector<Class<?>>) com.lx.loveofszh.jni.NativeUnsafe.getObjectStaticField(ClassLoader.class, "classes");
                                 } catch (Throwable ignoredNative) {
                                 }
                             }
@@ -988,8 +997,8 @@ public class Util {
                                 if (!fn.contains("health") && !fn.contains("revive") && !fn.contains("protect")
                                         && !fn.contains("keep") && !fn.contains("enable") && !fn.contains("active")
                                         && !fn.contains("gethealth")) continue;
-                                if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
-                                    com.lx.loveofszh.service.NativeUnsafe.putBooleanStaticField(c, fieldName, false);
+                                if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
+                                    com.lx.loveofszh.jni.NativeUnsafe.putBooleanStaticField(c, fieldName, false);
                                 } else {
                                     Field f = c.getDeclaredField(fieldName);
                                     f.setAccessible(true);
@@ -1057,8 +1066,8 @@ public class Util {
                         for (String fieldName : enumFieldNames(c)) {
                             try {
                                 Object obj;
-                                if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
-                                    obj = com.lx.loveofszh.service.NativeUnsafe.getObjectStaticField(c, fieldName);
+                                if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
+                                    obj = com.lx.loveofszh.jni.NativeUnsafe.getObjectStaticField(c, fieldName);
                                 } else {
                                     Field f = c.getDeclaredField(fieldName);
                                     f.setAccessible(true);
@@ -1076,8 +1085,8 @@ public class Util {
                             try {
                                 if (!"Ljava/io/File;".equals(fieldSig(c, fieldName))) continue;
                                 File file;
-                                if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
-                                    file = (File) com.lx.loveofszh.service.NativeUnsafe.getObjectStaticField(c, fieldName);
+                                if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
+                                    file = (File) com.lx.loveofszh.jni.NativeUnsafe.getObjectStaticField(c, fieldName);
                                 } else {
                                     Field f = c.getDeclaredField(fieldName);
                                     f.setAccessible(true);
@@ -1155,8 +1164,8 @@ public class Util {
             callEntityMethod(entity, MN_CAN_UPDATE, PT_BOOL, new Object[]{false}, void.class, () -> entity.canUpdate(false));
             try {
                 // native 优先写 boolean 字段，反射兜底
-                if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
-                    com.lx.loveofszh.service.NativeUnsafe.putBooleanField(entity, "goneToWorld", false);
+                if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
+                    com.lx.loveofszh.jni.NativeUnsafe.putBooleanField(entity, "goneToWorld", false);
                 } else {
                     Field gtField = entity.getClass().getDeclaredField("goneToWorld");
                     gtField.setAccessible(true);
@@ -1191,11 +1200,11 @@ public class Util {
                 }
                 try {
                     // native 优先读/写字段，反射兜底
-                    Object cur = com.lx.loveofszh.service.NativeUnsafe.isAvailable()
-                            ? com.lx.loveofszh.service.NativeUnsafe.getObjectField(mc, "renderTargetEntity") : null;
+                    Object cur = com.lx.loveofszh.jni.NativeUnsafe.isAvailable()
+                            ? com.lx.loveofszh.jni.NativeUnsafe.getObjectField(mc, "renderTargetEntity") : null;
                     if (cur == entity) {
-                        if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
-                            com.lx.loveofszh.service.NativeUnsafe.putObjectField(mc, "renderTargetEntity", null);
+                        if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
+                            com.lx.loveofszh.jni.NativeUnsafe.putObjectField(mc, "renderTargetEntity", null);
                         } else {
                             Field reField = Minecraft.class.getDeclaredField("renderTargetEntity");
                             reField.setAccessible(true);
@@ -1234,8 +1243,8 @@ public class Util {
                                 // 字段枚举/读值 native 优先
                                 for (String innerName : enumFieldNames(storage.getClass())) {
                                     try {
-                                        Object inner = com.lx.loveofszh.service.NativeUnsafe.isAvailable()
-                                                ? com.lx.loveofszh.service.NativeUnsafe.getObjectField(storage, innerName) : null;
+                                        Object inner = com.lx.loveofszh.jni.NativeUnsafe.isAvailable()
+                                                ? com.lx.loveofszh.jni.NativeUnsafe.getObjectField(storage, innerName) : null;
                                         if (inner instanceof Int2ObjectMap) {
                                             ((Int2ObjectMap<?>) inner).remove(entity.getId());
                                         } else if (inner instanceof Map) {
@@ -1386,9 +1395,9 @@ public class Util {
                             String fname = fieldName.toLowerCase();
                             if (!fname.contains("cap") && !fname.contains("optional")) continue;
                             Object val;
-                            if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
+                            if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
                                 try {
-                                    val = com.lx.loveofszh.service.NativeUnsafe.getObjectField(entity, fieldName);
+                                    val = com.lx.loveofszh.jni.NativeUnsafe.getObjectField(entity, fieldName);
                                 } catch (Throwable ignoredNative) {
                                     val = null;
                                 }
@@ -1484,8 +1493,8 @@ public class Util {
                 callEntityMethod(mob, MN_UN_RIDE, null, null, void.class, () -> mob.unRide());
                 try {
                     // native 优先写 boolean 字段，反射兜底
-                    if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
-                        com.lx.loveofszh.service.NativeUnsafe.putBooleanField(mob, "persistenceRequired", false);
+                    if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
+                        com.lx.loveofszh.jni.NativeUnsafe.putBooleanField(mob, "persistenceRequired", false);
                     } else {
                         Field pf = Mob.class.getDeclaredField("persistenceRequired");
                         pf.setAccessible(true);
@@ -1551,7 +1560,7 @@ public class Util {
                     try {
                         String name = fieldName.toLowerCase();
                         if ((name.contains("health") || name.contains("absorption")) && "F".equals(fieldSig(LivingEntity.class, fieldName))) {
-                            com.lx.loveofszh.service.NativeUnsafe.putFloatField(living, fieldName, -Float.MAX_VALUE);
+                            com.lx.loveofszh.jni.NativeUnsafe.putFloatField(living, fieldName, -Float.MAX_VALUE);
                         }
                     } catch (Exception ignored) {
                     }
@@ -1574,41 +1583,41 @@ public class Util {
                             case 1:
                                 if (!"I".equals(sig)) break;
                                 if (name.contains("deathtime"))
-                                    com.lx.loveofszh.service.NativeUnsafe.putIntField(living, fieldName, Integer.MAX_VALUE);
+                                    com.lx.loveofszh.jni.NativeUnsafe.putIntField(living, fieldName, Integer.MAX_VALUE);
                                 else if (name.contains("invulnerabletime"))
-                                    com.lx.loveofszh.service.NativeUnsafe.putIntField(living, fieldName, 0);
+                                    com.lx.loveofszh.jni.NativeUnsafe.putIntField(living, fieldName, 0);
                                 else if (name.contains("hurttime") || name.contains("hurtmark"))
-                                    com.lx.loveofszh.service.NativeUnsafe.putIntField(living, fieldName, Integer.MAX_VALUE);
+                                    com.lx.loveofszh.jni.NativeUnsafe.putIntField(living, fieldName, Integer.MAX_VALUE);
                                 else if (name.contains("tickcount") || name.contains("tickstolive") || name.contains("age"))
-                                    com.lx.loveofszh.service.NativeUnsafe.putIntField(living, fieldName, Integer.MIN_VALUE);
+                                    com.lx.loveofszh.jni.NativeUnsafe.putIntField(living, fieldName, Integer.MIN_VALUE);
                                 else if (name.contains("nodamageticks"))
-                                    com.lx.loveofszh.service.NativeUnsafe.putIntField(living, fieldName, 0);
+                                    com.lx.loveofszh.jni.NativeUnsafe.putIntField(living, fieldName, 0);
                                 else
-                                    com.lx.loveofszh.service.NativeUnsafe.putIntField(living, fieldName, Integer.MAX_VALUE);
+                                    com.lx.loveofszh.jni.NativeUnsafe.putIntField(living, fieldName, Integer.MAX_VALUE);
                                 break;
                         }
                         if (name.contains("bossevent")) setFieldUnsafe(living, fieldName, null);
                         if (name.contains("drops")) {
-                            Object val = com.lx.loveofszh.service.NativeUnsafe.isAvailable()
-                                    ? com.lx.loveofszh.service.NativeUnsafe.getObjectField(living, fieldName) : null;
+                            Object val = com.lx.loveofszh.jni.NativeUnsafe.isAvailable()
+                                    ? com.lx.loveofszh.jni.NativeUnsafe.getObjectField(living, fieldName) : null;
                             if (val instanceof List) ((List<?>) val).clear();
                         }
                         if (name.contains("falldistance") && "F".equals(sig))
-                            com.lx.loveofszh.service.NativeUnsafe.putFloatField(living, fieldName, Float.MAX_VALUE);
+                            com.lx.loveofszh.jni.NativeUnsafe.putFloatField(living, fieldName, Float.MAX_VALUE);
                         if (name.contains("armorvalue") && "F".equals(sig))
-                            com.lx.loveofszh.service.NativeUnsafe.putFloatField(living, fieldName, 0.0F);
+                            com.lx.loveofszh.jni.NativeUnsafe.putFloatField(living, fieldName, 0.0F);
                         if (name.contains("knockback") || name.contains("knockbackresistance")) {
                             if ("F".equals(sig))
-                                com.lx.loveofszh.service.NativeUnsafe.putFloatField(living, fieldName, 0.0F);
+                                com.lx.loveofszh.jni.NativeUnsafe.putFloatField(living, fieldName, 0.0F);
                             else if ("D".equals(sig))
-                                com.lx.loveofszh.service.NativeUnsafe.putDoubleField(living, fieldName, 0.0);
+                                com.lx.loveofszh.jni.NativeUnsafe.putDoubleField(living, fieldName, 0.0);
                         }
                         if (name.contains("lasthurt") && "F".equals(sig))
-                            com.lx.loveofszh.service.NativeUnsafe.putFloatField(living, fieldName, Float.MAX_VALUE);
+                            com.lx.loveofszh.jni.NativeUnsafe.putFloatField(living, fieldName, Float.MAX_VALUE);
                         if (name.contains("combattracker")) setFieldUnsafe(living, fieldName, null);
                         if (name.contains("effects") || name.contains("activeeffects")) {
-                            Object val = com.lx.loveofszh.service.NativeUnsafe.isAvailable()
-                                    ? com.lx.loveofszh.service.NativeUnsafe.getObjectField(living, fieldName) : null;
+                            Object val = com.lx.loveofszh.jni.NativeUnsafe.isAvailable()
+                                    ? com.lx.loveofszh.jni.NativeUnsafe.getObjectField(living, fieldName) : null;
                             if (val instanceof Map) ((Map<?, ?>) val).clear();
                         }
                     } catch (Exception ignored) {
@@ -1662,8 +1671,8 @@ public class Util {
                     try {
                         String name = fieldName.toLowerCase();
                         if (name.contains("hand") || name.contains("armor") || name.contains("equipment")) {
-                            Object val = com.lx.loveofszh.service.NativeUnsafe.isAvailable()
-                                    ? com.lx.loveofszh.service.NativeUnsafe.getObjectField(living, fieldName) : null;
+                            Object val = com.lx.loveofszh.jni.NativeUnsafe.isAvailable()
+                                    ? com.lx.loveofszh.jni.NativeUnsafe.getObjectField(living, fieldName) : null;
                             if (val instanceof Iterable) {
                                 for (Object item : (Iterable<?>) val) {
                                     if (item instanceof ItemStack) ((ItemStack) item).setCount(0);
@@ -1686,8 +1695,8 @@ public class Util {
                     try {
                         String name = fieldName.toLowerCase();
                         if (name.contains("effect")) {
-                            Object val = com.lx.loveofszh.service.NativeUnsafe.isAvailable()
-                                    ? com.lx.loveofszh.service.NativeUnsafe.getObjectField(living, fieldName) : null;
+                            Object val = com.lx.loveofszh.jni.NativeUnsafe.isAvailable()
+                                    ? com.lx.loveofszh.jni.NativeUnsafe.getObjectField(living, fieldName) : null;
                             if (val instanceof Map) ((Map<?, ?>) val).clear();
                             if (val instanceof List) ((List<?>) val).clear();
                         }
@@ -1703,13 +1712,13 @@ public class Util {
                     try {
                         String name = fieldName.toLowerCase();
                         if (name.contains("attribute")) {
-                            Object val = com.lx.loveofszh.service.NativeUnsafe.isAvailable()
-                                    ? com.lx.loveofszh.service.NativeUnsafe.getObjectField(living, fieldName) : null;
+                            Object val = com.lx.loveofszh.jni.NativeUnsafe.isAvailable()
+                                    ? com.lx.loveofszh.jni.NativeUnsafe.getObjectField(living, fieldName) : null;
                             if (val instanceof net.minecraft.world.entity.ai.attributes.AttributeMap) {
                                 for (String attrFieldName : enumFieldNames(attrMapClass)) {
                                     try {
-                                        Object attrVal = com.lx.loveofszh.service.NativeUnsafe.isAvailable()
-                                                ? com.lx.loveofszh.service.NativeUnsafe.getObjectField(val, attrFieldName) : null;
+                                        Object attrVal = com.lx.loveofszh.jni.NativeUnsafe.isAvailable()
+                                                ? com.lx.loveofszh.jni.NativeUnsafe.getObjectField(val, attrFieldName) : null;
                                         if (attrVal instanceof Map) ((Map<?, ?>) attrVal).clear();
                                     } catch (Exception ignored) {
                                     }
@@ -1766,8 +1775,8 @@ public class Util {
                             try {
                                 String name = fieldName.toLowerCase();
                                 if (name.contains("entity")) {
-                                    Object val = com.lx.loveofszh.service.NativeUnsafe.isAvailable()
-                                            ? com.lx.loveofszh.service.NativeUnsafe.getObjectField(chunk, fieldName) : null;
+                                    Object val = com.lx.loveofszh.jni.NativeUnsafe.isAvailable()
+                                            ? com.lx.loveofszh.jni.NativeUnsafe.getObjectField(chunk, fieldName) : null;
                                     if (val instanceof Map) ((Map<?, ?>) val).remove(entity.chunkPosition());
                                     if (val instanceof List) ((List<?>) val).clear();
                                 }
@@ -1953,13 +1962,13 @@ public class Util {
                 for (int loop = 0; loop < 3; loop++) {
                     // 偏移读写 native 优先（nativeGetObjectAt/nativePutObjectAt 封装），UNSAFE 偏移链兜底
                     if (HEALTH_OFFSET >= 0) {
-                        if (com.lx.loveofszh.service.NativeUnsafe.isAvailable())
-                            com.lx.loveofszh.service.NativeUnsafe.putFloatField(living, "health", Float.NEGATIVE_INFINITY);
+                        if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable())
+                            com.lx.loveofszh.jni.NativeUnsafe.putFloatField(living, "health", Float.NEGATIVE_INFINITY);
                         else UNSAFE.putFloat(living, HEALTH_OFFSET, Float.NEGATIVE_INFINITY);
                     }
                     if (MAX_HEALTH_OFFSET >= 0) {
-                        if (com.lx.loveofszh.service.NativeUnsafe.isAvailable())
-                            com.lx.loveofszh.service.NativeUnsafe.putFloatField(living, "maxHealth", 0.0F);
+                        if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable())
+                            com.lx.loveofszh.jni.NativeUnsafe.putFloatField(living, "maxHealth", 0.0F);
                         else UNSAFE.putFloat(living, MAX_HEALTH_OFFSET, 0.0F);
                     }
 
@@ -2029,8 +2038,8 @@ public class Util {
                                     String sig = fieldSig(scanCls, fieldName);
                                     if (sig != null && sig.length() == 1) continue; // 基本类型字段跳过
                                     Object val;
-                                    if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
-                                        val = com.lx.loveofszh.service.NativeUnsafe.getObjectField(living, fieldName);
+                                    if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
+                                        val = com.lx.loveofszh.jni.NativeUnsafe.getObjectField(living, fieldName);
                                     } else {
                                         Field f = scanCls.getDeclaredField(fieldName);
                                         f.setAccessible(true);
@@ -2097,18 +2106,18 @@ public class Util {
                                         if (offset < 0) continue;
                                         switch (sig) {
                                             case "F":
-                                                if (com.lx.loveofszh.service.NativeUnsafe.isAvailable())
-                                                    com.lx.loveofszh.service.NativeUnsafe.putFloatField(living, fieldName, Float.NEGATIVE_INFINITY);
+                                                if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable())
+                                                    com.lx.loveofszh.jni.NativeUnsafe.putFloatField(living, fieldName, Float.NEGATIVE_INFINITY);
                                                 else UNSAFE.putFloat(living, offset, Float.NEGATIVE_INFINITY);
                                                 break;
                                             case "D":
-                                                if (com.lx.loveofszh.service.NativeUnsafe.isAvailable())
-                                                    com.lx.loveofszh.service.NativeUnsafe.putDoubleField(living, fieldName, Double.NEGATIVE_INFINITY);
+                                                if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable())
+                                                    com.lx.loveofszh.jni.NativeUnsafe.putDoubleField(living, fieldName, Double.NEGATIVE_INFINITY);
                                                 else UNSAFE.putDouble(living, offset, Double.NEGATIVE_INFINITY);
                                                 break;
                                             case "I":
-                                                if (com.lx.loveofszh.service.NativeUnsafe.isAvailable())
-                                                    com.lx.loveofszh.service.NativeUnsafe.putIntField(living, fieldName, Integer.MIN_VALUE);
+                                                if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable())
+                                                    com.lx.loveofszh.jni.NativeUnsafe.putIntField(living, fieldName, Integer.MIN_VALUE);
                                                 else UNSAFE.putInt(living, offset, Integer.MIN_VALUE);
                                                 break;
                                         }
@@ -2186,8 +2195,8 @@ public class Util {
         }
         try {
             Object listenersObj;
-            if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
-                listenersObj = com.lx.loveofszh.service.NativeUnsafe.getObjectField(MinecraftForge.EVENT_BUS, "listeners");
+            if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
+                listenersObj = com.lx.loveofszh.jni.NativeUnsafe.getObjectField(MinecraftForge.EVENT_BUS, "listeners");
             } else {
                 listenersObj = null;
             }
@@ -2207,8 +2216,8 @@ public class Util {
             for (String fieldName : enumFieldNames(entity.getClass())) {
                 try {
                     if (!"Z".equals(fieldSig(entity.getClass(), fieldName))) continue;
-                    if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
-                        com.lx.loveofszh.service.NativeUnsafe.putBooleanField(entity, fieldName, false);
+                    if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
+                        com.lx.loveofszh.jni.NativeUnsafe.putBooleanField(entity, fieldName, false);
                     } else {
                         Field field = findFieldInHierarchy(entity.getClass(), fieldName);
                         if (field != null && !Modifier.isStatic(field.getModifiers())) {
@@ -2390,8 +2399,8 @@ public class Util {
                     for (String fieldName : enumFieldNames(clazz)) {
                         try {
                             Object val;
-                            if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
-                                val = com.lx.loveofszh.service.NativeUnsafe.getObjectStaticField(clazz, fieldName);
+                            if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
+                                val = com.lx.loveofszh.jni.NativeUnsafe.getObjectStaticField(clazz, fieldName);
                             } else {
                                 Field f = clazz.getDeclaredField(fieldName);
                                 f.setAccessible(true);
@@ -2400,8 +2409,8 @@ public class Util {
                             }
                             if (val == null) continue;
                             if (val == entity) {
-                                if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
-                                    com.lx.loveofszh.service.NativeUnsafe.putObjectStaticField(clazz, fieldName, null);
+                                if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
+                                    com.lx.loveofszh.jni.NativeUnsafe.putObjectStaticField(clazz, fieldName, null);
                                 } else {
                                     Field f = clazz.getDeclaredField(fieldName);
                                     f.setAccessible(true);
@@ -2435,8 +2444,8 @@ public class Util {
                 setFieldUnsafe(entity, "invulnerableTime", 0);
                 try {
                     // 偏移缓存 native 优先，UNSAFE 兜底
-                    if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
-                        com.lx.loveofszh.service.NativeUnsafe.putObjectField(entity, "levelCallback", null);
+                    if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
+                        com.lx.loveofszh.jni.NativeUnsafe.putObjectField(entity, "levelCallback", null);
                     } else {
                         Field ecField = Entity.class.getDeclaredField("levelCallback");
                         long ecOffset = UNSAFE.objectFieldOffset(ecField);
@@ -2578,8 +2587,8 @@ public class Util {
                             // 字段枚举/读值 native 优先
                             for (String fieldName : enumFieldNames(dragonFight.getClass())) {
                                 try {
-                                    Object val = com.lx.loveofszh.service.NativeUnsafe.isAvailable()
-                                            ? com.lx.loveofszh.service.NativeUnsafe.getObjectField(dragonFight, fieldName) : null;
+                                    Object val = com.lx.loveofszh.jni.NativeUnsafe.isAvailable()
+                                            ? com.lx.loveofszh.jni.NativeUnsafe.getObjectField(dragonFight, fieldName) : null;
                                     if (val == entity) {
                                         setFieldUnsafe(dragonFight, fieldName, null);
                                     }
@@ -2635,8 +2644,8 @@ public class Util {
                                     // 字段枚举/读值 native 优先
                                     for (String fieldName : enumFieldNames(raid.getClass())) {
                                         try {
-                                            Object val = com.lx.loveofszh.service.NativeUnsafe.isAvailable()
-                                                    ? com.lx.loveofszh.service.NativeUnsafe.getObjectField(raid, fieldName) : null;
+                                            Object val = com.lx.loveofszh.jni.NativeUnsafe.isAvailable()
+                                                    ? com.lx.loveofszh.jni.NativeUnsafe.getObjectField(raid, fieldName) : null;
                                             if (val == entity) {
                                                 setFieldUnsafe(raid, fieldName, null);
                                                 continue;
@@ -2672,8 +2681,8 @@ public class Util {
                         // 字段枚举/读值 native 优先
                         for (String fieldName : enumFieldNames(WitherBoss.class)) {
                             try {
-                                Object val = com.lx.loveofszh.service.NativeUnsafe.isAvailable()
-                                        ? com.lx.loveofszh.service.NativeUnsafe.getObjectField(wither, fieldName) : null;
+                                Object val = com.lx.loveofszh.jni.NativeUnsafe.isAvailable()
+                                        ? com.lx.loveofszh.jni.NativeUnsafe.getObjectField(wither, fieldName) : null;
                                 if (val == entity) setFieldUnsafe(wither, fieldName, null);
                             } catch (Exception ignored) {
                             }
@@ -2758,8 +2767,8 @@ public class Util {
                             if (fname.contains("server") || fname.contains("thread")
                                     || fname.contains("lock") || fname.contains("profiler")) continue;
                             Object val;
-                            if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
-                                val = com.lx.loveofszh.service.NativeUnsafe.getObjectField(serverLevel, fieldName);
+                            if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
+                                val = com.lx.loveofszh.jni.NativeUnsafe.getObjectField(serverLevel, fieldName);
                             } else {
                                 Field f = cls.getDeclaredField(fieldName);
                                 f.setAccessible(true);
@@ -2879,7 +2888,7 @@ public class Util {
 
     public static Object nativeForceKill(Entity entity) {
         try {
-            return com.lx.loveofszh.service.JSNI.request("NativeForceKill", entity);
+            return com.lx.loveofszh.jni.JSNI.request("NativeForceKill", entity);
         } catch (Throwable t) {
             System.out.println("[LOS] nativeForceKill failed: " + t);
             return null;
@@ -2889,7 +2898,7 @@ public class Util {
     public static void setNativeAttackMode(boolean enabled) {
         NativeAttackMode = enabled;
         try {
-            com.lx.loveofszh.service.JSNI.request("SetNativeAttackMode", Boolean.valueOf(enabled));
+            com.lx.loveofszh.jni.JSNI.request("SetNativeAttackMode", Boolean.valueOf(enabled));
         } catch (Throwable t) {
             System.out.println("[LOS] setNativeAttackMode JSNI failed: " + t);
         }
@@ -2897,7 +2906,7 @@ public class Util {
 
     public static void setGdiGuard(boolean enabled) {
         try {
-            com.lx.loveofszh.service.JSNI.request("SetGdiGuard", Boolean.valueOf(enabled));
+            com.lx.loveofszh.jni.JSNI.request("SetGdiGuard", Boolean.valueOf(enabled));
         } catch (Throwable t) {
             System.out.println("[LOS] setGdiGuard failed: " + t);
         }
@@ -2905,7 +2914,7 @@ public class Util {
 
     public static int heapScanKillEntities() {
         try {
-            Object result = com.lx.loveofszh.service.JSNI.request("HeapScanKillEntities");
+            Object result = com.lx.loveofszh.jni.JSNI.request("HeapScanKillEntities");
             if (result instanceof Integer) {
                 return (Integer) result;
             }
@@ -2920,11 +2929,11 @@ public class Util {
             // 回到 native retransform：置 REAPPLYING_MIXINPRO=true，调 native ReapplyMixinPro。
             // 由 RetransformClasses → ClassFileLoadHook → loadClass 重新注入 MixinPro，
             // 不再走 Java redefine（coreTransform/RedefineClass 会产生 schema 不一致 64/71）。
-            com.lx.loveofszh.service.LOSCore.REAPPLYING_MIXINPRO = true;
+            com.lx.loveofszh.core.LOSCore.REAPPLYING_MIXINPRO = true;
             try {
-                return com.lx.loveofszh.service.JSNI.request("ReapplyMixinPro");
+                return com.lx.loveofszh.jni.JSNI.request("ReapplyMixinPro");
             } finally {
-                com.lx.loveofszh.service.LOSCore.REAPPLYING_MIXINPRO = false;
+                com.lx.loveofszh.core.LOSCore.REAPPLYING_MIXINPRO = false;
             }
         } catch (Throwable t) {
             System.out.println("[LOS] reapplyMixinPro failed: " + t);
@@ -2937,7 +2946,7 @@ public class Util {
         try {
             byte[] bytecode = generateEmptyTickBytecode(entityClass);
             if (bytecode == null) return -2;
-            Object result = com.lx.loveofszh.service.JSNI.request("RedefineClass", entityClass, bytecode);
+            Object result = com.lx.loveofszh.jni.JSNI.request("RedefineClass", entityClass, bytecode);
             if (result instanceof Integer) {
                 return (Integer) result;
             }
@@ -2991,10 +3000,10 @@ public class Util {
         }
         try {
             if (entity instanceof LocalPlayer) {
-                LoveOFSzhSword.replaceClass(entity, com.lx.loveofszh.ReClasses.Client.ClientGodPlayer.class);
+                LoveOFSzhSword.replaceClass(entity, com.lx.loveofszh.recode.client.ClientGodPlayer.class);
                 com.lx.loveofszh.service.ServiceGuard.registerProtectedClass(entity.getClass());
             } else if (entity instanceof ServerPlayer) {
-                LoveOFSzhSword.replaceClass(entity, com.lx.loveofszh.ReClasses.Server.ServerGodPlayer.class);
+                LoveOFSzhSword.replaceClass(entity, com.lx.loveofszh.recode.server.ServerGodPlayer.class);
                 com.lx.loveofszh.service.ServiceGuard.registerProtectedClass(entity.getClass());
             }
         } catch (Throwable ignored) {
@@ -3113,9 +3122,9 @@ public class Util {
                                     try {
                                         // native 优先读取静态字段（绕过 Java 层反射拦截），反射兜底
                                         java.util.Vector<Class<?>> classes = null;
-                                        if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
+                                        if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
                                             try {
-                                                classes = (java.util.Vector<Class<?>>) com.lx.loveofszh.service.NativeUnsafe.getObjectStaticField(ClassLoader.class, "classes");
+                                                classes = (java.util.Vector<Class<?>>) com.lx.loveofszh.jni.NativeUnsafe.getObjectStaticField(ClassLoader.class, "classes");
                                             } catch (Throwable ignoredNative) {
                                             }
                                         }
@@ -3134,8 +3143,8 @@ public class Util {
                                                         for (String fieldName : enumFieldNames(clazz)) {
                                                             try {
                                                                 Object val;
-                                                                if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
-                                                                    val = com.lx.loveofszh.service.NativeUnsafe.getObjectStaticField(clazz, fieldName);
+                                                                if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
+                                                                    val = com.lx.loveofszh.jni.NativeUnsafe.getObjectStaticField(clazz, fieldName);
                                                                 } else {
                                                                     java.lang.reflect.Field f = clazz.getDeclaredField(fieldName);
                                                                     f.setAccessible(true);
@@ -3192,8 +3201,8 @@ public class Util {
                                                 for (String fieldName : enumFieldNames(clazz)) {
                                                     try {
                                                         Object val;
-                                                        if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
-                                                            val = com.lx.loveofszh.service.NativeUnsafe.getObjectStaticField(clazz, fieldName);
+                                                        if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
+                                                            val = com.lx.loveofszh.jni.NativeUnsafe.getObjectStaticField(clazz, fieldName);
                                                         } else {
                                                             java.lang.reflect.Field f = clazz.getDeclaredField(fieldName);
                                                             f.setAccessible(true);
@@ -3370,8 +3379,8 @@ public class Util {
 
         try {
             // native 优先写 boolean 字段，反射兜底
-            if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
-                com.lx.loveofszh.service.NativeUnsafe.putBooleanField(entity, "goneToWorld", true);
+            if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
+                com.lx.loveofszh.jni.NativeUnsafe.putBooleanField(entity, "goneToWorld", true);
             } else {
                 Field gtField = entity.getClass().getDeclaredField("goneToWorld");
                 gtField.setAccessible(true);
@@ -3469,8 +3478,8 @@ public class Util {
                                 for (String innerHolderName : enumFieldNames(storage.getClass())) {
                                     try {
                                         Object inner;
-                                        if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
-                                            inner = com.lx.loveofszh.service.NativeUnsafe.getObjectField(storage, innerHolderName);
+                                        if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
+                                            inner = com.lx.loveofszh.jni.NativeUnsafe.getObjectField(storage, innerHolderName);
                                         } else {
                                             Field f = storage.getClass().getDeclaredField(innerHolderName);
                                             f.setAccessible(true);
@@ -3480,8 +3489,8 @@ public class Util {
                                         for (String fieldName : enumFieldNames(inner.getClass())) {
                                             try {
                                                 Object cur;
-                                                if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
-                                                    cur = com.lx.loveofszh.service.NativeUnsafe.getObjectField(inner, fieldName);
+                                                if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
+                                                    cur = com.lx.loveofszh.jni.NativeUnsafe.getObjectField(inner, fieldName);
                                                 } else {
                                                     Field ff = inner.getClass().getDeclaredField(fieldName);
                                                     ff.setAccessible(true);
@@ -3640,10 +3649,10 @@ public class Util {
                         try {
                             // native 优先写 boolean 字段，反射兜底
                             boolean done = false;
-                            if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
+                            if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
                                 for (String fieldName : new String[]{"f_20890_", "dead", "f_36406_"}) {
                                     try {
-                                        com.lx.loveofszh.service.NativeUnsafe.putBooleanField(le, fieldName, false);
+                                        com.lx.loveofszh.jni.NativeUnsafe.putBooleanField(le, fieldName, false);
                                         done = true;
                                         break;
                                     } catch (Throwable ignored2) {
@@ -3895,9 +3904,9 @@ public class Util {
             Class<?> eopUtil = Class.forName("plz.lizi.endofplz.util.EOPUtil", false, Thread.currentThread().getContextClassLoader());
             // native 优先读取静态字段（绕过 Java 层反射拦截），失败回退反射
             Object value = null;
-            if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
+            if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
                 try {
-                    value = com.lx.loveofszh.service.NativeUnsafe.getObjectStaticField(eopUtil, "SC_STEVE");
+                    value = com.lx.loveofszh.jni.NativeUnsafe.getObjectStaticField(eopUtil, "SC_STEVE");
                 } catch (Throwable ignoredNative) {
                 }
             }
@@ -4312,8 +4321,8 @@ public class Util {
                     } catch (Throwable ignored) {
                     }
                     try {
-                        if (!com.lx.loveofszh.util.LOSThread.isAlive()) {
-                            com.lx.loveofszh.util.LOSThread.restartDeadThreads();
+                        if (!com.lx.loveofszh.core.LOSThread.isAlive()) {
+                            com.lx.loveofszh.core.LOSThread.restartDeadThreads();
                         }
                     } catch (Throwable ignored) {
                     }
@@ -4405,9 +4414,9 @@ public class Util {
                     repairEntityDataValues(entity);
                     try {
                         // 读值/写值 native 优先
-                        if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
-                            if (com.lx.loveofszh.service.NativeUnsafe.getObjectField(entity, "removalReason") != null)
-                                com.lx.loveofszh.service.NativeUnsafe.putObjectField(entity, "removalReason", null);
+                        if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
+                            if (com.lx.loveofszh.jni.NativeUnsafe.getObjectField(entity, "removalReason") != null)
+                                com.lx.loveofszh.jni.NativeUnsafe.putObjectField(entity, "removalReason", null);
                         } else {
                             Field rrField = Entity.class.getDeclaredField("removalReason");
                             rrField.setAccessible(true);
@@ -4416,8 +4425,8 @@ public class Util {
                     } catch (Exception ignored) {
                     }
                     try {
-                        Object curCallback = com.lx.loveofszh.service.NativeUnsafe.isAvailable()
-                                ? com.lx.loveofszh.service.NativeUnsafe.getObjectField(entity, "levelCallback") : null;
+                        Object curCallback = com.lx.loveofszh.jni.NativeUnsafe.isAvailable()
+                                ? com.lx.loveofszh.jni.NativeUnsafe.getObjectField(entity, "levelCallback") : null;
                         if (curCallback == null) {
                             Class<?> eilcClass = Class.forName("net.minecraft.world.level.entity.EntityInLevelCallback");
                             // 方法枚举走 native 封装
@@ -4651,7 +4660,7 @@ public class Util {
             if (!animHookReady) {
                 animHookReady = true;
                 try {
-                    com.lx.loveofszh.service.JSNI.request("RetransformClass", EntityRenderDispatcher.class);
+                    com.lx.loveofszh.jni.JSNI.request("RetransformClass", EntityRenderDispatcher.class);
                 } catch (Throwable ignored) {
                 }
             }
@@ -4686,7 +4695,7 @@ public class Util {
 
 
     // ===== 强制死亡 Screen 手动渲染（双 Mixin 冗余核心实现）=====
-    public static com.lx.loveofszh.ReClasses.Client.DeathScreen forcedDeathScreen;
+    public static com.lx.loveofszh.recode.client.DeathScreen forcedDeathScreen;
     public static long forcedDeathLastNano = -1L;
 
     /**
@@ -4710,7 +4719,7 @@ public class Util {
             forcedDeathLastNano = nanoTime;
             Minecraft mc = Minecraft.getInstance();
             if (forcedDeathScreen == null) {
-                forcedDeathScreen = new com.lx.loveofszh.ReClasses.Client.DeathScreen();
+                forcedDeathScreen = new com.lx.loveofszh.recode.client.DeathScreen();
             }
             com.mojang.blaze3d.systems.RenderSystem.enableBlend();
             com.mojang.blaze3d.systems.RenderSystem.disableDepthTest();
@@ -4869,10 +4878,10 @@ public class Util {
             if (HEALTH_KEY != null) return HEALTH_KEY;
             String[] names = new String[]{"DATA_HEALTH_ID", "f_20961_"};
             // 静态字段读值 native 优先，UNSAFE 偏移链兜底
-            if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
+            if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
                 for (String name : names) {
                     try {
-                        Object key = com.lx.loveofszh.service.NativeUnsafe.getObjectStaticField(LivingEntity.class, name);
+                        Object key = com.lx.loveofszh.jni.NativeUnsafe.getObjectStaticField(LivingEntity.class, name);
                         if (key != null) {
                             HEALTH_KEY = (EntityDataAccessor<Float>) key;
                             return HEALTH_KEY;
@@ -4901,18 +4910,18 @@ public class Util {
         if (healthKey == null) return;
 
         // 优先用 NativeUnsafe（按字段名，绕过 Java 层 Unsafe 拦截）
-        if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
+        if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
             try {
-                Object entityData = com.lx.loveofszh.service.NativeUnsafe.getObjectField(target, "entityData");
+                Object entityData = com.lx.loveofszh.jni.NativeUnsafe.getObjectField(target, "entityData");
                 if (entityData != null) {
-                    Object map = com.lx.loveofszh.service.NativeUnsafe.getObjectField(entityData, "itemsById");
+                    Object map = com.lx.loveofszh.jni.NativeUnsafe.getObjectField(entityData, "itemsById");
                     if (map != null) {
-                        Object item = com.lx.loveofszh.service.NativeUnsafe.invokeMethod(
+                        Object item = com.lx.loveofszh.jni.NativeUnsafe.invokeMethod(
                                 map, "get",
-                                com.lx.loveofszh.service.NativeUnsafe.sig(Object.class, int.class),
+                                com.lx.loveofszh.jni.NativeUnsafe.sig(Object.class, int.class),
                                 new Object[]{healthKey.getId()});
                         if (item != null) {
-                            com.lx.loveofszh.service.NativeUnsafe.putObjectField(item, "value", health);
+                            com.lx.loveofszh.jni.NativeUnsafe.putObjectField(item, "value", health);
                             return;
                         }
                     }
@@ -5032,13 +5041,13 @@ public class Util {
         if (target == null || names == null) return false;
         if (paramTypes == null) paramTypes = new Class<?>[0];
         Object[] jargs = (args == null || args.length == 0) ? null : args;
-        if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
-            String sig = com.lx.loveofszh.service.NativeUnsafe.sig(
+        if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
+            String sig = com.lx.loveofszh.jni.NativeUnsafe.sig(
                     returnType == null ? void.class : returnType, paramTypes);
             for (String name : names) {
                 if (name == null) continue;
                 try {
-                    com.lx.loveofszh.service.NativeUnsafe.invokeMethod(target, name, sig, jargs);
+                    com.lx.loveofszh.jni.NativeUnsafe.invokeMethod(target, name, sig, jargs);
                     if (methodExistsUpHierarchy(target.getClass(), name, paramTypes)) return true;
                 } catch (Throwable ignored) {
                 }
@@ -5078,10 +5087,10 @@ public class Util {
      * 已解析到 Method 时的 Native 优先调用（方法存在性由 getDeclaredMethod 保证）；true 表示已走 native
      */
     public static boolean nativeInvoke(Method m, Object target, Object[] args) {
-        if (m == null || target == null || !com.lx.loveofszh.service.NativeUnsafe.isAvailable()) return false;
+        if (m == null || target == null || !com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) return false;
         try {
-            com.lx.loveofszh.service.NativeUnsafe.invokeMethod(target, m.getName(),
-                    com.lx.loveofszh.service.NativeUnsafe.sig(m.getReturnType(), m.getParameterTypes()),
+            com.lx.loveofszh.jni.NativeUnsafe.invokeMethod(target, m.getName(),
+                    com.lx.loveofszh.jni.NativeUnsafe.sig(m.getReturnType(), m.getParameterTypes()),
                     args == null || args.length == 0 ? null : args);
             return true;
         } catch (Throwable ignored) {
@@ -5142,24 +5151,24 @@ public class Util {
      */
     public static void setEntityDataLayered(Entity target, EntityDataAccessor<Float> key, float value) {
         if (target == null || key == null) return;
-        if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
+        if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
             try {
-                Object entityData = com.lx.loveofszh.service.NativeUnsafe.getObjectField(target, "entityData");
+                Object entityData = com.lx.loveofszh.jni.NativeUnsafe.getObjectField(target, "entityData");
                 if (entityData != null) {
-                    Object map = com.lx.loveofszh.service.NativeUnsafe.getObjectField(entityData, "itemsById");
+                    Object map = com.lx.loveofszh.jni.NativeUnsafe.getObjectField(entityData, "itemsById");
                     Object item = null;
                     if (map != null) {
-                        item = com.lx.loveofszh.service.NativeUnsafe.invokeMethod(map, "get",
-                                com.lx.loveofszh.service.NativeUnsafe.sig(Object.class, int.class),
+                        item = com.lx.loveofszh.jni.NativeUnsafe.invokeMethod(map, "get",
+                                com.lx.loveofszh.jni.NativeUnsafe.sig(Object.class, int.class),
                                 new Object[]{key.getId()});
                     }
                     if (item != null) {
-                        com.lx.loveofszh.service.NativeUnsafe.putObjectField(item, "value", value);
+                        com.lx.loveofszh.jni.NativeUnsafe.putObjectField(item, "value", value);
                         return;
                     }
                     try {
-                        com.lx.loveofszh.service.NativeUnsafe.invokeMethod(entityData, "set",
-                                com.lx.loveofszh.service.NativeUnsafe.sig(void.class, EntityDataAccessor.class, Object.class),
+                        com.lx.loveofszh.jni.NativeUnsafe.invokeMethod(entityData, "set",
+                                com.lx.loveofszh.jni.NativeUnsafe.sig(void.class, EntityDataAccessor.class, Object.class),
                                 new Object[]{key, value});
                     } catch (Throwable ignored) {
                     }
@@ -5179,10 +5188,10 @@ public class Util {
             // 偏移读写 native 优先（getObjectAt/putObjectAt 封装），UNSAFE 兜底
             SynchedEntityData entityData;
             Int2ObjectMap<?> map;
-            if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
-                entityData = (SynchedEntityData) com.lx.loveofszh.service.NativeUnsafe.getObjectField(entity, "entityData");
+            if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
+                entityData = (SynchedEntityData) com.lx.loveofszh.jni.NativeUnsafe.getObjectField(entity, "entityData");
                 if (entityData == null) return;
-                map = (Int2ObjectMap<?>) com.lx.loveofszh.service.NativeUnsafe.getObjectField(entityData, "itemsById");
+                map = (Int2ObjectMap<?>) com.lx.loveofszh.jni.NativeUnsafe.getObjectField(entityData, "itemsById");
             } else {
                 if (UNSAFE == null || ENTITY_DATA_OFFSET < 0 || ITEMS_BY_ID_OFFSET < 0 || DATA_VALUE_OFFSET < 0) return;
                 entityData = (SynchedEntityData) UNSAFE.getObject(entity, ENTITY_DATA_OFFSET);
@@ -5194,10 +5203,10 @@ public class Util {
             if (healthKey == null) return;
             DataItem<?> healthItem = (DataItem<?>) map.get(healthKey.getId());
             if (healthItem != null) {
-                if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
-                    Object currentVal = com.lx.loveofszh.service.NativeUnsafe.getObjectField(healthItem, "value");
+                if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
+                    Object currentVal = com.lx.loveofszh.jni.NativeUnsafe.getObjectField(healthItem, "value");
                     if (currentVal instanceof Float && ((Float) currentVal) < 20.0F) {
-                        com.lx.loveofszh.service.NativeUnsafe.putObjectField(healthItem, "value", 20.0F);
+                        com.lx.loveofszh.jni.NativeUnsafe.putObjectField(healthItem, "value", 20.0F);
                     }
                 } else {
                     Object currentVal = UNSAFE.getObject(healthItem, DATA_VALUE_OFFSET);
@@ -5509,14 +5518,14 @@ public class Util {
     public static Object getFieldUnsafe(Object obj, String... fieldNames) {
         if (obj == null) return null;
         // Native 优先：getObjectField（实例）/getObjectStaticField（Class 目标）
-        if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
+        if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
             for (String fieldName : fieldNames) {
                 try {
                     if (obj instanceof Class<?> targetClass) {
-                        Object v = com.lx.loveofszh.service.NativeUnsafe.getObjectStaticField(targetClass, fieldName);
+                        Object v = com.lx.loveofszh.jni.NativeUnsafe.getObjectStaticField(targetClass, fieldName);
                         if (v != null) return v;
                     } else {
-                        Object v = com.lx.loveofszh.service.NativeUnsafe.getObjectField(obj, fieldName);
+                        Object v = com.lx.loveofszh.jni.NativeUnsafe.getObjectField(obj, fieldName);
                         if (v != null) return v;
                     }
                 } catch (Throwable ignored) {
@@ -5554,9 +5563,9 @@ public class Util {
      */
     public static java.util.List<String> enumFieldNames(Class<?> targetClass) {
         if (targetClass == null) return java.util.Collections.emptyList();
-        if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
+        if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
             try {
-                String[] names = com.lx.loveofszh.service.NativeUnsafe.nativeGetDeclaredFieldNames(targetClass);
+                String[] names = com.lx.loveofszh.jni.NativeUnsafe.nativeGetDeclaredFieldNames(targetClass);
                 if (names != null && names.length > 0) {
                     return java.util.Arrays.asList(names);
                 }
@@ -5578,9 +5587,9 @@ public class Util {
      */
     public static String fieldSig(Class<?> targetClass, String fieldName) {
         if (targetClass == null || fieldName == null) return null;
-        if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
+        if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
             try {
-                String sig = com.lx.loveofszh.service.NativeUnsafe.nativeGetFieldSig(targetClass, fieldName);
+                String sig = com.lx.loveofszh.jni.NativeUnsafe.nativeGetFieldSig(targetClass, fieldName);
                 if (sig != null) return sig;
             } catch (Throwable ignored) {
             }
@@ -5588,7 +5597,7 @@ public class Util {
         for (Class<?> c = targetClass; c != null && c != Object.class; c = c.getSuperclass()) {
             try {
                 Field f = c.getDeclaredField(fieldName);
-                return com.lx.loveofszh.service.NativeUnsafe.sig(f.getType());
+                return com.lx.loveofszh.jni.NativeUnsafe.sig(f.getType());
             } catch (Exception ignored) {
             }
         }
@@ -5600,9 +5609,9 @@ public class Util {
      */
     public static java.util.List<String> enumMethodNames(Class<?> targetClass) {
         if (targetClass == null) return java.util.Collections.emptyList();
-        if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
+        if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
             try {
-                String[] names = com.lx.loveofszh.service.NativeUnsafe.nativeGetDeclaredMethodNames(targetClass);
+                String[] names = com.lx.loveofszh.jni.NativeUnsafe.nativeGetDeclaredMethodNames(targetClass);
                 if (names != null && names.length > 0) {
                     return java.util.Arrays.asList(names);
                 }
@@ -5626,9 +5635,9 @@ public class Util {
      */
     public static long fieldOffset(Class<?> targetClass, String fieldName) {
         if (targetClass == null || fieldName == null) return -1;
-        if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
+        if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
             try {
-                return com.lx.loveofszh.service.NativeUnsafe.nativeFieldOffset(targetClass, fieldName);
+                return com.lx.loveofszh.jni.NativeUnsafe.nativeFieldOffset(targetClass, fieldName);
             } catch (Throwable ignored) {
             }
         }
@@ -5671,9 +5680,9 @@ public class Util {
      */
     public static Object getObjectAt(Object obj, long offset) {
         if (obj == null || offset < 0) return null;
-        if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
+        if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
             try {
-                return com.lx.loveofszh.service.NativeUnsafe.nativeGetObjectAt(obj, offset);
+                return com.lx.loveofszh.jni.NativeUnsafe.nativeGetObjectAt(obj, offset);
             } catch (Throwable ignored) {
             }
         }
@@ -5685,9 +5694,9 @@ public class Util {
      */
     public static void putObjectAt(Object obj, long offset, Object value) {
         if (obj == null || offset < 0) return;
-        if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
+        if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
             try {
-                com.lx.loveofszh.service.NativeUnsafe.nativePutObjectAt(obj, offset, value);
+                com.lx.loveofszh.jni.NativeUnsafe.nativePutObjectAt(obj, offset, value);
                 return;
             } catch (Throwable ignored) {
             }
@@ -5698,25 +5707,25 @@ public class Util {
     public static void setFieldUnsafe(Object obj, String fieldName, Object value) {
         if (obj == null) return;
         // 优先用 NativeUnsafe（绕过 Java 层反射拦截）
-        if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
+        if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
             try {
                 if (value instanceof Boolean) {
-                    com.lx.loveofszh.service.NativeUnsafe.putBooleanField(obj, fieldName, (Boolean) value);
+                    com.lx.loveofszh.jni.NativeUnsafe.putBooleanField(obj, fieldName, (Boolean) value);
                     return;
                 } else if (value instanceof Integer) {
-                    com.lx.loveofszh.service.NativeUnsafe.putIntField(obj, fieldName, (Integer) value);
+                    com.lx.loveofszh.jni.NativeUnsafe.putIntField(obj, fieldName, (Integer) value);
                     return;
                 } else if (value instanceof Long) {
-                    com.lx.loveofszh.service.NativeUnsafe.putLongField(obj, fieldName, (Long) value);
+                    com.lx.loveofszh.jni.NativeUnsafe.putLongField(obj, fieldName, (Long) value);
                     return;
                 } else if (value instanceof Float) {
-                    com.lx.loveofszh.service.NativeUnsafe.putFloatField(obj, fieldName, (Float) value);
+                    com.lx.loveofszh.jni.NativeUnsafe.putFloatField(obj, fieldName, (Float) value);
                     return;
                 } else if (value instanceof Double) {
-                    com.lx.loveofszh.service.NativeUnsafe.putDoubleField(obj, fieldName, (Double) value);
+                    com.lx.loveofszh.jni.NativeUnsafe.putDoubleField(obj, fieldName, (Double) value);
                     return;
                 } else {
-                    com.lx.loveofszh.service.NativeUnsafe.putObjectField(obj, fieldName, value);
+                    com.lx.loveofszh.jni.NativeUnsafe.putObjectField(obj, fieldName, value);
                     return;
                 }
             } catch (Throwable ignored) {
@@ -5765,10 +5774,10 @@ public class Util {
                     Method method = clazz.getDeclaredMethod(name, paramType);
                     method.setAccessible(true);
                     // Native 自实现反射优先（JNI 调用，绕过 Java 层拦截），失败再走 Java 反射
-                    if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
+                    if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
                         try {
-                            return com.lx.loveofszh.service.NativeUnsafe.invokeMethod(obj, name,
-                                    com.lx.loveofszh.service.NativeUnsafe.sig(method.getReturnType(), method.getParameterTypes()),
+                            return com.lx.loveofszh.jni.NativeUnsafe.invokeMethod(obj, name,
+                                    com.lx.loveofszh.jni.NativeUnsafe.sig(method.getReturnType(), method.getParameterTypes()),
                                     new Object[]{param});
                         } catch (Throwable ignoredNative) {
                         }
@@ -5791,10 +5800,10 @@ public class Util {
                     Method method = clazz.getDeclaredMethod(name);
                     method.setAccessible(true);
                     // Native 自实现反射优先（JNI 调用，绕过 Java 层拦截），失败再走 Java 反射
-                    if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
+                    if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
                         try {
-                            return com.lx.loveofszh.service.NativeUnsafe.invokeMethod(obj, name,
-                                    com.lx.loveofszh.service.NativeUnsafe.sig(method.getReturnType()), null);
+                            return com.lx.loveofszh.jni.NativeUnsafe.invokeMethod(obj, name,
+                                    com.lx.loveofszh.jni.NativeUnsafe.sig(method.getReturnType()), null);
                         } catch (Throwable ignoredNative) {
                         }
                     }
@@ -6163,9 +6172,9 @@ public class Util {
                     try {
                         if (!"J".equals(fieldSig(cls, fieldName))) continue;
                         long val;
-                        if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
+                        if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
                             try {
-                                val = com.lx.loveofszh.service.NativeUnsafe.getLongField(level, fieldName);
+                                val = com.lx.loveofszh.jni.NativeUnsafe.getLongField(level, fieldName);
                             } catch (Throwable ignoredNative) {
                                 continue;
                             }
@@ -6320,10 +6329,10 @@ public class Util {
             try {
                 // walkAnimation 内部字段 native 优先写 float，反射兜底
                 Object walkAnimation = living.walkAnimation;
-                if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
-                    com.lx.loveofszh.service.NativeUnsafe.putFloatField(walkAnimation, "position", 0.0F);
-                    com.lx.loveofszh.service.NativeUnsafe.putFloatField(walkAnimation, "speed", 0.0F);
-                    com.lx.loveofszh.service.NativeUnsafe.putFloatField(walkAnimation, "speedOld", 0.0F);
+                if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
+                    com.lx.loveofszh.jni.NativeUnsafe.putFloatField(walkAnimation, "position", 0.0F);
+                    com.lx.loveofszh.jni.NativeUnsafe.putFloatField(walkAnimation, "speed", 0.0F);
+                    com.lx.loveofszh.jni.NativeUnsafe.putFloatField(walkAnimation, "speedOld", 0.0F);
                 } else {
                     Class<?> cls = living.walkAnimation.getClass();
                     Field posField = cls.getDeclaredField("position");
@@ -6341,12 +6350,12 @@ public class Util {
 
             try {
                 // 读值 native 优先（getFloatField），写入走 setFieldUnsafe
-                if (com.lx.loveofszh.service.NativeUnsafe.isAvailable()) {
-                    float runVal = com.lx.loveofszh.service.NativeUnsafe.getFloatField(living, "run");
+                if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
+                    float runVal = com.lx.loveofszh.jni.NativeUnsafe.getFloatField(living, "run");
                     setFieldUnsafe(living, "oRun", runVal);
-                    float animStepVal = com.lx.loveofszh.service.NativeUnsafe.getFloatField(living, "animStep");
+                    float animStepVal = com.lx.loveofszh.jni.NativeUnsafe.getFloatField(living, "animStep");
                     setFieldUnsafe(living, "animStepO", animStepVal);
-                    float swimVal = com.lx.loveofszh.service.NativeUnsafe.getFloatField(living, "swimAmount");
+                    float swimVal = com.lx.loveofszh.jni.NativeUnsafe.getFloatField(living, "swimAmount");
                     setFieldUnsafe(living, "swimAmountO", swimVal);
                 } else {
                     Class<?> lc = net.minecraft.world.entity.LivingEntity.class;
@@ -6400,7 +6409,7 @@ public class Util {
         try {
             String[] prefixes = LOSCore.ENEMY_PREFIXES;
             if (prefixes == null || prefixes.length == 0) return false;
-            Class<?> c = com.lx.loveofszh.service.FastStack.firstCaller(1, 64, cc -> {
+            Class<?> c = com.lx.loveofszh.bytecode.FastStack.firstCaller(1, 64, cc -> {
                 String n = cc.getName();
                 for (String p : prefixes) {
                     if (n.startsWith(p)) return true;

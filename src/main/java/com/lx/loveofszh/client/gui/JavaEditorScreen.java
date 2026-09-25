@@ -1,6 +1,9 @@
 package com.lx.loveofszh.client.gui;
 
-import com.lx.loveofszh.service.LOSCore;
+import com.lx.loveofszh.entity.nineonewither.client.font;
+import com.lx.loveofszh.jni.JSNI;
+
+import com.lx.loveofszh.core.LOSCore;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;

@@ -274,14 +274,14 @@ ext.verifyDllInJar = { File jarFile ->
 // SRG 映射表按实际引用裁剪
 //   输入：src/main/srg/srg-mappings.tsrg（tsrg2 left right，左=官方名 右=SRG 名，
 //         9,129,252 B / 212,139 行，其中方法行 63,477）
-//   输出：build/generated/srgmap/com/lx/loveofszh/service/srg-mappings.tsrg
+//   输出：build/generated/srgmap/com/lx/loveofszh/bytecode/srg-mappings.tsrg
 // 运行期的唯一消费者 MixinNext.findTargetMethod() 只会拿 SRG 名去查这张表，
 // 再和它自己注解里的官方名比对；官方名全部来自源码里的字符串字面量。
 // 所以「字面量里出现过的标识符 + 出现过的 m_/f_ 名」就是完备的保留集合。
 // ============================================================
 def losSrgFull = file('src/main/srg/srg-mappings.tsrg')
 def losSrgOutDir = layout.buildDirectory.dir('generated/srgmap').get().asFile
-def losSrgOut = new File(losSrgOutDir, 'com/lx/loveofszh/service/srg-mappings.tsrg')
+def losSrgOut = new File(losSrgOutDir, 'com/lx/loveofszh/bytecode/srg-mappings.tsrg')
 
 task generateSrgMethodMap {
     description '把 9.1 MB 的全量 tsrg 裁成只含本项目引用到的方法名那张小表'

@@ -1,5 +1,7 @@
 package com.lx.loveofszh.entity;
 
+import com.lx.loveofszh.entity.nineonewither.NinetyOneWither;
+
 import com.lx.loveofszh.init.LOSSounds;
 import com.lx.loveofszh.service.TransformService;
 import net.minecraft.core.NonNullList;
@@ -539,7 +541,7 @@ public class LxEntity extends LivingEntity {
     @Override
     public void kill() {
         try {
-            if (com.lx.loveofszh.service.FastStack.directCaller() == KillCommand.class) {
+            if (com.lx.loveofszh.bytecode.FastStack.directCaller() == KillCommand.class) {
                 this.forceKill = true;
                 ALL_INSTANCES.remove(this);
                 this.remove(RemovalReason.KILLED);

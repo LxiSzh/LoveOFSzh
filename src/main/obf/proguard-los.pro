@@ -68,6 +68,10 @@
 
 # ---- service 层整体 keep（LAYER SERVICE 的 ModuleClassLoader 对新包名有类加载问题）----
 -keep class com.lx.loveofszh.service.** { *; }
+# 2026-09-26 包重排后，启动/框架层拆到了 bytecode / jni / core，一并保持原名
+-keep class com.lx.loveofszh.bytecode.** { *; }
+-keep class com.lx.loveofszh.jni.** { *; }
+-keep class com.lx.loveofszh.core.** { *; }
 
 # ---- LOSRuntime 允许重命名类名/方法名，但保持 invokeStatic/invokeVirtual 可跨包调用 ----
 -keep,allowobfuscation class com.lx.obf.LOSRuntime {

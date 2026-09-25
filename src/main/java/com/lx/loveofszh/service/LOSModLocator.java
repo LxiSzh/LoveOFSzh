@@ -1,5 +1,7 @@
 package com.lx.loveofszh.service;
 
+import com.lx.loveofszh.bytecode.Helper;
+
 import net.minecraftforge.forgespi.locating.IModFile;
 import net.minecraftforge.forgespi.locating.IModLocator;
 
