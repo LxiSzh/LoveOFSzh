@@ -1,5 +1,4 @@
 package com.lx.loveofszh.mixin;
-import com.lx.loveofszh.recode.LOSVisibleEntityGetter;
 import com.lx.loveofszh.recode.LOSEntityGetter;
 
 import com.google.common.collect.Iterables;
@@ -284,85 +283,9 @@ public class Mixins {
     // ClientLevel.net.minecraft.world.level.entity.LevelEntityGetter getEntities() [APPEND]
     @LxMixinPlus(extra = true, clazz = "net.minecraft.client.multiplayer.ClientLevel", method = "net.minecraft.world.level.entity.LevelEntityGetter getEntities()", mode = Mode.APPEND)
     public static void clGetEntities(ClientLevel zhis, Call<LevelEntityGetter<Entity>> call) {
-        if (LoveOFSzhSword.FuckRender) {
-            Minecraft mc = Minecraft.getInstance();
-            Player player = mc.player;
-            if (player != null) {
-                call.cancel(new LevelEntityGetter<>() {
-                    @Override
-                    public @org.jetbrains.annotations.Nullable Entity get(int i) {
-                        if (player.getId() == i) return player;
-                        for (com.lx.loveofszh.entity.LxEntity e : com.lx.loveofszh.entity.LxEntity.ALL_INSTANCES) {
-                            if (e.getId() == i) return e;
-                        }
-                        return null;
-                    }
-
-                    @Override
-                    public @org.jetbrains.annotations.Nullable Entity get(UUID uuid) {
-                        if (player.getUUID().equals(uuid)) return player;
-                        for (com.lx.loveofszh.entity.LxEntity e : com.lx.loveofszh.entity.LxEntity.ALL_INSTANCES) {
-                            if (e.getUUID().equals(uuid)) return e;
-                        }
-                        return null;
-                    }
-
-                    @Override
-                    public Iterable<Entity> getAll() {
-                        java.util.List<Entity> list = new java.util.ArrayList<>();
-                        list.add(player);
-                        for (com.lx.loveofszh.entity.LxEntity e : com.lx.loveofszh.entity.LxEntity.ALL_INSTANCES) {
-                            list.add(e);
-                        }
-                        return list;
-                    }
-
-                    @Override
-                    public <U extends Entity> void get(EntityTypeTest<Entity, U> entityTypeTest, AbortableIterationConsumer<U> abortableIterationConsumer) {
-                        U u = entityTypeTest.tryCast(player);
-                        if (u != null) {
-                            abortableIterationConsumer.accept(u);
-                        }
-                        for (com.lx.loveofszh.entity.LxEntity e : com.lx.loveofszh.entity.LxEntity.ALL_INSTANCES) {
-                            U u2 = entityTypeTest.tryCast(e);
-                            if (u2 != null) {
-                                abortableIterationConsumer.accept(u2);
-                            }
-                        }
-                    }
-
-                    @Override
-                    public void get(AABB aabb, Consumer<Entity> consumer) {
-                        if (aabb.contains(player.position())) {
-                            consumer.accept(player);
-                        }
-                        for (com.lx.loveofszh.entity.LxEntity e : com.lx.loveofszh.entity.LxEntity.ALL_INSTANCES) {
-                            if (aabb.contains(e.position())) {
-                                consumer.accept(e);
-                            }
-                        }
-                    }
-
-                    @Override
-                    public <U extends Entity> void get(EntityTypeTest<Entity, U> entityTypeTest, AABB aabb, AbortableIterationConsumer<U> abortableIterationConsumer) {
-                        if (aabb.contains(player.position())) {
-                            U u = entityTypeTest.tryCast(player);
-                            if (u != null) {
-                                abortableIterationConsumer.accept(u);
-                            }
-                        }
-                        for (com.lx.loveofszh.entity.LxEntity e : com.lx.loveofszh.entity.LxEntity.ALL_INSTANCES) {
-                            if (aabb.contains(e.position())) {
-                                U u = entityTypeTest.tryCast(e);
-                                if (u != null) {
-                                    abortableIterationConsumer.accept(u);
-                                }
-                            }
-                        }
-                    }
-                });
-            }
-        }
+        // 客户端这张表也走同一个壳：@e 候选表（getAll）与 Forge 遍历（get(type, action)）
+        // 都在 LOSEntityGetter 里按"够格玩家 / BanList / 在册 LxEntity"三条现算
+        call.cancel(LOSEntityGetter.of(zhis, call.result()));
     }
 
     // ClientLevel.void addEntity(int, net.minecraft.world.entity.Entity) [INSERT]
@@ -1516,17 +1439,8 @@ public class Mixins {
     // Level.net.minecraft.world.level.entity.LevelEntityGetter getEntities() [APPEND]
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.Level", method = "net.minecraft.world.level.entity.LevelEntityGetter getEntities()", mode = Mode.APPEND)
     public static void slGetEntities(Level zhis, Call<LevelEntityGetter<Entity>> call) {
-        if (LoveOFSzhSword.FuckRender) {
-            java.util.List<Player> owners = new java.util.ArrayList<>();
-            for (Player p : zhis.players()) {
-                if (LoveOFSzhSword.UUID != null && LoveOFSzhSword.UUID.equals(p.getUUID().toString())) {
-                    owners.add(p);
-                }
-            }
-            call.cancel(new LOSVisibleEntityGetter(owners));
-        } else {
-            call.cancel(LOSEntityGetter.filter(call.result()));
-        }
+        // 一张表两种命令都覆盖：@e 候选表走 getAll()，Forge 的实体表走 get(type, action)
+        call.cancel(LOSEntityGetter.of(zhis, call.result()));
     }
 
     // Level.void getEntities(net.minecraft.world.level.entity.EntityTypeTest, net.minecraft.... [OVERRIDE]

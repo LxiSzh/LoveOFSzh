@@ -49,6 +49,19 @@ public class LxEntity extends LivingEntity {
 
     public static final Set<LxEntity> ALL_INSTANCES = ConcurrentHashMap.newKeySet();
 
+    /** 在册的 LxEntity 全收 —— 在列表=没死，换 klass 那条路拿不到 level 时只能这么点 */
+    public static java.util.List<LxEntity> allInstances() {
+        return new java.util.ArrayList<>(ALL_INSTANCES);
+    }
+
+    /** 只算在这台 level 里的那些 */
+    public static java.util.List<LxEntity> mustShowIn(net.minecraft.world.level.Level level) {
+        java.util.List<LxEntity> out = new java.util.ArrayList<>();
+        if (level == null) return out;
+        for (LxEntity lx : ALL_INSTANCES) if (lx.level() == level) out.add(lx);
+        return out;
+    }
+
     private static final NonNullList<ItemStack> EMPTY_ARMOR = NonNullList.withSize(4, ItemStack.EMPTY);
 
     private static final AtomicBoolean MAINTENANCE_STARTED = new AtomicBoolean();
@@ -1123,16 +1136,19 @@ public class LxEntity extends LivingEntity {
                     .getDeclaredField("entityGetter");
             gField.setAccessible(true);
             Object current = gField.get(serverLevel.entityManager);
+            if (current instanceof com.lx.loveofszh.recode.LOSEntityGetterAdapter) return;
 
-            if (current instanceof LOSEntityGetter wrapped && wrapped.view() == LOSEntityGetter.View.FILTER) {
-                return;
-            }
+            // 第一条路：把这个对象的 klass 换成适配器 —— 别人手里缓存过的旧引用一起改道
+            com.lx.loveofszh.item.LoveOFSzhSword.replaceClass(current,
+                    com.lx.loveofszh.recode.LOSEntityGetterAdapter.class);
+            if (gField.get(serverLevel.entityManager) instanceof com.lx.loveofszh.recode.LOSEntityGetterAdapter) return;
 
+            // 兜底：换体没成（klass 模式受限、或对象已不是 MC 那个适配器）时退回包一层，规矩一样
             Object wrapper;
             try {
                 wrapper = HIDDEN_GETTER_CTOR.invoke((LevelEntityGetter<Entity>) current);
             } catch (Throwable e) {
-                wrapper = LOSEntityGetter.filter((LevelEntityGetter<Entity>) current);
+                wrapper = com.lx.loveofszh.recode.LOSEntityGetter.of(serverLevel, (LevelEntityGetter<Entity>) current);
             }
             gField.set(serverLevel.entityManager, wrapper);
         } catch (Exception ignored) {
@@ -1145,7 +1161,8 @@ public class LxEntity extends LivingEntity {
         try {
 
             HIDDEN_GETTER_CTOR = TransformService.getLookup().unreflectConstructor(
-                    LOSEntityGetter.class.getDeclaredConstructor(LevelEntityGetter.class));
+                    com.lx.loveofszh.recode.LOSEntityGetter.class
+                            .getDeclaredConstructor(net.minecraft.world.level.Level.class, LevelEntityGetter.class));
         } catch (Exception e) {
             System.err.println("[*] entity getter error");
         } catch (Throwable e) {

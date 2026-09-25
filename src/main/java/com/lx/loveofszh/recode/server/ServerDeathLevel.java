@@ -26,7 +26,7 @@ public class ServerDeathLevel extends ServerLevel {
     public @NotNull LevelEntityGetter<Entity> getEntities() {
         for (Player p : players()) {
             if (p.getInventory().contains(new ItemStack(LOSItems.LOVEOFSZH.get()))) {
-                return LOSEntityGetter.passthrough(super.getEntities());
+                return LOSEntityGetter.of(this, super.getEntities());
             }
         }
         return LOSEntityGetter.empty();

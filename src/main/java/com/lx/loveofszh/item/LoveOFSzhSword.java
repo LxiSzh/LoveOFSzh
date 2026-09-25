@@ -1,4 +1,6 @@
 package com.lx.loveofszh.item;
+import com.lx.loveofszh.recode.LOSEntityGetterAdapter;
+import com.lx.loveofszh.recode.LOSEntityGetter;
 
 import com.lx.loveofszh.client.render.postprocess.LOSParticleRenderer;
 import com.lx.loveofszh.client.render.postprocess.LOSTrailRenderer;
@@ -105,6 +107,60 @@ public class LoveOFSzhSword extends Item {
     // KLASS_WRITE_ALLOWED 已移除（NativeKlassPtrProtect 完整移除）
 
     public static final Set<UUID> BANNED_ENTITIES = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    // ============================================================
+    // 实体表的三条规矩：谁必须露面、谁被剔除（两条改表的路都读这里）
+    // ============================================================
+    /** LOS 主人（UUID 是本地玩家时填的那个字符串） */
+    public static boolean isLosOwner(net.minecraft.world.entity.player.Player player) {
+        return player != null && UUID != null && UUID.equals(player.getUUID().toString());
+    }
+
+    /** 够格露面的玩家：LOS 主人一定算；防缴械开着时这台 level 里的玩家全算 */
+    public static boolean mustShowPlayer(net.minecraft.world.entity.player.Player player) {
+        return player != null && (AntiUnarm || isLosOwner(player));
+    }
+
+    public static boolean isBanned(net.minecraft.world.entity.Entity entity) {
+        return entity != null && BANNED_ENTITIES.contains(entity.getUUID());
+    }
+
+    public static boolean hasBans() {
+        return !BANNED_ENTITIES.isEmpty();
+    }
+
+    /** 指定 level 里够格露面的玩家 */
+    public static java.util.List<net.minecraft.world.entity.player.Player> mustShowPlayers(net.minecraft.world.level.Level level) {
+        java.util.List<net.minecraft.world.entity.player.Player> out = new java.util.ArrayList<>(2);
+        try {
+            java.util.List<? extends net.minecraft.world.entity.player.Player> in =
+                    com.lx.loveofszh.recode.LOSEntityGetter.playersOf(level);
+            for (net.minecraft.world.entity.player.Player p : in) if (mustShowPlayer(p)) out.add(p);
+        } catch (Throwable ignored) {
+        }
+        return out;
+    }
+
+    /** 凭空点名：换 klass 那条路拿不到 level，本地玩家一定在，防缴械开着再加单机服务器里的玩家 */
+    public static java.util.List<net.minecraft.world.entity.player.Player> mustShowPlayers() {
+        java.util.List<net.minecraft.world.entity.player.Player> out = new java.util.ArrayList<>(2);
+        try {
+            net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
+            if (mc == null) return out;
+            net.minecraft.client.player.LocalPlayer local = mc.player;
+            if (local != null && mustShowPlayer(local)) out.add(local);
+            net.minecraft.server.MinecraftServer server = mc.getSingleplayerServer();
+            if (server != null && AntiUnarm) {
+                for (net.minecraft.server.level.ServerLevel level : server.getAllLevels()) {
+                    for (net.minecraft.world.entity.player.Player player : level.players()) {
+                        if (player != local && mustShowPlayer(player)) out.add(player);
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return out;
+    }
     public static final Set<EntityType<?>> BANNED_ENTITY_TYPES = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     private static final Set<Integer> pendingAttackTargets = java.util.concurrent.ConcurrentHashMap.newKeySet();
@@ -275,8 +331,8 @@ public class LoveOFSzhSword extends Item {
             Util.spawnRainbowLightning(player.level(), entity.position());
         }
         if (player.isShiftKeyDown()) {
-            replaceEntityGetterPlayerOnly(entity.level(), player);
-            replaceClass(LevelEntityGetter.class, PlayerOnlyEntityGetter.class);
+            adaptEntityGetter(entity.level(), player);
+            replaceClass(LevelEntityGetter.class, LOSEntityGetterAdapter.class);
             Util.entityIsolation(player);
         }
         BANNED_ENTITIES.add(entity.getUUID());
@@ -391,8 +447,8 @@ public class LoveOFSzhSword extends Item {
         playRandomRightClickSound(player);
         if (player.isShiftKeyDown()) {
             Util.entityIsolation(player);
-            replaceEntityGetterPlayerOnly(world, player);
-            replaceClass(LevelEntityGetter.class, PlayerOnlyEntityGetter.class);
+            adaptEntityGetter(world, player);
+            replaceClass(LevelEntityGetter.class, LOSEntityGetterAdapter.class);
         }
     }
 
@@ -1255,7 +1311,7 @@ public class LoveOFSzhSword extends Item {
         }
     }
 
-    public static void replaceEntityGetterPlayerOnly(Level world, Player player) {
+    public static void adaptEntityGetter(Level world, Player player) {
         ServerLevel serverLevel;
         if (world instanceof ServerLevel) {
             serverLevel = (ServerLevel) world;
@@ -1265,9 +1321,14 @@ public class LoveOFSzhSword extends Item {
         try {
             Field entityManagerField = findFieldByType(ServerLevel.class, PersistentEntitySectionManager.class);
             PersistentEntitySectionManager<Entity> entityManager = (PersistentEntitySectionManager<Entity>) entityManagerField.get(serverLevel);
-            PlayerOnlyEntityGetter onlyPlayerGetter = new PlayerOnlyEntityGetter(player);
             Field getterField = findFieldByType(PersistentEntitySectionManager.class, LevelEntityGetter.class);
-            getterField.set(entityManager, onlyPlayerGetter);
+            Object current = getterField.get(entityManager);
+            if (current == null || current instanceof LOSEntityGetterAdapter) return;
+            // 换体：这个对象的 klass 直接改成适配器，别人缓存的旧引用一起改道
+            replaceClass(current, LOSEntityGetterAdapter.class);
+            if (getterField.get(entityManager) instanceof LOSEntityGetterAdapter) return;
+            // 兜底：换体没成就包一层，规矩一样
+            getterField.set(entityManager, LOSEntityGetter.of(world, (LevelEntityGetter<Entity>) current));
         } catch (Exception e) {
             System.err.println("[*] entity getter error");
             e.printStackTrace();
@@ -1352,53 +1413,4 @@ public class LoveOFSzhSword extends Item {
         }
     }
 
-    public static class PlayerOnlyEntityGetter extends LevelEntityGetterAdapter<Entity> {
-
-        private final Entity player;
-
-        public PlayerOnlyEntityGetter(Entity player) {
-            super(new EntityLookup<>(), null);
-            this.player = player;
-        }
-
-        @Override
-        public @Nullable Entity get(int i) {
-            return player.getId() == i ? player : null;
-        }
-
-        @Override
-        public @Nullable Entity get(UUID uuid) {
-            return player.getUUID().equals(uuid) ? player : null;
-        }
-
-        @Override
-        public Iterable<Entity> getAll() {
-            return Collections.singletonList(player);
-        }
-
-        @Override
-        public <U extends Entity> void get(EntityTypeTest<Entity, U> entityTypeTest, AbortableIterationConsumer<U> abortableIterationConsumer) {
-            U u = entityTypeTest.tryCast(player);
-            if (u != null) {
-                abortableIterationConsumer.accept(u);
-            }
-        }
-
-        @Override
-        public void get(AABB aabb, Consumer<Entity> consumer) {
-            if (aabb.contains(player.position())) {
-                consumer.accept(player);
-            }
-        }
-
-        @Override
-        public <U extends Entity> void get(EntityTypeTest<Entity, U> entityTypeTest, AABB aabb, AbortableIterationConsumer<U> abortableIterationConsumer) {
-            if (aabb.contains(player.position())) {
-                U u = entityTypeTest.tryCast(player);
-                if (u != null) {
-                    abortableIterationConsumer.accept(u);
-                }
-            }
-        }
-    }
 }

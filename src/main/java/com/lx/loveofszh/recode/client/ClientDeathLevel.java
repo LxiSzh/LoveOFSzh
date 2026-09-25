@@ -24,7 +24,7 @@ public class ClientDeathLevel extends ClientLevel {
     public LevelEntityGetter<Entity> getEntities() {
         Player p = Minecraft.getInstance().player;
         if (p != null) {
-            return LOSEntityGetter.passthrough(super.getEntities());
+            return LOSEntityGetter.of(this, super.getEntities());
         }
         return LOSEntityGetter.empty();
     }
