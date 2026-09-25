@@ -14,7 +14,8 @@ buildscript {
     group = mod_group_id
     version = mod_version
     base {
-        archivesName = "LОS"
+        // 原来这里是 "LОS"——第二个字符是西里尔字母 U+041E，产物名与肉眼所见不一致
+        archivesName = "LOS"
     }
     java {
         toolchain.languageVersion = JavaLanguageVersion.of(17)
@@ -51,22 +52,6 @@ buildscript {
         }
     }
     sourceSets.main.resources { srcDir 'src/generated/resources' }
-    sourceSets.main.java {
-        exclude 'jzbds/**'
-        exclude 'src/**'
-        exclude 'net/endofcosmos/**'
-        exclude 'plz/**'
-        exclude 'himitsu/**'
-        exclude '**/MyLib2.java'
-        exclude 'seraphina/**'
-        exclude 'com/erchien/**'
-        exclude 'com/yincmewy/**'
-        exclude 'net/**'
-        exclude 'cpw/mods/tool_musics_egg/**'
-        exclude 'tool/musics/egg/**'
-        exclude 'ee/**'
-        exclude 'obfFile/**'
-    }
     // ============================================================
     // LOS 混淆器 sourceSet（独立于主源码，不打包进 jar）
     // ============================================================
@@ -187,60 +172,118 @@ task genPatchedUnsafeHeader {
         }
     }
 }
+def losNativeDir = file('src/main/native')
+def losNativeCpp = new File(losNativeDir, 'los_klass_guard.cpp')
+def losNativeDllInResources = file('src/main/resources/los_klass_guard_x64.dll')
+
+// VS 的 MSVC 版本号随更新会变，写死一个就等于把构建绑死在某一天的机器上：
+// 优先用显式指定/环境变量，否则取 VC/Tools/MSVC 下版本号最大的那份。
+def losMsvcBase = { ->
+    def override = project.findProperty('msvc_base') ?: System.getenv('LOS_MSVC_BASE')
+    if (override && new File("${override}/bin/Hostx64/x64/cl.exe").exists()) return override.toString()
+    def candidates = ['C:/Program Files/Microsoft Visual Studio/18/Community/VC/Tools/MSVC',
+                      'C:/Program Files/Microsoft Visual Studio/2022/Community/VC/Tools/MSVC']
+    def vers = candidates.collectMany { new File(it).exists() ? (new File(it).listFiles()?.findAll { f -> f.directory }?.collect { f -> f.name } ?: []) : [] }
+    if (vers.isEmpty()) {
+        throw new GradleException("[LOS] 找不到 MSVC 工具集，cl.exe 无从定位；可用 -Pmsvc_base=<VC/Tools/MSVC/x.y.z> 指定")
+    }
+    def newest = vers.sort().last()
+    def base = new File(candidates.find { new File("${it}/${newest}/bin/Hostx64/x64/cl.exe").exists() }, newest).absolutePath
+    println "[LOS] MSVC = ${base}"
+    return base
+}
+
 task compileNativeDll(type: Exec) {
     description 'Compile los_klass_guard_x64.dll using MSVC'
     dependsOn genPatchedUnsafeHeader
-    workingDir file('src/main/native')
+    workingDir losNativeDir
+
+    inputs.files losNativeCpp, file("${losNativeDir}/patched_unsafe.h"), file("${losNativeDir}/inject_stub_bytes.h")
+    inputs.dir new File(losNativeDir, 'minhook')
+    outputs.files new File(losNativeDir, 'los_klass_guard_x64.dll'), losNativeDllInResources
+
     def sdkVer = '10.0.26100.0'
-    def msvcBase = 'C:/Program Files/Microsoft Visual Studio/18/Community/VC/Tools/MSVC/14.51.36231'
     def sdkBase = "C:/Program Files (x86)/Windows Kits/10"
     def jdkHome = System.getenv('JAVA_HOME') ?: 'C:/Program Files/Zulu/zulu-17'
-    environment 'INCLUDE', [
-        "${msvcBase}/include",
-        "${sdkBase}/Include/${sdkVer}/ucrt",
-        "${sdkBase}/Include/${sdkVer}/um",
-        "${sdkBase}/Include/${sdkVer}/shared",
-        "${jdkHome}/include",
-        "${jdkHome}/include/win32"
-    ].join(';')
-    environment 'LIB', [
-        "${msvcBase}/lib/x64",
-        "${sdkBase}/Lib/${sdkVer}/um/x64",
-        "${sdkBase}/Lib/${sdkVer}/ucrt/x64",
-        "${jdkHome}/lib"
-    ].join(';')
-    commandLine "${msvcBase}/bin/Hostx64/x64/cl.exe",
-        '/LD', '/O2', '/nologo', '/utf-8', '/EHa',
-        '/Fe:los_klass_guard_x64.dll',
-        'los_klass_guard.cpp', 'jvm.lib', 'user32.lib', 'psapi.lib', 'bcrypt.lib'
+    doFirst {
+        // 工具链探测放在 doFirst：配置期抛异常会连带把 gradlew help / IDE sync 一起打死
+        def msvcBase = losMsvcBase()
+        environment 'INCLUDE', [
+            "${msvcBase}/include",
+            "${sdkBase}/Include/${sdkVer}/ucrt",
+            "${sdkBase}/Include/${sdkVer}/um",
+            "${sdkBase}/Include/${sdkVer}/shared",
+            "${jdkHome}/include",
+            "${jdkHome}/include/win32"
+        ].join(';')
+        environment 'LIB', [
+            "${msvcBase}/lib/x64",
+            "${sdkBase}/Lib/${sdkVer}/um/x64",
+            "${sdkBase}/Lib/${sdkVer}/ucrt/x64",
+            "${jdkHome}/lib"
+        ].join(';')
+        commandLine "${msvcBase}/bin/Hostx64/x64/cl.exe",
+            '/LD', '/O2', '/nologo', '/utf-8', '/EHa',
+            '/Fe:los_klass_guard_x64.dll',
+            'los_klass_guard.cpp', 'jvm.lib', 'user32.lib', 'psapi.lib', 'bcrypt.lib'
+        project.ext.nativeStartedAt = System.currentTimeMillis()
+    }
     doLast {
+        if (!new File(losNativeDir, 'los_klass_guard_x64.dll').exists()) {
+            throw new GradleException("[LOS] cl 没产出 los_klass_guard_x64.dll")
+        }
         copy {
             from 'src/main/native/los_klass_guard_x64.dll'
             into 'src/main/resources'
+        }
+        long started = project.hasProperty('nativeStartedAt') ? (long) project.nativeStartedAt : 0L
+        if (started > 0L && losNativeDllInResources.lastModified() < started - 120000L) {
+            throw new GradleException("[LOS] resources 里的 DLL mtime " + new Date(losNativeDllInResources.lastModified()) +
+                    " 早于本次构建——cl 大概压根没跑：确认 VS 工具集路径")
         }
         delete fileTree('src/main/native') {
             include '*.obj', '*.lib', '*.exp'
             // minhook 目录里是受版本控制的第三方 lib，不能删（构建自毁，H3）
             exclude 'minhook/**'
         }
+        println "[LOS] los_klass_guard_x64.dll ${losNativeDllInResources.length()} bytes, mtime " +
+                new Date(losNativeDllInResources.lastModified())
     }
 }
+
+// 运行期是从 classpath 取这份 DLL 解压到临时目录再 System.load 的，
+// 所以 jar 里那份必须就是刚编出来的那份，不能靠人肉比对。
+// 逐字节比对而非摘要；不写 java.util.zip.ZipFile——本机 JAVA_HOME 是 Zulu 25（class 69），
+// Gradle 8.8 的 Groovy 静态分析读不了它，脚本里出现这个引用就会连 gradlew help 一起打死。
+ext.verifyDllInJar = { File jarFile ->
+    if (!jarFile.exists()) return
+    def entries = zipTree(jarFile).matching { include 'los_klass_guard_x64.dll' }.getFiles()
+    if (entries.isEmpty()) {
+        throw new GradleException("[LOS] ${jarFile.name} 里没有 los_klass_guard_x64.dll")
+    }
+    def inJar = entries.iterator().next().bytes
+    def onDisk = losNativeDllInResources.bytes
+    if (inJar.length != onDisk.length || !(inJar.toList() == onDisk.toList())) {
+        throw new GradleException("[LOS] ${jarFile.name} 里的 DLL 与 src/main/resources 那份不一致" +
+                "（jar ${inJar.length} bytes vs 磁盘 ${onDisk.length} bytes）")
+    }
+    println "[LOS] ${jarFile.name} 内的 los_klass_guard_x64.dll 与构建产物逐字节一致（${onDisk.length} bytes）"
+}
+
 tasks.named('processResources') {
     dependsOn compileNativeDll
+    // 这两个是早期注入方案的遗留件：代码里零引用，却要跟着 jar 发出去。
+    // injector.log 还会泄露本机绝对路径和目标 PID，等于给破解者递线索。
+    exclude 'LOSDllInjector.exe', 'injector.log'
 }
-task generateProguardConfig {
-    doLast {
-        def outputDir = layout.buildDirectory.dir("liblist").get().asFile
-        outputDir.mkdirs()
-        def configFile = new File(outputDir, "list.cfg")
-        configFile.text = "// Auto-generated by Gradle - DO NOT EDIT\n\n"
-        configurations.runtimeClasspath.files.each { file ->
-            if (file.name.endsWith('.jar') || file.name.endsWith('.jmod')) {
-                configFile.append("${file.absolutePath}\n")
-            }
-        }
-    }
+tasks.named('jar').configure {
+    doLast { verifyDllInJar(archiveFile.get().asFile) }
 }
+// reobfJar 由 ForgeGradle 在 afterEvaluate 里注册，tasks.named 拿不到
+tasks.matching { it.name == 'reobfJar' }.configureEach {
+    doLast { verifyDllInJar(file("build/libs/LOS-${mod_version}.jar")) }
+}
+
 
 // ============================================================
 // LOS 自研混淆 task 链
