@@ -436,6 +436,7 @@ def losReobfJar = layout.buildDirectory.file("reobfJar/output.jar").get().asFile
 def losProguardOutput = new File(losObfDir, "proguard-output.jar")
 def losMappingFile = new File(losObfDir, "mapping.txt")
 def losProguardConfig = file('src/main/obf/proguard-los.pro')
+def losTierTable = file('src/main/obf/los-tiers.txt')
 def losObfuscatedJar = layout.buildDirectory.file(
         "libs/${project.base.archivesName.get()}-${project.version}_obfuscated.jar"
 ).get().asFile
@@ -502,6 +503,7 @@ task runPostObf(type: JavaExec) {
 
     inputs.file losProguardOutput
     inputs.file losMappingFile
+    inputs.file losTierTable
     outputs.file losObfuscatedJar
 
     classpath = sourceSets.obf.runtimeClasspath
@@ -513,10 +515,12 @@ task runPostObf(type: JavaExec) {
         losObfuscatedJar.parentFile.mkdirs()
         args = [losProguardOutput.absolutePath,
                 losMappingFile.absolutePath,
-                losObfuscatedJar.absolutePath]
+                losObfuscatedJar.absolutePath,
+                losTierTable.absolutePath]
         println "[runPostObf] input=${losProguardOutput}"
         println "[runPostObf] mapping=${losMappingFile}"
         println "[runPostObf] output=${losObfuscatedJar}"
+        println "[runPostObf] tiers=${losTierTable}"
     }
 }
 

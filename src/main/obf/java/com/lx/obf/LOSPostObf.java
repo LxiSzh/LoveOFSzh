@@ -53,6 +53,8 @@ public class LOSPostObf {
         Path inJar = Paths.get(args[0]);
         Path outJar = Paths.get(args[2]);
 
+        // 分层表必须在 processJar 之前就绪：读不到就直接失败，绝不能按"谁都不豁免"降级跑完
+        loadTiers(args.length >= 4 ? args[3] : "src/main/obf/los-tiers.txt");
         processJar(inJar, outJar);
         System.out.println("[LOSPostObf] Output: " + outJar);
     }
@@ -60,38 +62,67 @@ public class LOSPostObf {
     // ============================================================
     // 分类
     // ============================================================
-    /** A. 入口引导类（不加密、不重命名，静态混淆）：
-     *   加载 native 的专用引导类 LOSNativeBridge + TransformService/LOSEarlyWindowProvider
-     *   + Forge 需通过扫描原字节识别的 @Mod/@EventBusSubscriber 类（否则模组/事件发现失败） */
-    static boolean isBootstrap(String internalName) {
-        if (internalName.startsWith("com/lx/loveofszh/service/LOSNativeBridge")) return true;
-        if (internalName.startsWith("com/lx/loveofszh/service/TransformService")) return true;
-        if (internalName.startsWith("com/lx/loveofszh/service/LOSEarlyWindowProvider")) return true;
-        // nativebridge 包（LOSAmhBridge/LosResDec）：由 native DefineClass 定义进引导
-        // 加载器，字节必须明文可读（资源解密层的辅助类自身不能是密文）
-        if (internalName.startsWith("com/lx/loveofszh/nativebridge/")) return true;
-        // Forge 用 ASM 扫描 jar 原字节识别 @Mod / @EventBusSubscriber，必须保持明文
-        if (internalName.equals("com/lx/loveofszh/Loveofszh")
-                || internalName.startsWith("com/lx/loveofszh/Loveofszh$")) return true;
-        if (internalName.startsWith("com/lx/loveofszh/entity/nineonewither/client/BossBar")) return true;
-        if (internalName.startsWith("com/lx/loveofszh/entity/nineonewither/client/SwordShader")) return true;
-        // mixin 包整体明文（仅静态字符串/数字混淆）：Sponge Mixin 在 PREPARE 阶段直接
-        // 按资源路径读 loveofszh.mixins.json 里声明的类字节，加密/伪目录会使其
-        // ClassNotFoundException → FATAL 启动失败（2026-08-15 生产实测）。
-        if (internalName.startsWith("com/lx/loveofszh/mixin/")) return true;
-        return false;
+    /** 分层表：{等级, 前缀}，按文件里的出现顺序生效，第一条命中即定级。 */
+    private static final List<String[]> TIER_RULES = new ArrayList<>();
+
+    /**
+     * 读分层表。等级只有两个真的起作用：
+     *   A = 明文（不加密、不重命名，仅静态混淆）
+     *   B = 字节加密 + 保留原名
+     *   C = 字节加密 + 伪目录改名 —— 目前 processJar 对 B/C 走同一条路径，
+     *       等级先按文档语义留着，等真做伪目录时再接上。
+     */
+    static void loadTiers(String path) throws IOException {
+        TIER_RULES.clear();
+        try (BufferedReader br = new BufferedReader(
+                new InputStreamReader(new FileInputStream(path), StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = br.readLine()) != null) {
+                line = line.trim();
+                if (line.isEmpty() || line.charAt(0) == '#') continue;
+                int sp = line.indexOf(' ');
+                if (sp < 0) throw new IOException("分层表缺前缀: " + line);
+                String tier = line.substring(0, sp).trim();
+                String prefix = line.substring(sp + 1).trim();
+                if (prefix.endsWith("=")) {
+                    // "仅本类及其内部类"，不含同前缀的其它类
+                    prefix = prefix.substring(0, prefix.length() - 1);
+                    TIER_RULES.add(new String[]{tier, prefix, "$"});
+                } else {
+                    TIER_RULES.add(new String[]{tier, prefix, ""});
+                }
+            }
+        }
+        if (TIER_RULES.isEmpty()) throw new IOException("分层表为空: " + path);
+        System.out.println("[LOSPostObf] tiers loaded: " + TIER_RULES.size() + " rule(s) from " + path);
     }
 
-    /** B. 启动必需层（字节加密、保留原名，native hook 解密）：service 包其余 + com.lx.obf 运行时支持 */
+    /** 命中的等级；没有规则命中时返回 0。 */
+    static char tierOf(String internalName) {
+        for (String[] rule : TIER_RULES) {
+            String prefix = rule[1];
+            if (rule[2].isEmpty()) {
+                if (internalName.startsWith(prefix)) return rule[0].charAt(0);
+            } else if (internalName.equals(prefix) || internalName.startsWith(prefix + "$")) {
+                return rule[0].charAt(0);
+            }
+        }
+        return 0;
+    }
+
+    /** A. 入口引导类（不加密、不重命名，静态混淆）：见 src/main/obf/los-tiers.txt */
+    static boolean isBootstrap(String internalName) {
+        return tierOf(internalName) == 'A';
+    }
+
+    /** B. 启动必需层（字节加密、保留原名，native hook 解密） */
     static boolean isCatB(String internalName) {
-        if (isBootstrap(internalName)) return false;
-        if (internalName.startsWith("com/lx/obf/")) return true;
-        return internalName.startsWith("com/lx/loveofszh/service/");
+        return tierOf(internalName) == 'B';
     }
 
     /** C. 游戏逻辑类（字节加密 + 伪目录，Service 层定义） */
     static boolean isCatC(String internalName) {
-        return internalName.startsWith("com/lx/") && !isBootstrap(internalName) && !isCatB(internalName);
+        return tierOf(internalName) == 'C';
     }
 
     // ============================================================
