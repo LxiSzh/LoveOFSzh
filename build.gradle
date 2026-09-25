@@ -270,11 +270,151 @@ ext.verifyDllInJar = { File jarFile ->
     println "[LOS] ${jarFile.name} 内的 los_klass_guard_x64.dll 与构建产物逐字节一致（${onDisk.length} bytes）"
 }
 
+// ============================================================
+// SRG 映射表按实际引用裁剪
+//   输入：src/main/srg/srg-mappings.tsrg（tsrg2 left right，左=官方名 右=SRG 名，
+//         9,129,252 B / 212,139 行，其中方法行 63,477）
+//   输出：build/generated/srgmap/com/lx/loveofszh/service/srg-mappings.tsrg
+// 运行期的唯一消费者 MixinNext.findTargetMethod() 只会拿 SRG 名去查这张表，
+// 再和它自己注解里的官方名比对；官方名全部来自源码里的字符串字面量。
+// 所以「字面量里出现过的标识符 + 出现过的 m_/f_ 名」就是完备的保留集合。
+// ============================================================
+def losSrgFull = file('src/main/srg/srg-mappings.tsrg')
+def losSrgOutDir = layout.buildDirectory.dir('generated/srgmap').get().asFile
+def losSrgOut = new File(losSrgOutDir, 'com/lx/loveofszh/service/srg-mappings.tsrg')
+
+task generateSrgMethodMap {
+    description '把 9.1 MB 的全量 tsrg 裁成只含本项目引用到的方法名那张小表'
+
+    inputs.file losSrgFull
+    inputs.files fileTree(dir: 'src/main/java', include: '**/*.java'),
+            fileTree(dir: 'src/main/obf/java', include: '**/*.java')
+    outputs.file losSrgOut
+
+    doLast {
+        def usedNames = new HashSet<String>()
+        // 逐字符扫字符串字面量，不用正则：java.util.regex 对 "(?:\\.|[^\"\\])*" 这类带量词的
+        // 分组会按重复次数递归，喂进整个 .java 文件就是 StackOverflowError
+        def harvestLiterals = { String text, Set<String> into ->
+            int n = text.length()
+            int i = 0
+            while (i < n) {
+                if (text.charAt(i) != (char) '"') {
+                    i++
+                    continue
+                }
+                i++
+                int from = i
+                while (i < n) {
+                    char d = text.charAt(i)
+                    if (d == (char) '\\') {
+                        i += 2
+                        continue
+                    }
+                    if (d == (char) '"') break
+                    i++
+                }
+                int j = from
+                while (j < i) {
+                    char e = text.charAt(j)
+                    if (Character.isJavaIdentifierStart(e)) {
+                        int s = j
+                        while (j < i && Character.isJavaIdentifierPart(text.charAt(j))) j++
+                        into.add(text.substring(s, j))
+                    } else {
+                        j++
+                    }
+                }
+                i++
+            }
+        }
+        def sources = []
+        sources.addAll(fileTree(dir: 'src/main/java', include: '**/*.java').files)
+        sources.addAll(fileTree(dir: 'src/main/obf/java', include: '**/*.java').files)
+        // 源码里直接写死的 SRG 名（含注释里的）单独收一份，最后拿它做覆盖断言
+        def srgNamesInSource = new HashSet<String>()
+        def srgTokenPat = ~/m_[0-9]+_|f_[0-9]+_/
+        sources.each { f ->
+            def text = f.getText('UTF-8')
+            harvestLiterals(text, usedNames)
+            def tm = srgTokenPat.matcher(text)
+            while (tm.find()) { srgNamesInSource.add(tm.group()) }
+        }
+
+        def kept = []
+        def allSrgKeys = new HashSet<String>()
+        def keptSrgKeys = new HashSet<String>()
+        int methodLines = 0, fieldLines = 0, keptMethods = 0, keptFields = 0
+        String curClass = null
+        boolean headerWritten = false
+        losSrgFull.eachLine('UTF-8') { line ->
+            if (line.isEmpty()) return
+            if (line.charAt(0) != (char) '\t' && line.charAt(0) != (char) ' ') {
+                // 类行：先记下，等这个类真的留住第一个成员时才写出去（顺序必须与原文件一致，
+                // TsrgRemapper 是自上而下认 owner 的）
+                curClass = line
+                headerWritten = false
+                return
+            }
+            // 成员行恰好一个前导 tab；两 tab 的是参数/静态标记，两个消费者都不看
+            if (line.startsWith('\t\t')) return
+            def body = line.substring(1)
+            def cols = body.split(' ')
+            if (cols.length < 2) return
+            def isMethod = body.indexOf('(') >= 0
+            if (isMethod) methodLines++ else fieldLines++
+            allSrgKeys.add(cols[-1])
+            if (!usedNames.contains(cols[0]) && !usedNames.contains(cols[-1])) return
+            keptSrgKeys.add(cols[-1])
+            if (curClass != null && !headerWritten) {
+                kept.add(curClass)
+                headerWritten = true
+            }
+            if (isMethod) keptMethods++ else keptFields++
+            kept.add(line)
+        }
+
+        losSrgOut.parentFile.mkdirs()
+        def out = new StringBuilder()
+        // 与原文件同位的表头；MixinNext 无条件丢掉第一行，TsrgRemapper 认 "tsrg2" 前缀跳过
+        out.append('tsrg2 left right\n')
+        kept.each { out.append(it).append('\n') }
+        losSrgOut.text = out.toString()
+        println "[LOS] srg 表裁剪：方法 ${methodLines} -> ${keptMethods}，字段 ${fieldLines} -> ${keptFields}，" +
+                "${losSrgFull.length()} B -> ${losSrgOut.length()} B（引用名集合 ${usedNames.size()}，输出 ${kept.size()} 行）"
+
+        // 覆盖断言：源码里写死的 SRG 名，只要全量表里有，裁剪表就必须也有——
+        // 少一个就意味着某个 hook 在 SRG 环境下静默失配，这种错只会在跑起来时暴露，所以留在构建期
+        def lost = srgNamesInSource.findAll { allSrgKeys.contains(it) && !keptSrgKeys.contains(it) }
+        if (!lost.isEmpty()) {
+            throw new GradleException("[LOS] srg 裁剪表丢了源码引用到的名字：" + lost.take(20))
+        }
+        def stale = srgNamesInSource.findAll { !allSrgKeys.contains(it) }
+        println "[LOS] srg 覆盖校验：源码 SRG 名 ${srgNamesInSource.size()} 个，全部命中裁剪表；" +
+                "其中 ${stale.size()} 个连全量表都没有（陈旧或他 mod 的名字）" +
+                (stale.isEmpty() ? '' : "：" + stale.take(10))
+    }
+}
+
+// 开发期：Java 编辑器（client/gui/TsrgRemapper）要对任意 MC 类做双向改名，需要全量表；
+// runClient 的工作目录是 run/，所以把全量表放到那儿由它按文件优先读取，不进 jar。
+task stageSrgForDev(type: Copy) {
+    description '给 run/ 放一份全量 tsrg，仅供开发期的 Java 编辑器使用'
+    from losSrgFull
+    into file('run')
+    rename { 'srg-mappings.tsrg' }
+}
+
 tasks.named('processResources') {
-    dependsOn compileNativeDll
+    dependsOn compileNativeDll, generateSrgMethodMap
     // 这两个是早期注入方案的遗留件：代码里零引用，却要跟着 jar 发出去。
     // injector.log 还会泄露本机绝对路径和目标 PID，等于给破解者递线索。
     exclude 'LOSDllInjector.exe', 'injector.log'
+}
+tasks.named('compileJava').configure { dependsOn generateSrgMethodMap }
+sourceSets.main.resources { srcDir 'build/generated/srgmap' }
+tasks.matching { it.name == 'runClient' || it.name == 'runServer' }.configureEach {
+    dependsOn stageSrgForDev
 }
 tasks.named('jar').configure {
     doLast { verifyDllInJar(archiveFile.get().asFile) }

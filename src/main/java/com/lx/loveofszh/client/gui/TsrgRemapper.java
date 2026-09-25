@@ -4,6 +4,8 @@ import org.objectweb.asm.*;
 import org.objectweb.asm.tree.*;
 
 import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileInputStream;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
@@ -48,9 +50,15 @@ public class TsrgRemapper {
     }
 
     private void load() {
-        try (InputStream is = TsrgRemapper.class.getResourceAsStream(TSRG_RESOURCE)) {
+        // 开发期（runClient 的工作目录是 run/，构建前 stageSrgForDev 会在那儿放一份全量表）优先读文件，
+        // 对任意 MC 类做双向改名都不缺条目；发布环境只带按引用裁剪过的那份，9.1 MB 降到 1.3 MB。
+        File full = new File("srg-mappings.tsrg");
+        boolean fromDisk = full.isFile();
+        try (InputStream is = fromDisk ? new FileInputStream(full)
+                : TsrgRemapper.class.getResourceAsStream(TSRG_RESOURCE)) {
             if (is == null) {
-                System.out.println("[LOS] TsrgRemapper: resource not found " + TSRG_RESOURCE);
+                System.out.println("[LOS] TsrgRemapper: mapping not found: "
+                        + (fromDisk ? full.getAbsolutePath() : "resource " + TSRG_RESOURCE));
                 return;
             }
             BufferedReader br = new BufferedReader(new InputStreamReader(is, StandardCharsets.UTF_8));
@@ -91,7 +99,9 @@ public class TsrgRemapper {
                     }
                 }
             }
-            System.out.println("[LOS] TsrgRemapper loaded: methods=" + srgMethodToOfficial.size()
+            System.out.println("[LOS] TsrgRemapper loaded from "
+                    + (fromDisk ? full.getAbsolutePath() : "classpath:" + TSRG_RESOURCE)
+                    + ": methods=" + srgMethodToOfficial.size()
                     + " fields=" + srgFieldToOfficial.size()
                     + " classes=" + classMethodOfficialToSrg.size());
         } catch (Throwable t) {
