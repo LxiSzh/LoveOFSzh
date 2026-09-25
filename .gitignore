@@ -93,3 +93,7 @@ Thumbs.db
 /src/main/native/LOSDllInjector.exe
 /src/main/native/stub_dump.exe
 /src/main/resources/LOSDllInjector.exe
+# 源码树里的整份替代版本：2545 行，比在用的 mixin/Mixins.java(2253) 多 292 行，
+# 且与 HEAD 版本行尾不同（LF vs CRLF）。来历不明（可能是另一会话的在制品），
+# 不入库也不删，等你定夺。已随 39b55c4 进入历史，误删也能取回。
+*.java.new
