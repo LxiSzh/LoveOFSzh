@@ -1729,9 +1729,10 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
      * 通过 Unsafe.allocateInstance 创建实例（跳过构造函数）。
      */
     private static Object unsafeAllocateInstance(Class<?> clazz) throws Throwable {
-        java.lang.reflect.Field f = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
-        f.setAccessible(true);
-        sun.misc.Unsafe unsafe = (sun.misc.Unsafe) f.get(null);
+        // 走共享入口：native 优先取 theUnsafe，其次 trusted VarHandle，全仓复用同一份缓存。
+        // 这里原先每次现用 Java 反射取 —— 那正是对方 hook setAccessible 就能拦到的面。
+        sun.misc.Unsafe unsafe = com.lx.loveofszh.bytecode.Helper.getUnsafeInstance();
+        if (unsafe == null) throw new IllegalStateException("Unsafe unavailable");
         return unsafe.allocateInstance(clazz);
     }
 

@@ -114,6 +114,19 @@ public final class Helper {
         }
     }
 
+    /**
+     * 由最早启动的一方（ImmediateWindowProvider 比任何 mod 的 transformation service 都早）
+     * 把已经拿到的 Unsafe 交进来占住缓存：此后全仓都复用这一份，
+     * 而对方在自己的 hook 装好之前已经没法影响这个取值过程。
+     */
+    public static synchronized void publishUnsafe(Unsafe unsafe) {
+        if (unsafe != null && UNSAFE_INSTANCE == null) {
+            UNSAFE_INSTANCE = unsafe;
+            UNSAFE_ATTEMPTED = true;
+            log("Unsafe published by early bootstrap");
+        }
+    }
+
     public static Unsafe getUnsafeInstance() {
         Unsafe u = UNSAFE_INSTANCE;
         if (u != null) return u;
@@ -123,6 +136,24 @@ public final class Helper {
             if (UNSAFE_ATTEMPTED) return null;
             UNSAFE_ATTEMPTED = true;
 
+            // 优先级 1：native 自实现读静态字段。对方拦 Unsafe 靠的是 hook Java 层的
+            // setAccessible / VarHandle 查找 / Field.get，这些在本层根本没过 —— 只要它的
+            // 拦截优先级没我们高，就拦不到我们。
+            try {
+                if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
+                    Object viaNative = com.lx.loveofszh.jni.NativeUnsafe
+                            .getObjectStaticField(Unsafe.class, "theUnsafe");
+                    if (viaNative instanceof Unsafe) {
+                        UNSAFE_INSTANCE = (Unsafe) viaNative;
+                        log("Unsafe obtained via NativeUnsafe (Java 层不可见)");
+                        return UNSAFE_INSTANCE;
+                    }
+                }
+            } catch (Throwable t) {
+
+            }
+
+            // 优先级 2：trusted IMPL_LOOKUP 开 VarHandle —— 也绕开了 setAccessible 检查
             try {
                 Lookup trusted = getTrustedLookup();
                 if (trusted != null) {
