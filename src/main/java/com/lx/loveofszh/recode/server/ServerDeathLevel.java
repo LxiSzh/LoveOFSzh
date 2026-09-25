@@ -1,9 +1,9 @@
 package com.lx.loveofszh.recode.server;
 
 
+import com.lx.loveofszh.init.LOSItems;
 import com.lx.loveofszh.recode.EmptyLevelEntityGetter;
 import com.lx.loveofszh.recode.LevelEntityGetter1;
-import com.lx.loveofszh.init.LOSItems;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;

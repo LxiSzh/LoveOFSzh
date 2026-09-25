@@ -1,27 +1,16 @@
 package com.lx.loveofszh.core;
 
-import com.lx.loveofszh.bytecode.ClassFixer;
 import com.lx.loveofszh.bytecode.ClassStruct;
 import com.lx.loveofszh.bytecode.FastStack;
 import com.lx.loveofszh.bytecode.LOSAsmGuard;
 import com.lx.loveofszh.bytecode.MixinNext;
-import com.lx.loveofszh.entity.LxEntity;
-import com.lx.loveofszh.entity.nineonewither.NinetyOneWither;
-import com.lx.loveofszh.init.LOSItems;
-import com.lx.loveofszh.jni.JSNI;
-import com.lx.loveofszh.jni.NativeUnsafe;
-import com.lx.loveofszh.recode.client.DeathScreen;
-import com.lx.loveofszh.recode.client.Inventory;
-import com.lx.loveofszh.service.LOSEarlyWindowProvider;
-import com.lx.loveofszh.service.LOSModLocator;
-import com.lx.loveofszh.service.TransformService;
-import com.lx.obf.LOSGuard;
-import com.lx.obf.LOSIntegrity;
-
 import com.lx.loveofszh.client.render.LOSDeathGui;
 import com.lx.loveofszh.client.render.LOSGuiGraphics;
 import com.lx.loveofszh.client.render.LOSMainTarget;
-import com.lx.loveofszh.core.LOSThread;
+import com.lx.loveofszh.jni.JSNI;
+import com.lx.loveofszh.jni.NativeUnsafe;
+import com.lx.loveofszh.service.LOSEarlyWindowProvider;
+import com.lx.loveofszh.service.TransformService;
 import com.lx.loveofszh.util.Util;
 import com.mojang.blaze3d.pipeline.MainTarget;
 import com.mojang.blaze3d.pipeline.RenderTarget;

@@ -1,9 +1,5 @@
 package com.lx.loveofszh.client.render.cosmic;
 
-import com.lx.loveofszh.bytecode.MixinNext;
-import com.lx.loveofszh.init.CommandInit;
-import com.lx.loveofszh.util.Util;
-
 import com.mojang.authlib.GameProfile;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Minecraft;

@@ -1,7 +1,5 @@
 package com.lx.loveofszh.entity.nineonewither;
 
-import com.lx.loveofszh.entity.nineonewither.client.BossBar;
-
 import java.math.BigDecimal;
 import java.util.UUID;
 

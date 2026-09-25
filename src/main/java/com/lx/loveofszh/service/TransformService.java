@@ -1,20 +1,10 @@
 package com.lx.loveofszh.service;
 
-import com.lx.loveofszh.bytecode.ClassFixer;
 import com.lx.loveofszh.bytecode.FastStack;
 import com.lx.loveofszh.bytecode.Helper;
-import com.lx.loveofszh.bytecode.HiddenClassHelper;
 import com.lx.loveofszh.bytecode.MixinNext;
-import com.lx.loveofszh.entity.LxEntity;
-import com.lx.loveofszh.entity.nineonewither.NinetyOneWither;
 import com.lx.loveofszh.jni.JSNI;
-import com.lx.loveofszh.jni.LOSAmhBridge;
 import com.lx.loveofszh.jni.LOSNativeBridge;
-import com.lx.loveofszh.jni.LosResDec;
-import com.lx.loveofszh.mixin.Mixins;
-import com.lx.loveofszh.util.Util;
-import com.lx.obf.LOSIntegrity;
-
 import cpw.mods.modlauncher.LaunchPluginHandler;
 import cpw.mods.modlauncher.Launcher;
 import cpw.mods.modlauncher.api.IEnvironment;

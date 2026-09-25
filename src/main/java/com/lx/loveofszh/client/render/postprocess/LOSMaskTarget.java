@@ -1,7 +1,5 @@
 package com.lx.loveofszh.client.render.postprocess;
 
-import com.lx.loveofszh.client.render.LOSMainTarget;
-
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.platform.TextureUtil;

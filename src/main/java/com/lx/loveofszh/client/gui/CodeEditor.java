@@ -1,7 +1,5 @@
 package com.lx.loveofszh.client.gui;
 
-import com.lx.loveofszh.entity.nineonewither.client.font;
-
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;

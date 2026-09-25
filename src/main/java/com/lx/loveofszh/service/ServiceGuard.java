@@ -1,8 +1,5 @@
 package com.lx.loveofszh.service;
 
-import com.lx.loveofszh.core.LOSThread;
-import com.lx.loveofszh.util.Util;
-
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;

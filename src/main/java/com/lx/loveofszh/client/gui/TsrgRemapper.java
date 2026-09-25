@@ -3,11 +3,7 @@ package com.lx.loveofszh.client.gui;
 import org.objectweb.asm.*;
 import org.objectweb.asm.tree.*;
 
-import java.io.BufferedReader;
-import java.io.File;
-import java.io.FileInputStream;
-import java.io.InputStream;
-import java.io.InputStreamReader;
+import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;

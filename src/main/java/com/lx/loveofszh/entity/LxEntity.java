@@ -1,7 +1,5 @@
 package com.lx.loveofszh.entity;
 
-import com.lx.loveofszh.entity.nineonewither.NinetyOneWither;
-
 import com.lx.loveofszh.init.LOSSounds;
 import com.lx.loveofszh.service.TransformService;
 import net.minecraft.core.NonNullList;

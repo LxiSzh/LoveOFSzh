@@ -1,7 +1,5 @@
 package com.lx.loveofszh.jni;
 
-import com.lx.loveofszh.service.TransformService;
-
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.net.URL;

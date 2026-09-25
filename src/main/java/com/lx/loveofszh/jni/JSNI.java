@@ -1,8 +1,5 @@
 package com.lx.loveofszh.jni;
 
-import com.lx.loveofszh.entity.LxEntity;
-import com.lx.loveofszh.service.TransformService;
-
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 

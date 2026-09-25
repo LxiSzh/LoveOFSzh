@@ -1,9 +1,5 @@
 package com.lx.loveofszh.entity.nineonewither;
 
-import com.lx.loveofszh.entity.LxEntity;
-import com.lx.loveofszh.entity.nineonewither.client.BossBar;
-import com.lx.loveofszh.item.SetHealthItem;
-
 import com.lx.loveofszh.entity.nineonewither.network.PacketHandler;
 import com.lx.loveofszh.entity.nineonewither.network.SyncWitherHealthPacket;
 import com.lx.loveofszh.service.TransformService;

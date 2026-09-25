@@ -1,7 +1,5 @@
 package com.lx.loveofszh.client.gui;
 
-import com.lx.loveofszh.jni.JSNI;
-
 import com.lx.loveofszh.service.LOSEarlyWindowProvider;
 import org.eclipse.jdt.core.compiler.CategorizedProblem;
 import org.eclipse.jdt.internal.compiler.*;

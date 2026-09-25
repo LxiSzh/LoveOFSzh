@@ -1,13 +1,11 @@
 package com.lx.loveofszh.item;
 
-import com.lx.loveofszh.mixin.Mixins;
-
-import com.lx.loveofszh.recode.client.ClientGodPlayer;
-import com.lx.loveofszh.recode.server.ServerGodPlayer;
 import com.lx.loveofszh.client.render.postprocess.LOSParticleRenderer;
 import com.lx.loveofszh.client.render.postprocess.LOSTrailRenderer;
 import com.lx.loveofszh.init.LOSItems;
 import com.lx.loveofszh.init.LOSSounds;
+import com.lx.loveofszh.recode.client.ClientGodPlayer;
+import com.lx.loveofszh.recode.server.ServerGodPlayer;
 import com.lx.loveofszh.service.TransformService;
 import com.lx.loveofszh.util.UseAnimExtension;
 import com.lx.loveofszh.util.Util;

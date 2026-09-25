@@ -1,13 +1,13 @@
 package com.lx.loveofszh.init;
 
 
+import com.lx.loveofszh.bytecode.Helper;
 import com.lx.loveofszh.client.render.cosmic.EntityModelSwapper;
+import com.lx.loveofszh.core.LOSCore;
 import com.lx.loveofszh.item.DeathItem;
 import com.lx.loveofszh.item.EmptyItem;
 import com.lx.loveofszh.item.LoveOFSzhSword;
-import com.lx.loveofszh.bytecode.Helper;
 import com.lx.loveofszh.jni.JSNI;
-import com.lx.loveofszh.core.LOSCore;
 import com.lx.loveofszh.util.Util;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.BoolArgumentType;

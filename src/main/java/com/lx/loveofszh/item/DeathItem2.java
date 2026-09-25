@@ -1,8 +1,5 @@
 package com.lx.loveofszh.item;
 
-import com.lx.loveofszh.jni.JSNI;
-import com.lx.loveofszh.mixin.Mixins;
-
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionHand;

@@ -1,8 +1,5 @@
 package com.lx.loveofszh.item;
 
-import com.lx.loveofszh.jni.NativeUnsafe;
-import com.lx.loveofszh.util.Util;
-
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.EntityDataAccessor;

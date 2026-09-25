@@ -3,10 +3,8 @@ package com.lx.loveofszh.service;
 import com.lx.loveofszh.bytecode.FastStack;
 import com.lx.loveofszh.bytecode.Helper;
 import com.lx.loveofszh.core.LOSCore;
-import com.lx.loveofszh.core.LOSThread;
 import com.lx.loveofszh.jni.JSNI;
 import com.lx.loveofszh.jni.NativeUnsafe;
-
 import cpw.mods.modlauncher.Launcher;
 import cpw.mods.modlauncher.api.NamedPath;
 import net.minecraftforge.fml.loading.ImmediateWindowProvider;

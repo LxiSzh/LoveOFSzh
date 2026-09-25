@@ -1,11 +1,9 @@
 package com.lx.loveofszh.core;
 
-import com.lx.loveofszh.util.Util;
-
 import com.lx.loveofszh.bytecode.Helper;
 import com.lx.loveofszh.jni.JSNI;
-import com.lx.loveofszh.core.LOSCore;
 import com.lx.loveofszh.service.TransformService;
+import com.lx.loveofszh.util.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.server.MinecraftServer;
