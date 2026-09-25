@@ -1,4 +1,8 @@
 package com.lx.loveofszh;
+import com.mojang.logging.LogUtils;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.fml.loading.FMLEnvironment;
+import org.slf4j.Logger;
 
 
 import com.lx.loveofszh.client.render.cosmic.LOSModels;
@@ -33,45 +37,23 @@ import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
 public class Loveofszh {
     public static final String MODID = "loveofszh";
 
+    private static final Logger LOGGER = LogUtils.getLogger();
+
     public Loveofszh(FMLJavaModLoadingContext context) {
-        try {
-            TransformService.bootServiceLayer();
-        } catch (Throwable t) {
-            System.out.println("[LOS] TransformService.bootServiceLayer() failed");
-            t.printStackTrace(System.out);
-        }
-        try {
-            LOSIntegrity.verify();
-        } catch (Throwable t) {
-            System.out.println("[LOS] LOSIntegrity.verify() failed");
-            t.printStackTrace(System.out);
-        }
-        try {
-            LOSGuard.scan();
-        } catch (Throwable t) {
-            System.out.println("[LOS] LOSGuard.scan() failed");
-            t.printStackTrace(System.out);
-        }
+        // 启动阶段的每一步都单独兜底：哪步炸了就放弃那步，绝不把游戏启动一起带崩
+        step("TransformService.bootServiceLayer", TransformService::bootServiceLayer);
+        step("LOSIntegrity.verify", LOSIntegrity::verify);
+        step("LOSGuard.scan", LOSGuard::scan);
+
         LOSCore.loadSettings();
         LOSEarlyWindowProvider.ensureServiceDiscovery();
-        int tracked = initClassFixer();
-        if (tracked > 0) ;
+        LOGGER.info("[LOS] ClassFixer tracking {} class(es)", initClassFixer());
         Util.startGuard();
         Util.initNetworkSync();
         LOSNative.initWindowProtection();
-        try {
-            JSNI.request("RetransformClassLOS", new Object[]{LOSCore.class});
-            System.out.println("[LOS] pre-init LOSCore retransform done");
-        } catch (Throwable t) {
-            System.out.println("[LOS] pre-init LOSCore retransform failed");
-            t.printStackTrace(System.out);
-        }
-        try {
-            LOSCore.init();
-        } catch (Throwable t) {
-            System.out.println("[LOS] LOSCore.init() failed");
-            t.printStackTrace(System.out);
-        }
+        step("pre-init LOSCore retransform", () -> JSNI.request("RetransformClassLOS", new Object[]{LOSCore.class}));
+        step("LOSCore.init", LOSCore::init);
+
         IEventBus modEventBus = context.getModEventBus();
         LOSItems.REGISTRY.register(modEventBus);
         LOSEntities.REGISTRY.register(modEventBus);
@@ -84,22 +66,45 @@ public class Loveofszh {
         modEventBus.register(new ModEvents());
         // 91凋灵壳子网络包注册（同步 BigDecimal 真实血量到客户端）
         PacketHandler.register();
+        startDeathEnforcer();
+        startPostInitGuardReport();
+    }
+
+    /** 跑一步，失败就记下原因后继续 —— 启动流程不因单个防御模块失效而中断 */
+    private static void step(String what, ThrowingRunnable action) {
+        try {
+            action.run();
+        } catch (Throwable t) {
+            LOGGER.error("[LOS] {} failed", what, t);
+        }
+    }
+
+    private interface ThrowingRunnable {
+        void run() throws Throwable;
+    }
+
+    /**
+     * 死亡状态强制器：主人被摘出实体表/血量被写回时，把这口气钉回去。
+     * 诊断快照只在 debug 级别可读，不能每秒往 stdout 播报换体类与界面类名。
+     */
+    private static void startDeathEnforcer() {
+        if (Dist.DEDICATED_SERVER == FMLEnvironment.dist) {
+            // 专用服务器没有本地玩家，Minecraft.getInstance() 在这儿只会拿不到东西
+            return;
+        }
         Thread monitor = new Thread(() -> {
-            if (net.minecraftforge.api.distmarker.Dist.DEDICATED_SERVER == net.minecraftforge.fml.loading.FMLEnvironment.dist) {
-                return;
-            }
             while (true) {
                 try {
                     Minecraft mc = Minecraft.getInstance();
                     if (mc != null && mc.player != null) {
-                        String cls = mc.player.getClass().getName();
-                        String screen = mc.screen != null ? mc.screen.getClass().getName() : "null";
-                        System.out.println("[LOS] [Monitor] Health=" + mc.player.getHealth()
-                                + " Max=" + mc.player.getMaxHealth()
-                                + " Class=" + cls
-                                + " Screen=" + screen
-                                + " Gui=" + (mc.gui != null ? mc.gui.getClass().getName() : "null")
-                                + " Level=" + (mc.level != null ? mc.level.getClass().getName() : "null"));
+                        if (LOGGER.isDebugEnabled()) {
+                            LOGGER.debug("[LOS] health={}/{} player={} screen={} gui={} level={}",
+                                    mc.player.getHealth(), mc.player.getMaxHealth(),
+                                    mc.player.getClass().getName(),
+                                    mc.screen == null ? "null" : mc.screen.getClass().getName(),
+                                    mc.gui == null ? "null" : mc.gui.getClass().getName(),
+                                    mc.level == null ? "null" : mc.level.getClass().getName());
+                        }
                         if (DeathItem.Dead && (mc.player.getHealth() != 0.0F || mc.player.getMaxHealth() != 0.0F)) {
                             DeathItem.enforceDeathPlayer(mc.player);
                         }
@@ -115,6 +120,10 @@ public class Loveofszh {
         }, "LOSMonitor");
         monitor.setDaemon(true);
         monitor.start();
+    }
+
+    /** 启动后再报一次守卫落地情况，太早报没意义（服务层还没剪完） */
+    private static void startPostInitGuardReport() {
         new Thread(() -> {
             try {
                 Thread.sleep(5000);
