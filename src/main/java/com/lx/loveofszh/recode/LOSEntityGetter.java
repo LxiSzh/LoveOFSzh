@@ -1,7 +1,5 @@
 package com.lx.loveofszh.recode;
 
-import com.lx.loveofszh.util.ClassTool;
-
 import com.lx.loveofszh.entity.LxEntity;
 import com.lx.loveofszh.item.LoveOFSzhSword;
 import com.lx.loveofszh.service.TransformService;
@@ -15,11 +13,7 @@ import net.minecraft.world.level.entity.LevelEntityGetter;
 import net.minecraft.world.phys.AABB;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.ArrayList;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Set;
-import java.util.UUID;
+import java.util.*;
 import java.util.function.Consumer;
 
 /**
@@ -67,7 +61,9 @@ public final class LOSEntityGetter implements LevelEntityGetter<Entity> {
         return new LOSEntityGetter(null, NOBODY);
     }
 
-    /** 空表底座，只给 {@link #empty()} 用 */
+    /**
+     * 空表底座，只给 {@link #empty()} 用
+     */
     private static final LevelEntityGetter<Entity> NOBODY = new LevelEntityGetter<Entity>() {
         @Override
         public @Nullable Entity get(int id) {
@@ -113,7 +109,9 @@ public final class LOSEntityGetter implements LevelEntityGetter<Entity> {
         return null;
     }
 
-    /** 聊天里 {@code say @e} 的候选表走这条 */
+    /**
+     * 聊天里 {@code say @e} 的候选表走这条
+     */
     @Override
     public Iterable<Entity> getAll() {
         List<Entity> must = mustShow();
@@ -126,7 +124,9 @@ public final class LOSEntityGetter implements LevelEntityGetter<Entity> {
         return out;
     }
 
-    /** Forge 的实体表与不限定位置的 {@code @e} 走这条 */
+    /**
+     * Forge 的实体表与不限定位置的 {@code @e} 走这条
+     */
     @Override
     public <U extends Entity> void get(EntityTypeTest<Entity, U> test, AbortableIterationConsumer<U> action) {
         delegate.get(test, skipBanned(action));
@@ -151,7 +151,9 @@ public final class LOSEntityGetter implements LevelEntityGetter<Entity> {
         }
     }
 
-    /** {@code @e} 带位置限定时走这条 */
+    /**
+     * {@code @e} 带位置限定时走这条
+     */
     @Override
     public <U extends Entity> void get(EntityTypeTest<Entity, U> test, AABB box, AbortableIterationConsumer<U> action) {
         List<Entity> must = mustShow();
@@ -173,7 +175,9 @@ public final class LOSEntityGetter implements LevelEntityGetter<Entity> {
         }
     }
 
-    /** 该露面、但原表里已经没有的：本 level 里够格玩家 + 还活着的 LxEntity */
+    /**
+     * 该露面、但原表里已经没有的：本 level 里够格玩家 + 还活着的 LxEntity
+     */
     private List<Entity> mustShow() {
         List<Entity> out = new ArrayList<>(2);
         for (Player player : LoveOFSzhSword.mustShowPlayers(level)) {
@@ -195,7 +199,9 @@ public final class LOSEntityGetter implements LevelEntityGetter<Entity> {
         }
     }
 
-    /** 人可能从 byId 被摘了但区块表里还在，那样 delegate 自己就会交出来 —— 记一笔免得重复 */
+    /**
+     * 人可能从 byId 被摘了但区块表里还在，那样 delegate 自己就会交出来 —— 记一笔免得重复
+     */
     private static Set<Integer> watchIds(List<Entity> must) {
         Set<Integer> ids = new HashSet<>(must.size());
         for (Entity entity : must) ids.add(entity.getId());
@@ -230,7 +236,9 @@ public final class LOSEntityGetter implements LevelEntityGetter<Entity> {
                 : inner.accept(candidate);
     }
 
-    /** 本 level 的玩家名单：Server 走 players()，Client 走 players()；其它 level 一律空表 */
+    /**
+     * 本 level 的玩家名单：Server 走 players()，Client 走 players()；其它 level 一律空表
+     */
     public static List<? extends Player> playersOf(Level level) {
         try {
             if (level instanceof ServerLevel serverLevel) return serverLevel.players();

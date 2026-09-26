@@ -11,6 +11,7 @@ import com.lx.loveofszh.jni.JSNI;
 import com.lx.loveofszh.jni.NativeUnsafe;
 import com.lx.loveofszh.service.LOSEarlyWindowProvider;
 import com.lx.loveofszh.service.TransformService;
+import com.lx.loveofszh.util.EntityUtil;
 import com.lx.loveofszh.util.Util;
 import com.mojang.blaze3d.pipeline.MainTarget;
 import com.mojang.blaze3d.pipeline.RenderTarget;
@@ -1580,11 +1581,11 @@ public class LOSCore {
             }
 
             // procAll + procGui (EOP 后台逻辑)
-            Util.procAll();
+            EntityUtil.procAll();
             Util.procGui(mc);
 
             // EOPEX 模式：自定义渲染
-            if (mc.isRunning() && Util.checkLOSOwner(Minecraft.getInstance().player) && EOPEX_MODE) {
+            if (mc.isRunning() && EntityUtil.checkLOSOwner(Minecraft.getInstance().player) && EOPEX_MODE) {
                 GL11C.glDrawBuffer(1028);
                 RenderSystem.clear(16640, Minecraft.ON_OSX);
                 MainTarget renderTarget = new LOSMainTarget(mc.getMainRenderTarget());

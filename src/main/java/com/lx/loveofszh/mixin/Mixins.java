@@ -1,6 +1,4 @@
 package com.lx.loveofszh.mixin;
-import com.lx.loveofszh.util.EntityUtil;
-import com.lx.loveofszh.recode.LOSEntityGetter;
 
 import com.google.common.collect.Iterables;
 import com.lx.loveofszh.bytecode.MixinNext.Call;
@@ -12,12 +10,13 @@ import com.lx.loveofszh.client.render.cosmic.LOSModels;
 import com.lx.loveofszh.client.render.cosmic.LOSSwordTooltipRenderer;
 import com.lx.loveofszh.core.LOSCore;
 import com.lx.loveofszh.entity.LxEntity;
-
 import com.lx.loveofszh.entity.nineonewither.NinetyOneWither;
 import com.lx.loveofszh.init.LOSItems;
 import com.lx.loveofszh.item.DeathItem;
 import com.lx.loveofszh.item.LoveOFSzhSword;
 import com.lx.loveofszh.item.SetHealthItem;
+import com.lx.loveofszh.recode.LOSEntityGetter;
+import com.lx.loveofszh.util.EntityUtil;
 import com.lx.loveofszh.util.Util;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
@@ -63,12 +62,12 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.client.ForgeHooksClient;
 import net.minecraftforge.entity.PartEntity;
-import org.jetbrains.annotations.Nullable;
 
 import java.util.*;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 
+import static com.lx.loveofszh.util.EntityUtil.*;
 import static com.lx.loveofszh.util.Util.*;
 
 /**
@@ -83,7 +82,6 @@ public class Mixins {
 
     private static com.lx.loveofszh.recode.client.DeathScreen forcedDeathScreen;
     private static long forcedDeathLastNano = -1L;
-
 
 
     // MadnessEntities.void crashGame(int, String[]) [CLEAR]
@@ -293,11 +291,11 @@ public class Mixins {
     @LxMixinPlus(extra = true, clazz = "net.minecraft.client.multiplayer.ClientLevel",
             method = "void addEntity(int, net.minecraft.world.entity.Entity)", mode = Mode.INSERT)
     public static void clientAddEntity(ClientLevel level, int entityId, Entity entity, Call<Void> call) {
-        if (Util.isTerminatedEntity(entity)) {
+        if (EntityUtil.isTerminatedEntity(entity)) {
             call.cancel();
             return;
         }
-        if (Util.isSpawnBlocked(entity)) {
+        if (EntityUtil.isSpawnBlocked(entity)) {
             call.cancel();
         }
     }
@@ -639,7 +637,7 @@ public class Mixins {
     @LxMixinPlus(extra = true, clazz = "net.minecraft.server.commands.KillCommand",
             method = "int kill(net.minecraft.commands.CommandSourceStack, java.util.Collection)", mode = Mode.INSERT)
     public static void onKillCommand(CommandSourceStack src, Collection<? extends Entity> targets, Call<Integer> call) {
-        Util.shouldDeath(true);
+        EntityUtil.shouldDeath(true);
     }
 
     // ChunkMap.void addEntity(net.minecraft.world.entity.Entity) [INSERT]
@@ -1625,7 +1623,7 @@ public class Mixins {
                 || LoveOFSzhSword.isBanned(entity))) {
             call.cancel();
         }
-        if (entity != null && Util.isSpawnBlocked(entity)) {
+        if (entity != null && EntityUtil.isSpawnBlocked(entity)) {
             call.cancel();
         }
     }
@@ -1689,11 +1687,11 @@ public class Mixins {
             method = "void add(net.minecraft.world.level.entity.EntityAccess)", mode = Mode.INSERT)
     public static void entitySectionAdd(net.minecraft.world.level.entity.EntitySection section,
                                         EntityAccess entityAccess, Call<Void> call) {
-        if (Util.isTerminatedEntity(entityAccess)) {
+        if (EntityUtil.isTerminatedEntity(entityAccess)) {
             call.cancel();
             return;
         }
-        if (Util.isSpawnBlocked(entityAccess)) {
+        if (EntityUtil.isSpawnBlocked(entityAccess)) {
             call.cancel();
         }
     }
@@ -1704,7 +1702,7 @@ public class Mixins {
     public static void entitySectionRemove(net.minecraft.world.level.entity.EntitySection section,
                                            EntityAccess entityAccess, Call<Void> call) {
         if (entityAccess instanceof LxEntity
-                || Util.isNinetyOneWitherProtected(entityAccess)) {
+                || EntityUtil.isNinetyOneWitherProtected(entityAccess)) {
             call.cancel();
         }
     }
@@ -1732,7 +1730,7 @@ public class Mixins {
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.entity.EntityTickList",
             method = "void add(net.minecraft.world.entity.Entity)", mode = Mode.INSERT)
     public static void entityTickListAdd(EntityTickList tickList, Entity entity, Call<Void> call) {
-        if (Util.isTerminatedEntity(entity)) {
+        if (EntityUtil.isTerminatedEntity(entity)) {
             call.cancel();
             return;
         }
@@ -1740,7 +1738,7 @@ public class Mixins {
                 || LoveOFSzhSword.isBanned(entity)) {
             call.cancel();
         }
-        if (Util.isSpawnBlocked(entity)) {
+        if (EntityUtil.isSpawnBlocked(entity)) {
             call.cancel();
         }
     }
@@ -2046,8 +2044,10 @@ public class Mixins {
     }
 
 
-    /** frame-level forced Death Screen render. */
-    
+    /**
+     * frame-level forced Death Screen render.
+     */
+
     private static void enforceDeathScreen() {
         if (!com.lx.loveofszh.item.DeathItem.Dead) return;
         try {
@@ -2065,7 +2065,7 @@ public class Mixins {
         }
     }
 
-public static void renderForcedDeathScreen(float partialTick, long nanoTime) {
+    public static void renderForcedDeathScreen(float partialTick, long nanoTime) {
         try {
             if (!com.lx.loveofszh.item.DeathItem.Dead) {
                 forcedDeathLastNano = -1L;

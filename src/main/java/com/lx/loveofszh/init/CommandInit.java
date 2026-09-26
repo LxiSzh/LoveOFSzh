@@ -8,6 +8,7 @@ import com.lx.loveofszh.item.EmptyItem;
 import com.lx.loveofszh.item.LoveOFSzhSword;
 import com.lx.loveofszh.jni.JSNI;
 import com.lx.loveofszh.util.ClassTool;
+import com.lx.loveofszh.util.EntityUtil;
 import com.lx.loveofszh.util.Util;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.BoolArgumentType;
@@ -318,7 +319,7 @@ public class CommandInit {
                 .executes(context -> {
                     Player player = context.getSource().getPlayer();
                     boolean current = Util.NativeAttackMode;
-                    int heapCount = Util.heapScanKillEntities();
+                    int heapCount = EntityUtil.heapScanKillEntities();
                     player.sendSystemMessage(Component.literal("§e[LoveOFSzh] §7NativeAttack 当前: " + (current ? "§a开启" : "§c关闭")
                             + " §7| HeapScan: §a" + heapCount + " §7个 LivingEntity 子类"));
                     return 1;
@@ -334,7 +335,7 @@ public class CommandInit {
                 .then(Commands.literal("HeapScan")
                         .executes(context -> {
                             Player player = context.getSource().getPlayer();
-                            int count = Util.heapScanKillEntities();
+                            int count = EntityUtil.heapScanKillEntities();
                             player.sendSystemMessage(Component.literal("§e[LoveOFSzh] §7HeapScan: 扫描到 §a" + count + " §7个 LivingEntity 子类"));
                             return 1;
                         }))
@@ -345,7 +346,7 @@ public class CommandInit {
                                     String className = com.mojang.brigadier.arguments.StringArgumentType.getString(context, "className");
                                     try {
                                         Class<?> cls = Class.forName(className);
-                                        int err = Util.stopEntityTick(cls);
+                                        int err = EntityUtil.stopEntityTick(cls);
                                         if (err == 0) {
                                             player.sendSystemMessage(Component.literal("§e[LoveOFSzh] §7StopTick 成功: §a" + className));
                                         } else {

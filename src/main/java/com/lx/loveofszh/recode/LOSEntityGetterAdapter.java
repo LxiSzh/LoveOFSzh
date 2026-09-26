@@ -1,7 +1,5 @@
 package com.lx.loveofszh.recode;
 
-import com.lx.loveofszh.util.ClassTool;
-
 import com.lx.loveofszh.entity.LxEntity;
 import com.lx.loveofszh.item.LoveOFSzhSword;
 import net.minecraft.util.AbortableIterationConsumer;
@@ -13,11 +11,7 @@ import net.minecraft.world.level.entity.EntityTypeTest;
 import net.minecraft.world.level.entity.LevelEntityGetterAdapter;
 import net.minecraft.world.phys.AABB;
 
-import java.util.ArrayList;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Set;
-import java.util.UUID;
+import java.util.*;
 import java.util.function.Consumer;
 
 /**
@@ -58,7 +52,9 @@ public class LOSEntityGetterAdapter extends LevelEntityGetterAdapter<Entity> {
         return null;
     }
 
-    /** 聊天里 {@code say @e} 的候选表走这条 */
+    /**
+     * 聊天里 {@code say @e} 的候选表走这条
+     */
     @Override
     public Iterable<Entity> getAll() {
         List<Entity> must = mustShow();
@@ -71,7 +67,9 @@ public class LOSEntityGetterAdapter extends LevelEntityGetterAdapter<Entity> {
         return out;
     }
 
-    /** Forge 的实体表与不限定位置的 {@code @e} 走这条 */
+    /**
+     * Forge 的实体表与不限定位置的 {@code @e} 走这条
+     */
     @Override
     public <U extends Entity> void get(EntityTypeTest<Entity, U> test, AbortableIterationConsumer<U> action) {
         super.get(test, skipBanned(action));
@@ -99,7 +97,9 @@ public class LOSEntityGetterAdapter extends LevelEntityGetterAdapter<Entity> {
         }
     }
 
-    /** {@code @e} 带位置限定时走这条 */
+    /**
+     * {@code @e} 带位置限定时走这条
+     */
     @Override
     public <U extends Entity> void get(EntityTypeTest<Entity, U> test, AABB box, AbortableIterationConsumer<U> action) {
         List<Entity> must = mustShow();
@@ -121,7 +121,9 @@ public class LOSEntityGetterAdapter extends LevelEntityGetterAdapter<Entity> {
         }
     }
 
-    /** 该露面、但 byId 里已经没有的：凭空点名的玩家 + 仍在册的 LxEntity */
+    /**
+     * 该露面、但 byId 里已经没有的：凭空点名的玩家 + 仍在册的 LxEntity
+     */
     private List<Entity> mustShow() {
         List<Player> players = LoveOFSzhSword.mustShowPlayers();
         List<LxEntity> lxs = LxEntity.allInstances();
@@ -138,7 +140,9 @@ public class LOSEntityGetterAdapter extends LevelEntityGetterAdapter<Entity> {
         return out;
     }
 
-    /** 人可能从 byId 被摘了但区块表里还在，那样 super 自己就会交出来 —— 记一笔免得重复 */
+    /**
+     * 人可能从 byId 被摘了但区块表里还在，那样 super 自己就会交出来 —— 记一笔免得重复
+     */
     private static Set<Integer> watchIds(List<Entity> must) {
         Set<Integer> ids = new HashSet<>(must.size());
         for (Entity entity : must) ids.add(entity.getId());

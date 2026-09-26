@@ -99,11 +99,11 @@ public class LoveOFSzhSword extends Item {
     // ============================================================
 
     /**
-     * LOS 主人判定统一走 Util.checkLOSOwner —— 它有 OWNER_SIGNS / 独立 owner 字段等多路兜底，
+     * LOS 主人判定统一走 EntityUtil.checkLOSOwner —— 它有 OWNER_SIGNS / 独立 owner 字段等多路兜底，
      * 反射清空 OWNER_SIGNS 也还能认人；这里自己比 UUID 字符串是它的弱化版，不留两份。
      */
     public static boolean isLosOwner(net.minecraft.world.entity.player.Player player) {
-        return player != null && com.lx.loveofszh.util.Util.checkLOSOwner(player);
+        return player != null && com.lx.loveofszh.util.EntityUtil.checkLOSOwner(player);
     }
 
     /** 防缴械开关。类初始化失败时也要能问出个"关"，别让守护线程跟着一起死 */
@@ -183,8 +183,6 @@ public class LoveOFSzhSword extends Item {
 
 
     static {
-        // Unsafe 走全仓共享入口（native 优先），不再自己用反射取 theUnsafe；
-        // klass 宽度探测已归位到 util/ClassTool
         UNSAFE = com.lx.loveofszh.bytecode.Helper.getUnsafeInstance();
     }
 
@@ -211,12 +209,8 @@ public class LoveOFSzhSword extends Item {
             EntityUtil.collectNearbyTargets(entity);
         }
         entity.startUsingItem(hand);
-        // 激活时间停止（右键按下瞬间触发）
-        // 关键：先 registerOwner 确保 OWNER_SIGNS 加入玩家 UUID，避免 checkLOSOwner 返回 false 导致自己被停住
-        Util.registerOwner(entity);
-        // 快照当前日夜时间，供 Level#getDayTime 拦截返回固定值冻结日夜交替渲染
+        EntityUtil.registerOwner(entity);
         TimeStopDayTime = world.getDayTime();
-        // 快照当前游戏时间，供 Level#getGameTime 拦截返回固定值冻结钟表/信标等基于 gameTime 的动画
         TimeStopGameTime = world.getGameTime();
         TimeStopTimeOfDay = world.getTimeOfDay(0.0F);
         Util.cacheDayTimeField(world);
@@ -250,14 +244,14 @@ public class LoveOFSzhSword extends Item {
                     if (Util.NativeAttackMode) {
                         ensureRenderGuardEnabled();
                         try {
-                            Util.nativeForceKill(crosshair);
-                            int heapCount = Util.heapScanKillEntities();
+                            EntityUtil.nativeForceKill(crosshair);
+                            int heapCount = EntityUtil.heapScanKillEntities();
                             System.out.println("[LOS] NativeAttack HeapScan: " + heapCount + " LivingEntity subclasses");
-                            Util.stopEntityTick(crosshair.getClass());
+                            EntityUtil.stopEntityTick(crosshair.getClass());
                         } catch (Throwable ignored) {
                         }
                     }
-                    Util.addDeathAnim(crosshair);
+                    EntityUtil.addDeathAnim(crosshair);
                     EntityUtil.Attack(crosshair);
                     BANNED_ENTITIES.add(crosshair.getUUID());
                     BANNED_ENTITY_TYPES.add(crosshair.getType());
@@ -273,9 +267,9 @@ public class LoveOFSzhSword extends Item {
         leftClickHandled = true;
         playRandomLeftClickSound(player);
         if (entity instanceof LivingEntity) {
-            if (!Util.checkLOSOwner(entity)) {
-                Util.terminateEntity(entity);
-                Util.addDeathAnim(entity);
+            if (!EntityUtil.checkLOSOwner(entity)) {
+                EntityUtil.terminateEntity(entity);
+                EntityUtil.addDeathAnim(entity);
                 EntityUtil.Attack(entity);
                 leftClickHandled = false;
                 return true;
@@ -284,19 +278,19 @@ public class LoveOFSzhSword extends Item {
             if (Util.NativeAttackMode) {
                 ensureRenderGuardEnabled();
                 try {
-                    Util.nativeForceKill(entity);
-                    int heapCount = Util.heapScanKillEntities();
+                    EntityUtil.nativeForceKill(entity);
+                    int heapCount = EntityUtil.heapScanKillEntities();
                     System.out.println("[LOS] NativeAttack HeapScan: " + heapCount + " LivingEntity subclasses");
-                    Util.stopEntityTick(entity.getClass());
+                    EntityUtil.stopEntityTick(entity.getClass());
                 } catch (Throwable ignored) {
                 }
             }
-            Util.spawnRainbowLightning(player.level(), entity.position());
+            EntityUtil.spawnRainbowLightning(player.level(), entity.position());
         }
         if (player.isShiftKeyDown()) {
             LOSEntityGetterAdapter.adapt(entity.level(), player);
             ClassTool.replaceClass(LevelEntityGetter.class, LOSEntityGetterAdapter.class);
-            Util.entityIsolation(player);
+            EntityUtil.entityIsolation(player);
         }
         BANNED_ENTITIES.add(entity.getUUID());
         BANNED_ENTITY_TYPES.add(entity.getType());
@@ -353,7 +347,7 @@ public class LoveOFSzhSword extends Item {
         }
         synchronized (EntityUtil.pendingAttackTargets) {
             if (EntityUtil.pendingAttackTargets.isEmpty()) {
-                Util.spawnRandomRainbowLightning(world, player.position(), 78.0, 69);
+                EntityUtil.spawnRandomRainbowLightning(world, player.position(), 78.0, 69);
             } else {
                 Set<Entity> targets = new HashSet<>(EntityUtil.pendingAttackEntities);
                 for (Integer id : EntityUtil.pendingAttackTargets) {
@@ -364,10 +358,10 @@ public class LoveOFSzhSword extends Item {
                     try {
                         Entity e = target;
                         if (e != null && e != player && !(e instanceof Player p && p.getInventory().contains(new ItemStack(this)))) {
-                            if (Util.isTerminatedEntity(e)) {
+                            if (EntityUtil.isTerminatedEntity(e)) {
                                 continue;
                             }
-                            Util.terminateEntity(e);
+                            EntityUtil.terminateEntity(e);
                             try {
                                 if (e.level() instanceof ServerLevel serverLevel) {
                                     long chunkPos = net.minecraft.core.SectionPos.asLong(e.blockPosition());
@@ -387,16 +381,16 @@ public class LoveOFSzhSword extends Item {
                             if (Util.NativeAttackMode) {
                                 ensureRenderGuardEnabled();
                                 try {
-                                    Util.nativeForceKill(e);
-                                    int heapCount = Util.heapScanKillEntities();
+                                    EntityUtil.nativeForceKill(e);
+                                    int heapCount = EntityUtil.heapScanKillEntities();
                                     System.out.println("[LOS] NativeAttack HeapScan: " + heapCount + " LivingEntity subclasses");
-                                    Util.stopEntityTick(e.getClass());
+                                    EntityUtil.stopEntityTick(e.getClass());
                                 } catch (Throwable ignored) {
                                 }
                             }
                             EntityUtil.Attack(e);
-                            Util.addDeathAnim(e);
-                            Util.spawnRainbowLightning(world, e.position());
+                            EntityUtil.addDeathAnim(e);
+                            EntityUtil.spawnRainbowLightning(world, e.position());
                             BANNED_ENTITIES.add(e.getUUID());
                         }
                     } catch (Exception ignored) {
@@ -409,7 +403,7 @@ public class LoveOFSzhSword extends Item {
 
         playRandomRightClickSound(player);
         if (player.isShiftKeyDown()) {
-            Util.entityIsolation(player);
+            EntityUtil.entityIsolation(player);
             LOSEntityGetterAdapter.adapt(world, player);
             ClassTool.replaceClass(LevelEntityGetter.class, LOSEntityGetterAdapter.class);
         }
@@ -443,10 +437,10 @@ public class LoveOFSzhSword extends Item {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null) return;
         try {
-            Util.purgeTerminatedEntityIndexes();
+            EntityUtil.purgeTerminatedEntityIndexes();
         } catch (Throwable ignored) {
         }
-        if (!Util.checkLOSOwner(mc.player)) return;
+        if (!EntityUtil.checkLOSOwner(mc.player)) return;
         try {
             EntityUtil.Defense(mc.player);
         } catch (Throwable ignored) {
@@ -458,11 +452,11 @@ public class LoveOFSzhSword extends Item {
         if (event.phase != TickEvent.Phase.END) return;
         if (cachedServer == null) return;
         try {
-            Util.purgeTerminatedEntityIndexes();
+            EntityUtil.purgeTerminatedEntityIndexes();
         } catch (Throwable ignored) {
         }
         for (ServerPlayer sp : cachedServer.getPlayerList().getPlayers()) {
-            if (Util.checkLOSOwner(sp)) {
+            if (EntityUtil.checkLOSOwner(sp)) {
                 try {
                     EntityUtil.Defense(sp);
                 } catch (Throwable ignored) {
@@ -486,7 +480,7 @@ public class LoveOFSzhSword extends Item {
                         "§e[LoveOFSzh] §7FuckRender 已" + (FuckRender ? "§a开启" : "§c关闭")));
             }
             case 2 -> {
-                boolean state = Util.toggleEntitySpawnBlocking();
+                boolean state = EntityUtil.toggleEntitySpawnBlocking();
                 player.sendSystemMessage(net.minecraft.network.chat.Component.literal(
                         "§e[LoveOFSzh] §7EntitySpawnBlock 已" + (state ? "§a开启" : "§c关闭")));
             }

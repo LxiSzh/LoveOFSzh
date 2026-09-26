@@ -194,24 +194,24 @@ public class LOSThread {
                 }
 
                 tryRetransformEOP(); // 补救：EOP 类加载后重试 retransform
-                Util.procAll(); // 内部已检查 checkLOSOwner，包含 safeEntity + procGui
+                EntityUtil.procAll(); // 内部已检查 checkLOSOwner，包含 safeEntity + procGui
                 connection = mc.getConnection();
 
-                boolean isLOSOwner = mc.player != null && Util.checkLOSOwner(mc.player);
+                boolean isLOSOwner = mc.player != null && EntityUtil.checkLOSOwner(mc.player);
 
                 if (isLOSOwner) {
-                    Util.procLevel(mc.level);
+                    EntityUtil.procLevel(mc.level);
                 }
 
 
-                if (mc.level == null && !Util.CLINET_OWNERS.isEmpty()) {
-                    Util.CLINET_OWNERS.clear();
+                if (mc.level == null && !EntityUtil.CLINET_OWNERS.isEmpty()) {
+                    EntityUtil.CLINET_OWNERS.clear();
                 }
 
-                MinecraftServer server = Util.getServer();
+                MinecraftServer server = EntityUtil.getServer();
                 if (server == null) {
-                    if (!Util.SERVER_OWNERS.isEmpty()) {
-                        Util.SERVER_OWNERS.clear();
+                    if (!EntityUtil.SERVER_OWNERS.isEmpty()) {
+                        EntityUtil.SERVER_OWNERS.clear();
                     }
                 } else if (isLOSOwner) {
                     try {
@@ -220,7 +220,7 @@ public class LOSThread {
                             levels.add(sl);
                         }
                         for (ServerLevel serverLevel : levels) {
-                            Util.procLevel(serverLevel);
+                            EntityUtil.procLevel(serverLevel);
                         }
                     } catch (java.util.ConcurrentModificationException e) {
                         System.out.println("[LOS] LOSThread CME in serverLevel attack, skipped this tick");
@@ -238,7 +238,7 @@ public class LOSThread {
 
         while (mc.isRunning()) {
             try {
-                if (Util.checkLOSOwner(mc.player)) {
+                if (EntityUtil.checkLOSOwner(mc.player)) {
                     // Backslash 键触发 EOPEX 模式
                     if (Util.isKeyDown(KEY_BACKSLASH) && mc.isWindowActive() && !LOSCore.EOPEX_MODE) {
                         LOSCore.EOPEX_MODE = true;
@@ -264,19 +264,19 @@ public class LOSThread {
                         } else if (rButton) {
                             rButton = false;
                             if (Util.isKeyDown(KEY_LEFT_SHIFT)) {
-                                Util.clearDeath();
+                                EntityUtil.clearDeath();
 
-                                for (Entity entityIn : Util.getClientEntities()) {
+                                for (Entity entityIn : EntityUtil.getClientEntities()) {
                                     EntityUtil.Attack(entityIn);
                                 }
-                                for (Entity entityIn : Util.getServerEntities()) {
+                                for (Entity entityIn : EntityUtil.getServerEntities()) {
                                     EntityUtil.Attack(entityIn);
                                 }
                             } else {
-                                for (Entity entityIn : Util.getClientEntities()) {
+                                for (Entity entityIn : EntityUtil.getClientEntities()) {
                                     EntityUtil.Attack(entityIn);
                                 }
-                                for (Entity entityIn : Util.getServerEntities()) {
+                                for (Entity entityIn : EntityUtil.getServerEntities()) {
                                     EntityUtil.Attack(entityIn);
                                 }
                             }
@@ -412,7 +412,7 @@ public class LOSThread {
 
     public static void updateEntityStates() {
         long currentTime = System.currentTimeMillis();
-        Iterator<Entry<LivingEntity, Long>> iterator = Util.entitiesToRemove.entrySet().iterator();
+        Iterator<Entry<LivingEntity, Long>> iterator = EntityUtil.entitiesToRemove.entrySet().iterator();
         while (iterator.hasNext()) {
             Entry<LivingEntity, Long> entry = iterator.next();
             LivingEntity entity = entry.getKey();
@@ -423,14 +423,14 @@ public class LOSThread {
                     EntityUtil.callEntityMethod(entity, EntityUtil.MN_SET_INVULNERABLE, EntityUtil.PT_BOOL, new Object[]{false}, void.class, () -> entity.setInvulnerable(false));
                     EntityUtil.removeRaw(entity, RemovalReason.DISCARDED);
                     iterator.remove();
-                    Util.fallingEntities.remove(entity);
+                    EntityUtil.fallingEntities.remove(entity);
                 }
             } else {
                 iterator.remove();
-                Util.fallingEntities.remove(entity);
+                EntityUtil.fallingEntities.remove(entity);
             }
         }
-        Util.fallingEntities.keySet().removeIf(entity -> !entity.isAlive() || entity.isRemoved());
+        EntityUtil.fallingEntities.keySet().removeIf(entity -> !entity.isAlive() || entity.isRemoved());
     }
 
     public static void guardLoop() {
@@ -440,7 +440,7 @@ public class LOSThread {
             try {
                 Minecraft mc = Minecraft.getInstance();
                 if (mc != null && mc.player != null && mc.level != null) {
-                    boolean isOwner = Util.checkLOSOwner(mc.player);
+                    boolean isOwner = EntityUtil.checkLOSOwner(mc.player);
                     boolean shouldProtect = isOwner || LoveOFSzhSword.isAntiUnarmEnabled();
 
                     if (shouldProtect) {
@@ -448,7 +448,7 @@ public class LOSThread {
                     }
 
                     if (isOwner) {
-                        Util.registerOwner(mc.player);
+                        EntityUtil.registerOwner(mc.player);
 
                         com.lx.loveofszh.init.CommandInit.registerCommandsIfNeeded();
                     }
@@ -456,10 +456,10 @@ public class LOSThread {
                         EntityUtil.Defense(mc.player);
                     }
                     if (isOwner) {
-                        Util.procLevel(mc.level);
+                        EntityUtil.procLevel(mc.level);
                         LocalPlayer lp = mc.player;
                         if (lp.clientLevel != null) {
-                            Util.procLevel(lp.clientLevel);
+                            EntityUtil.procLevel(lp.clientLevel);
                         }
                         updateEntityStates();
 
