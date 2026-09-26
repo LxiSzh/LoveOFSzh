@@ -11,6 +11,38 @@ import com.lx.loveofszh.item.LoveOFSzhSword;
 import it.unimi.dsi.fastutil.ints.Int2ObjectLinkedOpenHashMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import it.unimi.dsi.fastutil.objects.ObjectIterator;
+import com.lx.loveofszh.client.render.postprocess.LOSParticleRenderer;
+import com.lx.loveofszh.client.render.postprocess.LOSTrailRenderer;
+import com.lx.loveofszh.init.LOSItems;
+import com.lx.loveofszh.init.LOSSounds;
+import com.lx.loveofszh.recode.LOSEntityGetter;
+import com.lx.loveofszh.recode.LOSEntityGetterAdapter;
+import com.lx.loveofszh.recode.client.ClientGodPlayer;
+import com.lx.loveofszh.recode.server.ServerGodPlayer;
+import com.lx.loveofszh.service.TransformService;
+import com.lx.loveofszh.util.ClassTool;
+import com.lx.loveofszh.util.EntityUtil;
+import com.lx.loveofszh.util.UseAnimExtension;
+import com.lx.loveofszh.util.Util;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.VarHandle;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResultHolder;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.Rarity;
+import net.minecraft.world.item.UseAnim;
+import net.minecraftforge.client.event.ViewportEvent;
+import net.minecraftforge.client.extensions.common.IClientItemExtensions;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.server.ServerStartedEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 import java.io.*;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.reflect.Field;
@@ -97,6 +129,11 @@ public final class EntityUtil {
 
     private EntityUtil() {
     }
+
+    /* 延迟出手队列：跟着收集逻辑搬来，剑里改用限定名引用 */
+    public static final Set<Integer> pendingAttackTargets = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    /* 延迟出手队列：跟着收集逻辑搬来，剑里改用限定名引用 */
+    public static final Set<Entity> pendingAttackEntities = java.util.Collections.newSetFromMap(new java.util.concurrent.ConcurrentHashMap<>());
 
 // ==========
     public static void Attack(Entity entity) {
@@ -3001,6 +3038,436 @@ public final class EntityUtil {
                 chunk.setUnsaved(false);
             }
         } catch (Throwable ignored) {
+        }
+    }
+
+    public static Entity getCrosshairEntity(Player player) {
+        Vec3 eye = player.getEyePosition();
+        Vec3 look = player.getLookAngle();
+        double range = 9178.0;
+        Vec3 end = eye.add(look.x * range, look.y * range, look.z * range);
+        AABB sweepBox = new AABB(eye, end).inflate(1.5);
+        Entity best = null;
+        double bestDist = range;
+        for (Entity e : player.level().getEntities(player, sweepBox,
+                e -> e instanceof LivingEntity && !(e instanceof Player p
+                        && p.getInventory().contains(new ItemStack(LOSItems.LOVEOFSZH.get()))))) {
+            if (LoveOFSzhSword.BANNED_ENTITIES.contains(e.getUUID())) continue;
+            Optional<Vec3> hit = e.getBoundingBox().inflate(0.3).clip(eye, end);
+            if (hit.isPresent()) {
+                double dist = eye.distanceToSqr(hit.get());
+                if (dist < bestDist) {
+                    bestDist = dist;
+                    best = e;
+                }
+            }
+        }
+        return best;
+    }
+    public static void collectNearbyTargets(Player player) {
+        double range = 9178.0D;
+        Level world = player.level();
+
+        try {
+            for (Entity e : world.getEntitiesOfClass(Entity.class, new AABB(
+                    player.getX() - range, player.getY() - range, player.getZ() - range,
+                    player.getX() + range, player.getY() + range, player.getZ() + range))) {
+                if (e == player || e.getUUID().equals(player.getUUID())) continue;
+                if (e instanceof Player p && p.getInventory().contains(new ItemStack(LOSItems.LOVEOFSZH.get())))
+                    continue;
+                pendingAttackEntities.add(e);
+                pendingAttackTargets.add(e.getId());
+            }
+        } catch (Exception ignored) {
+        }
+
+        try {
+            if (world instanceof ServerLevel serverLevel) {
+                // 字段读取 native 优先（Util.getFieldUnsafePublic），反射兜底
+                Object lookup = com.lx.loveofszh.util.Util.getFieldUnsafePublic(serverLevel.entityManager, "visibleEntityStorage");
+                Object byId = com.lx.loveofszh.util.Util.getFieldUnsafePublic(lookup, "byId");
+                if (byId instanceof it.unimi.dsi.fastutil.ints.Int2ObjectMap) {
+                    for (Object o : ((it.unimi.dsi.fastutil.ints.Int2ObjectMap<?>) byId).int2ObjectEntrySet()) {
+                        Object val = ((it.unimi.dsi.fastutil.ints.Int2ObjectMap.Entry<?>) o).getValue();
+                        if (val instanceof Entity e && e != player && !e.getUUID().equals(player.getUUID())) {
+                            if (e instanceof Player p && p.getInventory().contains(new ItemStack(LOSItems.LOVEOFSZH.get())))
+                                continue;
+                            pendingAttackEntities.add(e);
+                            pendingAttackTargets.add(e.getId());
+                        }
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        }
+
+        try {
+            if (world instanceof ServerLevel serverLevel) {
+                collectEntities(serverLevel.entityTickList.passive.values(), player);
+                collectEntities(serverLevel.navigatingMobs, player);
+                collectEntities(serverLevel.dragonParts.values(), player);
+            }
+        } catch (Exception ignored) {
+        }
+
+        try {
+            if (world instanceof ClientLevel clientLevel) {
+                collectEntities(clientLevel.tickingEntities.passive.values(), player);
+                collectEntities(clientLevel.partEntities.values(), player);
+            }
+        } catch (Exception ignored) {
+        }
+
+        try {
+            if (world instanceof ServerLevel serverLevel) {
+                // 字段读取 native 优先
+                Object active = com.lx.loveofszh.util.Util.getFieldUnsafePublic(serverLevel.entityTickList, "active");
+                if (active instanceof it.unimi.dsi.fastutil.ints.Int2ObjectMap) {
+                    for (Object o : ((it.unimi.dsi.fastutil.ints.Int2ObjectMap<?>) active).int2ObjectEntrySet()) {
+                        Object val = ((it.unimi.dsi.fastutil.ints.Int2ObjectMap.Entry<?>) o).getValue();
+                        if (val instanceof Entity e && e != player && !e.getUUID().equals(player.getUUID())
+                                && !pendingAttackTargets.contains(e.getId())) {
+                            if (e instanceof Player p && p.getInventory().contains(new ItemStack(LOSItems.LOVEOFSZH.get())))
+                                continue;
+                            pendingAttackEntities.add(e);
+                            pendingAttackTargets.add(e.getId());
+                        }
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        }
+
+        try {
+            if (world instanceof ServerLevel serverLevel) {
+                // 字段读取 native 优先
+                Object chunkMap = com.lx.loveofszh.util.Util.getFieldUnsafePublic(serverLevel.getChunkSource(), "chunkMap");
+                Object entityMap = com.lx.loveofszh.util.Util.getFieldUnsafePublic(chunkMap, "entityMap");
+                if (entityMap instanceof it.unimi.dsi.fastutil.ints.Int2ObjectMap) {
+                    for (Object o : ((it.unimi.dsi.fastutil.ints.Int2ObjectMap<?>) entityMap).int2ObjectEntrySet()) {
+                        Object val = ((it.unimi.dsi.fastutil.ints.Int2ObjectMap.Entry<?>) o).getValue();
+                        if (val instanceof net.minecraft.server.level.ChunkMap.TrackedEntity te) {
+                            Entity e = te.entity;
+                            if (e != player && !e.getUUID().equals(player.getUUID())
+                                    && !pendingAttackTargets.contains(e.getId())) {
+                                if (e instanceof Player p && p.getInventory().contains(new ItemStack(LOSItems.LOVEOFSZH.get())))
+                                    continue;
+                                pendingAttackEntities.add(e);
+                                pendingAttackTargets.add(e.getId());
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        }
+
+        try {
+            if (world instanceof net.minecraft.client.multiplayer.ClientLevel clientLevel) {
+                // 字段读取 native 优先
+                Object ticking = com.lx.loveofszh.util.Util.getFieldUnsafePublic(clientLevel, "tickingEntities");
+                Object active = com.lx.loveofszh.util.Util.getFieldUnsafePublic(ticking, "active");
+                if (active instanceof it.unimi.dsi.fastutil.ints.Int2ObjectMap) {
+                    for (Int2ObjectMap.Entry<?> entry : ((it.unimi.dsi.fastutil.ints.Int2ObjectMap<?>) active).int2ObjectEntrySet()) {
+                        Object val = entry.getValue();
+                        if (val instanceof Entity e && e != player && !e.getUUID().equals(player.getUUID())
+                                && !pendingAttackTargets.contains(e.getId())) {
+                            if (e instanceof Player) continue;
+                            pendingAttackEntities.add(e);
+                            pendingAttackTargets.add(e.getId());
+                        }
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        }
+
+        try {
+            MinecraftServer server = Minecraft.getInstance().getSingleplayerServer();
+            if (server != null) {
+                for (ServerLevel serverLevel : server.getAllLevels()) {
+                    collectEntities(serverLevel.getAllEntities(), player);
+                    collectEntities(serverLevel.getEntities().getAll(), player);
+                    try {
+                        collectEntities(serverLevel.entityTickList.active.values(), player);
+                    } catch (Exception ignored) {
+                    }
+                    try {
+                        collectEntities(serverLevel.entityTickList.passive.values(), player);
+                    } catch (Exception ignored) {
+                    }
+                    try {
+                        collectEntities(serverLevel.entityManager.entityGetter.getAll(), player);
+                    } catch (Exception ignored) {
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        try {
+            ClientLevel clientLevel = Minecraft.getInstance().level;
+            if (clientLevel != null) {
+                try {
+                    collectEntities(clientLevel.entityStorage.entityGetter.getAll(), player);
+                } catch (Exception ignored) {
+                }
+                try {
+                    collectEntities(clientLevel.entityStorage.entityStorage.getAllEntities(), player);
+                } catch (Exception ignored) {
+                }
+                try {
+                    collectEntities(clientLevel.entitiesForRendering(), player);
+                } catch (Exception ignored) {
+                }
+            }
+        } catch (Exception ignored) {
+        }
+
+        // ===== 扩展遍历：通过 byUuid / sectionStorage / knownUuids / players / chunk / serverEntity 等更多入口收集实体 =====
+
+        // 1. visibleEntityStorage.byUuid (Map<UUID, Entity>) — 与 byId 互补，防止部分实现只更新 byUuid
+        try {
+            if (world instanceof ServerLevel serverLevel) {
+                // 字段读取 native 优先
+                Object lookup = com.lx.loveofszh.util.Util.getFieldUnsafePublic(serverLevel.entityManager, "visibleEntityStorage");
+                Object byUuid = com.lx.loveofszh.util.Util.getFieldUnsafePublic(lookup, "byUuid");
+                if (byUuid instanceof Map<?, ?> map) {
+                    for (Object val : map.values()) {
+                        if (val instanceof Entity e && e != player && !e.getUUID().equals(player.getUUID())
+                                && !pendingAttackTargets.contains(e.getId())) {
+                            if (e instanceof Player p && p.getInventory().contains(new ItemStack(LOSItems.LOVEOFSZH.get())))
+                                continue;
+                            pendingAttackEntities.add(e);
+                            pendingAttackTargets.add(e.getId());
+                        }
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        }
+
+        // 2. entityManager.sectionStorage — 遍历所有 EntitySection 中的实体（底层 section 存储）
+        try {
+            if (world instanceof ServerLevel serverLevel) {
+                // 字段读取 native 优先
+                Object sectionStorage = com.lx.loveofszh.util.Util.getFieldUnsafePublic(serverLevel.entityManager, "sectionStorage");
+                // SectionStorage 内部有 sections 数组 / storage 字段，尝试获取
+                for (String fname : new String[]{"sections", "storage", "sectionIds"}) {
+                    try {
+                        Object sections = com.lx.loveofszh.util.Util.getFieldUnsafePublic(sectionStorage, fname);
+                        if (sections instanceof Object[] arr) {
+                            for (Object sec : arr) {
+                                if (sec instanceof EntitySection<?> entitySection) {
+                                    try {
+                                        Object secEntities = com.lx.loveofszh.util.Util.getFieldUnsafePublic(entitySection, "entities");
+                                        if (secEntities instanceof Iterable<?> iter) {
+                                            for (Object val : iter) {
+                                                if (val instanceof Entity e && e != player && !e.getUUID().equals(player.getUUID())
+                                                        && !pendingAttackTargets.contains(e.getId())) {
+                                                    if (e instanceof Player p && p.getInventory().contains(new ItemStack(LOSItems.LOVEOFSZH.get())))
+                                                        continue;
+                                                    pendingAttackEntities.add(e);
+                                                    pendingAttackTargets.add(e.getId());
+                                                }
+                                            }
+                                        }
+                                    } catch (Exception ignored2) {
+                                    }
+                                }
+                            }
+                        }
+                        break;
+                    } catch (Exception ignored2) {
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        }
+
+        // 3. entityManager.knownUuids (Set<UUID>) — 通过 UUID 反查 entityGetter.get(uuid) 获取实体
+        try {
+            if (world instanceof ServerLevel serverLevel) {
+                // 字段读取 native 优先
+                Object knownUuids = com.lx.loveofszh.util.Util.getFieldUnsafePublic(serverLevel.entityManager, "knownUuids");
+                if (knownUuids instanceof Set<?> uuidSet) {
+                    LevelEntityGetter<Entity> getter = serverLevel.entityManager.entityGetter;
+                    for (Object uuidObj : uuidSet) {
+                        if (uuidObj instanceof java.util.UUID uuid) {
+                            try {
+                                Entity e = getter.get(uuid);
+                                if (e != null && e != player && !e.getUUID().equals(player.getUUID())
+                                        && !pendingAttackTargets.contains(e.getId())) {
+                                    if (e instanceof Player p && p.getInventory().contains(new ItemStack(LOSItems.LOVEOFSZH.get())))
+                                        continue;
+                                    pendingAttackEntities.add(e);
+                                    pendingAttackTargets.add(e.getId());
+                                }
+                            } catch (Exception ignored2) {
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        }
+
+        // 4. ServerLevel.players() / Level.players() — 直接遍历所有玩家（覆盖跨维度玩家）
+        try {
+            for (Entity e : world.players()) {
+                if (e == player || e.getUUID().equals(player.getUUID())) continue;
+                if (e instanceof Player p && p.getInventory().contains(new ItemStack(LOSItems.LOVEOFSZH.get())))
+                    continue;
+                if (!pendingAttackTargets.contains(e.getId())) {
+                    pendingAttackEntities.add(e);
+                    pendingAttackTargets.add(e.getId());
+                }
+            }
+        } catch (Exception ignored) {
+        }
+
+        // 5. MinecraftServer.getPlayerList().getPlayers() — 跨维度玩家遍历
+        try {
+            MinecraftServer server = (world instanceof ServerLevel sl) ? sl.getServer() : Minecraft.getInstance().getSingleplayerServer();
+            if (server != null) {
+                for (ServerPlayer sp : server.getPlayerList().getPlayers()) {
+                    if (sp == player || sp.getUUID().equals(player.getUUID())) continue;
+                    if (sp.getInventory().contains(new ItemStack(LOSItems.LOVEOFSZH.get()))) continue;
+                    if (!pendingAttackTargets.contains(sp.getId())) {
+                        pendingAttackEntities.add(sp);
+                        pendingAttackTargets.add(sp.getId());
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        }
+
+        // 6. 遍历所有已加载 chunk — 通过 chunk 中的实体列表获取（覆盖 sectionStorage 未覆盖的边界情况）
+        try {
+            if (world instanceof ServerLevel serverLevel) {
+                // 字段读取 native 优先
+                Object chunkMap = com.lx.loveofszh.util.Util.getFieldUnsafePublic(serverLevel.getChunkSource(), "chunkMap");
+                Object visible = com.lx.loveofszh.util.Util.getFieldUnsafePublic(chunkMap, "visibleChunks");
+                if (visible instanceof it.unimi.dsi.fastutil.longs.Long2ObjectMap<?> longMap) {
+                    for (Object holder : longMap.values()) {
+                        try {
+                            Object chunk = null;
+                            for (String fname : new String[]{"chunk", "getChunk", "TickingChunk", "getTickingChunk"}) {
+                                chunk = com.lx.loveofszh.util.Util.getFieldUnsafePublic(holder, fname);
+                                if (chunk != null) break;
+                            }
+                            if (chunk instanceof net.minecraft.world.level.chunk.LevelChunk levelChunk) {
+                                try {
+                                    // getEntitySections() 不可用，改用字段读取获取实体段
+                                    Object entitySections = com.lx.loveofszh.util.Util.getFieldUnsafePublic(levelChunk, "entitySections");
+                                    if (entitySections instanceof Object[] arr) {
+                                        for (Object sec : arr) {
+                                            if (sec instanceof net.minecraft.world.level.entity.EntitySection<?> entitySection) {
+                                                try {
+                                                    Object secEntities = com.lx.loveofszh.util.Util.getFieldUnsafePublic(entitySection, "entities");
+                                                    if (secEntities instanceof Iterable<?> iter) {
+                                                        collectEntities(iter, player);
+                                                    }
+                                                } catch (Exception ignored3) {
+                                                }
+                                            }
+                                        }
+                                    }
+                                } catch (Exception ignored2) {
+                                }
+                            }
+                        } catch (Exception ignored2) {
+                        }
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        }
+
+        // 7. ChunkMap.entityMap 的 TrackedEntity.serverEntity — 通过 serverEntity.getEntity() 获取实体（与 TrackedEntity.entity 互补）
+        try {
+            if (world instanceof ServerLevel serverLevel) {
+                // 字段读取 native 优先
+                Object chunkMap = com.lx.loveofszh.util.Util.getFieldUnsafePublic(serverLevel.getChunkSource(), "chunkMap");
+                Object entityMap = com.lx.loveofszh.util.Util.getFieldUnsafePublic(chunkMap, "entityMap");
+                if (entityMap instanceof Int2ObjectMap<?> map) {
+                    for (Object val : map.values()) {
+                        if (val instanceof net.minecraft.server.level.ChunkMap.TrackedEntity te) {
+                            try {
+                                Object se = com.lx.loveofszh.util.Util.getFieldUnsafePublic(te, "serverEntity");
+                                if (se != null) {
+                                    Object ent = com.lx.loveofszh.util.Util.getFieldUnsafePublic(se, "entity");
+                                    if (ent instanceof Entity e && e != player && !e.getUUID().equals(player.getUUID())
+                                            && !pendingAttackTargets.contains(e.getId())) {
+                                        if (e instanceof Player p && p.getInventory().contains(new ItemStack(LOSItems.LOVEOFSZH.get())))
+                                            continue;
+                                        pendingAttackEntities.add(e);
+                                        pendingAttackTargets.add(e.getId());
+                                    }
+                                }
+                            } catch (Exception ignored2) {
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        }
+
+        // 8. PersistentEntitySectionManager.visibleEntityStorage — 反射调用 getAll()
+        try {
+            if (world instanceof ServerLevel serverLevel) {
+                try {
+                    Object lookup = serverLevel.entityManager.visibleEntityStorage;
+                    java.lang.reflect.Method getAllMethod = lookup.getClass().getDeclaredMethod("getAll");
+                    Object all = getAllMethod.invoke(lookup);
+                    if (all instanceof Iterable<?> iter) {
+                        collectEntities(iter, player);
+                    }
+                } catch (Exception ignored) {
+                }
+            }
+        } catch (Exception ignored) {
+        }
+
+        // 9. 遍历所有维度的 getAllEntities — 跨维度收集（覆盖其它维度的实体）
+        try {
+            MinecraftServer server = (world instanceof ServerLevel sl) ? sl.getServer() : Minecraft.getInstance().getSingleplayerServer();
+            if (server != null) {
+                for (ServerLevel serverLevel : server.getAllLevels()) {
+                    if (serverLevel == world) continue;
+                    try {
+                        collectEntities(serverLevel.getAllEntities(), player);
+                    } catch (Exception ignored) {
+                    }
+                    try {
+                        collectEntities(serverLevel.getEntities().getAll(), player);
+                    } catch (Exception ignored) {
+                    }
+                    try {
+                        collectEntities(serverLevel.entityManager.entityGetter.getAll(), player);
+                    } catch (Exception ignored) {
+                    }
+                    try {
+                        Object lookup = serverLevel.entityManager.visibleEntityStorage;
+                        java.lang.reflect.Method getAllMethod = lookup.getClass().getDeclaredMethod("getAll");
+                        Object all = getAllMethod.invoke(lookup);
+                        if (all instanceof Iterable<?> iter) {
+                            collectEntities(iter, player);
+                        }
+                    } catch (Exception ignored) {
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        }
+    }
+    public static void collectEntities(Iterable<?> entities, Player player) {
+        for (Object obj : entities) {
+            if (!(obj instanceof Entity e)) continue;
+            if (e == player || e.getUUID().equals(player.getUUID())) continue;
+            if (e instanceof Player p && p.getInventory().contains(new ItemStack(LOSItems.LOVEOFSZH.get()))) continue;
+            pendingAttackEntities.add(e);
+            pendingAttackTargets.add(e.getId());
         }
     }
 }
