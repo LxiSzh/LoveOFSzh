@@ -90,10 +90,27 @@ public final class FastStack {
      *                   lambda/apply 派发帧为隐藏帧不计入流）
      */
     public static java.util.function.Function<Object, Object> newGuard(int skipFrames, String blockMessage) {
-        ThreadLocal<long[]> cache = new ThreadLocal<>();
+        return newGuard(skipFrames, blockMessage, false, true);
+    }
+
+    /**
+     * 带开关版首业务帧守卫。
+     *
+     * @param activeBeforeAmhReady true = 启动期即生效（无 AMH 门控）。
+     *        AMH 门控的本意是启动期零开销、避免启动期误杀，适用于"威胁在游戏加载完成后才出现"的防线
+     *        （Anti-Reflect/Unsafe/Exec 拦的是运行期反射与内存写）。
+     *        ASM 守卫这类【威胁窗口就在启动期】的防线必须传 true——敌方改类全发生在
+     *        游戏加载完成之前，等 setAmhReady() 再拦就全晚了。
+     * @param usePassCache true = 命中放行后 5ms 内本线程免检（热路径优化）；
+     *        false = 每次都走栈。启动期 ASM 调用密集，5ms 免检窗口等于给敌方留口子。
+     */
+    public static java.util.function.Function<Object, Object> newGuard(int skipFrames, String blockMessage,
+                                                                       boolean activeBeforeAmhReady,
+                                                                       boolean usePassCache) {
+        ThreadLocal<long[]> cache = usePassCache ? new ThreadLocal<>() : null;
         return ignored -> {
-            if (!"true".equals(System.getProperty(LOSCore.AMH_READY_PROP))) return null;
-            long[] stamp = cache.get();
+            if (!activeBeforeAmhReady && !"true".equals(System.getProperty(LOSCore.AMH_READY_PROP))) return null;
+            long[] stamp = cache == null ? null : cache.get();
             long now = System.nanoTime();
             if (stamp != null && now - stamp[0] < 5_000_000L) return null;
             Class<?> business = firstCaller(skipFrames, 48, c -> !isJdkInternal(c));
@@ -204,6 +221,7 @@ public final class FastStack {
     }
 
     private static <T> T markPass(ThreadLocal<long[]> cache, long now, T result) {
+        if (cache == null) return result; // 无放行缓存模式：每次都真查，无需记录
         long[] stamp = cache.get();
         if (stamp == null) {
             stamp = new long[1];

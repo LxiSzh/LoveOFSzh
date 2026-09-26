@@ -1,6 +1,7 @@
 package com.lx.loveofszh.mixin;
 
 import com.google.common.collect.Iterables;
+import com.lx.loveofszh.service.LOSConfig;
 import com.lx.loveofszh.client.LOSClient;
 import com.lx.loveofszh.bytecode.MixinNext.Call;
 import com.lx.loveofszh.bytecode.MixinNext.LxMixinPlus;
@@ -218,7 +219,7 @@ public class Mixins {
             method = "void render(net.minecraft.client.gui.GuiGraphics, int, int, float)", mode = Mode.INSERT)
     public static void deathScreenGuard(net.minecraft.client.gui.screens.DeathScreen screen, GuiGraphics g,
                                         int mouseX, int mouseY, float partialTick, Call<Void> call) {
-        if (!com.lx.loveofszh.core.LOSCore.SETTINGS.isEnabled("render-guard")) return;
+        if (!LOSConfig.isEnabled("render-guard")) return;
         call.cancel();
     }
 
@@ -441,7 +442,7 @@ public class Mixins {
     @LxMixinPlus(extra = true, clazz = "net.minecraft.client.renderer.MultiBufferSource$BufferSource",
             method = "void endBatch()", mode = Mode.INSERT)
     public static void endBatchGuard(MultiBufferSource.BufferSource zhis, Call<Void> call) {
-        if (!LOSCore.SETTINGS.isEnabled("render-guard")) return;
+        if (!LOSConfig.isEnabled("render-guard")) return;
 
         // FastStack 惰性遍历（渲染热路径禁止 Thread.getStackTrace 全量物化）：
         // skip=2 跳过 firstCaller 自身 + 本守卫帧，前 20 帧内找合法渲染调用方。
@@ -507,7 +508,7 @@ public class Mixins {
                                                  float partialTicks, PoseStack poseStack,
                                                  MultiBufferSource buffer, int packedLight,
                                                  Call<Void> call) {
-        if (!LOSCore.SETTINGS.isEnabled("render-guard")) return;
+        if (!LOSConfig.isEnabled("render-guard")) return;
         if (entity == null) return;
 
         if (entity instanceof com.lx.loveofszh.entity.LxEntity) return;

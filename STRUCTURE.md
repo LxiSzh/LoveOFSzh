@@ -19,7 +19,7 @@ gradle.properties 里 org.gradle.java.home 钉死 zulu-17：
 | 包 | 管什么 |
 |---|---|
 | `service/` | 只放 ModLauncher / FML 的 SPI 接線：`TransformService`（ITransformationService + ILaunchPluginService）、`LOSEarlyWindowProvider`（ImmediateWindowProvider，最早启动的一批代码）、`LOSModLocator`、`ServiceGuard`；另有 `LOSEventBus`（会吞事件的 EventBus）和 `LOSModDisabler`（把别人 mod 的方法体改成空壳的 ClassFileTransformer）—— **这两个全仓零引用**，从 `util/Util` 的内部类独立出来只是按职责安置，删不删等你拍板 |
-| `bytecode/` | 字节码引擎：`MixinNext`（自研注解式织入，替代 Sponge Mixin）、`ClassFixer`、`ClassStruct`、`LOSAsmGuard`、`Helper`（trusted Lookup / Unsafe / VarHandle 的共享入口）、`FastStack` |
+| `bytecode/` | 字节码引擎：`MixinNext`（自研注解式织入，替代 Sponge Mixin）、`ClassFixer`、`ClassStruct`、`Helper`（trusted Lookup / Unsafe / VarHandle 的共享入口）、`FastStack` |
 | `jni/` | Java↔Native 门面：`NativeUnsafe`（native 自实现的 Unsafe/反射，绕过 Java 层拦截）、`JSNI`（自旋桥）、`LOSNativeBridge`、`LOSNative`（窗口保护 **加** 原生攻击 / GDI 守护开关：`setNativeAttackMode` / `setGdiGuard` / `NativeAttackMode` / `DisableWindowEnabled`）、`LOSAmhBridge`、`LosResDec` |
 | `core/` | 运行期控制：`LOSCore`（Anti-Unsafe/Reflect/MethodHandle/Exec 注入、设置、帧接管、MixinPro 重注入）、`LOSThread`（threadSafe / threadKey **加守护线程环 guardThread**）、`LOSNetwork`（同步通道 + `SynchedBool` / `LambdaPacket`）、`LOSTimeStop`（时间冻结：dayTime / gameTime / LevelData / 实体插值） |
 | `util/` | **没有 `Util.java` 了**（2026-09-26 拆完，3424 行归零）。`EntityUtil`（5371 行）= 实体域的一切：Attack / Defense 两条主路径、裸调用层与 `MN_*`/`PT_*` 名字表、实体表与索引、终止与生死簿、owner 登记、各种标记表；`ClassTool`（580 行）= klass 字读写、换体、隐藏类定义、`UNSAFE` 与字段偏移；`UseAnimExtension` = 物品动画扩展点。对照 TaiChiSword：它的 `util/` 也只有这三个文件 |
@@ -68,8 +68,41 @@ gradle.properties 里 org.gradle.java.home 钉死 zulu-17：
   不要在别处再写 `getDeclaredField("theUnsafe")`。
 - 启动/防御模块的失败策略：失败只放弃那一步，绝不把游戏启动带崩（见 `Loveofszh.step(...)`）。
 - 新增能力优先并入现有类，别为了"看起来分层"新建类；新类只在该类管的事别人都不管时才建。
+- **配置只在 `service/LOSConfig` 读一次**（IWP 字段初始化时解析 `los.ini`，此后全仓读快照，
+  不再各自打开文件）。加键改键一律改 `LOSConfig.CONFIG_META`。被 native 消费的键
+  （`anti-exec`、`disable-gdi`、`disable-window`、`bind-swap-buffers`、`verbose-log`、
+  6 个 `native-*` / `hook-*`）**不能改名或合并**——DLL 里是按字面 `strcmp` 读的，改了
+  Java 侧看不出来、native 侧直接静默失效。完整清单见 `LOS_INI.md`。
+
+## Sponge Mixin 已完全弃用
+
+157 个钩子全走自研 `MixinNext`（`@LxMixinPlus`），**不再注册任何 Sponge Mixin**：
+`src/main/resources/loveofszh.mixins.json` 已删（原本 `mixins`/`client` 两个数组都是空的、
+引用的 `loveofszh.refmap.json` 从不存在、manifest 也从未写过 `MixinConfigs`）。
+`build.gradle` **从来没有** Sponge Mixin 依赖——运行期能用到 `org.spongepowered.asm.*`
+是因为 Forge 1.20.1 自带，不是我们引入的。
+
+**⚠️ 源码里剩下的 37 处 `org.spongepowered` 字串不是残留，删了会出事**，分两类：
+
+1. **`nuke*` / `prune*` 系列的白名单**（`LOSEarlyWindowProvider` 34 处、`LOSAmhBridge` 2 处）:
+   `className.startsWith("org.spongepowered.")` 是**豁免条件**——让 Mixin 的
+   ClassFileTransformer / transformation service / launch plugin 躲过清洗。
+   删掉 = 连 Forge 自己和其他所有 mod 的 Mixin 一起炸。
+2. **`TransformService` 的 `ClassInfo.forName()` 预注册**（L194-200）:
+   `LxEntity` / `NinetyOneWither` 实体注册后会被 `setClassName` 伪装成
+   `net.minecraft.world.entity.animal.Cat`，改名后 Sponge 预处理器按原名 `forName`
+   会 ClassNotFound（2026-08-19 22:55 生产实测崩溃）。这里是提前把 `ClassInfo`
+   塞进 Mixin 全局缓存。删掉 = 那个崩溃复现。
 
 ## 现在的欠账
+
+- **`LOSAsmGuard` 已删除，ASM 守卫改由 `LOSCore.enableAsmGuardJava()` 实现**（2026-09-26）。
+  旧实现往 `ClassReader.accept` 头部插 `INVOKESTATIC LOSAsmGuard.guard()V`，但 ASM 9.9 在
+  SERVICE 层、它的类加载器解析不了 MOD 层的 LOSAsmGuard，**每次 `accept` 都抛
+  NoClassDefFoundError 被调用方吞掉：守卫零保护，日志刷 `[LOS] class load error`**。
+  新实现与 Anti-Reflect/Unsafe/Exec 同一套机制（`insertEnemyCheckIfAbsent` 只引 java.base，
+  守卫 Function 走 `FastStack.newGuard`），目标 `ClassReader.accept` / `ClassWriter.toByteArray` /
+  `ClassNode.accept`，silent 模式（拦截返回默认值不抛异常）。**尚未实机验证。**
 
 - **游戏内实测全欠**：拆 `Util` 这一轮（守护线程环、裸调用层、实体生死簿、时间冻结、同步通道、
   客户端开关、原生开关、隐藏类/偏移，共 8 个提交）只有编译与产物指纹作证据：`jar` 签名 168 个类、

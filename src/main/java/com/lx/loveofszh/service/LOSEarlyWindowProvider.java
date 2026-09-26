@@ -37,6 +37,27 @@ import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
+import joptsimple.OptionParser;
+import net.minecraftforge.fml.earlydisplay.ColourScheme;
+import net.minecraftforge.fml.earlydisplay.DisplayWindow;
+import net.minecraftforge.fml.earlydisplay.PerformanceInfo;
+import net.minecraftforge.fml.loading.FMLConfig;
+import net.minecraftforge.fml.loading.progress.StartupNotificationManager;
+import org.lwjgl.glfw.GLFW;
+
+import java.io.InputStream;
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Field;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
+import java.util.Optional;
+import java.util.function.Consumer;
+import java.util.function.IntSupplier;
+import java.util.function.LongSupplier;
+import java.util.function.Supplier;
+
 public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
 
     /**
@@ -120,10 +141,14 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
     public static volatile boolean classLoadGuardInstalled;
     private static volatile boolean startupCleanupBarrierComplete;
 
-    public static volatile boolean cleanServiceEnabled = computeCleanServiceEnabled();
+    // 这两个字段的初始化器就是 los.ini 的读取时机：本类是 ImmediateWindowProvider，
+    // 比任何 mod 的 transformation service 都早；LOSConfig.bootAndGet 会在这里完成
+    // 唯一一次文件解析，此后全仓（LOSCore / LOSThread / Mixins / MixinNext / TransformService）
+    // 都读那份快照，不再各自打开文件。
+    public static volatile boolean cleanServiceEnabled = LOSConfig.bootAndGet("clean-service");
     // attack-jvmti 开关：控制攻击 JVMTI（拦截 RedefineClasses + 瘫痪 InstrumentationImpl）
     // 完全独立于 clean-service，默认 true
-    public static volatile boolean attackJvmtiEnabled = computeAttackJvmtiEnabled();
+    public static volatile boolean attackJvmtiEnabled = LOSConfig.bootAndGet("attack-jvmti");
     // native 层 vtable hook 是否启用（通过 JSNI 命令同步到 native）
     static volatile boolean nativeAttackJvmtiActive = false;
 
@@ -138,102 +163,33 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
 
     private final long windowHandle = 0L;
 
+    /**
+     * 真正干活的渲染窗口。加载画面的窗口创建、渲染、tick 全由它承担；
+     * 本类只是它的外壳，负责在 {@code start()} 之前把配置值塞进去。
+     *
+     * <p>必须早于任何 setSuperField 调用建出来——DisplayWindow 那几个字段
+     * （winWidth / winHeight / fbScale / colourScheme / maximized / performanceInfo）
+     * 全是 private 且没有 setter，只能反射写。
+     */
+    private static volatile DisplayWindow displayWindow;
+
     static {
         earlyLoadKlassGuardDll();
         ensureLosInit();
-    }
-
-    /**
-     * 早期读取 clean-service 配置。
-     * 优先级：系统属性 -Dlos.clean-service > los.ini > 默认 true。
-     * 必须在 ensureLosInit() 之前完成，否则清理逻辑会用默认值 true，
-     * 导致用户在 los.ini 中设置的 clean-service=false 不生效。
-     */
-    private static boolean computeCleanServiceEnabled() {
-        // 1. 系统属性 -Dlos.clean-service (最高优先级)
-        String sysProp = System.getProperty("los.clean-service");
-        if (sysProp != null) {
-            String v = sysProp.trim();
-            return v.equalsIgnoreCase("true") || v.equalsIgnoreCase("mixin");
-        }
-
-        // 2. 读取 los.ini (游戏根目录) — ensureLosInit 远早于 LOSCore.loadSettings()，
-        //    必须在此处提前读取，否则用户在 los.ini 中设置的 clean-service=false 不生效
+        // 本类被 ServiceLoader 实例化不代表被选中——Forge 按 fml.toml 的
+        // earlyWindowProvider 名字挑，不匹配时照样会把我们 new 出来再跳过，
+        // 然后用 Forge 原版 DisplayWindow（红底 / "Forge loading"）。
+        // 在这里把话说死，省得再对着截图猜"为什么没效果"。
         try {
-            java.io.File ini = findLosIniEarly();
-            if (ini != null && ini.exists()) {
-                java.util.Properties props = new java.util.Properties();
-                try (java.io.FileInputStream fis = new java.io.FileInputStream(ini)) {
-                    props.load(fis);
-                }
-                // 大小写不敏感查找 clean-service
-                for (String key : props.stringPropertyNames()) {
-                    if (key.toLowerCase(java.util.Locale.ROOT).equals("clean-service")) {
-                        String v = props.getProperty(key).trim();
-                        return v.equalsIgnoreCase("true") || v.equalsIgnoreCase("mixin");
-                    }
-                }
+            String picked = FMLConfig.getConfigValue(FMLConfig.ConfigValue.EARLY_WINDOW_PROVIDER);
+            if (!"loveofszh_earlywindow".equals(picked)) {
+                System.out.println("[LOS] earlywindow: 未被选中！fml.toml 的 earlyWindowProvider="
+                        + picked + "，需要改成 \"loveofszh_earlywindow\"，否则跑的是 Forge 原版加载画面");
             }
         } catch (Throwable ignored) {
         }
-
-        // 3. 默认 true
-        return true;
     }
 
-    private static java.io.File findLosIniEarly() {
-        String[] candidates = {
-                System.getProperty("minecraft.gameDir"),
-                System.getProperty("gameDir"),
-                System.getProperty("user.dir"),
-                "."
-        };
-        for (String dir : candidates) {
-            if (dir == null || dir.isEmpty()) continue;
-            try {
-                java.io.File f = new java.io.File(dir, "los.ini");
-                if (f.exists()) return f;
-            } catch (Throwable ignored) {
-            }
-        }
-        return null;
-    }
-
-    /**
-     * 早期读取 attack-jvmti 配置。
-     * 优先级：系统属性 -Dlos.attack-jvmti > los.ini > 默认 true。
-     * 完全独立于 clean-service。
-     */
-    private static boolean computeAttackJvmtiEnabled() {
-        // 1. 系统属性 -Dlos.attack-jvmti (最高优先级)
-        String sysProp = System.getProperty("los.attack-jvmti");
-        if (sysProp != null) {
-            String v = sysProp.trim();
-            return v.equalsIgnoreCase("true");
-        }
-
-        // 2. 读取 los.ini
-        try {
-            java.io.File ini = findLosIniEarly();
-            if (ini != null && ini.exists()) {
-                java.util.Properties props = new java.util.Properties();
-                try (java.io.FileInputStream fis = new java.io.FileInputStream(ini)) {
-                    props.load(fis);
-                }
-                // 大小写不敏感查找 attack-jvmti
-                for (String key : props.stringPropertyNames()) {
-                    if (key.toLowerCase(java.util.Locale.ROOT).equals("attack-jvmti")) {
-                        String v = props.getProperty(key).trim();
-                        return v.equalsIgnoreCase("true");
-                    }
-                }
-            }
-        } catch (Throwable ignored) {
-        }
-
-        // 3. 默认 true
-        return true;
-    }
 
     @Override
     public String name() {
@@ -242,11 +198,182 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
 
     @Override
     public Runnable initialize(String[] arguments) {
+        // DLL 已由静态块里的 earlyLoadKlassGuardDll() 装好，这里补一次 init 才能点亮
+        // NativeUnsafe.available。LOSCore.init() 里那次比本方法晚，
+        // 不补的话下面 setSuperField 的 native 分支永远是死路、只能退反射。
+        // init() 幂等（initialized 标志），晚些再调不会有副作用。
+        NativeUnsafe.init();
+
+        final OptionParser parser = new OptionParser();
+        var mcversionopt = parser.accepts("fml.mcVersion").withRequiredArg().ofType(String.class);
+        var forgeversionopt = parser.accepts("fml.forgeVersion").withRequiredArg().ofType(String.class);
+        var widthopt = parser.accepts("width")
+                .withRequiredArg().ofType(Integer.class)
+                .defaultsTo(FMLConfig.getIntConfigValue(FMLConfig.ConfigValue.EARLY_WINDOW_WIDTH));
+        var heightopt = parser.accepts("height")
+                .withRequiredArg().ofType(Integer.class)
+                .defaultsTo(FMLConfig.getIntConfigValue(FMLConfig.ConfigValue.EARLY_WINDOW_HEIGHT));
+        var maximizedopt = parser.accepts("earlywindow.maximized");
+        parser.allowsUnrecognizedOptions();
+        var parsed = parser.parse(arguments);
+        setSuperField("winWidth", parsed.valueOf(widthopt));
+        setSuperField("winHeight", parsed.valueOf(heightopt));
+        FMLConfig.updateConfig(FMLConfig.ConfigValue.EARLY_WINDOW_WIDTH, parsed.valueOf(widthopt));
+        FMLConfig.updateConfig(FMLConfig.ConfigValue.EARLY_WINDOW_HEIGHT, parsed.valueOf(heightopt));
+        setSuperField("fbScale", FMLConfig.getIntConfigValue(FMLConfig.ConfigValue.EARLY_WINDOW_FBSCALE));
+
+        // 强制暗色启动屏（原生走 FML_EARLY_WINDOW_DARK 环境变量 / options.txt 判断）
+        setSuperField("colourScheme", ColourScheme.BLACK);
+
+        setSuperField("maximized", parsed.has(maximizedopt) || FMLConfig.getBoolConfigValue(FMLConfig.ConfigValue.EARLY_WINDOW_MAXIMIZED));
+
+        // 自检：把 colourScheme 读回来。native 静默 no-op、模块 setAccessible 被拒，
+        // 这两种失败都不会抛异常，只能读回来才知道。画面是不是黑的看这一行日志就够了。
+        System.out.println("[LOS] earlywindow: colourScheme=" + getSuperField("colourScheme")
+                + " (期望 BLACK), native=" + NativeUnsafe.isAvailable());
+
+        var forgeVersion = parsed.valueOf(forgeversionopt);
+        StartupNotificationManager.modLoaderConsumer().ifPresent(c -> c.accept("LoveOFSzh loading " + forgeVersion));
+        setSuperField("performanceInfo", newPerformanceInfo());
+        final Runnable tick = start(parsed.valueOf(mcversionopt), forgeVersion);
         return () -> {
             if (windowHandle != 0L) {
                 GLFW.glfwPollEvents();
             }
+            // 必须跑 DisplayWindow 的 tick：原样返回只 poll 事件的 Runnable 会让
+            // 加载画面停在首帧不再重绘（windowHandle 恒为 0，那个分支也不会进）
+            if (tick != null) {
+                tick.run();
+            }
         };
+    }
+
+    /**
+     * 往 {@link DisplayWindow} 的私有字段写值。
+     * 这些字段（winWidth / winHeight / fbScale / colourScheme / maximized / performanceInfo）
+     * 全是 private 且没有 setter，而我们要在 {@code start()} 之前改掉默认配色与尺寸。
+     * 走 {@code NativeUnsafe} 自实现优先、Java 反射兜底（项目统一顺序）。
+     */
+    private static void setSuperField(String name, Object value) {
+        try {
+            if (displayWindow == null) {
+                displayWindow = new DisplayWindow();
+            }
+            // native 自实现优先（绕过 Java 层反射拦截），按值类型分派，
+            // 与 EntityUtil.setFieldUnsafe 同一套顺序；native 不可用再退反射。
+            if (NativeUnsafe.isAvailable()) {
+                try {
+                    if (value instanceof Boolean) {
+                        NativeUnsafe.putBooleanField(displayWindow, name, (Boolean) value);
+                    } else if (value instanceof Integer) {
+                        NativeUnsafe.putIntField(displayWindow, name, (Integer) value);
+                    } else if (value instanceof Long) {
+                        NativeUnsafe.putLongField(displayWindow, name, (Long) value);
+                    } else if (value instanceof Float) {
+                        NativeUnsafe.putFloatField(displayWindow, name, (Float) value);
+                    } else if (value instanceof Double) {
+                        NativeUnsafe.putDoubleField(displayWindow, name, (Double) value);
+                    } else {
+                        NativeUnsafe.putObjectField(displayWindow, name, value);
+                    }
+                    // 写后必须读回验证：native 可能静默 no-op（字段找不到时不见得抛异常），
+                    // 不验证就会以为写成功了、然后 return 掉，反射兜底永远不跑。
+                    // 读不回（模块 setAccessible 被拒）说明反射这条路本来就废，只能信 native。
+                    if (matches(displayWindow, name, value)) {
+                        return;
+                    }
+                } catch (Throwable ignored) {
+                    // 落到下面的反射兜底
+                }
+            }
+            Field f = DisplayWindow.class.getDeclaredField(name);
+            f.setAccessible(true);
+            f.set(displayWindow, value);
+        } catch (Throwable t) {
+            System.out.println("[LOS] earlywindow: set " + name + " failed: " + t);
+        }
+    }
+
+    /**
+     * 读回 {@link DisplayWindow} 的私有字段，供 {@link #setSuperField} 自检。
+     * native 优先、反射兜底，与写入同一套顺序。
+     */
+    private static Object getSuperField(String name) {
+        try {
+            if (displayWindow == null) return null;
+            if (NativeUnsafe.isAvailable()) {
+                try {
+                    return NativeUnsafe.getObjectField(displayWindow, name);
+                } catch (Throwable ignored) {
+                }
+            }
+            Field f = DisplayWindow.class.getDeclaredField(name);
+            f.setAccessible(true);
+            return f.get(displayWindow);
+        } catch (Throwable t) {
+            return "(read failed: " + t + ")";
+        }
+    }
+
+    /**
+     * 写后校验：用反射读（不走 native——若 native 写是静默 no-op，native 读大概率同样不可信）。
+     * 反射这条路被模块封锁读不到时返回 true，即"无法验证，只能信 native"。
+     */
+    private static boolean matches(Object target, String name, Object value) {
+        try {
+            Field f = DisplayWindow.class.getDeclaredField(name);
+            f.setAccessible(true);
+            Object cur = f.get(target);
+            return cur == value || (cur != null && cur.equals(value));
+        } catch (Throwable t) {
+            return true;
+        }
+    }
+
+    /**
+     * 构造 {@link PerformanceInfo}。它的构造器是包级私有，外部包只能反射。
+     * 这个对象不能为 null——DisplayWindow 起渲染线程时会
+     * {@code scheduleAtFixedRate(performanceInfo::update)}，null 直接 NPE。
+     */
+    private static PerformanceInfo newPerformanceInfo() {
+        // native 自实现优先：allocateInstance 直接分配对象，不过 Java 层构造器/反射。
+        // 代价是构造器不执行——showCPUUsage 恒为 false、osBean 恒为 null，
+        // 于是 update() 走"不显示 CPU"那支，功能正常（只是加载画面不显示 CPU 占用）。
+        if (NativeUnsafe.isAvailable()) {
+            try {
+                Object o = NativeUnsafe.allocateInstance(PerformanceInfo.class);
+                if (o instanceof PerformanceInfo) {
+                    return (PerformanceInfo) o;
+                }
+            } catch (Throwable ignored) {
+                // 落到下面的反射兜底
+            }
+        }
+        // 兜底：反射调包级私有构造器（会正常初始化 showCPUUsage / osBean）
+        try {
+            Constructor<PerformanceInfo> ctor = PerformanceInfo.class.getDeclaredConstructor();
+            ctor.setAccessible(true);
+            return ctor.newInstance();
+        } catch (Throwable t) {
+            System.out.println("[LOS] earlywindow: PerformanceInfo create failed: " + t);
+            return null;
+        }
+    }
+
+    /**
+     * 建窗口并起渲染线程，返回每帧 tick。语义同 Forge 原版 {@code DisplayWindow#start}，
+     * 这里多一层空值兜底——失败时返回 null，调用方已判空，不会把启动流程带崩。
+     */
+    private static Runnable start(String mcVersion, String forgeVersion) {
+        try {
+            if (displayWindow == null) {
+                displayWindow = new DisplayWindow();
+            }
+            return displayWindow.start(mcVersion, forgeVersion);
+        } catch (Throwable t) {
+            System.out.println("[LOS] earlywindow: start failed: " + t);
+            return null;
+        }
     }
 
     private static synchronized void ensureLosInit() {
@@ -255,10 +382,6 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
         }
 
         try {
-            // 顺序调整：先加载 native DLL（JNI_OnLoad 中扫描 mods/*.jar 缓存原版字节码到 g_class_originals），
-            // 再 preloadCriticalClasses。这样 LOS 类首次 ClassFileLoadHook 就能命中 native 缓存，
-            // 拒绝 pig2mod 篡改。否则 preloadCriticalClasses 触发的类加载会先被 pig2mod 改写，
-            // hook 再把篡改后的字节码误存为"原始"。
             earlyLoadKlassGuardDll();
 
             TransformService.earlyInitFromEarlyWindow();
@@ -271,6 +394,21 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
             // （系统属性中和 / transformer 剪枝）。实际 Service/Plugin 清理仍由
             // LOSModLocator 在共存前统一执行。
             scanBlacklist();
+
+            // ASM 守卫尽早落地：敌方用 ASM 改 LOS/MC 类全发生在启动期，越早越好。
+            // 黑名单（ENEMY_PREFIXES）刚由上面的 scanBlacklist 填好，此刻挂上正好。
+            // 此时 JSNI 可能尚未就绪，失败不打紧——LOSCore.init() 会再调一次，
+            // 注入有 LDC 幂等标记，重复调用只会重注册守卫。
+            if (LOSConfig.isEnabled("asm-guard")) {
+                try {
+                    if (LOSCore.enableAsmGuardJava()) {
+                        log("asm-guard: installed early (before mod construct)");
+                    }
+                } catch (Throwable t) {
+                    log("asm-guard: early install failed (will retry at LOSCore.init): " + t);
+                }
+            }
+
             if (cleanServiceEnabled) {
                 neutralizeForeignSystemProperties();
                 pruneHostileTransformers();
@@ -660,10 +798,17 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
 
             Map<Object, Object> serviceLookup = (Map<Object, Object>) raw;
 
+            // 【禁止原地改】这个 Map 会被主线程在 TransformingClassLoader 构造期
+            // serviceLookup.values().forEach 迭代（computeModPatchingTransformerSources）。
+            // 本方法有 4 个调用点，其中 TransformService 的 initialize/后台路径不在主线程——
+            // 原地 remove/put 与主线程迭代竞争，必然 ConcurrentModificationException
+            // （实测 TransformationServicesHandler.java:96，HashMap$Values.forEach）。
+            // 改成复制-改-原子写回：迭代者要么看到旧 Map 要么看到新 Map，永远不会撞上中间态。
+            Map<Object, Object> replacement = new LinkedHashMap<>(serviceLookup);
 
             boolean removed = false;
-            for (Object key : new ArrayList<>(serviceLookup.keySet())) {
-                Object instance = serviceLookup.get(key);
+            for (Object key : new ArrayList<>(replacement.keySet())) {
+                Object instance = replacement.get(key);
                 if (instance != null) {
                     // 修复：TransformationServiceDecorator 的类名恒为 cpw.mods.*（可信），
                     // 必须解析其内部的真实 service 类名（net.rain.* 等敌方服务）。
@@ -672,7 +817,7 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
                     boolean keyHostile = keyStr.startsWith("!") || keyStr.contains("rain_glow")
                             || keyStr.contains("rain_loader") || keyStr.contains("down_steve");
                     if (keyHostile || !isFromTrustedPackage(className)) {
-                        serviceLookup.remove(key);
+                        replacement.remove(key);
                         removed = true;
                         log("Authoritative: removed non-whitelisted transform service: "
                                 + className + " (key=" + key + ")");
@@ -682,7 +827,7 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
 
 
             boolean hasOurs = false;
-            for (Object key : serviceLookup.keySet()) {
+            for (Object key : replacement.keySet()) {
                 String keyStr = key.toString().toLowerCase(Locale.ROOT).trim();
                 if (keyStr.startsWith("0_loveofszh")) {
                     hasOurs = true;
@@ -694,16 +839,20 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
                     Class<?> tsClass = Class.forName("com.lx.loveofszh.service.TransformService");
                     java.lang.reflect.Constructor<?> ctor = tsClass.getDeclaredConstructor();
                     ctor.setAccessible(true);
-                    Object ourInstance = ctor.newInstance();
-                    serviceLookup.put("0_loveofszh", ourInstance);
+                    replacement.put("0_loveofszh", ctor.newInstance());
                     log("Authoritative: re-inserted 0_loveofszh into serviceLookup");
                 } catch (Throwable ignored) {
                 }
             }
 
+            // 原子写回。内容没变化就不动字段，避免无谓的引用替换。
+            if (removed || replacement.size() != serviceLookup.size()) {
+                writeField(tsh, "serviceLookup", java.util.Collections.unmodifiableMap(replacement));
+            }
+
             AUTHORITATIVE_PRUNED.set(true);
             if (removed) {
-                log("Authoritative: serviceLookup pruned (" + serviceLookup.size() + " entries remaining)");
+                log("Authoritative: serviceLookup pruned (" + replacement.size() + " entries remaining)");
             }
             return removed;
         } catch (Throwable t) {
@@ -767,10 +916,15 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
             if (!(rawPlugins instanceof Map)) return false;
             Map<Object, Object> plugins = (Map<Object, Object>) rawPlugins;
 
+            // 【禁止原地改】与 pruneAuthoritativeServiceLookup 同理：这个 Map 会被
+            // 主线程在 TransformingClassLoader 构造期迭代，而本方法可能在后台线程跑，
+            // 原地 remove 是 ConcurrentModificationException 的直接来源。
+            // 复制-改-原子写回。
+            Map<Object, Object> replacement = new LinkedHashMap<>(plugins);
 
             boolean removed = false;
-            for (Object key : new ArrayList<>(plugins.keySet())) {
-                Object instance = plugins.get(key);
+            for (Object key : new ArrayList<>(replacement.keySet())) {
+                Object instance = replacement.get(key);
                 if (instance != null) {
                     String className = instance.getClass().getName();
                     // 保留 Mixin 相关 launch plugin（org.spongepowered.asm.* 或类名含 Mixin）
@@ -778,7 +932,7 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
                             || className.startsWith("org.spongepowered.")) {
                         continue;
                     }
-                    plugins.remove(key);
+                    replacement.remove(key);
                     removed = true;
                     log("Authoritative: removed non-whitelisted launch plugin: "
                             + className + " (key=" + key + ")");
@@ -786,7 +940,13 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
             }
 
             if (removed) {
-                log("Authoritative: launch plugins pruned (" + plugins.size()
+                // 写回正确的宿主：plugins 可能就是 launcher 的字段，也可能是 lpObj 的 "plugins" 字段
+                if (rawPlugins == lpObj) {
+                    writeField(launcher, lpFieldName, java.util.Collections.unmodifiableMap(replacement));
+                } else {
+                    writeField(lpObj, "plugins", java.util.Collections.unmodifiableMap(replacement));
+                }
+                log("Authoritative: launch plugins pruned (" + replacement.size()
                         + " entries remaining, source=" + lpFieldName + ")");
             }
             return removed;

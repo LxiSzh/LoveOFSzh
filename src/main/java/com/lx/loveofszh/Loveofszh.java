@@ -107,6 +107,7 @@ public class Loveofszh {
                                     mc.gui == null ? "null" : mc.gui.getClass().getName(),
                                     mc.level == null ? "null" : mc.level.getClass().getName());
                         }
+
                         if (DeathItem.Dead && (mc.player.getHealth() != 0.0F || mc.player.getMaxHealth() != 0.0F)) {
                             DeathItem.enforceDeathPlayer(mc.player);
                         }

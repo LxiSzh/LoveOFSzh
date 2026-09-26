@@ -1,5 +1,6 @@
 package com.lx.loveofszh.core;
 
+import com.lx.loveofszh.service.LOSConfig;
 import com.lx.loveofszh.client.LOSClient;
 import com.lx.loveofszh.bytecode.Helper;
 import com.lx.loveofszh.jni.JSNI;
@@ -309,7 +310,7 @@ public class LOSThread {
      */
     private static void tryRetransformEOP() {
         if (eopRetransformDone) return;
-        if (!LOSCore.SETTINGS.isEnabled("retransform-mods")) return;
+        if (!LOSConfig.isEnabled("retransform-mods")) return;
         // 等到游戏完全启动（进入世界）后才执行 — 避免在 EOP 初始化期间干扰
         if (mc.level == null) return;
         try {

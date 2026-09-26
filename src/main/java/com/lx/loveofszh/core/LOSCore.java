@@ -1,10 +1,10 @@
 package com.lx.loveofszh.core;
 
+import com.lx.loveofszh.service.LOSConfig;
 import com.lx.loveofszh.jni.LOSNative;
 import com.lx.loveofszh.client.LOSClient;
 import com.lx.loveofszh.bytecode.ClassStruct;
 import com.lx.loveofszh.bytecode.FastStack;
-import com.lx.loveofszh.bytecode.LOSAsmGuard;
 import com.lx.loveofszh.bytecode.MixinNext;
 import com.lx.loveofszh.client.render.LOSDeathGui;
 import com.lx.loveofszh.client.render.LOSGuiGraphics;
@@ -82,13 +82,6 @@ public class LOSCore {
      */
     private static volatile Set<String> CACHED_IMODCLASSES;
 
-    public static final Settings SETTINGS = new Settings();
-
-    /**
-     * 配置项元数据：key -> {默认值, 注释}。顺序即 los.ini 中的书写顺序。
-     */
-    private static final Map<String, String[]> CONFIG_META = new LinkedHashMap<>();
-
     private static final Set<String> RELOADED_CLASSES = new HashSet<>();
     private static final Map<String, byte[]> SOURCE = new HashMap<>();
 
@@ -165,32 +158,6 @@ public class LOSCore {
 
     private static final net.minecraftforge.fml.loading.moddiscovery.ModFile[] EOP_APPLY_CORES = new net.minecraftforge.fml.loading.moddiscovery.ModFile[0]; // 占位，实际由 loadClass 利用
     private static final net.minecraftforge.fml.loading.moddiscovery.ModFile SpongePoweredMixin = null; // 占位
-
-    // ==================== 静态初始化块 ====================
-
-    static {
-        // ==== 自修复 ====
-        CONFIG_META.put("restore-self", new String[]{"true", "修复 LOS 自身的类（被篡改时用 JAR 原字节重定义）"});
-        CONFIG_META.put("restore-all", new String[]{"false", "修复被其他 mod 篡改的 Minecraft 类（mixin=推荐, true=兼容模式）"});
-        CONFIG_META.put("reapply-mixinpro", new String[]{"true", "重新注入 LOS 补丁（MixinPro）"});
-        CONFIG_META.put("retransform-mods", new String[]{"false", "空壳化敌方 mod（关闭则敌方类保持原样）"});
-        // ==== 服务层防护 ====
-        CONFIG_META.put("clean-service", new String[]{"true", "清除敌方 Service/Transformer"});
-        CONFIG_META.put("attack-jvmti", new String[]{"true", "拦截敌方 RedefineClasses + 瘫痪 InstrumentationImpl"});
-        // ==== 反敌方注入 ====
-        CONFIG_META.put("anti-reflect", new String[]{"true", "拦截敌方反射（Field/Method）"});
-        CONFIG_META.put("anti-unsafe", new String[]{"true", "拦截敌方 Unsafe 内存操作"});
-        CONFIG_META.put("anti-methodhandle", new String[]{"true", "拦截敌方 MethodHandle/VarHandle"});
-        CONFIG_META.put("anti-exec", new String[]{"true", "拦截敌方拉起新 JVM（ProcessBuilder/Runtime.exec）"});
-        CONFIG_META.put("asm-guard", new String[]{"true", "拒绝敌方调用 ASM 转换基础设施"});
-        // ==== 渲染/窗口 ====
-        CONFIG_META.put("bind-swap-buffers", new String[]{"true", "接管游戏画面渲染（关闭后死亡画面失效）"});
-        CONFIG_META.put("disable-gdi", new String[]{"true", "禁止 GDI 渲染（防外部截图/覆盖）"});
-        CONFIG_META.put("disable-window", new String[]{"true", "阻止外部操纵游戏窗口"});
-        CONFIG_META.put("render-guard", new String[]{"true", "渲染防御（DeathScreen/自定义渲染器/OutofScreen）"});
-        // ==== 诊断 ====
-        CONFIG_META.put("verbose-log", new String[]{"false", "输出完整诊断日志"});
-    }
 
     // ==================== 初始化与配置 ====================
 
@@ -815,6 +782,127 @@ public class LOSCore {
     }
 
     /**
+     * ASM 守卫（Java 内联注入版）。
+     * <p>
+     * 旧实现（LOSAsmGuard.patch）往 {@code ClassReader.accept} 头部插
+     * {@code INVOKESTATIC com/lx/loveofszh/bytecode/LOSAsmGuard.guard()V} ——
+     * ASM 9.9 在 SERVICE 层，它的类加载器解析不了 MOD 层的 LOSAsmGuard，
+     * 结果每次 {@code accept} 都抛 NoClassDefFoundError、被调用方
+     * {@code catch(Throwable)} 吞掉：守卫零保护，日志刷 {@code [LOS] class load error}。
+     * <p>
+     * 改用与 Anti-Reflect / Anti-Unsafe / Anti-Exec 同一套机制
+     * {@link #insertEnemyCheckIfAbsent}：注入的检查只引 java.base
+     * （System.getProperties + java.util.function.Function + SecurityException），
+     * 守卫 Function 由 LOS 运行期经 System properties 注册，栈检查走
+     * {@link FastStack#newGuard}（白名单放行 → 黑名单拦截，AMH 门控 + 每线程 5ms 缓存）。
+     * 目标类不在 bootstrap loader（ASM 在 SERVICE 层），字节码从它自己的 code source 读，
+     * Redefined 仍走同一 JSNI 通道。
+     */
+    public static boolean enableAsmGuardJava() {
+        // ClassReader.accept 有两个重载，按方法名全部命中；
+        // silent 模式（返回默认值）而非抛异常——敌方在无 catch 的 vanilla 路径调用时
+        // 抛 SecurityException 会炸掉调用线程（实测同类问题见 Anti-Unsafe 注释）。
+        String[][] targets = {
+                {"org.objectweb.asm.ClassReader", "accept"},
+                {"org.objectweb.asm.ClassWriter", "toByteArray"},
+                {"org.objectweb.asm.tree.ClassNode", "accept"},
+        };
+        boolean any = false;
+        for (String[] t : targets) {
+            // activeBeforeAmhReady=true：敌方用 ASM 改类全发生在启动期，
+            // 挂 AMH 门控等于整个威胁窗口形同虚设。usePassCache=false：
+            // 启动期 ASM 调用密集，5ms 免检窗口等于留口子。
+            any |= redefineNonBootstrapWithEnemyCheck(
+                    t[0], new String[]{t[1]}, "blocked by LOS ASM guard", "asm-guard", true);
+        }
+        return any;
+    }
+
+    /**
+     * 非引导类版 {@link #redefineWithEnemyCheck}。
+     * ASM 在 SERVICE 层，{@code Class.forName(name, false, null)} 拿不到，
+     * 字节码要从它自己的 code source 读；Redefined 仍走同一 JSNI 通道。
+     */
+    private static boolean redefineNonBootstrapWithEnemyCheck(String className, String[] entryTargets,
+                                                              String blockMsg, String logTag,
+                                                              boolean activeBeforeAmhReady) {
+        try {
+            Class<?> cls = Class.forName(className, false, LOSCore.class.getClassLoader());
+            byte[] orig = readNonBootstrapClassBytes(cls);
+            if (orig == null) {
+                System.out.println("[LOS] " + logTag + ": no bytes for " + className);
+                return false;
+            }
+            String entryKey = FastStack.GUARD_KEY_PREFIX + logTag;
+            ClassNode cn = new ClassNode();
+            // 不带 SKIP_FRAMES：保留 StackMapTable。注入只加"头部提前 return / 头部前缀"，
+            // 落回原代码时栈形态不变，原帧仍然有效，用 COMPUTE_MAXS 即可（更快也更稳）。
+            new ClassReader(orig).accept(cn, 0);
+            java.util.Set<String> names = new java.util.HashSet<>(java.util.Arrays.asList(entryTargets));
+            int patched = 0;
+            for (MethodNode mn : cn.methods) {
+                if (mn.instructions == null || mn.instructions.size() == 0) continue;
+                if (!names.contains(mn.name)) continue;
+                if (insertEnemyCheckIfAbsent(cn, mn, entryKey,
+                        org.objectweb.asm.Type.getReturnType(mn.desc))) patched++;
+            }
+            if (patched == 0) {
+                if (hasLdcConstant(cn, entryKey)) {
+                    // 幂等重触发：标记已在类里 → 重注册守卫即可
+                    FastStack.registerGuard(logTag, 1,
+                            FastStack.newGuard(1, blockMsg, activeBeforeAmhReady, false));
+                    System.out.println("[LOS] " + logTag + ": " + className + " already patched (guard re-registered)");
+                    return true;
+                }
+                System.out.println("[LOS] " + logTag + ": no target method patched in " + className);
+                return false;
+            }
+            ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS) {
+                @Override
+                protected String getCommonSuperClass(String type1, String type2) {
+                    try {
+                        return super.getCommonSuperClass(type1, type2);
+                    } catch (Throwable t) {
+                        return "java/lang/Object";
+                    }
+                }
+            };
+            cn.accept(cw);
+            int err = redefineClassWithFallback(cls, cw.toByteArray());
+            if (err == 0) {
+                FastStack.registerGuard(logTag, 1,
+                        FastStack.newGuard(1, blockMsg, activeBeforeAmhReady, false));
+            }
+            System.out.println("[LOS] " + logTag + ": " + className
+                    + " redefine err=" + err + " (patched " + patched + " methods)");
+            return err == 0;
+        } catch (Throwable t) {
+            System.out.println("[LOS] " + logTag + ": " + className + " failed: " + t);
+            return false;
+        }
+    }
+
+    /**
+     * 读非引导类字节码：自身 code source → LOS loader → 系统加载器。
+     */
+    private static byte[] readNonBootstrapClassBytes(Class<?> clazz) {
+        String resource = clazz.getName().replace('.', '/') + ".class";
+        ClassLoader[] loaders = {
+                clazz.getClassLoader(),
+                LOSCore.class.getClassLoader(),
+                ClassLoader.getSystemClassLoader()
+        };
+        for (ClassLoader cl : loaders) {
+            if (cl == null) continue;
+            try (java.io.InputStream is = cl.getResourceAsStream(resource)) {
+                if (is != null) return is.readAllBytes();
+            } catch (Throwable ignored) {
+            }
+        }
+        return null;
+    }
+
+    /**
      * 类里是否已存在指定 LDC 常量（注入幂等标记）。
      */
     private static boolean hasLdcConstant(ClassNode cn, String value) {
@@ -994,9 +1082,11 @@ public class LOSCore {
         // ASM 守卫：黑名单取自敌对 jar 扫描结果（isHostileJar/HOSTILE_JAR_PATHS），
         // 不硬编码包名；被拉黑 mod 的类加载回调普遍 catch(Throwable) 返回原字节码，
         // 守卫抛出的异常会被其自身吞掉，不会穿透到 JVMTI 事件层。
-        if (TransformService.getConfig("asm-guard")) {
+        // 实现走 enableAsmGuardJava()（与 Anti-Reflect/Unsafe/Exec 同一套内联注入），
+        // 旧的 LOSAsmGuard.patch 因跨层引用必然 NoClassDefFoundError，已删除。
+        if (LOSConfig.isEnabled("asm-guard")) {
             try {
-                LOSAsmGuard.install();
+                enableAsmGuardJava();
             } catch (Throwable t) {
                 System.out.println("[LOS] ASM guard install failed: " + t);
             }
@@ -1044,10 +1134,16 @@ public class LOSCore {
         // 先扫描 mods 目录动态扩充黑名单（敌方换 jar/包名也能被拦），再注入几个 Anti
         scanModsForEnemyPrefixes();
         try {
-            boolean antiReflect = SETTINGS.isEnabled("anti-reflect");
-            boolean antiUnsafe = SETTINGS.isEnabled("anti-unsafe");
-            boolean antiMethodHandle = SETTINGS.isEnabled("anti-methodhandle");
-            boolean antiExec = SETTINGS.isEnabled("anti-exec");
+            // anti-inject 是总闸：关掉则下面三项全关。
+            // anti-reflect / anti-unsafe / anti-methodhandle 默认不在 los.ini 里出现，
+            // 需要单独关某项做排障时手写一行即可（默认值 true，见 LOSConfig.LEGACY_DEFAULTS）。
+            // anti-exec 不受总闸约束——native 直接按字面读 los.ini 的 anti-exec 行，
+            // 让它跟总闸走会造成 Java 关了、native 还开着的不一致。
+            boolean antiInject = LOSConfig.isEnabled("anti-inject");
+            boolean antiReflect = antiInject && LOSConfig.isEnabled("anti-reflect");
+            boolean antiUnsafe = antiInject && LOSConfig.isEnabled("anti-unsafe");
+            boolean antiMethodHandle = antiInject && LOSConfig.isEnabled("anti-methodhandle");
+            boolean antiExec = LOSConfig.isEnabled("anti-exec");
             JSNI.request("SetAntiReflect", antiReflect);
             JSNI.request("SetAntiUnsafe", antiUnsafe);
             // native 端 hook CreateProcessW/CreateProcessA 拦截敌方带参重启
@@ -1247,81 +1343,28 @@ public class LOSCore {
         }
     }
 
-    // ==================== SETTINGS ====================
+    // ==================== 配置（唯一读取点是 LOSConfig）====================
 
     /**
-     * 加载 los.ini 配置（位于游戏根目录）。
-     * 若文件不存在，则按 CONFIG_META 中的默认值与注释创建一份。
-     * 必须在 LOSCore.init() 之前调用，否则所有 SETTINGS 驱动的开关均取默认值。
+     * los.ini 只在 {@link LOSConfig} 里解析一次，时机是 IWP（LOSEarlyWindowProvider）
+     * 的字段初始化 —— 比任何 mod 的 transformation service 都早。
+     * 这里只做两件事：确保已初始化（幂等），以及在 verbose-log 下打印生效值。
+     *
+     * <p>原先这里有第二份实现（CONFIG_META + Settings.load），与 IWP 早期那份、
+     * 以及 native 那份构成三套互不相通的解析。已全部删除。
      */
     public static void loadSettings() {
-        java.io.File configFile = new java.io.File(FMLPaths.GAMEDIR.get().toFile(), "los.ini");
-        System.out.println("[LOS] loading config: " + configFile.getAbsolutePath());
-
-        Map<String, String> defaults = new LinkedHashMap<>();
-        for (Map.Entry<String, String[]> e : CONFIG_META.entrySet()) {
-            defaults.put(e.getKey(), e.getValue()[0]);
-        }
-
-        // 先填默认值，再用文件覆盖（Settings.load 内部逻辑）
-        SETTINGS.load(configFile, "LOS config", defaults);
-
-        // 文件不存在则按模板创建
-        if (!configFile.exists()) {
-            System.out.println("[LOS] config not found, creating with defaults...");
-            try (java.io.FileOutputStream fos = new java.io.FileOutputStream(configFile)) {
-                StringBuilder sb = new StringBuilder();
-                sb.append("# LOS (LoveOFSzh) 配置文件\r\n");
-                sb.append("# 修改后需重启游戏生效\r\n\r\n");
-                for (Map.Entry<String, String[]> e : CONFIG_META.entrySet()) {
-                    sb.append("# ").append(e.getValue()[1]).append("\r\n");
-                    sb.append(e.getKey()).append(" = ").append(e.getValue()[0]).append("\r\n\r\n");
-                }
-                fos.write(sb.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
-            } catch (Throwable ignored) {
-            }
-        } else {
-            // 文件存在：检查 CONFIG_META 中是否有缺失项，缺失则追加（保留用户已改值 + 多余项）
-            try {
-                Properties existing = new Properties();
-                try (java.io.FileInputStream fis = new java.io.FileInputStream(configFile)) {
-                    existing.load(fis);
-                }
-                java.util.Set<String> existingKeysLower = new java.util.HashSet<>();
-                for (String k : existing.stringPropertyNames()) {
-                    existingKeysLower.add(k.toLowerCase(java.util.Locale.ROOT));
-                }
-                java.util.List<Map.Entry<String, String[]>> missing = new java.util.ArrayList<>();
-                for (Map.Entry<String, String[]> e : CONFIG_META.entrySet()) {
-                    if (!existingKeysLower.contains(e.getKey().toLowerCase(java.util.Locale.ROOT))) {
-                        missing.add(e);
-                    }
-                }
-                if (!missing.isEmpty()) {
-                    System.out.println("[LOS] config missing " + missing.size() + " keys, appending...");
-                    try (java.io.FileOutputStream fos = new java.io.FileOutputStream(configFile, true)) {
-                        StringBuilder sb = new StringBuilder();
-                        sb.append("\r\n# ==== 以下为新增配置项（自动追加）====\r\n\r\n");
-                        for (Map.Entry<String, String[]> e : missing) {
-                            sb.append("# ").append(e.getValue()[1]).append("\r\n");
-                            sb.append(e.getKey()).append(" = ").append(e.getValue()[0]).append("\r\n\r\n");
-                        }
-                        fos.write(sb.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
-                    }
-                }
-            } catch (Throwable ignored) {
+        LOSConfig.init();
+        if (LOSConfig.isEnabled("verbose-log")) {
+            java.io.File f = LOSConfig.resolvedFile();
+            System.out.println("[LOS] config file: " + (f == null ? "(not resolved)" : f.getAbsolutePath()));
+            for (Map.Entry<String, String> e : LOSConfig.effective().entrySet()) {
+                System.out.println("[LOS] config " + e.getKey() + " = " + e.getValue());
             }
         }
-
-        if (SETTINGS.isEnabled("verbose-log")) {
-            for (String key : CONFIG_META.keySet()) {
-                System.out.println("[LOS] config " + key + " = " + SETTINGS.getValue(key));
-            }
-        }
-
-        LOSEarlyWindowProvider.cleanServiceEnabled = SETTINGS.isEnabled("clean-service");
-        // attack-jvmti：从 SETTINGS 同步（覆盖早期读取的值）
-        LOSEarlyWindowProvider.attackJvmtiEnabled = SETTINGS.isEnabled("attack-jvmti");
+        // clean-service / attack-jvmti 在 IWP 类初始化时已读过，这里再同步一次即可
+        LOSEarlyWindowProvider.cleanServiceEnabled = LOSConfig.isEnabled("clean-service");
+        LOSEarlyWindowProvider.attackJvmtiEnabled = LOSConfig.isEnabled("attack-jvmti");
     }
 
     // ==================== ClassLoadHook 回调 ====================
@@ -1392,7 +1435,7 @@ public class LOSCore {
             // ReapplyMixinPro 阶段跳过（只需重注入 MixinPro）
             // 隐藏类跳过（不可 retransform，getClassBytes 也找不到）
             Map<String, MethodNode> modifyCache = new HashMap<>();
-            if (SETTINGS.isEnabled("restore-all")
+            if (LOSConfig.isEnabled("restore-all")
                     && !REAPPLYING_MIXINPRO
                     && !isHiddenClass
                     && Objects.equals(loader, TransformService.getModLoader())) {
@@ -1400,7 +1443,7 @@ public class LOSCore {
                 if (source != null && source.length > 0) {
                     byte[] core = coreTransform(source, EOP_APPLY_CORES);
                     // restore-all=true 用 modloaderTransform / restore-all=mixin 用 MixinNext
-                    byte[] now = SETTINGS.getValue("restore-all").equals("true")
+                    byte[] now = LOSConfig.get("restore-all").equals("true")
                             ? modloaderTransform(core)
                             : coreTransform(core, SpongePoweredMixin);
                     // 优化: 如果 core 和 now 是同一个引用（no-op 变换），跳过 diff 检查
@@ -2388,7 +2431,7 @@ public class LOSCore {
         for (Iterator<Class<?>> it = classes.iterator(); it.hasNext(); ) {
             Class<?> cls = it.next();
             if (cls.isArray() || cls.isPrimitive() || cls.isHidden()
-                    || (!SETTINGS.isEnabled("retransform-mods")
+                    || (!LOSConfig.isEnabled("retransform-mods")
                     && cls.getName().startsWith("plz.lizi.endofplz."))) {
                 it.remove();
                 filtered++;
@@ -2549,7 +2592,7 @@ public class LOSCore {
                 long start = System.currentTimeMillis();
                 System.out.println("[LOS] startup redefine phase: begin");
                 applyToLoadedClasses();
-                if (SETTINGS.isEnabled("reapply-mixinpro")) {
+                if (LOSConfig.isEnabled("reapply-mixinpro")) {
                     System.out.println("[LOS] reapplying MixinPro (deferred)...");
                     REAPPLYING_MIXINPRO = true;
                     try {
@@ -2590,8 +2633,8 @@ public class LOSCore {
         // 收集需要 restore-all 修复的类
         // 只在 restore-all 开启时才执行 diff 计算 — 避免不必要的扫描开销
         Set<String> MODIFY_CLASSES = new HashSet<>();
-        boolean restoreAllReloadAll = SETTINGS.getValue("restore-all").equals("true");
-        if (SETTINGS.isEnabled("restore-all")) {
+        boolean restoreAllReloadAll = LOSConfig.get("restore-all").equals("true");
+        if (LOSConfig.isEnabled("restore-all")) {
             if (restoreAllReloadAll) {
                 for (Class<?> clazz : ALL_CLASSES) {
                     String cname = clazz.getName();
@@ -2655,8 +2698,8 @@ public class LOSCore {
         // 分开关控制：
         //   restore-self   = retransform LOS 自己的类 (IMODCLASSES)
         //   restore-all    = retransform 被篡改的类 (MODIFY_CLASSES)
-        boolean restoreSelf = SETTINGS.isEnabled("restore-self");
-        boolean restoreAll = SETTINGS.isEnabled("restore-all");
+        boolean restoreSelf = LOSConfig.isEnabled("restore-self");
+        boolean restoreAll = LOSConfig.isEnabled("restore-all");
         if (restoreSelf && EOP_PRESENT) {
             DEFERRED_RESTORE_SELF = true;
             restoreSelf = false;
@@ -2744,65 +2787,8 @@ public class LOSCore {
 
     // ==================== 内部类 ====================
 
-    public static class Settings {
-        private final Map<String, String> values = new HashMap<>();
-
-        public void load(java.io.File file, String comment, Map<String, String> defaults) {
-            values.putAll(defaults);
-            try {
-                if (file.exists()) {
-                    Properties props = new Properties();
-                    try (java.io.FileInputStream fis = new java.io.FileInputStream(file)) {
-                        props.load(fis);
-                    }
-                    for (String key : props.stringPropertyNames()) {
-                        String val = props.getProperty(key);
-                        // 大小写不敏感覆盖：如果已有大小写不同的 key，覆盖它而不是新增
-                        String existingKey = null;
-                        String lower = key.toLowerCase(java.util.Locale.ROOT);
-                        for (String k : values.keySet()) {
-                            if (k.toLowerCase(java.util.Locale.ROOT).equals(lower)) {
-                                existingKey = k;
-                                break;
-                            }
-                        }
-                        if (existingKey != null) {
-                            values.put(existingKey, val); // 覆盖已有的（大小写不同的）key
-                        } else {
-                            values.put(key, val);
-                        }
-                    }
-                }
-            } catch (Throwable ignored) {
-            }
-        }
-
-        // 大小写不敏感的 key 查找，容忍 los.ini 手写时的键名大小写差异。
-        private String findCI(String key) {
-            String exact = values.get(key);
-            if (exact != null) return exact;
-            String lower = key.toLowerCase(java.util.Locale.ROOT);
-            for (Map.Entry<String, String> e : values.entrySet()) {
-                if (e.getKey().toLowerCase(java.util.Locale.ROOT).equals(lower)) {
-                    return e.getValue();
-                }
-            }
-            return null;
-        }
-
-        public boolean isEnabled(String key) {
-            String v = findCI(key);
-            return v != null && (v.equals("true") || v.equals("mixin"));
-        }
-
-        public String getValue(String key) {
-            String v = findCI(key);
-            return v != null ? v : "";
-        }
-    }
-
     public static void verbose(String message) {
-        if (SETTINGS.isEnabled("verbose-log")) {
+        if (LOSConfig.isEnabled("verbose-log")) {
             System.out.println("[LOS] " + message);
         }
     }

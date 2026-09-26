@@ -54,7 +54,6 @@ public final class TransformService implements ITransformationService, ILaunchPl
      */
     private static volatile Class<?> bridgeClass = null;
     private static volatile java.lang.reflect.Method bridgeIsConfigHandled = null;
-    private static volatile java.lang.reflect.Method bridgeGetConfig = null;
     /**
      * 标记当前 TransformService 是否为 LAYER SERVICE 中的（native 方法可用）。
      * 用于防止 bridge 死循环。
@@ -321,20 +320,11 @@ public final class TransformService implements ITransformationService, ILaunchPl
      * 供所有 Java 代码调用（避免直接调用 native 方法导致 UnsatisfiedLinkError）。
      */
     public static boolean getConfig(String key) {
-        if (nativeMethodsBound) {
-            try {
-                return nativeGetConfig(key);
-            } catch (Throwable t) {
-                return false;
-            }
-        } else if (bridgeGetConfig != null) {
-            try {
-                return (boolean) bridgeGetConfig.invoke(null, key);
-            } catch (Throwable t) {
-                return false;
-            }
-        }
-        return false;
+        // 唯一读取点是 LOSConfig（IWP 阶段解析一次 los.ini 的快照）。
+        // 旧实现走 nativeGetConfig，而 DLL 里只有 disable-gdi / disable-window /
+        // bind-swap-buffers 三段 strcmp —— 其余键一律 false，导致 asm-guard、
+        // retransform-mods 在 ini 里写了也从不生效。现在不再经过 native。
+        return com.lx.loveofszh.service.LOSConfig.isEnabled(key);
     }
 
     /**
@@ -359,8 +349,6 @@ public final class TransformService implements ITransformationService, ILaunchPl
             bridgeClass = found;
             bridgeIsConfigHandled = found.getDeclaredMethod("isConfigHandledBridge", String.class);
             bridgeIsConfigHandled.setAccessible(true);
-            bridgeGetConfig = found.getDeclaredMethod("getConfigBridge", String.class);
-            bridgeGetConfig.setAccessible(true);
 
             // 标记 kgDllLoaded = true，表示可以通过 bridge 调用 native 方法
             kgDllLoaded = true;
@@ -518,14 +506,8 @@ public final class TransformService implements ITransformationService, ILaunchPl
      * 否则返回 false（关闭所有 native 配置开关，让 Java 端 fallback 生效）。
      */
     public static boolean getConfigBridge(String key) {
-        if (nativeMethodsBound) {
-            try {
-                return nativeGetConfig(key);
-            } catch (Throwable t) {
-                return false;
-            }
-        }
-        return false;
+        // 与 getConfig 同语义：配置唯一来源是 LOSConfig，不再经过 native
+        return getConfig(key);
     }
 
     // ==================== 资源解密层 ====================

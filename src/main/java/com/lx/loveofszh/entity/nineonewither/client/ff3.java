@@ -6,7 +6,6 @@ import com.mojang.math.Axis;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import org.joml.Matrix4f;
-import org.spongepowered.asm.mixin.Unique;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -101,7 +100,6 @@ public class ff3 {
         poseStack.popPose();
     }
 
-    @Unique
     private static void drawPyramid(VertexConsumer consumer, Matrix4f matrix, float length, float width,
                                     float r1, float g1, float b1,
                                     float r2, float g2, float b2,
@@ -138,7 +136,6 @@ public class ff3 {
         addVertex(consumer, matrix, halfWidth, length, halfWidth, r4, g4, b4, baseAlpha);
     }
 
-    @Unique
     private static void addVertex(VertexConsumer consumer, Matrix4f matrix, float x, float y, float z,
                                   float r, float g, float b, float a) {
         consumer.vertex(matrix, x, y, z).color(r, g, b, a).endVertex();

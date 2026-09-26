@@ -96,7 +96,7 @@ public final class MixinNext {
 
         for (Map.Entry<LxMixinPlus, HookInfo> e : methods.entrySet()) {
             LxMixinPlus anno = e.getKey();
-            if (!TransformService.getConfig("retransform-mods")
+            if (!com.lx.loveofszh.service.LOSConfig.isEnabled("retransform-mods")
                     && anno.clazz().startsWith("plz.lizi.endofplz.")) {
                 continue;
             }
