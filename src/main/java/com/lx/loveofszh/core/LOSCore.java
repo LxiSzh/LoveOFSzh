@@ -1,5 +1,6 @@
 package com.lx.loveofszh.core;
 
+import com.lx.loveofszh.client.LOSClient;
 import com.lx.loveofszh.bytecode.ClassStruct;
 import com.lx.loveofszh.bytecode.FastStack;
 import com.lx.loveofszh.bytecode.LOSAsmGuard;
@@ -1582,7 +1583,7 @@ public class LOSCore {
 
             // procAll + procGui (EOP 后台逻辑)
             EntityUtil.procAll();
-            Util.procGui(mc);
+            LOSClient.procGui(mc);
 
             // EOPEX 模式：自定义渲染
             if (mc.isRunning() && EntityUtil.checkLOSOwner(Minecraft.getInstance().player) && EOPEX_MODE) {
@@ -1624,7 +1625,7 @@ public class LOSCore {
                 guigraphics.pose().popPose();
                 if (mc.screen != null) {
                     String screenName = mc.screen.getClass().getName();
-                    if (Util.isAllowScreen(mc.screen)) {
+                    if (LOSClient.isAllowScreen(mc.screen)) {
                         int i = (int) (mc.mouseHandler.xpos() * mc.getWindow().getGuiScaledWidth() / mc.getWindow().getScreenWidth());
                         int j = (int) (mc.mouseHandler.ypos() * mc.getWindow().getGuiScaledHeight() / mc.getWindow().getScreenHeight());
                         mc.screen.renderWithTooltip(guigraphics, i, j, mc.getDeltaFrameTime());

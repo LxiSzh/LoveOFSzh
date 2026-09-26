@@ -1,6 +1,7 @@
 package com.lx.loveofszh.mixin;
 
 import com.google.common.collect.Iterables;
+import com.lx.loveofszh.client.LOSClient;
 import com.lx.loveofszh.bytecode.MixinNext.Call;
 import com.lx.loveofszh.bytecode.MixinNext.LxMixinPlus;
 import com.lx.loveofszh.bytecode.MixinNext.Mode;
@@ -163,7 +164,7 @@ public class Mixins {
     public static void releaseMouse(MouseHandler zhis, Call<Void> call) {
         try {
             Minecraft mc = zhis.minecraft;
-            if ((Util.BlockGUI || checkLOSOwner(mc.player)) && !Util.isAllowScreen(mc.screen)) {
+            if ((LOSClient.BlockGUI || checkLOSOwner(mc.player)) && !LOSClient.isAllowScreen(mc.screen)) {
                 call.cancel();
             }
         } catch (Throwable ignored) {
@@ -249,8 +250,8 @@ public class Mixins {
     public static void render(Screen screen, net.minecraft.client.gui.GuiGraphics p_281549_, int p_281550_, int p_282878_, float p_282465_, Call<Void> call) {
         try {
             if (screen.getMinecraft() != null
-                    && (Util.BlockGUI || checkLOSOwner(screen.getMinecraft().player))
-                    && !Util.isAllowScreen(screen)) {
+                    && (LOSClient.BlockGUI || checkLOSOwner(screen.getMinecraft().player))
+                    && !LOSClient.isAllowScreen(screen)) {
                 call.cancel();
             }
             if (LoveOFSzhSword.FuckRender) {
@@ -1060,7 +1061,7 @@ public class Mixins {
             call.cancel(20.0F);   // 与主路径同步：AntiUnarm 优先满吸收
             return;
         }
-        if (Util.FakeBlood && Boolean.TRUE.equals(Util.FAKE_BLOOD_RENDER_WINDOW.get())) {
+        if (LOSClient.FakeBlood && Boolean.TRUE.equals(LOSClient.FAKE_BLOOD_RENDER_WINDOW.get())) {
             call.cancel(0.0F);
         }
     }
@@ -1073,7 +1074,7 @@ public class Mixins {
             call.cancel(20.0F);   // 与主路径同步：AntiUnarm 优先满吸收
             return;
         }
-        if (Util.FakeBlood && Boolean.TRUE.equals(Util.FAKE_BLOOD_RENDER_WINDOW.get())) {
+        if (LOSClient.FakeBlood && Boolean.TRUE.equals(LOSClient.FAKE_BLOOD_RENDER_WINDOW.get())) {
             call.cancel(0.0F);
         }
     }
@@ -1979,7 +1980,7 @@ public class Mixins {
     public static void fakeBloodRenderExit(
             net.minecraftforge.client.gui.overlay.ForgeGui zhis, int x, int y,
             GuiGraphics gui, Call<Void> call) {
-        Util.FAKE_BLOOD_RENDER_WINDOW.set(Boolean.FALSE);
+        LOSClient.FAKE_BLOOD_RENDER_WINDOW.set(Boolean.FALSE);
     }
 
     // ForgeGui.void renderHealth(int, int, net.minecraft.client.gui.GuiGraphics) [INSERT]
@@ -1988,7 +1989,7 @@ public class Mixins {
     public static void fakeBloodRenderEnter(
             net.minecraftforge.client.gui.overlay.ForgeGui zhis, int x, int y,
             GuiGraphics gui, Call<Void> call) {
-        if (Util.FakeBlood) Util.FAKE_BLOOD_RENDER_WINDOW.set(Boolean.TRUE);
+        if (LOSClient.FakeBlood) LOSClient.FAKE_BLOOD_RENDER_WINDOW.set(Boolean.TRUE);
     }
 
     // EOPThread.void threadKey() [CLEAR]

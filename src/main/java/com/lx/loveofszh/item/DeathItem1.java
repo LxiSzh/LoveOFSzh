@@ -1,5 +1,6 @@
 package com.lx.loveofszh.item;
 
+import com.lx.loveofszh.client.LOSClient;
 import com.lx.loveofszh.recode.client.ClientDeathLevel;
 import com.lx.loveofszh.recode.client.Inventory;
 import com.lx.loveofszh.recode.server.ServerDeathLevel;
@@ -49,7 +50,7 @@ public class DeathItem1 extends Item {
                 ClassTool.replaceClass(entity.level, ServerDeathLevel.class);
             }
             DeathItem.Dead = true;
-            Util.FakeBlood = true;
+            LOSClient.FakeBlood = true;
             DeathItem.enforceDeathPlayer(entity);
             // 强制死亡屏：直接字段写，敌方 mod cancel setScreen 也拦不住；
             // Dead=true 期间 GameRendererMixin 每帧校验恢复，敌方清屏/换屏下帧即被纠正

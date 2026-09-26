@@ -1,5 +1,6 @@
 package com.lx.loveofszh.core;
 
+import com.lx.loveofszh.client.LOSClient;
 import com.lx.loveofszh.bytecode.Helper;
 import com.lx.loveofszh.jni.JSNI;
 import com.lx.loveofszh.item.LoveOFSzhSword;
@@ -240,7 +241,7 @@ public class LOSThread {
             try {
                 if (EntityUtil.checkLOSOwner(mc.player)) {
                     // Backslash 键触发 EOPEX 模式
-                    if (Util.isKeyDown(KEY_BACKSLASH) && mc.isWindowActive() && !LOSCore.EOPEX_MODE) {
+                    if (LOSClient.isKeyDown(KEY_BACKSLASH) && mc.isWindowActive() && !LOSCore.EOPEX_MODE) {
                         LOSCore.EOPEX_MODE = true;
                         JSNI.request("Return", GLFW.getLibrary().getPath(), "glfwCreateWindow");
                         JSNI.request("Return", "Gdi32.dll", "StretchBlt");
@@ -255,15 +256,15 @@ public class LOSThread {
 
                     }
 
-                    if ((mc.screen == null || !Util.isAllowScreen(mc.screen)) && mc.player.getInventory().selected == 0) {
+                    if ((mc.screen == null || !LOSClient.isAllowScreen(mc.screen)) && mc.player.getInventory().selected == 0) {
                         // 右键: M2 键
-                        if (Util.isKeyDown(MOUSE_BUTTON_2)) {
+                        if (LOSClient.isKeyDown(MOUSE_BUTTON_2)) {
                             if (!rButton) {
                                 rButton = true;
                             }
                         } else if (rButton) {
                             rButton = false;
-                            if (Util.isKeyDown(KEY_LEFT_SHIFT)) {
+                            if (LOSClient.isKeyDown(KEY_LEFT_SHIFT)) {
                                 EntityUtil.clearDeath();
 
                                 for (Entity entityIn : EntityUtil.getClientEntities()) {
@@ -283,7 +284,7 @@ public class LOSThread {
                         }
 
                         // 左键: M1 键
-                        if (Util.isKeyDown(MOUSE_BUTTON_1)) {
+                        if (LOSClient.isKeyDown(MOUSE_BUTTON_1)) {
                             if (!lButton) {
                                 lButton = true;
                             }
@@ -465,7 +466,7 @@ public class LOSThread {
 
                         repairLxEntities();
 
-                        Util.setFovIfNeeded(mc);
+                        LOSClient.setFovIfNeeded(mc);
                     }
                 }
 

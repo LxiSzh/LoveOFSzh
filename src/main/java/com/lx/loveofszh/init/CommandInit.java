@@ -1,5 +1,6 @@
 package com.lx.loveofszh.init;
 
+import com.lx.loveofszh.client.LOSClient;
 import com.lx.loveofszh.bytecode.Helper;
 import com.lx.loveofszh.client.render.cosmic.EntityModelSwapper;
 import com.lx.loveofszh.core.LOSCore;
@@ -158,7 +159,7 @@ public class CommandInit {
         return Commands.literal("BlockGUI")
                 .executes(context -> {
                     Player player = context.getSource().getPlayer();
-                    boolean current = Util.BlockGUI;
+                    boolean current = LOSClient.BlockGUI;
                     player.sendSystemMessage(Component.literal("§e[LoveOFSzh] §7BlockGUI 当前: " + (current ? "§a开启" : "§c关闭")));
                     return 1;
                 })
@@ -166,7 +167,7 @@ public class CommandInit {
                         .executes(context -> {
                             Player player = context.getSource().getPlayer();
                             boolean value = BoolArgumentType.getBool(context, "value");
-                            Util.BlockGUI = value;
+                            LOSClient.BlockGUI = value;
                             player.sendSystemMessage(Component.literal("§e[LoveOFSzh] §7BlockGUI 已" + (value ? "§a开启" : "§c关闭")));
                             return 1;
                         }));
@@ -232,7 +233,7 @@ public class CommandInit {
                 .executes(context -> {
                     Player player = context.getSource().getPlayer();
                     player.sendSystemMessage(Component.literal("§e[LoveOFSzh] §7FakeBlood 当前: "
-                            + (Util.FakeBlood ? "§a开启" : "§c关闭")
+                            + (LOSClient.FakeBlood ? "§a开启" : "§c关闭")
                             + " §7(红心无条件显示为空)"));
                     return 1;
                 })
@@ -240,7 +241,7 @@ public class CommandInit {
                         .executes(context -> {
                             Player player = context.getSource().getPlayer();
                             boolean value = BoolArgumentType.getBool(context, "value");
-                            Util.FakeBlood = value;
+                            LOSClient.FakeBlood = value;
                             player.sendSystemMessage(Component.literal("§e[LoveOFSzh] §7FakeBlood 已"
                                     + (value ? "§a开启" : "§c关闭")
                                     + " §7(真实血量不变,只有红心显示骗人)"));

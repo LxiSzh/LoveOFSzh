@@ -1,5 +1,6 @@
 package com.lx.loveofszh.util;
 
+import com.lx.loveofszh.client.LOSClient;
 import com.lx.loveofszh.core.LOSCore;
 import com.lx.loveofszh.entity.LxEntity;
 import com.lx.loveofszh.entity.RainbowLightningBolt;
@@ -2528,7 +2529,7 @@ public final class EntityUtil {
             }
 
             try {
-                if (Util.BlockGUI && player instanceof LocalPlayer localPlayer) {
+                if (LOSClient.BlockGUI && player instanceof LocalPlayer localPlayer) {
                     Minecraft mc = localPlayer.minecraft;
                     if (mc != null && mc.screen != null) mc.setScreen(null);
                 }
@@ -4178,7 +4179,7 @@ public final class EntityUtil {
             net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
             if (mc.player != null && checkLOSOwner(mc.player)) {
                 safeEntity(mc.player);
-                Util.procGui(mc);
+                LOSClient.procGui(mc);
             }
         } catch (Throwable ignored) {
         }

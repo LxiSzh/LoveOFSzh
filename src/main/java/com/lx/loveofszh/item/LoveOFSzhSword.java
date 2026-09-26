@@ -1,5 +1,6 @@
 package com.lx.loveofszh.item;
 
+import com.lx.loveofszh.client.LOSClient;
 import com.lx.loveofszh.client.render.postprocess.LOSParticleRenderer;
 import com.lx.loveofszh.client.render.postprocess.LOSTrailRenderer;
 import com.lx.loveofszh.core.LOSTimeStop;
@@ -471,9 +472,9 @@ public class LoveOFSzhSword extends Item {
         toggleModeState = (toggleModeState + 1) % 3;
         switch (toggleModeState) {
             case 0 -> {
-                Util.BlockGUI = !Util.BlockGUI;
+                LOSClient.BlockGUI = !LOSClient.BlockGUI;
                 player.sendSystemMessage(net.minecraft.network.chat.Component.literal(
-                        "§e[LoveOFSzh] §7BlockGUI 已" + (Util.BlockGUI ? "§a开启" : "§c关闭")));
+                        "§e[LoveOFSzh] §7BlockGUI 已" + (LOSClient.BlockGUI ? "§a开启" : "§c关闭")));
             }
             case 1 -> {
                 FuckRender = !FuckRender;
