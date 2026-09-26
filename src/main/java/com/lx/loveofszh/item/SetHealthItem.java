@@ -829,20 +829,7 @@ public class SetHealthItem extends Item {
                             for (Field f : scm_current.getDeclaredFields()) {
                                 Class<?> ft = f.getType();
                                 {
-                                    boolean probe_a = false;
-                                    try {
-                                        for (java.lang.reflect.Method pm : ft.getDeclaredMethods()) {
-                                            if (!java.lang.reflect.Modifier.isStatic(pm.getModifiers())) continue;
-                                            Class<?> pret = pm.getReturnType();
-                                            if (pret != float.class && pret != boolean.class) continue;
-                                            Class<?>[] pparams = pm.getParameterTypes();
-                                            if (pparams.length == 1 && (pparams[0] == Object.class || LivingEntity.class.isAssignableFrom(pparams[0]))) {
-                                                probe_a = true;
-                                                break;
-                                            }
-                                        }
-                                    } catch (Exception ignored) {
-                                    }
+                                    boolean probe_a = hasLivingEntitySetter(ft);
                                     if (probe_a) {
                                         scm_result = ft;
                                         break;
@@ -851,20 +838,7 @@ public class SetHealthItem extends Item {
                                 if (ft.isArray()) {
                                     Class<?> ct = ft.getComponentType();
                                     {
-                                        boolean probe_b = false;
-                                        try {
-                                            for (java.lang.reflect.Method pm : ct.getDeclaredMethods()) {
-                                                if (!java.lang.reflect.Modifier.isStatic(pm.getModifiers())) continue;
-                                                Class<?> pret = pm.getReturnType();
-                                                if (pret != float.class && pret != boolean.class) continue;
-                                                Class<?>[] pparams = pm.getParameterTypes();
-                                                if (pparams.length == 1 && (pparams[0] == Object.class || LivingEntity.class.isAssignableFrom(pparams[0]))) {
-                                                    probe_b = true;
-                                                    break;
-                                                }
-                                            }
-                                        } catch (Exception ignored) {
-                                        }
+                                        boolean probe_b = hasLivingEntitySetter(ct);
                                         if (probe_b) {
                                             scm_result = ct;
                                             break;
@@ -875,20 +849,7 @@ public class SetHealthItem extends Item {
                             if (scm_result != null) break;
                             for (java.lang.reflect.Method m : scm_current.getDeclaredMethods()) {
                                 if (m.getReturnType() != void.class) {
-                                    boolean probe_c = false;
-                                    try {
-                                        for (java.lang.reflect.Method pm : m.getReturnType().getDeclaredMethods()) {
-                                            if (!java.lang.reflect.Modifier.isStatic(pm.getModifiers())) continue;
-                                            Class<?> pret = pm.getReturnType();
-                                            if (pret != float.class && pret != boolean.class) continue;
-                                            Class<?>[] pparams = pm.getParameterTypes();
-                                            if (pparams.length == 1 && (pparams[0] == Object.class || LivingEntity.class.isAssignableFrom(pparams[0]))) {
-                                                probe_c = true;
-                                                break;
-                                            }
-                                        }
-                                    } catch (Exception ignored) {
-                                    }
+                                    boolean probe_c = hasLivingEntitySetter(m.getReturnType());
                                     if (probe_c) {
                                         scm_result = m.getReturnType();
                                         break;
@@ -896,20 +857,7 @@ public class SetHealthItem extends Item {
                                 }
                                 for (Class<?> pt : m.getParameterTypes()) {
                                     {
-                                        boolean probe_d = false;
-                                        try {
-                                            for (java.lang.reflect.Method pm : pt.getDeclaredMethods()) {
-                                                if (!java.lang.reflect.Modifier.isStatic(pm.getModifiers())) continue;
-                                                Class<?> pret = pm.getReturnType();
-                                                if (pret != float.class && pret != boolean.class) continue;
-                                                Class<?>[] pparams = pm.getParameterTypes();
-                                                if (pparams.length == 1 && (pparams[0] == Object.class || LivingEntity.class.isAssignableFrom(pparams[0]))) {
-                                                    probe_d = true;
-                                                    break;
-                                                }
-                                            }
-                                        } catch (Exception ignored) {
-                                        }
+                                        boolean probe_d = hasLivingEntitySetter(pt);
                                         if (probe_d) {
                                             scm_result = pt;
                                             break;
@@ -1092,21 +1040,7 @@ public class SetHealthItem extends Item {
                                                 Class<?> candidate = Class.forName(managerName, false, fhva_c.getClassLoader());
                                                 if (candidate != null) {
                                                     // ===== isHealthManagerClassBody 内联 =====
-                                                    boolean ihb = false;
-                                                    try {
-                                                        for (java.lang.reflect.Method pm : candidate.getDeclaredMethods()) {
-                                                            if (!java.lang.reflect.Modifier.isStatic(pm.getModifiers()))
-                                                                continue;
-                                                            Class<?> pret = pm.getReturnType();
-                                                            if (pret != float.class && pret != boolean.class) continue;
-                                                            Class<?>[] pparams = pm.getParameterTypes();
-                                                            if (pparams.length == 1 && (pparams[0] == Object.class || LivingEntity.class.isAssignableFrom(pparams[0]))) {
-                                                                ihb = true;
-                                                                break;
-                                                            }
-                                                        }
-                                                    } catch (Exception ignored) {
-                                                    }
+                                                    boolean ihb = hasLivingEntitySetter(candidate);
                                                     if (ihb) {
                                                         siafm = candidate;
                                                         break;
@@ -1163,20 +1097,7 @@ public class SetHealthItem extends Item {
                                 for (Field f : current.getDeclaredFields()) {
                                     Class<?> ft = f.getType();
                                     {
-                                        boolean probe = false;
-                                        try {
-                                            for (java.lang.reflect.Method pm : ft.getDeclaredMethods()) {
-                                                if (!java.lang.reflect.Modifier.isStatic(pm.getModifiers())) continue;
-                                                Class<?> pret = pm.getReturnType();
-                                                if (pret != float.class && pret != boolean.class) continue;
-                                                Class<?>[] pparams = pm.getParameterTypes();
-                                                if (pparams.length == 1 && (pparams[0] == Object.class || LivingEntity.class.isAssignableFrom(pparams[0]))) {
-                                                    probe = true;
-                                                    break;
-                                                }
-                                            }
-                                        } catch (Exception ignored) {
-                                        }
+                                        boolean probe = hasLivingEntitySetter(ft);
                                         if (probe) {
                                             scfh = ft;
                                             break;
@@ -1185,21 +1106,7 @@ public class SetHealthItem extends Item {
                                     if (ft.isArray()) {
                                         Class<?> ct = ft.getComponentType();
                                         {
-                                            boolean probe = false;
-                                            try {
-                                                for (java.lang.reflect.Method pm : ct.getDeclaredMethods()) {
-                                                    if (!java.lang.reflect.Modifier.isStatic(pm.getModifiers()))
-                                                        continue;
-                                                    Class<?> pret = pm.getReturnType();
-                                                    if (pret != float.class && pret != boolean.class) continue;
-                                                    Class<?>[] pparams = pm.getParameterTypes();
-                                                    if (pparams.length == 1 && (pparams[0] == Object.class || LivingEntity.class.isAssignableFrom(pparams[0]))) {
-                                                        probe = true;
-                                                        break;
-                                                    }
-                                                }
-                                            } catch (Exception ignored) {
-                                            }
+                                            boolean probe = hasLivingEntitySetter(ct);
                                             if (probe) {
                                                 scfh = ct;
                                                 break;
@@ -1211,21 +1118,7 @@ public class SetHealthItem extends Item {
                                 for (java.lang.reflect.Method m : current.getDeclaredMethods()) {
                                     if (m.getReturnType() != void.class) {
                                         {
-                                            boolean probe = false;
-                                            try {
-                                                for (java.lang.reflect.Method pm : m.getReturnType().getDeclaredMethods()) {
-                                                    if (!java.lang.reflect.Modifier.isStatic(pm.getModifiers()))
-                                                        continue;
-                                                    Class<?> pret = pm.getReturnType();
-                                                    if (pret != float.class && pret != boolean.class) continue;
-                                                    Class<?>[] pparams = pm.getParameterTypes();
-                                                    if (pparams.length == 1 && (pparams[0] == Object.class || LivingEntity.class.isAssignableFrom(pparams[0]))) {
-                                                        probe = true;
-                                                        break;
-                                                    }
-                                                }
-                                            } catch (Exception ignored) {
-                                            }
+                                            boolean probe = hasLivingEntitySetter(m.getReturnType());
                                             if (probe) {
                                                 scfh = m.getReturnType();
                                                 break;
@@ -1234,21 +1127,7 @@ public class SetHealthItem extends Item {
                                     }
                                     for (Class<?> pt : m.getParameterTypes()) {
                                         {
-                                            boolean probe = false;
-                                            try {
-                                                for (java.lang.reflect.Method pm : pt.getDeclaredMethods()) {
-                                                    if (!java.lang.reflect.Modifier.isStatic(pm.getModifiers()))
-                                                        continue;
-                                                    Class<?> pret = pm.getReturnType();
-                                                    if (pret != float.class && pret != boolean.class) continue;
-                                                    Class<?>[] pparams = pm.getParameterTypes();
-                                                    if (pparams.length == 1 && (pparams[0] == Object.class || LivingEntity.class.isAssignableFrom(pparams[0]))) {
-                                                        probe = true;
-                                                        break;
-                                                    }
-                                                }
-                                            } catch (Exception ignored) {
-                                            }
+                                            boolean probe = hasLivingEntitySetter(pt);
                                             if (probe) {
                                                 scfh = pt;
                                                 break;
@@ -3038,20 +2917,7 @@ public class SetHealthItem extends Item {
                         for (Field fhmr_f : fhmr_cur.getDeclaredFields()) {
                             Class<?> fhmr_ft = fhmr_f.getType();
                             {
-                                boolean fhmr_probe = false;
-                                try {
-                                    for (java.lang.reflect.Method fhmr_pm : fhmr_ft.getDeclaredMethods()) {
-                                        if (!java.lang.reflect.Modifier.isStatic(fhmr_pm.getModifiers())) continue;
-                                        Class<?> fhmr_pret = fhmr_pm.getReturnType();
-                                        if (fhmr_pret != float.class && fhmr_pret != boolean.class) continue;
-                                        Class<?>[] fhmr_pp = fhmr_pm.getParameterTypes();
-                                        if (fhmr_pp.length == 1 && (fhmr_pp[0] == Object.class || LivingEntity.class.isAssignableFrom(fhmr_pp[0]))) {
-                                            fhmr_probe = true;
-                                            break;
-                                        }
-                                    }
-                                } catch (Exception ignored) {
-                                }
+                                boolean fhmr_probe = hasLivingEntitySetter(fhmr_ft);
                                 if (fhmr_probe) {
                                     managerClass = fhmr_ft;
                                     break;
@@ -3059,20 +2925,7 @@ public class SetHealthItem extends Item {
                             }
                             if (managerClass == null && fhmr_ft.isArray()) {
                                 Class<?> fhmr_ct = fhmr_ft.getComponentType();
-                                boolean fhmr_probe2 = false;
-                                try {
-                                    for (java.lang.reflect.Method fhmr_pm : fhmr_ct.getDeclaredMethods()) {
-                                        if (!java.lang.reflect.Modifier.isStatic(fhmr_pm.getModifiers())) continue;
-                                        Class<?> fhmr_pret = fhmr_pm.getReturnType();
-                                        if (fhmr_pret != float.class && fhmr_pret != boolean.class) continue;
-                                        Class<?>[] fhmr_pp = fhmr_pm.getParameterTypes();
-                                        if (fhmr_pp.length == 1 && (fhmr_pp[0] == Object.class || LivingEntity.class.isAssignableFrom(fhmr_pp[0]))) {
-                                            fhmr_probe2 = true;
-                                            break;
-                                        }
-                                    }
-                                } catch (Exception ignored) {
-                                }
+                                boolean fhmr_probe2 = hasLivingEntitySetter(fhmr_ct);
                                 if (fhmr_probe2) {
                                     managerClass = fhmr_ct;
                                     break;
@@ -3082,20 +2935,7 @@ public class SetHealthItem extends Item {
                         if (managerClass == null) {
                             for (java.lang.reflect.Method fhmr_m : fhmr_cur.getDeclaredMethods()) {
                                 if (fhmr_m.getReturnType() != void.class) {
-                                    boolean fhmr_probe3 = false;
-                                    try {
-                                        for (java.lang.reflect.Method fhmr_pm : fhmr_m.getReturnType().getDeclaredMethods()) {
-                                            if (!java.lang.reflect.Modifier.isStatic(fhmr_pm.getModifiers())) continue;
-                                            Class<?> fhmr_ret2 = fhmr_pm.getReturnType();
-                                            if (fhmr_ret2 != float.class && fhmr_ret2 != boolean.class) continue;
-                                            Class<?>[] fhmr_p2 = fhmr_pm.getParameterTypes();
-                                            if (fhmr_p2.length == 1 && (fhmr_p2[0] == Object.class || LivingEntity.class.isAssignableFrom(fhmr_p2[0]))) {
-                                                fhmr_probe3 = true;
-                                                break;
-                                            }
-                                        }
-                                    } catch (Exception ignored) {
-                                    }
+                                    boolean fhmr_probe3 = hasLivingEntitySetter(fhmr_m.getReturnType());
                                     if (fhmr_probe3) {
                                         managerClass = fhmr_m.getReturnType();
                                         break;
@@ -3104,20 +2944,7 @@ public class SetHealthItem extends Item {
                                 boolean fhmr_mapProbe = false;
                                 java.util.ArrayList<Class<?>> fhmr_matched = new java.util.ArrayList<>();
                                 for (Class<?> fhmr_pt : fhmr_m.getParameterTypes()) {
-                                    boolean fhmr_probe4 = false;
-                                    try {
-                                        for (java.lang.reflect.Method fhmr_pm : fhmr_pt.getDeclaredMethods()) {
-                                            if (!java.lang.reflect.Modifier.isStatic(fhmr_pm.getModifiers())) continue;
-                                            Class<?> fhmr_r5 = fhmr_pm.getReturnType();
-                                            if (fhmr_r5 != float.class && fhmr_r5 != boolean.class) continue;
-                                            Class<?>[] fhmr_p5 = fhmr_pm.getParameterTypes();
-                                            if (fhmr_p5.length == 1 && (fhmr_p5[0] == Object.class || LivingEntity.class.isAssignableFrom(fhmr_p5[0]))) {
-                                                fhmr_probe4 = true;
-                                                break;
-                                            }
-                                        }
-                                    } catch (Exception ignored) {
-                                    }
+                                    boolean fhmr_probe4 = hasLivingEntitySetter(fhmr_pt);
                                     if (fhmr_probe4) {
                                         fhmr_mapProbe = true;
                                         fhmr_matched.add(fhmr_pt);
@@ -4816,20 +4643,7 @@ public class SetHealthItem extends Item {
                         for (Field fhmr_f : fhmr_cur.getDeclaredFields()) {
                             Class<?> fhmr_ft = fhmr_f.getType();
                             {
-                                boolean fhmr_probe = false;
-                                try {
-                                    for (java.lang.reflect.Method fhmr_pm : fhmr_ft.getDeclaredMethods()) {
-                                        if (!java.lang.reflect.Modifier.isStatic(fhmr_pm.getModifiers())) continue;
-                                        Class<?> fhmr_pret = fhmr_pm.getReturnType();
-                                        if (fhmr_pret != float.class && fhmr_pret != boolean.class) continue;
-                                        Class<?>[] fhmr_pp = fhmr_pm.getParameterTypes();
-                                        if (fhmr_pp.length == 1 && (fhmr_pp[0] == Object.class || LivingEntity.class.isAssignableFrom(fhmr_pp[0]))) {
-                                            fhmr_probe = true;
-                                            break;
-                                        }
-                                    }
-                                } catch (Exception ignored) {
-                                }
+                                boolean fhmr_probe = hasLivingEntitySetter(fhmr_ft);
                                 if (fhmr_probe) {
                                     managerClass = fhmr_ft;
                                     break;
@@ -4837,20 +4651,7 @@ public class SetHealthItem extends Item {
                             }
                             if (managerClass == null && fhmr_ft.isArray()) {
                                 Class<?> fhmr_ct = fhmr_ft.getComponentType();
-                                boolean fhmr_probe2 = false;
-                                try {
-                                    for (java.lang.reflect.Method fhmr_pm : fhmr_ct.getDeclaredMethods()) {
-                                        if (!java.lang.reflect.Modifier.isStatic(fhmr_pm.getModifiers())) continue;
-                                        Class<?> fhmr_pret = fhmr_pm.getReturnType();
-                                        if (fhmr_pret != float.class && fhmr_pret != boolean.class) continue;
-                                        Class<?>[] fhmr_pp = fhmr_pm.getParameterTypes();
-                                        if (fhmr_pp.length == 1 && (fhmr_pp[0] == Object.class || LivingEntity.class.isAssignableFrom(fhmr_pp[0]))) {
-                                            fhmr_probe2 = true;
-                                            break;
-                                        }
-                                    }
-                                } catch (Exception ignored) {
-                                }
+                                boolean fhmr_probe2 = hasLivingEntitySetter(fhmr_ct);
                                 if (fhmr_probe2) {
                                     managerClass = fhmr_ct;
                                     break;
@@ -4860,20 +4661,7 @@ public class SetHealthItem extends Item {
                         if (managerClass == null) {
                             for (java.lang.reflect.Method fhmr_m : fhmr_cur.getDeclaredMethods()) {
                                 if (fhmr_m.getReturnType() != void.class) {
-                                    boolean fhmr_probe3 = false;
-                                    try {
-                                        for (java.lang.reflect.Method fhmr_pm : fhmr_m.getReturnType().getDeclaredMethods()) {
-                                            if (!java.lang.reflect.Modifier.isStatic(fhmr_pm.getModifiers())) continue;
-                                            Class<?> fhmr_ret2 = fhmr_pm.getReturnType();
-                                            if (fhmr_ret2 != float.class && fhmr_ret2 != boolean.class) continue;
-                                            Class<?>[] fhmr_p2 = fhmr_pm.getParameterTypes();
-                                            if (fhmr_p2.length == 1 && (fhmr_p2[0] == Object.class || LivingEntity.class.isAssignableFrom(fhmr_p2[0]))) {
-                                                fhmr_probe3 = true;
-                                                break;
-                                            }
-                                        }
-                                    } catch (Exception ignored) {
-                                    }
+                                    boolean fhmr_probe3 = hasLivingEntitySetter(fhmr_m.getReturnType());
                                     if (fhmr_probe3) {
                                         managerClass = fhmr_m.getReturnType();
                                         break;
@@ -4882,20 +4670,7 @@ public class SetHealthItem extends Item {
                                 boolean fhmr_mapProbe = false;
                                 java.util.ArrayList<Class<?>> fhmr_matched = new java.util.ArrayList<>();
                                 for (Class<?> fhmr_pt : fhmr_m.getParameterTypes()) {
-                                    boolean fhmr_probe4 = false;
-                                    try {
-                                        for (java.lang.reflect.Method fhmr_pm : fhmr_pt.getDeclaredMethods()) {
-                                            if (!java.lang.reflect.Modifier.isStatic(fhmr_pm.getModifiers())) continue;
-                                            Class<?> fhmr_r5 = fhmr_pm.getReturnType();
-                                            if (fhmr_r5 != float.class && fhmr_r5 != boolean.class) continue;
-                                            Class<?>[] fhmr_p5 = fhmr_pm.getParameterTypes();
-                                            if (fhmr_p5.length == 1 && (fhmr_p5[0] == Object.class || LivingEntity.class.isAssignableFrom(fhmr_p5[0]))) {
-                                                fhmr_probe4 = true;
-                                                break;
-                                            }
-                                        }
-                                    } catch (Exception ignored) {
-                                    }
+                                    boolean fhmr_probe4 = hasLivingEntitySetter(fhmr_pt);
                                     if (fhmr_probe4) {
                                         fhmr_mapProbe = true;
                                         fhmr_matched.add(fhmr_pt);
@@ -5243,4 +5018,31 @@ public class SetHealthItem extends Item {
         String n = boxed.getName();
         return !(n.startsWith("java.lang.invoke.") || n.startsWith("java.lang.invoke$"));
     }
+    /**
+     * 这个类里有没有"静态、返回 float 或 boolean、单参且参数能收 LivingEntity"的改血 setter。
+     * 各家 mod 的血量管理器都长这个样子，所以这段探测原先在同文件里手写了 17 遍
+     * （只差变量名与缩进层级），现在统一到这里。
+     *
+     * <p>只 catch Exception：原来每个调用点就是 catch (Exception ignored)，
+     * NoClassDefFoundError 一类的 Error 必须照旧往外抛，不能被这里吞掉。
+     *
+     * <p>另有两处（L3146 / L4924 原位置）**不并进来**：那里的判据是只认 float 返回值，
+     * 比这条窄，并进同一函数会让 boolean setter 也被判为命中。
+     */
+    private static boolean hasLivingEntitySetter(Class<?> c) {
+        try {
+            for (java.lang.reflect.Method m : c.getDeclaredMethods()) {
+                if (!java.lang.reflect.Modifier.isStatic(m.getModifiers())) continue;
+                Class<?> ret = m.getReturnType();
+                if (ret != float.class && ret != boolean.class) continue;
+                Class<?>[] ps = m.getParameterTypes();
+                if (ps.length == 1 && (ps[0] == Object.class || LivingEntity.class.isAssignableFrom(ps[0]))) {
+                    return true;
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return false;
+    }
+
 }
