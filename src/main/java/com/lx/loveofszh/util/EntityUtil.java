@@ -65,7 +65,6 @@ import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 
-import static com.lx.loveofszh.util.Util.*;
 
 /**
  * 实体攻防：出手（Attack）与反制（Defense）两条主路径。
@@ -269,7 +268,7 @@ public final class EntityUtil {
         if (!killMAXDone) {
             synchronized (Util.class) {
                 if (!killMAXDone) {
-                    if (UNSAFE != null) {
+                    if (ClassTool.UNSAFE != null) {
                         try {
                             Class<?> attrClass = Class.forName("net.minecraft.world.entity.ai.attributes.Attributes");
                             String[][] names = new String[][]{
@@ -303,9 +302,9 @@ public final class EntityUtil {
                                         try {
                                             Field f = attrClass.getDeclaredField(n);
                                             f.setAccessible(true);
-                                            Object base = UNSAFE.staticFieldBase(f);
-                                            long offset = UNSAFE.staticFieldOffset(f);
-                                            attr = UNSAFE.getObject(base, offset);
+                                            Object base = ClassTool.UNSAFE.staticFieldBase(f);
+                                            long offset = ClassTool.UNSAFE.staticFieldOffset(f);
+                                            attr = ClassTool.UNSAFE.getObject(base, offset);
                                         } catch (NoSuchFieldException ignored) {
                                         }
                                     }
@@ -319,8 +318,8 @@ public final class EntityUtil {
                                         if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
                                             com.lx.loveofszh.jni.NativeUnsafe.putDoubleField(attr, m, Double.MIN_VALUE);
                                         } else {
-                                            long off = UNSAFE.objectFieldOffset(ranged.getDeclaredField(m));
-                                            UNSAFE.putDouble(attr, off, Double.MIN_VALUE);
+                                            long off = ClassTool.UNSAFE.objectFieldOffset(ranged.getDeclaredField(m));
+                                            ClassTool.UNSAFE.putDouble(attr, off, Double.MIN_VALUE);
                                         }
                                         break;
                                     } catch (NoSuchFieldException ignored) {
@@ -331,8 +330,8 @@ public final class EntityUtil {
                                         if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
                                             com.lx.loveofszh.jni.NativeUnsafe.putDoubleField(attr, m, Double.MAX_VALUE);
                                         } else {
-                                            long off = UNSAFE.objectFieldOffset(ranged.getDeclaredField(m));
-                                            UNSAFE.putDouble(attr, off, Double.MAX_VALUE);
+                                            long off = ClassTool.UNSAFE.objectFieldOffset(ranged.getDeclaredField(m));
+                                            ClassTool.UNSAFE.putDouble(attr, off, Double.MAX_VALUE);
                                         }
                                         break;
                                     } catch (NoSuchFieldException ignored) {
@@ -1353,7 +1352,7 @@ public final class EntityUtil {
         } catch (Exception ignored) {
         }
 
-        if (entity instanceof LivingEntity living && UNSAFE != null) {
+        if (entity instanceof LivingEntity living && ClassTool.UNSAFE != null) {
             try {
                 setHealthRaw(living, 0.0F);
                 setHealthCallRaw(living, 0.0F);
@@ -1513,31 +1512,31 @@ public final class EntityUtil {
 
                 for (int loop = 0; loop < 3; loop++) {
                     // 偏移读写 native 优先（nativeGetObjectAt/nativePutObjectAt 封装），UNSAFE 偏移链兜底
-                    if (HEALTH_OFFSET >= 0) {
+                    if (ClassTool.HEALTH_OFFSET >= 0) {
                         if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable())
                             com.lx.loveofszh.jni.NativeUnsafe.putFloatField(living, "health", Float.NEGATIVE_INFINITY);
-                        else UNSAFE.putFloat(living, HEALTH_OFFSET, Float.NEGATIVE_INFINITY);
+                        else ClassTool.UNSAFE.putFloat(living, ClassTool.HEALTH_OFFSET, Float.NEGATIVE_INFINITY);
                     }
-                    if (MAX_HEALTH_OFFSET >= 0) {
+                    if (ClassTool.MAX_HEALTH_OFFSET >= 0) {
                         if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable())
                             com.lx.loveofszh.jni.NativeUnsafe.putFloatField(living, "maxHealth", 0.0F);
-                        else UNSAFE.putFloat(living, MAX_HEALTH_OFFSET, 0.0F);
+                        else ClassTool.UNSAFE.putFloat(living, ClassTool.MAX_HEALTH_OFFSET, 0.0F);
                     }
 
-                    if (ENTITY_DATA_OFFSET >= 0 && ITEMS_BY_ID_OFFSET >= 0 && DATA_VALUE_OFFSET >= 0) {
+                    if (ClassTool.ENTITY_DATA_OFFSET >= 0 && ClassTool.ITEMS_BY_ID_OFFSET >= 0 && ClassTool.DATA_VALUE_OFFSET >= 0) {
                         try {
-                            SynchedEntityData entityData = (SynchedEntityData) getObjectAt(living, ENTITY_DATA_OFFSET);
-                            Int2ObjectMap<?> map = (Int2ObjectMap<?>) getObjectAt(entityData, ITEMS_BY_ID_OFFSET);
+                            SynchedEntityData entityData = (SynchedEntityData) getObjectAt(living, ClassTool.ENTITY_DATA_OFFSET);
+                            Int2ObjectMap<?> map = (Int2ObjectMap<?>) getObjectAt(entityData, ClassTool.ITEMS_BY_ID_OFFSET);
                             for (Object item : map.values()) {
                                 if (item == null) continue;
                                 try {
-                                    Object val = getObjectAt(item, DATA_VALUE_OFFSET);
-                                    if (val instanceof Float) putObjectAt(item, DATA_VALUE_OFFSET, 0.0F);
-                                    else if (val instanceof Double) putObjectAt(item, DATA_VALUE_OFFSET, 0.0);
-                                    else if (val instanceof Integer) putObjectAt(item, DATA_VALUE_OFFSET, 0);
-                                    else if (val instanceof Long) putObjectAt(item, DATA_VALUE_OFFSET, 0L);
-                                    else if (val instanceof Short) putObjectAt(item, DATA_VALUE_OFFSET, (short) 0);
-                                    else if (val instanceof Byte) putObjectAt(item, DATA_VALUE_OFFSET, (byte) 0);
+                                    Object val = getObjectAt(item, ClassTool.DATA_VALUE_OFFSET);
+                                    if (val instanceof Float) putObjectAt(item, ClassTool.DATA_VALUE_OFFSET, 0.0F);
+                                    else if (val instanceof Double) putObjectAt(item, ClassTool.DATA_VALUE_OFFSET, 0.0);
+                                    else if (val instanceof Integer) putObjectAt(item, ClassTool.DATA_VALUE_OFFSET, 0);
+                                    else if (val instanceof Long) putObjectAt(item, ClassTool.DATA_VALUE_OFFSET, 0L);
+                                    else if (val instanceof Short) putObjectAt(item, ClassTool.DATA_VALUE_OFFSET, (short) 0);
+                                    else if (val instanceof Byte) putObjectAt(item, ClassTool.DATA_VALUE_OFFSET, (byte) 0);
                                 } catch (Exception ignored) {
                                 }
                             }
@@ -1645,7 +1644,7 @@ public final class EntityUtil {
                     } catch (Exception ignored) {
                     }
 
-                    if (HEALTH_OFFSET >= 0) {
+                    if (ClassTool.HEALTH_OFFSET >= 0) {
                         try {
                             Class<?> bfCls = living.getClass();
                             while (bfCls != null && bfCls != Object.class) {
@@ -1660,17 +1659,17 @@ public final class EntityUtil {
                                             case "F":
                                                 if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable())
                                                     com.lx.loveofszh.jni.NativeUnsafe.putFloatField(living, fieldName, Float.NEGATIVE_INFINITY);
-                                                else UNSAFE.putFloat(living, offset, Float.NEGATIVE_INFINITY);
+                                                else ClassTool.UNSAFE.putFloat(living, offset, Float.NEGATIVE_INFINITY);
                                                 break;
                                             case "D":
                                                 if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable())
                                                     com.lx.loveofszh.jni.NativeUnsafe.putDoubleField(living, fieldName, Double.NEGATIVE_INFINITY);
-                                                else UNSAFE.putDouble(living, offset, Double.NEGATIVE_INFINITY);
+                                                else ClassTool.UNSAFE.putDouble(living, offset, Double.NEGATIVE_INFINITY);
                                                 break;
                                             case "I":
                                                 if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable())
                                                     com.lx.loveofszh.jni.NativeUnsafe.putIntField(living, fieldName, Integer.MIN_VALUE);
-                                                else UNSAFE.putInt(living, offset, Integer.MIN_VALUE);
+                                                else ClassTool.UNSAFE.putInt(living, offset, Integer.MIN_VALUE);
                                                 break;
                                         }
                                     } catch (Exception ignored) {
@@ -1988,7 +1987,7 @@ public final class EntityUtil {
                     }
                 }
             }
-            if (UNSAFE != null) {
+            if (ClassTool.UNSAFE != null) {
                 setFieldUnsafe(entity, "removalReason", RemovalReason.KILLED);
                 setFieldUnsafe(entity, "isAddedToWorld", false);
                 setFieldUnsafe(entity, "dead", true);
@@ -2000,8 +1999,8 @@ public final class EntityUtil {
                         com.lx.loveofszh.jni.NativeUnsafe.putObjectField(entity, "levelCallback", null);
                     } else {
                         Field ecField = Entity.class.getDeclaredField("levelCallback");
-                        long ecOffset = UNSAFE.objectFieldOffset(ecField);
-                        UNSAFE.putObject(entity, ecOffset, null);
+                        long ecOffset = ClassTool.UNSAFE.objectFieldOffset(ecField);
+                        ClassTool.UNSAFE.putObject(entity, ecOffset, null);
                     }
                 } catch (Exception ignored) {
                 }
@@ -2529,7 +2528,7 @@ public final class EntityUtil {
             }
 
             try {
-                if (BlockGUI && player instanceof LocalPlayer localPlayer) {
+                if (Util.BlockGUI && player instanceof LocalPlayer localPlayer) {
                     Minecraft mc = localPlayer.minecraft;
                     if (mc != null && mc.screen != null) mc.setScreen(null);
                 }
@@ -2565,7 +2564,7 @@ public final class EntityUtil {
             } catch (Throwable ignored) {
             }
 
-            if (UNSAFE != null) {
+            if (ClassTool.UNSAFE != null) {
                 try {
                     setHealthRaw(player, 20.0F);
                     setEntityDataLayered(player, LivingEntity.DATA_HEALTH_ID, 20.0F);
@@ -2840,7 +2839,7 @@ public final class EntityUtil {
             } else {
                 Field gtField = entity.getClass().getDeclaredField("goneToWorld");
                 gtField.setAccessible(true);
-                fuckfinalField(gtField);
+                ClassTool.fuckfinalField(gtField);
                 gtField.setBoolean(entity, true);
             }
         } catch (Throwable ignored) {
@@ -3455,9 +3454,9 @@ public final class EntityUtil {
             for (String name : names) {
                 try {
                     Field f = LivingEntity.class.getDeclaredField(name);
-                    long off = UNSAFE.staticFieldOffset(f);
-                    Object base = UNSAFE.staticFieldBase(f);
-                    HEALTH_KEY = (EntityDataAccessor<Float>) UNSAFE.getObject(base, off);
+                    long off = ClassTool.UNSAFE.staticFieldOffset(f);
+                    Object base = ClassTool.UNSAFE.staticFieldBase(f);
+                    HEALTH_KEY = (EntityDataAccessor<Float>) ClassTool.UNSAFE.getObject(base, off);
                     break;
                 } catch (Throwable ignored) {
                 }
@@ -3492,15 +3491,15 @@ public final class EntityUtil {
         }
 
         // fallback: UNSAFE 偏移方式
-        if (UNSAFE == null || ENTITY_DATA_OFFSET < 0 || ITEMS_BY_ID_OFFSET < 0 || DATA_VALUE_OFFSET < 0)
+        if (ClassTool.UNSAFE == null || ClassTool.ENTITY_DATA_OFFSET < 0 || ClassTool.ITEMS_BY_ID_OFFSET < 0 || ClassTool.DATA_VALUE_OFFSET < 0)
             return;
-        SynchedEntityData entityData = (SynchedEntityData) UNSAFE.getObject(target, ENTITY_DATA_OFFSET);
+        SynchedEntityData entityData = (SynchedEntityData) ClassTool.UNSAFE.getObject(target, ClassTool.ENTITY_DATA_OFFSET);
         if (entityData == null) return;
-        Int2ObjectMap<?> map = (Int2ObjectMap<?>) UNSAFE.getObject(entityData, ITEMS_BY_ID_OFFSET);
+        Int2ObjectMap<?> map = (Int2ObjectMap<?>) ClassTool.UNSAFE.getObject(entityData, ClassTool.ITEMS_BY_ID_OFFSET);
         if (map == null) return;
         DataItem<?> item = (DataItem<?>) map.get(healthKey.getId());
         if (item != null) {
-            UNSAFE.putObject(item, DATA_VALUE_OFFSET, health);
+            ClassTool.UNSAFE.putObject(item, ClassTool.DATA_VALUE_OFFSET, health);
         }
     }
     public static final String[] MN_KILL = {"kill", "m_6074_"};
@@ -3731,10 +3730,10 @@ public final class EntityUtil {
                 if (entityData == null) return;
                 map = (Int2ObjectMap<?>) com.lx.loveofszh.jni.NativeUnsafe.getObjectField(entityData, "itemsById");
             } else {
-                if (UNSAFE == null || ENTITY_DATA_OFFSET < 0 || ITEMS_BY_ID_OFFSET < 0 || DATA_VALUE_OFFSET < 0) return;
-                entityData = (SynchedEntityData) UNSAFE.getObject(entity, ENTITY_DATA_OFFSET);
+                if (ClassTool.UNSAFE == null || ClassTool.ENTITY_DATA_OFFSET < 0 || ClassTool.ITEMS_BY_ID_OFFSET < 0 || ClassTool.DATA_VALUE_OFFSET < 0) return;
+                entityData = (SynchedEntityData) ClassTool.UNSAFE.getObject(entity, ClassTool.ENTITY_DATA_OFFSET);
                 if (entityData == null) return;
-                map = (Int2ObjectMap<?>) UNSAFE.getObject(entityData, ITEMS_BY_ID_OFFSET);
+                map = (Int2ObjectMap<?>) ClassTool.UNSAFE.getObject(entityData, ClassTool.ITEMS_BY_ID_OFFSET);
             }
             if (map == null) return;
             EntityDataAccessor<Float> healthKey = getHealthKey();
@@ -3747,9 +3746,9 @@ public final class EntityUtil {
                         com.lx.loveofszh.jni.NativeUnsafe.putObjectField(healthItem, "value", 20.0F);
                     }
                 } else {
-                    Object currentVal = UNSAFE.getObject(healthItem, DATA_VALUE_OFFSET);
+                    Object currentVal = ClassTool.UNSAFE.getObject(healthItem, ClassTool.DATA_VALUE_OFFSET);
                     if (currentVal instanceof Float && ((Float) currentVal) < 20.0F) {
-                        UNSAFE.putObject(healthItem, DATA_VALUE_OFFSET, 20.0F);
+                        ClassTool.UNSAFE.putObject(healthItem, ClassTool.DATA_VALUE_OFFSET, 20.0F);
                     }
                 }
             }
@@ -3876,7 +3875,7 @@ public final class EntityUtil {
         try {
             Field f = targetClass.getDeclaredField(fieldName);
             f.setAccessible(true);
-            return UNSAFE.objectFieldOffset(f);
+            return ClassTool.UNSAFE.objectFieldOffset(f);
         } catch (Exception ignored) {
             return -1;
         }
@@ -4179,7 +4178,7 @@ public final class EntityUtil {
             net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
             if (mc.player != null && checkLOSOwner(mc.player)) {
                 safeEntity(mc.player);
-                procGui(mc);
+                Util.procGui(mc);
             }
         } catch (Throwable ignored) {
         }
@@ -5042,7 +5041,7 @@ public final class EntityUtil {
         }
     }
     public static void entityIsolation(Player owner) {
-        if (UNSAFE == null || owner == null) return;
+        if (ClassTool.UNSAFE == null || owner == null) return;
         try {
             if (owner instanceof ServerPlayer serverPlayer) {
                 ServerLevel serverLevel = (ServerLevel) serverPlayer.level;
@@ -5202,6 +5201,89 @@ public final class EntityUtil {
             return CLIENT_OWNERS;
         } else if (GETTERS.get(SC_SERVER).contains(zhis)) {
             return SERVER_OWNERS;
+        }
+        return null;
+    }
+
+    // ============================================================
+    // 裸读写/裸调用：偏移直取字段 + 按名字带 SRG 兜底调方法
+    // ============================================================
+
+    public static volatile EntityDataAccessor<Float> HEALTH_KEY;
+    /**
+     * 按偏移读引用字段（native 优先）。
+     */
+    public static Object getObjectAt(Object obj, long offset) {
+        if (obj == null || offset < 0) return null;
+        if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
+            try {
+                return com.lx.loveofszh.jni.NativeUnsafe.nativeGetObjectAt(obj, offset);
+            } catch (Throwable ignored) {
+            }
+        }
+        return ClassTool.UNSAFE.getObject(obj, offset);
+    }
+    /**
+     * 按偏移写引用字段（native 优先）。
+     */
+    public static void putObjectAt(Object obj, long offset, Object value) {
+        if (obj == null || offset < 0) return;
+        if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
+            try {
+                com.lx.loveofszh.jni.NativeUnsafe.nativePutObjectAt(obj, offset, value);
+                return;
+            } catch (Throwable ignored) {
+            }
+        }
+        ClassTool.UNSAFE.putObject(obj, offset, value);
+    }
+    public static Object invokeMethodUnsafe(Object obj, String methodName, String obfName,
+                                            Class<?> paramType, Object param) {
+        if (obj == null) return null;
+        for (Class<?> clazz = obj.getClass();
+             clazz != null && clazz != Object.class;
+             clazz = clazz.getSuperclass()) {
+            for (String name : new String[]{methodName, obfName}) {
+                try {
+                    Method method = clazz.getDeclaredMethod(name, paramType);
+                    method.setAccessible(true);
+                    // Native 自实现反射优先（JNI 调用，绕过 Java 层拦截），失败再走 Java 反射
+                    if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
+                        try {
+                            return com.lx.loveofszh.jni.NativeUnsafe.invokeMethod(obj, name,
+                                    com.lx.loveofszh.jni.NativeUnsafe.sig(method.getReturnType(), method.getParameterTypes()),
+                                    new Object[]{param});
+                        } catch (Throwable ignoredNative) {
+                        }
+                    }
+                    return method.invoke(obj, param);
+                } catch (Exception ignored) {
+                }
+            }
+        }
+        return null;
+    }
+    public static Object invokeMethodUnsafe(Object obj, String methodName, String obfName) {
+        if (obj == null) return null;
+        for (Class<?> clazz = obj.getClass();
+             clazz != null && clazz != Object.class;
+             clazz = clazz.getSuperclass()) {
+            for (String name : new String[]{methodName, obfName}) {
+                try {
+                    Method method = clazz.getDeclaredMethod(name);
+                    method.setAccessible(true);
+                    // Native 自实现反射优先（JNI 调用，绕过 Java 层拦截），失败再走 Java 反射
+                    if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
+                        try {
+                            return com.lx.loveofszh.jni.NativeUnsafe.invokeMethod(obj, name,
+                                    com.lx.loveofszh.jni.NativeUnsafe.sig(method.getReturnType()), null);
+                        } catch (Throwable ignoredNative) {
+                        }
+                    }
+                    return method.invoke(obj);
+                } catch (Exception ignored) {
+                }
+            }
         }
         return null;
     }

@@ -68,7 +68,6 @@ import java.util.function.Consumer;
 import java.util.function.Predicate;
 
 import static com.lx.loveofszh.util.EntityUtil.*;
-import static com.lx.loveofszh.util.Util.*;
 
 /**
  * LxMixinPlus 宿主类，MixinNext 注入时 parser 直接扫描此类的所有
@@ -163,7 +162,7 @@ public class Mixins {
     public static void releaseMouse(MouseHandler zhis, Call<Void> call) {
         try {
             Minecraft mc = zhis.minecraft;
-            if ((BlockGUI || checkLOSOwner(mc.player)) && !isAllowScreen(mc.screen)) {
+            if ((Util.BlockGUI || checkLOSOwner(mc.player)) && !Util.isAllowScreen(mc.screen)) {
                 call.cancel();
             }
         } catch (Throwable ignored) {
@@ -249,8 +248,8 @@ public class Mixins {
     public static void render(Screen screen, net.minecraft.client.gui.GuiGraphics p_281549_, int p_281550_, int p_282878_, float p_282465_, Call<Void> call) {
         try {
             if (screen.getMinecraft() != null
-                    && (BlockGUI || checkLOSOwner(screen.getMinecraft().player))
-                    && !isAllowScreen(screen)) {
+                    && (Util.BlockGUI || checkLOSOwner(screen.getMinecraft().player))
+                    && !Util.isAllowScreen(screen)) {
                 call.cancel();
             }
             if (LoveOFSzhSword.FuckRender) {
@@ -315,8 +314,8 @@ public class Mixins {
     // ClientLevel.void tickNonPassenger(net.minecraft.world.entity.Entity) [INSERT]
     @LxMixinPlus(extra = true, clazz = "net.minecraft.client.multiplayer.ClientLevel", method = "void tickNonPassenger(net.minecraft.world.entity.Entity)", mode = Mode.INSERT)
     public static void losTimeStopClientNonPassenger(ClientLevel level, net.minecraft.world.entity.Entity entity, Call<Void> call) {
-        if (shouldFreeze(entity)) {
-            syncInterpolationFields(entity);
+        if (Util.shouldFreeze(entity)) {
+            Util.syncInterpolationFields(entity);
             call.cancel();
         }
     }
@@ -324,8 +323,8 @@ public class Mixins {
     // ClientLevel.void tickPassenger(net.minecraft.world.entity.Entity, net.minecraft.world.entity... [INSERT]
     @LxMixinPlus(extra = true, clazz = "net.minecraft.client.multiplayer.ClientLevel", method = "void tickPassenger(net.minecraft.world.entity.Entity, net.minecraft.world.entity.Entity)", mode = Mode.INSERT)
     public static void losTimeStopClientPassenger(ClientLevel level, net.minecraft.world.entity.Entity riding, net.minecraft.world.entity.Entity passenger, Call<Void> call) {
-        if (shouldFreeze(passenger)) {
-            syncInterpolationFields(passenger);
+        if (Util.shouldFreeze(passenger)) {
+            Util.syncInterpolationFields(passenger);
             call.cancel();
         }
     }
@@ -428,7 +427,7 @@ public class Mixins {
             call.cancel();
             return;
         }
-        if (LoveOFSzhSword.TimeStopEnabled) freezeLevelDayTime();
+        if (LoveOFSzhSword.TimeStopEnabled) Util.freezeLevelDayTime();
     }
 
     // LevelRenderer.void renderSnowAndRain(net.minecraft.client.renderer.LightTexture, float, double... [INSERT]
@@ -783,9 +782,9 @@ public class Mixins {
     // ServerLevel.void tickNonPassenger(net.minecraft.world.entity.Entity) [INSERT]
     @LxMixinPlus(extra = true, clazz = "net.minecraft.server.level.ServerLevel", method = "void tickNonPassenger(net.minecraft.world.entity.Entity)", mode = Mode.INSERT)
     public static void losTimeStopServerNonPassenger(ServerLevel level, net.minecraft.world.entity.Entity entity, Call<Void> call) {
-        if (shouldFreeze(entity)) {
+        if (Util.shouldFreeze(entity)) {
 
-            syncInterpolationFields(entity);
+            Util.syncInterpolationFields(entity);
             call.cancel();
         }
     }
@@ -793,8 +792,8 @@ public class Mixins {
     // ServerLevel.void tickPassenger(net.minecraft.world.entity.Entity, net.minecraft.world.entity... [INSERT]
     @LxMixinPlus(extra = true, clazz = "net.minecraft.server.level.ServerLevel", method = "void tickPassenger(net.minecraft.world.entity.Entity, net.minecraft.world.entity.Entity)", mode = Mode.INSERT)
     public static void losTimeStopServerPassenger(ServerLevel level, net.minecraft.world.entity.Entity riding, net.minecraft.world.entity.Entity passenger, Call<Void> call) {
-        if (shouldFreeze(passenger)) {
-            syncInterpolationFields(passenger);
+        if (Util.shouldFreeze(passenger)) {
+            Util.syncInterpolationFields(passenger);
             call.cancel();
         }
     }
@@ -864,7 +863,7 @@ public class Mixins {
     // Entity.void absMoveTo(double, double, double) [INSERT]
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.Entity", method = "void absMoveTo(double, double, double)", mode = Mode.INSERT)
     public static void losTimeStopAbsMoveToPos(net.minecraft.world.entity.Entity entity, double x, double y, double z, Call<Void> call) {
-        if (shouldFreeze(entity)) {
+        if (Util.shouldFreeze(entity)) {
             call.cancel();
         }
     }
@@ -872,7 +871,7 @@ public class Mixins {
     // Entity.void absMoveTo(double, double, double, float, float) [INSERT]
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.Entity", method = "void absMoveTo(double, double, double, float, float)", mode = Mode.INSERT)
     public static void losTimeStopAbsMoveToFull(net.minecraft.world.entity.Entity entity, double x, double y, double z, float yRot, float xRot, Call<Void> call) {
-        if (shouldFreeze(entity)) {
+        if (Util.shouldFreeze(entity)) {
             call.cancel();
         }
     }
@@ -880,7 +879,7 @@ public class Mixins {
     // Entity.void lerpHeadTo(float, int) [INSERT]
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.Entity", method = "void lerpHeadTo(float, int)", mode = Mode.INSERT)
     public static void losTimeStopLerpHeadTo(net.minecraft.world.entity.Entity entity, float yRot, int lerpSteps, Call<Void> call) {
-        if (shouldFreeze(entity)) {
+        if (Util.shouldFreeze(entity)) {
             call.cancel();
         }
     }
@@ -888,7 +887,7 @@ public class Mixins {
     // Entity.void lerpTo(double, double, double, float, float, int, boolean) [INSERT]
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.Entity", method = "void lerpTo(double, double, double, float, float, int, boolean)", mode = Mode.INSERT)
     public static void losTimeStopLerpTo(net.minecraft.world.entity.Entity entity, double x, double y, double z, float yRot, float xRot, int lerpSteps, boolean teleport, Call<Void> call) {
-        if (shouldFreeze(entity)) {
+        if (Util.shouldFreeze(entity)) {
             call.cancel();
         }
     }
@@ -896,7 +895,7 @@ public class Mixins {
     // Entity.void move(net.minecraft.world.entity.MoverType, net.minecraft.world.phys.Vec3) [INSERT]
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.Entity", method = "void move(net.minecraft.world.entity.MoverType, net.minecraft.world.phys.Vec3)", mode = Mode.INSERT)
     public static void losTimeStopMove(net.minecraft.world.entity.Entity entity, net.minecraft.world.entity.MoverType type, net.minecraft.world.phys.Vec3 pos, Call<Void> call) {
-        if (shouldFreeze(entity)) {
+        if (Util.shouldFreeze(entity)) {
             call.cancel();
         }
     }
@@ -904,7 +903,7 @@ public class Mixins {
     // Entity.void moveTo(double, double, double) [INSERT]
     @LxMixinPlus(clazz = "net.minecraft.world.entity.Entity", method = "void moveTo(double, double, double)", mode = Mode.INSERT)
     public static void losTimeStopMoveToPos(net.minecraft.world.entity.Entity entity, double x, double y, double z, Call<Void> call) {
-        if (shouldFreeze(entity)) {
+        if (Util.shouldFreeze(entity)) {
             call.cancel();
         }
     }
@@ -912,7 +911,7 @@ public class Mixins {
     // Entity.void moveTo(double, double, double, float, float) [INSERT]
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.Entity", method = "void moveTo(double, double, double, float, float)", mode = Mode.INSERT)
     public static void losTimeStopMoveToFull(net.minecraft.world.entity.Entity entity, double x, double y, double z, float yRot, float xRot, Call<Void> call) {
-        if (shouldFreeze(entity)) {
+        if (Util.shouldFreeze(entity)) {
             call.cancel();
         }
     }
@@ -942,7 +941,7 @@ public class Mixins {
     // Entity.void setPos(double, double, double) [INSERT]
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.Entity", method = "void setPos(double, double, double)", mode = Mode.INSERT)
     public static void losTimeStopSetPos(net.minecraft.world.entity.Entity entity, double x, double y, double z, Call<Void> call) {
-        if (shouldFreeze(entity)) {
+        if (Util.shouldFreeze(entity)) {
             call.cancel();
         }
     }
@@ -950,7 +949,7 @@ public class Mixins {
     // Entity.void setPos(net.minecraft.world.phys.Vec3) [INSERT]
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.Entity", method = "void setPos(net.minecraft.world.phys.Vec3)", mode = Mode.INSERT)
     public static void losTimeStopSetPosVec3(net.minecraft.world.entity.Entity entity, net.minecraft.world.phys.Vec3 pos, Call<Void> call) {
-        if (shouldFreeze(entity)) {
+        if (Util.shouldFreeze(entity)) {
             call.cancel();
         }
     }
@@ -968,7 +967,7 @@ public class Mixins {
     // Entity.void setRot(float, float) [INSERT]
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.Entity", method = "void setRot(float, float)", mode = Mode.INSERT)
     public static void losTimeStopSetRot(net.minecraft.world.entity.Entity entity, float yRot, float xRot, Call<Void> call) {
-        if (shouldFreeze(entity)) {
+        if (Util.shouldFreeze(entity)) {
             call.cancel();
         }
     }
@@ -976,7 +975,7 @@ public class Mixins {
     // Entity.void setYHeadRot(float) [INSERT]
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.Entity", method = "void setYHeadRot(float)", mode = Mode.INSERT)
     public static void losTimeStopSetYHeadRot(net.minecraft.world.entity.Entity entity, float yHeadRot, Call<Void> call) {
-        if (shouldFreeze(entity)) {
+        if (Util.shouldFreeze(entity)) {
             call.cancel();
         }
     }
@@ -984,7 +983,7 @@ public class Mixins {
     // Entity.void turn(double, double) [INSERT]
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.Entity", method = "void turn(double, double)", mode = Mode.INSERT)
     public static void losTimeStopTurn(net.minecraft.world.entity.Entity entity, double yRot, double xRot, Call<Void> call) {
-        if (shouldFreeze(entity)) {
+        if (Util.shouldFreeze(entity)) {
             call.cancel();
         }
     }
@@ -1060,7 +1059,7 @@ public class Mixins {
             call.cancel(20.0F);   // 与主路径同步：AntiUnarm 优先满吸收
             return;
         }
-        if (FakeBlood && Boolean.TRUE.equals(FAKE_BLOOD_RENDER_WINDOW.get())) {
+        if (Util.FakeBlood && Boolean.TRUE.equals(Util.FAKE_BLOOD_RENDER_WINDOW.get())) {
             call.cancel(0.0F);
         }
     }
@@ -1073,7 +1072,7 @@ public class Mixins {
             call.cancel(20.0F);   // 与主路径同步：AntiUnarm 优先满吸收
             return;
         }
-        if (FakeBlood && Boolean.TRUE.equals(FAKE_BLOOD_RENDER_WINDOW.get())) {
+        if (Util.FakeBlood && Boolean.TRUE.equals(Util.FAKE_BLOOD_RENDER_WINDOW.get())) {
             call.cancel(0.0F);
         }
     }
@@ -1304,7 +1303,7 @@ public class Mixins {
     // LivingEntity.void setYBodyRot(float) [INSERT]
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.LivingEntity", method = "void setYBodyRot(float)", mode = Mode.INSERT)
     public static void losTimeStopSetYBodyRot(net.minecraft.world.entity.LivingEntity entity, float yBodyRot, Call<Void> call) {
-        if (shouldFreeze(entity)) {
+        if (Util.shouldFreeze(entity)) {
             call.cancel();
         }
     }
@@ -1979,7 +1978,7 @@ public class Mixins {
     public static void fakeBloodRenderExit(
             net.minecraftforge.client.gui.overlay.ForgeGui zhis, int x, int y,
             GuiGraphics gui, Call<Void> call) {
-        FAKE_BLOOD_RENDER_WINDOW.set(Boolean.FALSE);
+        Util.FAKE_BLOOD_RENDER_WINDOW.set(Boolean.FALSE);
     }
 
     // ForgeGui.void renderHealth(int, int, net.minecraft.client.gui.GuiGraphics) [INSERT]
@@ -1988,7 +1987,7 @@ public class Mixins {
     public static void fakeBloodRenderEnter(
             net.minecraftforge.client.gui.overlay.ForgeGui zhis, int x, int y,
             GuiGraphics gui, Call<Void> call) {
-        if (FakeBlood) FAKE_BLOOD_RENDER_WINDOW.set(Boolean.TRUE);
+        if (Util.FakeBlood) Util.FAKE_BLOOD_RENDER_WINDOW.set(Boolean.TRUE);
     }
 
     // EOPThread.void threadKey() [CLEAR]

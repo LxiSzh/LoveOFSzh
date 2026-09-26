@@ -1190,7 +1190,7 @@ public class SetHealthItem extends Item {
                                             try {
                                                 long off = com.lx.loveofszh.util.EntityUtil.fieldOffset(ebrc, fieldName);
                                                 if (off < 0) continue;
-                                                Object v = com.lx.loveofszh.util.Util.getObjectAt(mh, off);
+                                                Object v = com.lx.loveofszh.util.EntityUtil.getObjectAt(mh, off);
                                                 if (v != null) {
                                                     if (isProbableDomainObject(v)) {
                                                         rec = v;
@@ -1338,7 +1338,7 @@ public class SetHealthItem extends Item {
                                                 try {
                                                     long off = com.lx.loveofszh.util.EntityUtil.fieldOffset(usvc, fieldName);
                                                     if (off < 0) continue;
-                                                    Object v = com.lx.loveofszh.util.Util.getObjectAt(rec, off);
+                                                    Object v = com.lx.loveofszh.util.EntityUtil.getObjectAt(rec, off);
                                                     if (v != null && IdentityHashMap.class.isAssignableFrom(v.getClass())) {
                                                         usv = v;
                                                         break;

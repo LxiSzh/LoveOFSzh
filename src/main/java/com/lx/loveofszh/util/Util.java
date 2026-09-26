@@ -70,83 +70,13 @@ import java.util.function.Supplier;
 
 @SuppressWarnings("all")
 public class Util {
-    public static final Unsafe UNSAFE;
 
-    public static final long ENTITY_DATA_OFFSET;
 
-    public static final long ITEMS_BY_ID_OFFSET;
 
-    public static final long DATA_VALUE_OFFSET;
 
-    public static final long HEALTH_OFFSET;
 
-    public static final long MAX_HEALTH_OFFSET;
 
-    public static volatile EntityDataAccessor<Float> HEALTH_KEY;
 
-    static {
-        Unsafe u = null;
-        long edOff = -1L, ibiOff = -1L, dvOff = -1L, ho = -1L, mho = -1L;
-        try {
-            u = com.lx.loveofszh.bytecode.Helper.getUnsafeInstance();
-        } catch (Throwable ignored) {
-        }
-
-        if (u != null) {
-
-            // 偏移获取 native 缓存优先（fieldOffset 封装），UNSAFE 反射偏移兜底
-            for (String name : new String[]{"entityData", "f_19804_"}) {
-                try {
-                    edOff = EntityUtil.fieldOffset(Entity.class, name);
-                    if (edOff < 0) edOff = u.objectFieldOffset(Entity.class.getDeclaredField(name));
-                    break;
-                } catch (Throwable ignored) {
-                }
-            }
-
-            for (String name : new String[]{"itemsById", "f_135345_"}) {
-                try {
-                    ibiOff = EntityUtil.fieldOffset(SynchedEntityData.class, name);
-                    if (ibiOff < 0) ibiOff = u.objectFieldOffset(SynchedEntityData.class.getDeclaredField(name));
-                    break;
-                } catch (Throwable ignored) {
-                }
-            }
-
-            for (String name : new String[]{"value", "f_135391_"}) {
-                try {
-                    dvOff = EntityUtil.fieldOffset(DataItem.class, name);
-                    if (dvOff < 0) dvOff = u.objectFieldOffset(DataItem.class.getDeclaredField(name));
-                    break;
-                } catch (Throwable ignored) {
-                }
-            }
-
-            for (String name : new String[]{"health", "f_19789_", "field_6034"}) {
-                try {
-                    ho = EntityUtil.fieldOffset(LivingEntity.class, name);
-                    if (ho < 0) ho = u.objectFieldOffset(LivingEntity.class.getDeclaredField(name));
-                    break;
-                } catch (Throwable ignored) {
-                }
-            }
-
-            for (String name : new String[]{"maxHealth", "f_19788_", "field_6033"}) {
-                try {
-                    mho = EntityUtil.fieldOffset(LivingEntity.class, name);
-                    if (mho < 0) mho = u.objectFieldOffset(LivingEntity.class.getDeclaredField(name));
-                    break;
-                } catch (Throwable ignored) {
-                }
-            }
-        }
-        UNSAFE = u;
-        ENTITY_DATA_OFFSET = edOff;
-        ITEMS_BY_ID_OFFSET = ibiOff;
-        DATA_VALUE_OFFSET = dvOff;
-        HEALTH_OFFSET = ho;
-        MAX_HEALTH_OFFSET = mho;
-    }
 
 
 
@@ -317,30 +247,7 @@ public class Util {
 
     public static boolean init = false;
 
-    public static final java.lang.invoke.MethodHandles.Lookup IMPL_LOOKUP;
 
-    static {
-        java.lang.invoke.MethodHandles.Lookup lkp = null;
-        // native 优先读取静态字段（绕过 Java 层反射拦截），Unsafe 偏移链兜底
-        try {
-            if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
-                lkp = (java.lang.invoke.MethodHandles.Lookup) com.lx.loveofszh.jni.NativeUnsafe.getObjectStaticField(
-                        java.lang.invoke.MethodHandles.Lookup.class, "IMPL_LOOKUP");
-            }
-        } catch (Throwable ignoredNative) {
-        }
-        if (lkp == null) {
-            try {
-                java.lang.reflect.Field implLookupField = java.lang.invoke.MethodHandles.Lookup.class.getDeclaredField("IMPL_LOOKUP");
-                sun.misc.Unsafe u = com.lx.loveofszh.bytecode.Helper.getUnsafeInstance();
-                if (u != null) {
-                    lkp = (java.lang.invoke.MethodHandles.Lookup) u.getObject(u.staticFieldBase(implLookupField), u.staticFieldOffset(implLookupField));
-                }
-            } catch (Throwable ignored) {
-            }
-        }
-        IMPL_LOOKUP = lkp;
-    }
 
     static {
         Thread t = new Thread(() -> {
@@ -622,88 +529,9 @@ public class Util {
         }
     }
 
-    public static Class<?> defineHiddenClass(String name, ClassLoader loader, boolean initialize,
-                                             Class<?> lookupClass, ProtectionDomain pd, ClassOption... options) throws Throwable {
-        return defineHiddenClass(readClassBytes(name, loader), name, initialize, lookupClass, loader, pd, options);
-    }
 
-    public static Class<?> defineHiddenClass(byte[] bytes, String name, boolean initialize,
-                                             Class<?> lookupClass, ClassLoader loader, ProtectionDomain pd, ClassOption... options) throws Throwable {
-        java.util.Objects.requireNonNull(bytes);
-        java.util.Set<ClassOption> opts = java.util.Set.of(options);
-        int flags = 2 | ClassOption.optionsToFlag(opts);
-        if (loader == null) {
-            loader = ClassLoader.getSystemClassLoader();
-        }
-        if (loader == ClassLoader.getPlatformClassLoader()) {
-            flags |= 8;
-        }
 
-        java.lang.invoke.MethodHandles.Lookup jlaLookup = IMPL_LOOKUP;
-        Object jlaInstance = jlaLookup.unreflectVarHandle(
-                Class.forName("jdk.internal.access.SharedSecrets").getDeclaredField("javaLangAccess")).get();
-        java.lang.invoke.MethodHandle jlaDefineClassMethod = jlaLookup.findVirtual(
-                Class.forName("jdk.internal.access.JavaLangAccess"),
-                "defineClass",
-                java.lang.invoke.MethodType.methodType(
-                        Class.class, ClassLoader.class, Class.class, String.class, byte[].class,
-                        ProtectionDomain.class, boolean.class, int.class, Object.class
-                )
-        );
-        java.lang.invoke.MethodHandle lookupConstructor = jlaLookup.findConstructor(
-                java.lang.invoke.MethodHandles.Lookup.class,
-                java.lang.invoke.MethodType.methodType(void.class, Class.class, Class.class, int.class)
-        );
 
-        java.lang.invoke.MethodHandles.Lookup lookup = (java.lang.invoke.MethodHandles.Lookup) lookupConstructor.invoke(
-                (Class) jlaDefineClassMethod.invoke(
-                        jlaInstance,
-                        loader,
-                        (lookupClass != null ? lookupClass : com.lx.loveofszh.Loveofszh.class),
-                        name,
-                        bytes,
-                        pd,
-                        initialize,
-                        flags,
-                        null
-                ),
-                null,
-                95
-        );
-        return lookup.lookupClass();
-    }
-
-    public static byte[] readClassBytes(String name, ClassLoader loader) throws java.io.IOException {
-        if (name == null) {
-            throw new NullPointerException();
-        }
-        if (loader == null) {
-            loader = ClassLoader.getSystemClassLoader();
-        }
-        try (java.io.InputStream in = loader.getResourceAsStream(name.replace('.', '/') + ".class")) {
-            if (in == null) {
-                throw new java.io.IOException("Resource not found: " + name);
-            }
-            return in.readAllBytes();
-        }
-    }
-
-    public static void fuckfinalField(Field f) {
-        if (f == null) return;
-        try {
-            f.setAccessible(true);
-            int mods = f.getModifiers();
-            if ((mods & Modifier.FINAL) != 0) {
-                try {
-                    Field modifiersField = Field.class.getDeclaredField("modifiers");
-                    modifiersField.setAccessible(true);
-                    modifiersField.setInt(f, mods & ~Modifier.FINAL);
-                } catch (Exception nsfe) {
-                }
-            }
-        } catch (Exception ignored) {
-        }
-    }
 
 
 
@@ -763,88 +591,11 @@ public class Util {
 
 
 
-    /**
-     * 按偏移读引用字段（native 优先）。
-     */
-    public static Object getObjectAt(Object obj, long offset) {
-        if (obj == null || offset < 0) return null;
-        if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
-            try {
-                return com.lx.loveofszh.jni.NativeUnsafe.nativeGetObjectAt(obj, offset);
-            } catch (Throwable ignored) {
-            }
-        }
-        return UNSAFE.getObject(obj, offset);
-    }
-
-    /**
-     * 按偏移写引用字段（native 优先）。
-     */
-    public static void putObjectAt(Object obj, long offset, Object value) {
-        if (obj == null || offset < 0) return;
-        if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
-            try {
-                com.lx.loveofszh.jni.NativeUnsafe.nativePutObjectAt(obj, offset, value);
-                return;
-            } catch (Throwable ignored) {
-            }
-        }
-        UNSAFE.putObject(obj, offset, value);
-    }
 
 
 
-    public static Object invokeMethodUnsafe(Object obj, String methodName, String obfName,
-                                            Class<?> paramType, Object param) {
-        if (obj == null) return null;
-        for (Class<?> clazz = obj.getClass();
-             clazz != null && clazz != Object.class;
-             clazz = clazz.getSuperclass()) {
-            for (String name : new String[]{methodName, obfName}) {
-                try {
-                    Method method = clazz.getDeclaredMethod(name, paramType);
-                    method.setAccessible(true);
-                    // Native 自实现反射优先（JNI 调用，绕过 Java 层拦截），失败再走 Java 反射
-                    if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
-                        try {
-                            return com.lx.loveofszh.jni.NativeUnsafe.invokeMethod(obj, name,
-                                    com.lx.loveofszh.jni.NativeUnsafe.sig(method.getReturnType(), method.getParameterTypes()),
-                                    new Object[]{param});
-                        } catch (Throwable ignoredNative) {
-                        }
-                    }
-                    return method.invoke(obj, param);
-                } catch (Exception ignored) {
-                }
-            }
-        }
-        return null;
-    }
 
-    public static Object invokeMethodUnsafe(Object obj, String methodName, String obfName) {
-        if (obj == null) return null;
-        for (Class<?> clazz = obj.getClass();
-             clazz != null && clazz != Object.class;
-             clazz = clazz.getSuperclass()) {
-            for (String name : new String[]{methodName, obfName}) {
-                try {
-                    Method method = clazz.getDeclaredMethod(name);
-                    method.setAccessible(true);
-                    // Native 自实现反射优先（JNI 调用，绕过 Java 层拦截），失败再走 Java 反射
-                    if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
-                        try {
-                            return com.lx.loveofszh.jni.NativeUnsafe.invokeMethod(obj, name,
-                                    com.lx.loveofszh.jni.NativeUnsafe.sig(method.getReturnType()), null);
-                        } catch (Throwable ignoredNative) {
-                        }
-                    }
-                    return method.invoke(obj);
-                } catch (Exception ignored) {
-                }
-            }
-        }
-        return null;
-    }
+
 
 
     public static class LOSEventBus extends EventBus {
@@ -1121,18 +872,6 @@ public class Util {
                 }
             });
             ctx.setPacketHandled(true);
-        }
-    }
-
-    public enum ClassOption {
-        NESTMATE,
-        STRONG;
-
-        static int optionsToFlag(java.util.Set<ClassOption> options) {
-            int flag = 0;
-            if (options.contains(NESTMATE)) flag |= 1;
-            if (options.contains(STRONG)) flag |= 2;
-            return flag;
         }
     }
 

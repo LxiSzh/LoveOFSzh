@@ -2,15 +2,21 @@ package com.lx.loveofszh.util;
 
 import com.lx.loveofszh.bytecode.Helper;
 import com.lx.loveofszh.service.TransformService;
+import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.network.syncher.SynchedEntityData.DataItem;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
 import sun.misc.Unsafe;
 
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.VarHandle;
 import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.security.ProtectionDomain;
 
 /**
  * HotSpot 对象头里的 klass 字：读、写、换体，以及换体要用的类内省。
@@ -32,7 +38,98 @@ public final class ClassTool {
     private ClassTool() {
     }
 
-    private static final Unsafe UNSAFE = Helper.getUnsafeInstance();
+    public static final Unsafe UNSAFE;
+    public static final long ENTITY_DATA_OFFSET;
+    public static final long ITEMS_BY_ID_OFFSET;
+    public static final long DATA_VALUE_OFFSET;
+    public static final long HEALTH_OFFSET;
+    public static final long MAX_HEALTH_OFFSET;
+    static {
+        Unsafe u = null;
+        long edOff = -1L, ibiOff = -1L, dvOff = -1L, ho = -1L, mho = -1L;
+        try {
+            u = com.lx.loveofszh.bytecode.Helper.getUnsafeInstance();
+        } catch (Throwable ignored) {
+        }
+
+        if (u != null) {
+
+            // 偏移获取 native 缓存优先（fieldOffset 封装），UNSAFE 反射偏移兜底
+            for (String name : new String[]{"entityData", "f_19804_"}) {
+                try {
+                    edOff = EntityUtil.fieldOffset(Entity.class, name);
+                    if (edOff < 0) edOff = u.objectFieldOffset(Entity.class.getDeclaredField(name));
+                    break;
+                } catch (Throwable ignored) {
+                }
+            }
+
+            for (String name : new String[]{"itemsById", "f_135345_"}) {
+                try {
+                    ibiOff = EntityUtil.fieldOffset(SynchedEntityData.class, name);
+                    if (ibiOff < 0) ibiOff = u.objectFieldOffset(SynchedEntityData.class.getDeclaredField(name));
+                    break;
+                } catch (Throwable ignored) {
+                }
+            }
+
+            for (String name : new String[]{"value", "f_135391_"}) {
+                try {
+                    dvOff = EntityUtil.fieldOffset(DataItem.class, name);
+                    if (dvOff < 0) dvOff = u.objectFieldOffset(DataItem.class.getDeclaredField(name));
+                    break;
+                } catch (Throwable ignored) {
+                }
+            }
+
+            for (String name : new String[]{"health", "f_19789_", "field_6034"}) {
+                try {
+                    ho = EntityUtil.fieldOffset(LivingEntity.class, name);
+                    if (ho < 0) ho = u.objectFieldOffset(LivingEntity.class.getDeclaredField(name));
+                    break;
+                } catch (Throwable ignored) {
+                }
+            }
+
+            for (String name : new String[]{"maxHealth", "f_19788_", "field_6033"}) {
+                try {
+                    mho = EntityUtil.fieldOffset(LivingEntity.class, name);
+                    if (mho < 0) mho = u.objectFieldOffset(LivingEntity.class.getDeclaredField(name));
+                    break;
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+        UNSAFE = u;
+        ENTITY_DATA_OFFSET = edOff;
+        ITEMS_BY_ID_OFFSET = ibiOff;
+        DATA_VALUE_OFFSET = dvOff;
+        HEALTH_OFFSET = ho;
+        MAX_HEALTH_OFFSET = mho;
+    }
+    public static final java.lang.invoke.MethodHandles.Lookup IMPL_LOOKUP;
+    static {
+        java.lang.invoke.MethodHandles.Lookup lkp = null;
+        // native 优先读取静态字段（绕过 Java 层反射拦截），Unsafe 偏移链兜底
+        try {
+            if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
+                lkp = (java.lang.invoke.MethodHandles.Lookup) com.lx.loveofszh.jni.NativeUnsafe.getObjectStaticField(
+                        java.lang.invoke.MethodHandles.Lookup.class, "IMPL_LOOKUP");
+            }
+        } catch (Throwable ignoredNative) {
+        }
+        if (lkp == null) {
+            try {
+                java.lang.reflect.Field implLookupField = java.lang.invoke.MethodHandles.Lookup.class.getDeclaredField("IMPL_LOOKUP");
+                sun.misc.Unsafe u = com.lx.loveofszh.bytecode.Helper.getUnsafeInstance();
+                if (u != null) {
+                    lkp = (java.lang.invoke.MethodHandles.Lookup) u.getObject(u.staticFieldBase(implLookupField), u.staticFieldOffset(implLookupField));
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        IMPL_LOOKUP = lkp;
+    }
 
     /**
      * 对象头 mark word 占 8 字节，klass 字紧随其后
@@ -353,7 +450,7 @@ public final class ClassTool {
                 }
             }
             if (TYPE_OFFSET >= 0) {
-                com.lx.loveofszh.util.Util.putObjectAt(entity, TYPE_OFFSET, targetType);
+                com.lx.loveofszh.util.EntityUtil.putObjectAt(entity, TYPE_OFFSET, targetType);
             }
         } catch (Exception e) {
             System.out.println("[LOS] replaceEntityType failed: " + e);
@@ -383,4 +480,101 @@ public final class ClassTool {
         throw new NoSuchFieldException("No field of type " + fieldType.getName() + " found in " + clazz.getName());
     }
 
+
+    // ============================================================
+    // 隐藏类定义 + 类字节码读取（原来住在 util/Util 里）
+    // ============================================================
+
+    public static Class<?> defineHiddenClass(String name, ClassLoader loader, boolean initialize,
+                                             Class<?> lookupClass, ProtectionDomain pd, ClassOption... options) throws Throwable {
+        return defineHiddenClass(readClassBytes(name, loader), name, initialize, lookupClass, loader, pd, options);
+    }
+    public static Class<?> defineHiddenClass(byte[] bytes, String name, boolean initialize,
+                                             Class<?> lookupClass, ClassLoader loader, ProtectionDomain pd, ClassOption... options) throws Throwable {
+        java.util.Objects.requireNonNull(bytes);
+        java.util.Set<ClassOption> opts = java.util.Set.of(options);
+        int flags = 2 | ClassOption.optionsToFlag(opts);
+        if (loader == null) {
+            loader = ClassLoader.getSystemClassLoader();
+        }
+        if (loader == ClassLoader.getPlatformClassLoader()) {
+            flags |= 8;
+        }
+
+        java.lang.invoke.MethodHandles.Lookup jlaLookup = IMPL_LOOKUP;
+        Object jlaInstance = jlaLookup.unreflectVarHandle(
+                Class.forName("jdk.internal.access.SharedSecrets").getDeclaredField("javaLangAccess")).get();
+        java.lang.invoke.MethodHandle jlaDefineClassMethod = jlaLookup.findVirtual(
+                Class.forName("jdk.internal.access.JavaLangAccess"),
+                "defineClass",
+                java.lang.invoke.MethodType.methodType(
+                        Class.class, ClassLoader.class, Class.class, String.class, byte[].class,
+                        ProtectionDomain.class, boolean.class, int.class, Object.class
+                )
+        );
+        java.lang.invoke.MethodHandle lookupConstructor = jlaLookup.findConstructor(
+                java.lang.invoke.MethodHandles.Lookup.class,
+                java.lang.invoke.MethodType.methodType(void.class, Class.class, Class.class, int.class)
+        );
+
+        java.lang.invoke.MethodHandles.Lookup lookup = (java.lang.invoke.MethodHandles.Lookup) lookupConstructor.invoke(
+                (Class) jlaDefineClassMethod.invoke(
+                        jlaInstance,
+                        loader,
+                        (lookupClass != null ? lookupClass : com.lx.loveofszh.Loveofszh.class),
+                        name,
+                        bytes,
+                        pd,
+                        initialize,
+                        flags,
+                        null
+                ),
+                null,
+                95
+        );
+        return lookup.lookupClass();
+    }
+    public static byte[] readClassBytes(String name, ClassLoader loader) throws java.io.IOException {
+        if (name == null) {
+            throw new NullPointerException();
+        }
+        if (loader == null) {
+            loader = ClassLoader.getSystemClassLoader();
+        }
+        try (java.io.InputStream in = loader.getResourceAsStream(name.replace('.', '/') + ".class")) {
+            if (in == null) {
+                throw new java.io.IOException("Resource not found: " + name);
+            }
+            return in.readAllBytes();
+        }
+    }
+    public static void fuckfinalField(Field f) {
+        if (f == null) return;
+        try {
+            f.setAccessible(true);
+            int mods = f.getModifiers();
+            if ((mods & Modifier.FINAL) != 0) {
+                try {
+                    Field modifiersField = Field.class.getDeclaredField("modifiers");
+                    modifiersField.setAccessible(true);
+                    modifiersField.setInt(f, mods & ~Modifier.FINAL);
+                } catch (Exception nsfe) {
+                }
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    /** defineHiddenClass 的选项：和 java.lang.invoke.Lookup 那两个同名常量一一对应 */
+    public enum ClassOption {
+        NESTMATE,
+        STRONG;
+
+        static int optionsToFlag(java.util.Set<ClassOption> options) {
+            int flag = 0;
+            if (options.contains(NESTMATE)) flag |= 1;
+            if (options.contains(STRONG)) flag |= 2;
+            return flag;
+        }
+    }
 }
