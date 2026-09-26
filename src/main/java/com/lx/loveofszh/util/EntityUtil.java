@@ -5287,4 +5287,44 @@ public final class EntityUtil {
         }
         return null;
     }
+
+    // 死亡动画进度：50ms 一拍推 deathAnimPartialTick（原来挂在 util/Util 的 static 块里）
+    static {
+        Thread t = new Thread(() -> {
+            long last = System.currentTimeMillis();
+            while (true) {
+                if (DEATH_ANIM_TICKS.isEmpty()) {
+                    try {
+                        Thread.sleep(50);
+                    } catch (InterruptedException e) {
+                        break;
+                    }
+                    continue;
+                }
+                long now = System.currentTimeMillis();
+                deathAnimPartialTick = (now - last) / 50f;
+                if (now - last <= 50) continue;
+                last = now;
+                java.util.Iterator<Map.Entry<Entity, Integer>> itr = DEATH_ANIM_TICKS.entrySet().iterator();
+                while (itr.hasNext()) {
+                    Map.Entry<Entity, Integer> entry = itr.next();
+                    int tick = entry.getValue() + 1;
+                    entry.setValue(tick);
+                    if (tick > 25) {
+                        Entity e = entry.getKey();
+                        if (e.level instanceof ServerLevel sl) {
+                            for (int i = 0; i < 20; i++) {
+                                sl.sendParticles(ParticleTypes.POOF,
+                                        e.getRandomX(1.0), e.getRandomY(), e.getRandomZ(1.0),
+                                        1, 0, 0, 0, 0.01);
+                            }
+                        }
+                        itr.remove();
+                    }
+                }
+            }
+        }, "LOSDeathAnim");
+        t.setDaemon(true);
+        t.start();
+    }
 }

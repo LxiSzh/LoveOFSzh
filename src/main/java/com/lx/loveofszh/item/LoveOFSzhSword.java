@@ -2,6 +2,7 @@ package com.lx.loveofszh.item;
 
 import com.lx.loveofszh.client.render.postprocess.LOSParticleRenderer;
 import com.lx.loveofszh.client.render.postprocess.LOSTrailRenderer;
+import com.lx.loveofszh.core.LOSTimeStop;
 import com.lx.loveofszh.init.LOSItems;
 import com.lx.loveofszh.init.LOSSounds;
 import com.lx.loveofszh.recode.LOSEntityGetterAdapter;
@@ -213,7 +214,7 @@ public class LoveOFSzhSword extends Item {
         TimeStopDayTime = world.getDayTime();
         TimeStopGameTime = world.getGameTime();
         TimeStopTimeOfDay = world.getTimeOfDay(0.0F);
-        Util.cacheDayTimeField(world);
+        LOSTimeStop.cacheDayTimeField(world);
         TimeStopEnabled = true;
         System.out.println("[LOS] TimeStop ACTIVATED: side=" + (world.isClientSide ? "CLIENT" : "SERVER")
                 + " dayTime=" + TimeStopDayTime + " gameTime=" + TimeStopGameTime
