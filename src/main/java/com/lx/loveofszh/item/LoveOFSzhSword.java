@@ -364,6 +364,7 @@ public class LoveOFSzhSword extends Item {
                                 continue;
                             }
                             EntityUtil.terminateEntity(e);
+                            EntityUtil.spawnRainbowLightning(world, e.position());
                             try {
                                 if (e.level() instanceof ServerLevel serverLevel) {
                                     long chunkPos = net.minecraft.core.SectionPos.asLong(e.blockPosition());
@@ -392,7 +393,7 @@ public class LoveOFSzhSword extends Item {
                             }
                             EntityUtil.Attack(e);
                             EntityUtil.addDeathAnim(e);
-                            EntityUtil.spawnRainbowLightning(world, e.position());
+
                             BANNED_ENTITIES.add(e.getUUID());
                         }
                     } catch (Exception ignored) {

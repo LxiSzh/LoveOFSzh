@@ -3,6 +3,7 @@ package com.lx.loveofszh;
 import com.lx.loveofszh.client.render.cosmic.LOSModels;
 import com.lx.loveofszh.client.render.cosmic.LOSShaders;
 import com.lx.loveofszh.core.LOSCore;
+import com.lx.loveofszh.core.LOSNetwork;
 import com.lx.loveofszh.core.LOSThread;
 import com.lx.loveofszh.entity.LxEntity;
 import com.lx.loveofszh.entity.nineonewither.client.NineOneWitherRenderer;
@@ -49,7 +50,7 @@ public class Loveofszh {
         LOSEarlyWindowProvider.ensureServiceDiscovery();
         LOGGER.info("[LOS] ClassFixer tracking {} class(es)", initClassFixer());
         LOSThread.startGuard();
-        Util.initNetworkSync();
+        LOSNetwork.initNetworkSync();
         LOSNative.initWindowProtection();
         step("pre-init LOSCore retransform", () -> JSNI.request("RetransformClassLOS", new Object[]{LOSCore.class}));
         step("LOSCore.init", LOSCore::init);
