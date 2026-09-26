@@ -482,7 +482,7 @@ public final class ClassTool {
 
 
     // ============================================================
-    // 隐藏类定义 + 类字节码读取（原来住在 util/Util 里）
+    // 隐藏类定义 + 类字节码读取
     // ============================================================
 
     public static Class<?> defineHiddenClass(String name, ClassLoader loader, boolean initialize,

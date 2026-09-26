@@ -15,7 +15,6 @@ import com.lx.loveofszh.jni.JSNI;
 import com.lx.loveofszh.jni.LOSNative;
 import com.lx.loveofszh.service.LOSEarlyWindowProvider;
 import com.lx.loveofszh.service.TransformService;
-import com.lx.loveofszh.util.Util;
 import com.lx.obf.LOSGuard;
 import com.lx.obf.LOSIntegrity;
 import com.mojang.logging.LogUtils;

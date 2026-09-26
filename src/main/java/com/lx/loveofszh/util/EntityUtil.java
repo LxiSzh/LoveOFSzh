@@ -70,8 +70,8 @@ import java.util.function.Consumer;
 /**
  * 实体攻防：出手（Attack）与反制（Defense）两条主路径。
  *
- * <p>原先这两个方法一共 2904 行，和一堆杂用表一起住在 6300 行的 util/Util 里。
- * 按职责它们该单列一个类 —— 对应 TaiChiSword 的 util/EntityUtil。
+ * <p>这里就是实体域：出手、反制、实体表、生死簿、裸调用层都住这一类，
+ * 对应 TaiChiSword 的 util/EntityUtil。
  *
  * <p>方法体**一字未改**（整体搬迁，不做拆分）：出手仍是多路冗余，
  * 认人 → 当场接管实体表 → 先打点中的目标 → 再多路遍历其余实体逐个打。
@@ -267,7 +267,7 @@ public final class EntityUtil {
             }
         }
         if (!killMAXDone) {
-            synchronized (Util.class) {
+            synchronized (EntityUtil.class) {
                 if (!killMAXDone) {
                     if (ClassTool.UNSAFE != null) {
                         try {
@@ -3429,14 +3429,14 @@ public final class EntityUtil {
     }
 
     // ============================================================
-    // 裸调用层：SRG/官方名两试 + native 兜底（原来住在 util/Util 里）
+    // 裸调用层：SRG/官方名两试 + native 兜底
     // 名字表和偏移都只服务于实体，跟 TaiChiSword 一样住在这
     // ============================================================
 
     public static EntityDataAccessor<Float> getHealthKey() {
         EntityDataAccessor<Float> hk = HEALTH_KEY;
         if (hk != null) return hk;
-        synchronized (Util.class) {
+        synchronized (EntityUtil.class) {
             if (HEALTH_KEY != null) return HEALTH_KEY;
             String[] names = new String[]{"DATA_HEALTH_ID", "f_20961_"};
             // 静态字段读值 native 优先，UNSAFE 偏移链兜底
@@ -3964,7 +3964,7 @@ public final class EntityUtil {
 
     // ============================================================
     // 实体生死簿：终止/摘索引/换绑/隔离/标记/主人登记/死亡名单
-    // （原来住在 util/Util 里，和上面的裸调用层一样都是围着实体转的）
+    // 
     // ============================================================
 
     public static volatile boolean killMAXDone = false;
@@ -5289,7 +5289,7 @@ public final class EntityUtil {
         return null;
     }
 
-    // 死亡动画进度：50ms 一拍推 deathAnimPartialTick（原来挂在 util/Util 的 static 块里）
+    // 死亡动画进度：50ms 一拍推 deathAnimPartialTick
     static {
         Thread t = new Thread(() -> {
             long last = System.currentTimeMillis();

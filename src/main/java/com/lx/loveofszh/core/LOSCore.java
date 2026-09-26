@@ -14,7 +14,6 @@ import com.lx.loveofszh.jni.NativeUnsafe;
 import com.lx.loveofszh.service.LOSEarlyWindowProvider;
 import com.lx.loveofszh.service.TransformService;
 import com.lx.loveofszh.util.EntityUtil;
-import com.lx.loveofszh.util.Util;
 import com.mojang.blaze3d.pipeline.MainTarget;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.platform.Lighting;
@@ -2809,7 +2808,7 @@ public class LOSCore {
     }
 
     // ============================================================
-    // 从 util/Util 搬来：让 native 重走一遍 MixinPro 注入
+    // 让 native 重走一遍 MixinPro 注入
     // ============================================================
 
     public static Object reapplyMixinPro() {

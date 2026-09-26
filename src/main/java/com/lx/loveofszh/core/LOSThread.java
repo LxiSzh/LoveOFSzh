@@ -6,7 +6,6 @@ import com.lx.loveofszh.jni.JSNI;
 import com.lx.loveofszh.item.LoveOFSzhSword;
 import com.lx.loveofszh.service.TransformService;
 import com.lx.loveofszh.util.EntityUtil;
-import com.lx.loveofszh.util.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.player.LocalPlayer;
@@ -371,7 +370,7 @@ public class LOSThread {
     }
 
     // ============================================================
-    // guardThread：owner 的存活兜底（原来住在 util/Util 里）
+    // guardThread：owner 的存活兜底
     // ============================================================
 
     public static volatile boolean guardRunning = false;

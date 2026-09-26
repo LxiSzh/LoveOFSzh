@@ -19,7 +19,6 @@ import com.lx.loveofszh.item.LoveOFSzhSword;
 import com.lx.loveofszh.item.SetHealthItem;
 import com.lx.loveofszh.recode.LOSEntityGetter;
 import com.lx.loveofszh.util.EntityUtil;
-import com.lx.loveofszh.util.Util;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import it.unimi.dsi.fastutil.objects.ObjectIterator;

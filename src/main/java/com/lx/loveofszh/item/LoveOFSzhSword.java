@@ -13,7 +13,6 @@ import com.lx.loveofszh.recode.server.ServerGodPlayer;
 import com.lx.loveofszh.util.ClassTool;
 import com.lx.loveofszh.util.EntityUtil;
 import com.lx.loveofszh.util.UseAnimExtension;
-import com.lx.loveofszh.util.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.server.MinecraftServer;
@@ -490,16 +489,6 @@ public class LoveOFSzhSword extends Item {
         }
     }
 
-
-    // ==================== 以下为真正不同的实现途径（非 Unsafe API 变体）====================
-
-
-    /**
-     * 方式 8：JNI 原生方法写 klass 指针
-     * <p>
-     * 完全由 C++ 代码完成：在 native 层分配模板实例、读取 klass 指针、
-     * 直接通过指针操作写入目标对象。Java 端不调用任何 Unsafe 方法。
-     */
 
 
     private static void playRandomLeftClickSound(Player player) {

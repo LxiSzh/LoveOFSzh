@@ -5,7 +5,6 @@ import com.lx.loveofszh.recode.client.ClientDeathLevel;
 import com.lx.loveofszh.recode.client.Inventory;
 import com.lx.loveofszh.recode.server.ServerDeathLevel;
 import com.lx.loveofszh.util.ClassTool;
-import com.lx.loveofszh.util.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.DeathScreen;
 import net.minecraft.client.multiplayer.ClientLevel;

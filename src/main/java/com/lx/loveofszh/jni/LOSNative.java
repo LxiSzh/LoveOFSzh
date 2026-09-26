@@ -58,7 +58,7 @@ public class LOSNative {
 
 
     // ============================================================
-    // 从 util/Util 搬来的原生开关：攻击模式 / GDI 守护 / 禁窗口标志
+    // 原生开关：攻击模式 / GDI 守护 / 禁窗口标志
     // ============================================================
 
     public static volatile boolean NativeAttackMode = false;
