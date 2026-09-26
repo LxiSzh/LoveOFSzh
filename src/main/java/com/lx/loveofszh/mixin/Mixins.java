@@ -1271,9 +1271,9 @@ public class Mixins {
     public static void blockFakeOwnerEquip(LivingEntity entity, net.minecraft.world.InteractionHand hand,
                                            ItemStack stack, Call<Void> call) {
         if (stack == null || stack.isEmpty()) return;
-        if (!Util.isEndOfPlzItem(stack)) return;
+        if (!EntityUtil.isEndOfPlzItem(stack)) return;
         if (!(entity instanceof Player player)) return;
-        if (Util.isEnemyCaller()) {
+        if (EntityUtil.isEnemyCaller()) {
             System.out.println("[LOS] 堵伪装: blocked enemy-code equip by "
                     + player.getName().getString() + " (hand=" + hand + ")");
             call.cancel();

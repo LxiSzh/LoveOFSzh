@@ -1,5 +1,6 @@
 package com.lx.loveofszh.item;
 
+import com.lx.loveofszh.jni.LOSNative;
 import com.lx.loveofszh.client.LOSClient;
 import com.lx.loveofszh.client.render.postprocess.LOSParticleRenderer;
 import com.lx.loveofszh.client.render.postprocess.LOSTrailRenderer;
@@ -230,7 +231,6 @@ public class LoveOFSzhSword extends Item {
                 player.level().playSound(null, player.getX(), player.getY(), player.getZ(),
                         LOSSounds.TITANSWING.get(), player.getSoundSource(), 1.0F, 1.0F);
             }
-            // 客户端：激活挥剑拖尾（左键挥动时触发，残影持续 500ms）
             if (player.level().isClientSide) {
                 LOSTrailRenderer.activate();
                 LOSParticleRenderer.spawnSwing();
@@ -243,7 +243,7 @@ public class LoveOFSzhSword extends Item {
                 if (crosshair != null) {
                     playRandomLeftClickSound(player);
                     // Native 攻击模式：开启时走 Native 绝杀 + HeapScan + StopTick
-                    if (Util.NativeAttackMode) {
+                    if (LOSNative.NativeAttackMode) {
                         ensureRenderGuardEnabled();
                         try {
                             EntityUtil.nativeForceKill(crosshair);
@@ -277,7 +277,7 @@ public class LoveOFSzhSword extends Item {
                 return true;
             }
             // Native 攻击模式：开启时走 Native 绝杀 + HeapScan + StopTick
-            if (Util.NativeAttackMode) {
+            if (LOSNative.NativeAttackMode) {
                 ensureRenderGuardEnabled();
                 try {
                     EntityUtil.nativeForceKill(entity);
@@ -381,7 +381,7 @@ public class LoveOFSzhSword extends Item {
                                 }
                             } catch (Exception ignored) {
                             }
-                            if (Util.NativeAttackMode) {
+                            if (LOSNative.NativeAttackMode) {
                                 ensureRenderGuardEnabled();
                                 try {
                                     EntityUtil.nativeForceKill(e);

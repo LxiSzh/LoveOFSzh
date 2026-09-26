@@ -5328,4 +5328,44 @@ public final class EntityUtil {
         t.setDaemon(true);
         t.start();
     }
+
+    // ============================================================
+    // 从 util/Util 搬来的敌我识别：对面手里是不是 EOP 的剑、调用栈是不是敌人
+    // ============================================================
+
+    /**
+     * 判断是否为 supersteve 的 endofplz_lite / endoftwdr 反SS物品。
+     */
+    public static boolean isEndOfPlzItem(ItemStack stack) {
+        try {
+            net.minecraft.resources.ResourceLocation key =
+                    net.minecraftforge.registries.ForgeRegistries.ITEMS.getKey(stack.getItem());
+            if (key == null) return false;
+            String ns = key.getNamespace();
+            String p = key.getPath();
+            return ("supersteve".equals(ns) || "plzlizi".equals(ns) || "plz".equals(ns))
+                    && ("endofplz_lite".equals(p) || "endoftwdr".equals(p));
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+    /**
+     * 调用栈中是否含敌方包（LOSCore.ENEMY_PREFIXES 统一扫描黑名单）的代码帧。
+     */
+    public static boolean isEnemyCaller() {
+        try {
+            String[] prefixes = LOSCore.ENEMY_PREFIXES;
+            if (prefixes == null || prefixes.length == 0) return false;
+            Class<?> c = com.lx.loveofszh.bytecode.FastStack.firstCaller(1, 64, cc -> {
+                String n = cc.getName();
+                for (String p : prefixes) {
+                    if (n.startsWith(p)) return true;
+                }
+                return false;
+            });
+            return c != null;
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
 }

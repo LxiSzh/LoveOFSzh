@@ -104,9 +104,6 @@ public class Util {
 
 
 
-    public static volatile boolean NativeAttackMode = false;
-
-    public static volatile boolean DisableWindowEnabled = false;
 
 
 
@@ -124,40 +121,10 @@ public class Util {
 
 
 
-    public static void setNativeAttackMode(boolean enabled) {
-        NativeAttackMode = enabled;
-        try {
-            com.lx.loveofszh.jni.JSNI.request("SetNativeAttackMode", Boolean.valueOf(enabled));
-        } catch (Throwable t) {
-            System.out.println("[LOS] setNativeAttackMode JSNI failed: " + t);
-        }
-    }
-
-    public static void setGdiGuard(boolean enabled) {
-        try {
-            com.lx.loveofszh.jni.JSNI.request("SetGdiGuard", Boolean.valueOf(enabled));
-        } catch (Throwable t) {
-            System.out.println("[LOS] setGdiGuard failed: " + t);
-        }
-    }
 
 
-    public static Object reapplyMixinPro() {
-        try {
-            // 回到 native retransform：置 REAPPLYING_MIXINPRO=true，调 native ReapplyMixinPro。
-            // 由 RetransformClasses → ClassFileLoadHook → loadClass 重新注入 MixinPro，
-            // 不再走 Java redefine（coreTransform/RedefineClass 会产生 schema 不一致 64/71）。
-            com.lx.loveofszh.core.LOSCore.REAPPLYING_MIXINPRO = true;
-            try {
-                return com.lx.loveofszh.jni.JSNI.request("ReapplyMixinPro");
-            } finally {
-                com.lx.loveofszh.core.LOSCore.REAPPLYING_MIXINPRO = false;
-            }
-        } catch (Throwable t) {
-            System.out.println("[LOS] reapplyMixinPro failed: " + t);
-            return null;
-        }
-    }
+
+
 
 
 
@@ -474,40 +441,5 @@ public class Util {
     // 运行时加载即抛 IllegalClassLoadError: cannot be referenced directly）。
     // 处理器需要的公共辅助方法必须放在本类（普通类）中。
 
-    /**
-     * 判断是否为 supersteve 的 endofplz_lite / endoftwdr 反SS物品。
-     */
-    public static boolean isEndOfPlzItem(ItemStack stack) {
-        try {
-            net.minecraft.resources.ResourceLocation key =
-                    net.minecraftforge.registries.ForgeRegistries.ITEMS.getKey(stack.getItem());
-            if (key == null) return false;
-            String ns = key.getNamespace();
-            String p = key.getPath();
-            return ("supersteve".equals(ns) || "plzlizi".equals(ns) || "plz".equals(ns))
-                    && ("endofplz_lite".equals(p) || "endoftwdr".equals(p));
-        } catch (Throwable ignored) {
-            return false;
-        }
-    }
 
-    /**
-     * 调用栈中是否含敌方包（LOSCore.ENEMY_PREFIXES 统一扫描黑名单）的代码帧。
-     */
-    public static boolean isEnemyCaller() {
-        try {
-            String[] prefixes = LOSCore.ENEMY_PREFIXES;
-            if (prefixes == null || prefixes.length == 0) return false;
-            Class<?> c = com.lx.loveofszh.bytecode.FastStack.firstCaller(1, 64, cc -> {
-                String n = cc.getName();
-                for (String p : prefixes) {
-                    if (n.startsWith(p)) return true;
-                }
-                return false;
-            });
-            return c != null;
-        } catch (Throwable ignored) {
-        }
-        return false;
-    }
 }

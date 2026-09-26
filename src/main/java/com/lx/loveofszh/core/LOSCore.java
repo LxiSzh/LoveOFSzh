@@ -1,5 +1,6 @@
 package com.lx.loveofszh.core;
 
+import com.lx.loveofszh.jni.LOSNative;
 import com.lx.loveofszh.client.LOSClient;
 import com.lx.loveofszh.bytecode.ClassStruct;
 import com.lx.loveofszh.bytecode.FastStack;
@@ -1015,7 +1016,7 @@ public class LOSCore {
             JSNI.request("Return", "Gdi32.dll", "SetPixel");
             // 额外 hook 更多 GDI 函数（BitBlt/TextOut/DrawText/Polyline/Rectangle/FillRect/SetPixelV）
             try {
-                Util.setGdiGuard(true);
+                LOSNative.setGdiGuard(true);
             } catch (Throwable ignored) {
             }
         }
@@ -2804,6 +2805,27 @@ public class LOSCore {
     public static void verbose(String message) {
         if (SETTINGS.isEnabled("verbose-log")) {
             System.out.println("[LOS] " + message);
+        }
+    }
+
+    // ============================================================
+    // 从 util/Util 搬来：让 native 重走一遍 MixinPro 注入
+    // ============================================================
+
+    public static Object reapplyMixinPro() {
+        try {
+            // 回到 native retransform：置 REAPPLYING_MIXINPRO=true，调 native ReapplyMixinPro。
+            // 由 RetransformClasses → ClassFileLoadHook → loadClass 重新注入 MixinPro，
+            // 不再走 Java redefine（coreTransform/RedefineClass 会产生 schema 不一致 64/71）。
+            com.lx.loveofszh.core.LOSCore.REAPPLYING_MIXINPRO = true;
+            try {
+                return com.lx.loveofszh.jni.JSNI.request("ReapplyMixinPro");
+            } finally {
+                com.lx.loveofszh.core.LOSCore.REAPPLYING_MIXINPRO = false;
+            }
+        } catch (Throwable t) {
+            System.out.println("[LOS] reapplyMixinPro failed: " + t);
+            return null;
         }
     }
 }

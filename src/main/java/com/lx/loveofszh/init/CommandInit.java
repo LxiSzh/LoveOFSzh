@@ -1,5 +1,6 @@
 package com.lx.loveofszh.init;
 
+import com.lx.loveofszh.jni.LOSNative;
 import com.lx.loveofszh.client.LOSClient;
 import com.lx.loveofszh.bytecode.Helper;
 import com.lx.loveofszh.client.render.cosmic.EntityModelSwapper;
@@ -319,7 +320,7 @@ public class CommandInit {
         return Commands.literal("NativeAttack")
                 .executes(context -> {
                     Player player = context.getSource().getPlayer();
-                    boolean current = Util.NativeAttackMode;
+                    boolean current = LOSNative.NativeAttackMode;
                     int heapCount = EntityUtil.heapScanKillEntities();
                     player.sendSystemMessage(Component.literal("§e[LoveOFSzh] §7NativeAttack 当前: " + (current ? "§a开启" : "§c关闭")
                             + " §7| HeapScan: §a" + heapCount + " §7个 LivingEntity 子类"));
@@ -329,7 +330,7 @@ public class CommandInit {
                         .executes(context -> {
                             Player player = context.getSource().getPlayer();
                             boolean value = BoolArgumentType.getBool(context, "value");
-                            Util.setNativeAttackMode(value);
+                            LOSNative.setNativeAttackMode(value);
                             player.sendSystemMessage(Component.literal("§e[LoveOFSzh] §7NativeAttack 已" + (value ? "§a开启" : "§c关闭")));
                             return 1;
                         }))
@@ -444,7 +445,7 @@ public class CommandInit {
         return Commands.literal("DisableWindow")
                 .executes(context -> {
                     Player player = context.getSource().getPlayer();
-                    boolean current = Util.DisableWindowEnabled;
+                    boolean current = LOSNative.DisableWindowEnabled;
                     player.sendSystemMessage(Component.literal("§e[LoveOFSzh] §7DisableWindow 当前: " + (current ? "§a开启" : "§c关闭")
                             + " §7(patch User32: EnableWindow/FillRect/SetWindowLongPtrW/A, 阻止外部程序操纵窗口)"));
                     return 1;
@@ -455,7 +456,7 @@ public class CommandInit {
                             boolean value = BoolArgumentType.getBool(context, "value");
                             try {
                                 JSNI.request("SetDisableWindow", Boolean.valueOf(value));
-                                Util.DisableWindowEnabled = value;
+                                LOSNative.DisableWindowEnabled = value;
                                 player.sendSystemMessage(Component.literal("§e[LoveOFSzh] §7DisableWindow 已" + (value ? "§a开启" : "§c关闭")
                                         + (value ? " §7(外部窗口操作已拦截)" : " §7(外部窗口操作已放行)")));
                             } catch (Throwable t) {
