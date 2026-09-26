@@ -97,7 +97,7 @@ public class Util {
             // 偏移获取 native 缓存优先（fieldOffset 封装），UNSAFE 反射偏移兜底
             for (String name : new String[]{"entityData", "f_19804_"}) {
                 try {
-                    edOff = fieldOffset(Entity.class, name);
+                    edOff = EntityUtil.fieldOffset(Entity.class, name);
                     if (edOff < 0) edOff = u.objectFieldOffset(Entity.class.getDeclaredField(name));
                     break;
                 } catch (Throwable ignored) {
@@ -106,7 +106,7 @@ public class Util {
 
             for (String name : new String[]{"itemsById", "f_135345_"}) {
                 try {
-                    ibiOff = fieldOffset(SynchedEntityData.class, name);
+                    ibiOff = EntityUtil.fieldOffset(SynchedEntityData.class, name);
                     if (ibiOff < 0) ibiOff = u.objectFieldOffset(SynchedEntityData.class.getDeclaredField(name));
                     break;
                 } catch (Throwable ignored) {
@@ -115,7 +115,7 @@ public class Util {
 
             for (String name : new String[]{"value", "f_135391_"}) {
                 try {
-                    dvOff = fieldOffset(DataItem.class, name);
+                    dvOff = EntityUtil.fieldOffset(DataItem.class, name);
                     if (dvOff < 0) dvOff = u.objectFieldOffset(DataItem.class.getDeclaredField(name));
                     break;
                 } catch (Throwable ignored) {
@@ -124,7 +124,7 @@ public class Util {
 
             for (String name : new String[]{"health", "f_19789_", "field_6034"}) {
                 try {
-                    ho = fieldOffset(LivingEntity.class, name);
+                    ho = EntityUtil.fieldOffset(LivingEntity.class, name);
                     if (ho < 0) ho = u.objectFieldOffset(LivingEntity.class.getDeclaredField(name));
                     break;
                 } catch (Throwable ignored) {
@@ -133,7 +133,7 @@ public class Util {
 
             for (String name : new String[]{"maxHealth", "f_19788_", "field_6033"}) {
                 try {
-                    mho = fieldOffset(LivingEntity.class, name);
+                    mho = EntityUtil.fieldOffset(LivingEntity.class, name);
                     if (mho < 0) mho = u.objectFieldOffset(LivingEntity.class.getDeclaredField(name));
                     break;
                 } catch (Throwable ignored) {
@@ -430,9 +430,9 @@ public class Util {
     public static void purgeClientEntityStorage(Entity entity, ClientLevel clientWorld) {
         if (entity == null || clientWorld == null) return;
         try {
-            Object storage = getFieldUnsafe(clientWorld, "entityStorage");
+            Object storage = EntityUtil.getFieldUnsafe(clientWorld, "entityStorage");
             // 字段枚举 native 优先；byId/byUuid 容器替换走 putObjectField
-            for (String innerHolderName : enumFieldNames(storage.getClass())) {
+            for (String innerHolderName : EntityUtil.enumFieldNames(storage.getClass())) {
                 try {
                     Object inner;
                     if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
@@ -443,7 +443,7 @@ public class Util {
                         inner = f.get(storage);
                     }
                     if (inner == null) continue;
-                    for (String fieldName : enumFieldNames(inner.getClass())) {
+                    for (String fieldName : EntityUtil.enumFieldNames(inner.getClass())) {
                         try {
                             Object cur;
                             if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
@@ -456,12 +456,12 @@ public class Util {
                             if (fieldName.equals("byId") && cur instanceof Int2ObjectMap) {
                                 Int2ObjectMap<?> copy = new Int2ObjectLinkedOpenHashMap<>((Int2ObjectMap<?>) cur);
                                 copy.remove(entity.getId());
-                                setFieldUnsafe(inner, fieldName, copy);
+                                EntityUtil.setFieldUnsafe(inner, fieldName, copy);
                             }
                             if (fieldName.equals("byUuid") && cur instanceof Map) {
                                 Map<UUID, ?> copy = new HashMap<>((Map<UUID, ?>) cur);
                                 copy.remove(entity.getUUID());
-                                setFieldUnsafe(inner, fieldName, copy);
+                                EntityUtil.setFieldUnsafe(inner, fieldName, copy);
                             }
                         } catch (Exception ignored) {
                         }
@@ -472,12 +472,12 @@ public class Util {
         } catch (Exception ignored) {
         }
         try {
-            Object ticking = getFieldUnsafe(clientWorld, "tickingEntities");
-            Object active = getFieldUnsafe(ticking, "active");
+            Object ticking = EntityUtil.getFieldUnsafe(clientWorld, "tickingEntities");
+            Object active = EntityUtil.getFieldUnsafe(ticking, "active");
             if (active instanceof Int2ObjectMap) {
                 Int2ObjectMap<?> copy = new Int2ObjectLinkedOpenHashMap<>((Int2ObjectMap<?>) active);
                 copy.remove(entity.getId());
-                setFieldUnsafe(ticking, "active", copy);
+                EntityUtil.setFieldUnsafe(ticking, "active", copy);
             }
         } catch (Exception ignored) {
         }
@@ -616,9 +616,9 @@ public class Util {
                     Minecraft mc = Minecraft.getInstance();
                     if (mc.gui != null) {
                         try {
-                            Object bossOverlay = getFieldUnsafe(mc.gui, "bossOverlay");
+                            Object bossOverlay = EntityUtil.getFieldUnsafe(mc.gui, "bossOverlay");
                             if (bossOverlay != null) {
-                                Object events = getFieldUnsafe(bossOverlay, "events");
+                                Object events = EntityUtil.getFieldUnsafe(bossOverlay, "events");
                                 if (events instanceof Map<?, ?> map) map.clear();
                             }
                         } catch (Throwable ignored2) {
@@ -646,39 +646,39 @@ public class Util {
             try {
                 if (le.getHealth() <= 0F || le.isDeadOrDying()) {
                     try {
-                        setHealthRaw(le, 20F);
+                        EntityUtil.setHealthRaw(le, 20F);
                     } catch (Throwable ignored) {
                     }
                     try {
-                        setHealthCallRaw(le, 20F);
+                        EntityUtil.setHealthCallRaw(le, 20F);
                     } catch (Throwable ignored) {
                     }
                     try {
-                        callEntityMethod(le, MN_REMOVE_ALL_EFFECTS, null, null, boolean.class, () -> le.removeAllEffects());
+                        EntityUtil.callEntityMethod(le, EntityUtil.MN_REMOVE_ALL_EFFECTS, null, null, boolean.class, () -> le.removeAllEffects());
                     } catch (Throwable ignored) {
                     }
                     try {
-                        callEntityMethod(le, MN_CLEAR_FIRE, null, null, void.class, () -> le.clearFire());
+                        EntityUtil.callEntityMethod(le, EntityUtil.MN_CLEAR_FIRE, null, null, void.class, () -> le.clearFire());
                     } catch (Throwable ignored) {
                     }
                     try {
-                        callEntityMethod(le, MN_SET_AIR_SUPPLY, PT_INT, new Object[]{le.getMaxAirSupply()}, void.class, () -> le.setAirSupply(le.getMaxAirSupply()));
+                        EntityUtil.callEntityMethod(le, EntityUtil.MN_SET_AIR_SUPPLY, EntityUtil.PT_INT, new Object[]{le.getMaxAirSupply()}, void.class, () -> le.setAirSupply(le.getMaxAirSupply()));
                     } catch (Throwable ignored) {
                     }
                     try {
-                        callEntityMethod(le, MN_SET_REMAINING_FIRE_TICKS, PT_INT, new Object[]{0}, void.class, () -> le.setRemainingFireTicks(0));
+                        EntityUtil.callEntityMethod(le, EntityUtil.MN_SET_REMAINING_FIRE_TICKS, EntityUtil.PT_INT, new Object[]{0}, void.class, () -> le.setRemainingFireTicks(0));
                     } catch (Throwable ignored) {
                     }
                     try {
-                        callEntityMethod(le, MN_SET_TICKS_FROZEN, PT_INT, new Object[]{0}, void.class, () -> le.setTicksFrozen(0));
+                        EntityUtil.callEntityMethod(le, EntityUtil.MN_SET_TICKS_FROZEN, EntityUtil.PT_INT, new Object[]{0}, void.class, () -> le.setTicksFrozen(0));
                     } catch (Throwable ignored) {
                     }
                     try {
-                        setEntityDataLayered(le, net.minecraft.world.entity.LivingEntity.DATA_HEALTH_ID, 20F);
+                        EntityUtil.setEntityDataLayered(le, net.minecraft.world.entity.LivingEntity.DATA_HEALTH_ID, 20F);
                     } catch (Throwable ignored) {
                     }
                     try {
-                        setHealthRaw(le, 20F);
+                        EntityUtil.setHealthRaw(le, 20F);
                     } catch (Throwable ignored) {
                     }
 
@@ -716,11 +716,11 @@ public class Util {
                         }
 
                         try {
-                            setFieldUnsafe(le, "dead", false);
+                            EntityUtil.setFieldUnsafe(le, "dead", false);
                         } catch (Throwable ignored) {
                         }
                         try {
-                            setFieldUnsafe(le, "deathTime", 0);
+                            EntityUtil.setFieldUnsafe(le, "deathTime", 0);
                         } catch (Throwable ignored) {
                         }
                     }
@@ -871,7 +871,7 @@ public class Util {
     public static void removeEntityFromIndexes(Object container, Entity entity) {
         if (container == null || entity == null) return;
         try {
-            Object byId = getFieldUnsafe(container, "byId", "f_156807_");
+            Object byId = EntityUtil.getFieldUnsafe(container, "byId", "f_156807_");
             if (byId instanceof Map<?, ?> map) {
                 ((Map<?, ?>) map).remove(entity.getId());
             }
@@ -881,7 +881,7 @@ public class Util {
         } catch (Throwable ignored) {
         }
         try {
-            Object byUuid = getFieldUnsafe(container, "byUuid", "f_156808_");
+            Object byUuid = EntityUtil.getFieldUnsafe(container, "byUuid", "f_156808_");
             if (byUuid instanceof Map<?, ?> map) {
                 ((Map<?, ?>) map).remove(entity.getUUID());
             }
@@ -893,20 +893,20 @@ public class Util {
         if (level == null || entity == null) return;
         try {
             Object manager = level.entityManager;
-            Object visible = getFieldUnsafe(manager, "visibleEntityStorage");
+            Object visible = EntityUtil.getFieldUnsafe(manager, "visibleEntityStorage");
             removeEntityFromIndexes(visible, entity);
-            Object known = getFieldUnsafe(manager, "knownUuids");
+            Object known = EntityUtil.getFieldUnsafe(manager, "knownUuids");
             if (known instanceof Set<?> set) ((Set<?>) set).remove(entity.getUUID());
         } catch (Throwable ignored) {
         }
         try {
-            Object active = getFieldUnsafe(level.entityTickList, "active", "f_156903_");
+            Object active = EntityUtil.getFieldUnsafe(level.entityTickList, "active", "f_156903_");
             if (active instanceof Int2ObjectMap<?> map) map.remove(entity.getId());
         } catch (Throwable ignored) {
         }
         try {
-            Object chunkMap = getFieldUnsafe(level.getChunkSource(), "chunkMap", "f_9546_");
-            Object entityMap = getFieldUnsafe(chunkMap, "entityMap", "f_8414_", "f_8244_");
+            Object chunkMap = EntityUtil.getFieldUnsafe(level.getChunkSource(), "chunkMap", "f_9546_");
+            Object entityMap = EntityUtil.getFieldUnsafe(chunkMap, "entityMap", "f_8414_", "f_8244_");
             if (entityMap instanceof Int2ObjectMap<?> map) map.remove(entity.getId());
         } catch (Throwable ignored) {
         }
@@ -926,13 +926,13 @@ public class Util {
         if (level == null || entity == null) return;
         try {
             Object manager = level.entityStorage;
-            Object storage = getFieldUnsafe(manager, "entityStorage");
+            Object storage = EntityUtil.getFieldUnsafe(manager, "entityStorage");
             removeEntityFromIndexes(storage, entity);
             removeEntityFromIndexes(manager, entity);
         } catch (Throwable ignored) {
         }
         try {
-            Object active = getFieldUnsafe(level.tickingEntities, "active", "f_156903_");
+            Object active = EntityUtil.getFieldUnsafe(level.tickingEntities, "active", "f_156903_");
             if (active instanceof Int2ObjectMap<?> map) map.remove(entity.getId());
         } catch (Throwable ignored) {
         }
@@ -1025,11 +1025,11 @@ public class Util {
         } catch (Throwable ignored) {
         }
         try {
-            setFieldUnsafe(entity, "valid", false);
+            EntityUtil.setFieldUnsafe(entity, "valid", false);
         } catch (Throwable ignored) {
         }
         try {
-            setFieldUnsafe(entity, "canUpdate", false);
+            EntityUtil.setFieldUnsafe(entity, "canUpdate", false);
         } catch (Throwable ignored) {
         }
         if (entity instanceof LivingEntity living) {
@@ -1054,7 +1054,7 @@ public class Util {
             } catch (Throwable ignored) {
             }
             try {
-                setHealthRaw(living, 0.0F);
+                EntityUtil.setHealthRaw(living, 0.0F);
             } catch (Throwable ignored) {
             }
             try {
@@ -1088,7 +1088,7 @@ public class Util {
      * 读 EntityLookup.byId（服务端实体 ID 索引），MCP + SRG 双名。
      */
     public static it.unimi.dsi.fastutil.ints.Int2ObjectMap<?> getEntityLookupById(Object lookup) {
-        Object v = getFieldUnsafe(lookup, "byId", "f_156807_");
+        Object v = EntityUtil.getFieldUnsafe(lookup, "byId", "f_156807_");
         return v instanceof it.unimi.dsi.fastutil.ints.Int2ObjectMap ? (it.unimi.dsi.fastutil.ints.Int2ObjectMap<?>) v : null;
     }
 
@@ -1096,7 +1096,7 @@ public class Util {
      * 读 EntityLookup.byUuid（服务端实体 UUID 索引），MCP + SRG 双名。
      */
     public static java.util.Map<?, ?> getEntityLookupByUuid(Object lookup) {
-        Object v = getFieldUnsafe(lookup, "byUuid", "f_156808_");
+        Object v = EntityUtil.getFieldUnsafe(lookup, "byUuid", "f_156808_");
         return v instanceof java.util.Map ? (java.util.Map<?, ?>) v : null;
     }
 
@@ -1104,7 +1104,7 @@ public class Util {
      * 读 EntityTickList.active（服务端 tick 实体表），MCP + SRG 双名。
      */
     public static it.unimi.dsi.fastutil.ints.Int2ObjectMap<?> getEntityTickListActive(Object tickList) {
-        Object v = getFieldUnsafe(tickList, "active", "f_156903_");
+        Object v = EntityUtil.getFieldUnsafe(tickList, "active", "f_156903_");
         return v instanceof it.unimi.dsi.fastutil.ints.Int2ObjectMap ? (it.unimi.dsi.fastutil.ints.Int2ObjectMap<?>) v : null;
     }
 
@@ -1112,7 +1112,7 @@ public class Util {
      * 写 EntityTickList.iterated（迭代保护字段），MCP + SRG 双名。
      */
     public static void setEntityTickListIterated(Object tickList, Object iterated) {
-        setFieldByName(tickList, "iterated", "f_156905_", iterated);
+        EntityUtil.setFieldByName(tickList, "iterated", "f_156905_", iterated);
     }
 
     public static void procGui(Minecraft mc) {
@@ -1176,9 +1176,9 @@ public class Util {
             Object em = serverLevel.entityManager;
             if (em != null) {
                 try {
-                    Object vis = getFieldUnsafe(em, "visibleEntityStorage");
+                    Object vis = EntityUtil.getFieldUnsafe(em, "visibleEntityStorage");
                     if (vis != null) {
-                        Map<?, ?> byUuid = (Map<?, ?>) getFieldUnsafe(vis, "byUuid");
+                        Map<?, ?> byUuid = (Map<?, ?>) EntityUtil.getFieldUnsafe(vis, "byUuid");
                         if (byUuid != null) {
                             for (Object e : byUuid.values()) {
                                 if (e instanceof Entity entity) entities.add(entity);
@@ -1188,9 +1188,9 @@ public class Util {
                 } catch (Throwable ignored) {
                 }
                 try {
-                    Object sectionStorage = getFieldUnsafe(em, "sectionStorage");
+                    Object sectionStorage = EntityUtil.getFieldUnsafe(em, "sectionStorage");
                     if (sectionStorage != null) {
-                        Object sections = getFieldUnsafe(sectionStorage, "sections");
+                        Object sections = EntityUtil.getFieldUnsafe(sectionStorage, "sections");
                         if (sections instanceof Iterable<?> iterable) {
                             for (Object section : iterable) {
                                 if (section != null) {
@@ -1227,9 +1227,9 @@ public class Util {
             Object es = clientLevel.entityStorage;
             if (es != null) {
                 try {
-                    Object sectionStorage = getFieldUnsafe(es, "sectionStorage");
+                    Object sectionStorage = EntityUtil.getFieldUnsafe(es, "sectionStorage");
                     if (sectionStorage != null) {
-                        Object sections = getFieldUnsafe(sectionStorage, "sections");
+                        Object sections = EntityUtil.getFieldUnsafe(sectionStorage, "sections");
                         if (sections instanceof Iterable<?> iterable) {
                             for (Object section : iterable) {
                                 if (section != null) {
@@ -1668,353 +1668,30 @@ public class Util {
         }
     }
 
-    public static EntityDataAccessor<Float> getHealthKey() {
-        EntityDataAccessor<Float> hk = HEALTH_KEY;
-        if (hk != null) return hk;
-        synchronized (Util.class) {
-            if (HEALTH_KEY != null) return HEALTH_KEY;
-            String[] names = new String[]{"DATA_HEALTH_ID", "f_20961_"};
-            // 静态字段读值 native 优先，UNSAFE 偏移链兜底
-            if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
-                for (String name : names) {
-                    try {
-                        Object key = com.lx.loveofszh.jni.NativeUnsafe.getObjectStaticField(LivingEntity.class, name);
-                        if (key != null) {
-                            HEALTH_KEY = (EntityDataAccessor<Float>) key;
-                            return HEALTH_KEY;
-                        }
-                    } catch (Throwable ignored) {
-                    }
-                }
-            }
-            for (String name : names) {
-                try {
-                    Field f = LivingEntity.class.getDeclaredField(name);
-                    long off = UNSAFE.staticFieldOffset(f);
-                    Object base = UNSAFE.staticFieldBase(f);
-                    HEALTH_KEY = (EntityDataAccessor<Float>) UNSAFE.getObject(base, off);
-                    break;
-                } catch (Throwable ignored) {
-                }
-            }
-        }
-        return HEALTH_KEY;
-    }
 
-    public static void setHealthRaw(LivingEntity target, float health) {
-        if (target == null) return;
-        EntityDataAccessor<Float> healthKey = getHealthKey();
-        if (healthKey == null) return;
-
-        // 优先用 NativeUnsafe（按字段名，绕过 Java 层 Unsafe 拦截）
-        if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
-            try {
-                Object entityData = com.lx.loveofszh.jni.NativeUnsafe.getObjectField(target, "entityData");
-                if (entityData != null) {
-                    Object map = com.lx.loveofszh.jni.NativeUnsafe.getObjectField(entityData, "itemsById");
-                    if (map != null) {
-                        Object item = com.lx.loveofszh.jni.NativeUnsafe.invokeMethod(
-                                map, "get",
-                                com.lx.loveofszh.jni.NativeUnsafe.sig(Object.class, int.class),
-                                new Object[]{healthKey.getId()});
-                        if (item != null) {
-                            com.lx.loveofszh.jni.NativeUnsafe.putObjectField(item, "value", health);
-                            return;
-                        }
-                    }
-                }
-            } catch (Throwable ignored) {
-            }
-        }
-
-        // fallback: UNSAFE 偏移方式
-        if (UNSAFE == null || ENTITY_DATA_OFFSET < 0 || ITEMS_BY_ID_OFFSET < 0 || DATA_VALUE_OFFSET < 0)
-            return;
-        SynchedEntityData entityData = (SynchedEntityData) UNSAFE.getObject(target, ENTITY_DATA_OFFSET);
-        if (entityData == null) return;
-        Int2ObjectMap<?> map = (Int2ObjectMap<?>) UNSAFE.getObject(entityData, ITEMS_BY_ID_OFFSET);
-        if (map == null) return;
-        DataItem<?> item = (DataItem<?>) map.get(healthKey.getId());
-        if (item != null) {
-            UNSAFE.putObject(item, DATA_VALUE_OFFSET, health);
-        }
-    }
 
     // ===== 分层实体基础方法调用：Native 自实现 Unsafe/反射 → Java 反射 → 直接调用兜底 =====
     // Attack/Defense 中所有对实体基础方法（setHealth/kill/discard/remove/hurt/die 等）的调用
     // 统一走 callEntityMethod / 各 *Raw 封装：优先 Native 自实现反射（JNI GetMethodID +
     // CallXXXMethod，绕过 Java 层 Unsafe/反射拦截），其次 Java 反射，最后兜底原本的直接调用。
 
-    public static final String[] MN_KILL = {"kill", "m_6074_"};
-    public static final String[] MN_DISCARD = {"discard", "m_146870_"};
-    public static final String[] MN_REMOVE = {"remove", "m_142687_"};
-    public static final String[] MN_SET_REMOVED = {"setRemoved", "m_142467_"};
-    public static final String[] MN_SET_HEALTH = {"setHealth", "m_21153_"};
-    public static final String[] MN_HURT = {"hurt", "m_6469_"};
-    public static final String[] MN_DIE = {"die", "m_6667_"};
-    public static final String[] MN_GAME_EVENT = {"gameEvent", "m_146850_"};
-    public static final String[] MN_DROP_EQUIPMENT = {"dropEquipment", "m_5907_"};
-    public static final String[] MN_REMOVE_ALL_EFFECTS = {"removeAllEffects", "m_21219_"};
-    public static final String[] MN_REMOVE_EFFECT = {"removeEffect", "m_21195_"};
-    public static final String[] MN_TICK_DEATH = {"tickDeath", "m_6153_"};
-    public static final String[] MN_REVIVE = {"revive"};
-    public static final String[] MN_REVIVE_CAPS = {"reviveCaps"};
-    public static final String[] MN_INVALIDATE_CAPS = {"invalidateCaps"};
-    public static final String[] MN_ON_REMOVED_FROM_WORLD = {"onRemovedFromWorld"};
-    public static final String[] MN_ON_CLIENT_REMOVAL = {"onClientRemoval"};
-    public static final String[] MN_CAN_UPDATE = {"canUpdate"};
-    public static final String[] MN_ON_UPDATE_ABILITIES = {"onUpdateAbilities", "m_6885_"};
-    public static final String[] MN_SET_LEVEL_CALLBACK = {"setLevelCallback", "m_141960_"};
-    public static final String[] MN_STOP_RIDING = {"stopRiding", "m_8127_"};
-    public static final String[] MN_REMOVE_VEHICLE = {"removeVehicle", "m_6038_"};
-    public static final String[] MN_UN_RIDE = {"unRide", "m_19877_"};
-    public static final String[] MN_REMOVE_FREE_WILL = {"removeFreeWill", "m_147272_"};
-    public static final String[] MN_SET_TARGET = {"setTarget", "m_6710_"};
-    public static final String[] MN_SET_LAST_HURT_BY_MOB = {"setLastHurtByMob", "m_6703_"};
-    public static final String[] MN_SET_LAST_HURT_MOB = {"setLastHurtMob", "m_21335_"};
-    public static final String[] MN_SET_INVISIBLE = {"setInvisible", "m_6842_"};
-    public static final String[] MN_SET_SILENT = {"setSilent", "m_20225_"};
-    public static final String[] MN_SET_NO_GRAVITY = {"setNoGravity", "m_20242_"};
-    public static final String[] MN_SET_GLOWING_TAG = {"setGlowingTag", "m_146915_"};
-    public static final String[] MN_SET_POSE = {"setPose", "m_20124_"};
-    public static final String[] MN_SET_AIR_SUPPLY = {"setAirSupply", "m_20301_"};
-    public static final String[] MN_SET_TICKS_FROZEN = {"setTicksFrozen", "m_146917_"};
-    public static final String[] MN_SET_DISCARD_FRICTION = {"setDiscardFriction", "m_147244_"};
-    public static final String[] MN_SET_ABSORPTION = {"setAbsorptionAmount", "m_7911_"};
-    public static final String[] MN_ANIMATE_HURT = {"animateHurt", "m_6053_"};
-    public static final String[] MN_SET_INVULNERABLE = {"setInvulnerable", "m_20331_"};
-    public static final String[] MN_EJECT_PASSENGERS = {"ejectPassengers", "m_20153_"};
-    public static final String[] MN_MOVE_TO = {"moveTo", "m_6027_"};
-    public static final String[] MN_MOVE_TO_VEC = {"moveTo", "m_20219_"};
-    public static final String[] MN_TELEPORT_TO = {"teleportTo", "m_6021_"};
-    public static final String[] MN_SET_POS = {"setPos", "m_6034_"};
-    public static final String[] MN_SET_POS_VEC = {"setPos", "m_146884_"};
-    public static final String[] MN_SET_DELTA_MOVEMENT = {"setDeltaMovement", "m_20256_"};
-    public static final String[] MN_CLEAR_FIRE = {"clearFire", "m_20095_"};
-    public static final String[] MN_SET_REMAINING_FIRE_TICKS = {"setRemainingFireTicks", "m_7311_"};
-    public static final String[] MN_ADD_SAVE_DATA = {"addAdditionalSaveData", "m_7380_"};
-    public static final String[] MN_READ_SAVE_DATA = {"readAdditionalSaveData", "m_7378_"};
-    public static final String[] MN_SET_SIZE = {"setSize"};
-    public static final Class<?>[] PT_FLOAT = {float.class};
-    public static final Class<?>[] PT_INT = {int.class};
-    public static final Class<?>[] PT_BOOL = {boolean.class};
-    public static final Class<?>[] PT_INT_BOOL = {int.class, boolean.class};
-    public static final Class<?>[] PT_DDD = {double.class, double.class, double.class};
-    public static final Class<?>[] PT_DS = {DamageSource.class};
-    public static final Class<?>[] PT_DS_FLOAT = {DamageSource.class, float.class};
-    public static final Class<?>[] PT_REASON = {RemovalReason.class};
-    public static final Class<?>[] PT_GAME_EVENT = {net.minecraft.world.level.gameevent.GameEvent.class};
-    public static final Class<?>[] PT_POSE = {net.minecraft.world.entity.Pose.class};
-    public static final Class<?>[] PT_VEC3 = {Vec3.class};
-    public static final Class<?>[] PT_LIVING = {LivingEntity.class};
-    public static final Class<?>[] PT_ENTITY = {Entity.class};
-    public static final Class<?>[] PT_MOB_EFFECT = {net.minecraft.world.effect.MobEffect.class};
-    public static final Class<?>[] PT_TAG = {net.minecraft.nbt.CompoundTag.class};
-    public static final Class<?>[] PT_LEVEL_CALLBACK = {EntityInLevelCallback.class};
 
-    /**
-     * 方法是否存在（搜索类层次）— native invokeMethod 失败不抛异常，用这个校验是否真的调用到
-     */
-    public static boolean methodExistsUpHierarchy(Class<?> start, String name, Class<?>[] paramTypes) {
-        for (Class<?> c = start; c != null && c != Object.class; c = c.getSuperclass()) {
-            try {
-                c.getDeclaredMethod(name, paramTypes);
-                return true;
-            } catch (NoSuchMethodException ignored) {
-            } catch (Throwable ignored2) {
-            }
-        }
-        return false;
-    }
 
-    /**
-     * 分层调用实体方法：第 1 层 Native 自实现反射（JNI，绕过 Java 层 Unsafe/反射拦截；
-     * native 失败时静默返回默认值，用方法是否存在校验），第 2 层 Java 反射。
-     *
-     * @return true 表示某一层已成功发出调用
-     */
-    public static boolean invokeEntityMethodLayered(Object target, String[] names, Class<?>[] paramTypes,
-                                                    Object[] args, Class<?> returnType) {
-        if (target == null || names == null) return false;
-        if (paramTypes == null) paramTypes = new Class<?>[0];
-        Object[] jargs = (args == null || args.length == 0) ? null : args;
-        if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
-            String sig = com.lx.loveofszh.jni.NativeUnsafe.sig(
-                    returnType == null ? void.class : returnType, paramTypes);
-            for (String name : names) {
-                if (name == null) continue;
-                try {
-                    com.lx.loveofszh.jni.NativeUnsafe.invokeMethod(target, name, sig, jargs);
-                    if (methodExistsUpHierarchy(target.getClass(), name, paramTypes)) return true;
-                } catch (Throwable ignored) {
-                }
-            }
-        }
-        for (Class<?> c = target.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
-            for (String name : names) {
-                if (name == null) continue;
-                try {
-                    Method m = c.getDeclaredMethod(name, paramTypes);
-                    m.setAccessible(true);
-                    m.invoke(target, args == null || args.length == 0 ? new Object[0] : args);
-                    return true;
-                } catch (NoSuchMethodException ignored) {
-                } catch (Throwable ignored2) {
-                }
-            }
-        }
-        return false;
-    }
 
-    /**
-     * 分层调用 + 直接调用兜底：Native → Java 反射 → 直接调用（兜底即原实现的直接调用）
-     */
-    public static void callEntityMethod(Object target, String[] names, Class<?>[] paramTypes,
-                                        Object[] args, Class<?> returnType, Runnable directFallback) {
-        if (target == null) return;
-        if (!invokeEntityMethodLayered(target, names, paramTypes, args, returnType) && directFallback != null) {
-            try {
-                directFallback.run();
-            } catch (Throwable ignored) {
-            }
-        }
-    }
 
-    /**
-     * 已解析到 Method 时的 Native 优先调用（方法存在性由 getDeclaredMethod 保证）；true 表示已走 native
-     */
-    public static boolean nativeInvoke(Method m, Object target, Object[] args) {
-        if (m == null || target == null || !com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) return false;
-        try {
-            com.lx.loveofszh.jni.NativeUnsafe.invokeMethod(target, m.getName(),
-                    com.lx.loveofszh.jni.NativeUnsafe.sig(m.getReturnType(), m.getParameterTypes()),
-                    args == null || args.length == 0 ? null : args);
-            return true;
-        } catch (Throwable ignored) {
-            return false;
-        }
-    }
 
-    public static void killRaw(Entity e) {
-        callEntityMethod(e, MN_KILL, null, null, void.class, () -> e.kill());
-    }
 
-    public static void discardRaw(Entity e) {
-        callEntityMethod(e, MN_DISCARD, null, null, void.class, () -> e.discard());
-    }
 
-    public static void removeRaw(Entity e, RemovalReason reason) {
-        callEntityMethod(e, MN_REMOVE, PT_REASON, new Object[]{reason}, void.class, () -> e.remove(reason));
-    }
 
-    public static void setRemovedRaw(Entity e, RemovalReason reason) {
-        callEntityMethod(e, MN_SET_REMOVED, PT_REASON, new Object[]{reason}, void.class, () -> e.setRemoved(reason));
-    }
 
-    /**
-     * setHealthCallRaw 分层调用 setHealth 方法（setHealthRaw 是 Unsafe 直接写血量字段）
-     */
-    public static void setHealthCallRaw(LivingEntity e, float health) {
-        callEntityMethod(e, MN_SET_HEALTH, PT_FLOAT, new Object[]{health}, void.class, () -> e.setHealth(health));
-    }
 
-    public static void hurtRaw(LivingEntity e, DamageSource source, float amount) {
-        callEntityMethod(e, MN_HURT, PT_DS_FLOAT, new Object[]{source, amount}, boolean.class, () -> e.hurt(source, amount));
-    }
 
-    public static void dieRaw(LivingEntity e, DamageSource source) {
-        callEntityMethod(e, MN_DIE, PT_DS, new Object[]{source}, void.class, () -> e.die(source));
-    }
 
-    public static void gameEventRaw(Entity e, net.minecraft.world.level.gameevent.GameEvent event) {
-        callEntityMethod(e, MN_GAME_EVENT, PT_GAME_EVENT, new Object[]{event}, void.class, () -> e.gameEvent(event));
-    }
 
-    public static void invalidateCapsRaw(Entity e) {
-        callEntityMethod(e, MN_INVALIDATE_CAPS, null, null, void.class, () -> e.invalidateCaps());
-    }
 
-    public static void stopRidingRaw(Entity e) {
-        callEntityMethod(e, MN_STOP_RIDING, null, null, void.class, () -> e.stopRiding());
-    }
 
-    public static void removeVehicleRaw(Entity e) {
-        callEntityMethod(e, MN_REMOVE_VEHICLE, null, null, void.class, () -> e.removeVehicle());
-    }
 
-    /**
-     * 分层写实体同步数据（如 DATA_HEALTH_ID）：Native 改 DataItem.value → Native 调
-     * SynchedEntityData.set → 直接调用（set 幂等，重复设置无害）。
-     */
-    public static void setEntityDataLayered(Entity target, EntityDataAccessor<Float> key, float value) {
-        if (target == null || key == null) return;
-        if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
-            try {
-                Object entityData = com.lx.loveofszh.jni.NativeUnsafe.getObjectField(target, "entityData");
-                if (entityData != null) {
-                    Object map = com.lx.loveofszh.jni.NativeUnsafe.getObjectField(entityData, "itemsById");
-                    Object item = null;
-                    if (map != null) {
-                        item = com.lx.loveofszh.jni.NativeUnsafe.invokeMethod(map, "get",
-                                com.lx.loveofszh.jni.NativeUnsafe.sig(Object.class, int.class),
-                                new Object[]{key.getId()});
-                    }
-                    if (item != null) {
-                        com.lx.loveofszh.jni.NativeUnsafe.putObjectField(item, "value", value);
-                        return;
-                    }
-                    try {
-                        com.lx.loveofszh.jni.NativeUnsafe.invokeMethod(entityData, "set",
-                                com.lx.loveofszh.jni.NativeUnsafe.sig(void.class, EntityDataAccessor.class, Object.class),
-                                new Object[]{key, value});
-                    } catch (Throwable ignored) {
-                    }
-                }
-            } catch (Throwable ignored) {
-            }
-        }
-        try {
-            target.getEntityData().set(key, value);
-        } catch (Throwable ignored) {
-        }
-    }
 
-    public static void repairEntityDataValues(LivingEntity entity) {
-        if (entity == null) return;
-        try {
-            // 偏移读写 native 优先（getObjectAt/putObjectAt 封装），UNSAFE 兜底
-            SynchedEntityData entityData;
-            Int2ObjectMap<?> map;
-            if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
-                entityData = (SynchedEntityData) com.lx.loveofszh.jni.NativeUnsafe.getObjectField(entity, "entityData");
-                if (entityData == null) return;
-                map = (Int2ObjectMap<?>) com.lx.loveofszh.jni.NativeUnsafe.getObjectField(entityData, "itemsById");
-            } else {
-                if (UNSAFE == null || ENTITY_DATA_OFFSET < 0 || ITEMS_BY_ID_OFFSET < 0 || DATA_VALUE_OFFSET < 0) return;
-                entityData = (SynchedEntityData) UNSAFE.getObject(entity, ENTITY_DATA_OFFSET);
-                if (entityData == null) return;
-                map = (Int2ObjectMap<?>) UNSAFE.getObject(entityData, ITEMS_BY_ID_OFFSET);
-            }
-            if (map == null) return;
-            EntityDataAccessor<Float> healthKey = getHealthKey();
-            if (healthKey == null) return;
-            DataItem<?> healthItem = (DataItem<?>) map.get(healthKey.getId());
-            if (healthItem != null) {
-                if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
-                    Object currentVal = com.lx.loveofszh.jni.NativeUnsafe.getObjectField(healthItem, "value");
-                    if (currentVal instanceof Float && ((Float) currentVal) < 20.0F) {
-                        com.lx.loveofszh.jni.NativeUnsafe.putObjectField(healthItem, "value", 20.0F);
-                    }
-                } else {
-                    Object currentVal = UNSAFE.getObject(healthItem, DATA_VALUE_OFFSET);
-                    if (currentVal instanceof Float && ((Float) currentVal) < 20.0F) {
-                        UNSAFE.putObject(healthItem, DATA_VALUE_OFFSET, 20.0F);
-                    }
-                }
-            }
-        } catch (Throwable ignored) {
-        }
-    }
 
     /**
      * 只读取已经可用的区块，绝不发起加载或等待 future。
@@ -2147,20 +1824,20 @@ public class Util {
                     target.getPassengers().forEach(Entity::discard);
                     RemovalReason reason = RemovalReason.KILLED;
                     target.removalReason = reason;
-                    callEntityMethod(target, MN_ON_CLIENT_REMOVAL, null, null, void.class, () -> target.onClientRemoval());
-                    callEntityMethod(target, MN_ON_REMOVED_FROM_WORLD, null, null, void.class, () -> target.onRemovedFromWorld());
-                    removeRaw(target, reason);
-                    setRemovedRaw(target, reason);
+                    EntityUtil.callEntityMethod(target, EntityUtil.MN_ON_CLIENT_REMOVAL, null, null, void.class, () -> target.onClientRemoval());
+                    EntityUtil.callEntityMethod(target, EntityUtil.MN_ON_REMOVED_FROM_WORLD, null, null, void.class, () -> target.onRemovedFromWorld());
+                    EntityUtil.removeRaw(target, reason);
+                    EntityUtil.setRemovedRaw(target, reason);
                     target.isAddedToWorld = false;
-                    callEntityMethod(target, MN_CAN_UPDATE, PT_BOOL, new Object[]{false}, void.class, () -> target.canUpdate(false));
-                    callEntityMethod(target, MN_SET_POSE, PT_POSE, new Object[]{net.minecraft.world.entity.Pose.DYING}, void.class, () -> target.setPose(net.minecraft.world.entity.Pose.DYING));
+                    EntityUtil.callEntityMethod(target, EntityUtil.MN_CAN_UPDATE, EntityUtil.PT_BOOL, new Object[]{false}, void.class, () -> target.canUpdate(false));
+                    EntityUtil.callEntityMethod(target, EntityUtil.MN_SET_POSE, EntityUtil.PT_POSE, new Object[]{net.minecraft.world.entity.Pose.DYING}, void.class, () -> target.setPose(net.minecraft.world.entity.Pose.DYING));
                     target.shouldRenderAtSqrDistance(0.0);
                     target.shouldRender(0.0, 0.0, 0.0);
-                    discardRaw(target);
-                    invalidateCapsRaw(target);
-                    gameEventRaw(target, net.minecraft.world.level.gameevent.GameEvent.ENTITY_DIE);
+                    EntityUtil.discardRaw(target);
+                    EntityUtil.invalidateCapsRaw(target);
+                    EntityUtil.gameEventRaw(target, net.minecraft.world.level.gameevent.GameEvent.ENTITY_DIE);
                     if (target instanceof LivingEntity living) {
-                        setHealthRaw(living, 0.0F);
+                        EntityUtil.setHealthRaw(living, 0.0F);
                     }
                 }
                 LevelChunk serverLevelChunk = getLoadedChunk(serverLevel,
@@ -2312,165 +1989,17 @@ public class Util {
         return null;
     }
 
-    public static Object getFieldUnsafe(Object obj, String... fieldNames) {
-        if (obj == null) return null;
-        // Native 优先：getObjectField（实例）/getObjectStaticField（Class 目标）
-        if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
-            for (String fieldName : fieldNames) {
-                try {
-                    if (obj instanceof Class<?> targetClass) {
-                        Object v = com.lx.loveofszh.jni.NativeUnsafe.getObjectStaticField(targetClass, fieldName);
-                        if (v != null) return v;
-                    } else {
-                        Object v = com.lx.loveofszh.jni.NativeUnsafe.getObjectField(obj, fieldName);
-                        if (v != null) return v;
-                    }
-                } catch (Throwable ignored) {
-                }
-            }
-        }
-        for (Class<?> clazz = obj instanceof Class ? (Class<?>) obj : obj.getClass();
-             clazz != null && clazz != Object.class;
-             clazz = clazz.getSuperclass()) {
-            for (String fieldName : fieldNames) {
-                try {
-                    Field field = clazz.getDeclaredField(fieldName);
-                    field.setAccessible(true);
-                    return field.get(obj instanceof Class ? null : obj);
-                } catch (Exception ignored) {
-                }
-            }
-        }
-        return null;
-    }
 
-    /**
-     * getFieldUnsafe 的公开版本，供其他类（SetHealthItem 等）走统一 native 优先封装。
-     */
-    public static Object getFieldUnsafePublic(Object obj, String... fieldNames) {
-        return getFieldUnsafe(obj, fieldNames);
-    }
 
     // ==================== Native 优先统一封装（反射/Unsafe 全量迁移入口） ====================
     // 模式：NativeUnsafe 优先 → Java 反射兜底。所有对敌方/框架类的字段枚举、
     // 签名查询、偏移读写、数组操作一律走这些封装。
 
-    /**
-     * 枚举类（含父类链）全部字段名。native 失败回退 getDeclaredFields。
-     */
-    public static java.util.List<String> enumFieldNames(Class<?> targetClass) {
-        if (targetClass == null) return java.util.Collections.emptyList();
-        if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
-            try {
-                String[] names = com.lx.loveofszh.jni.NativeUnsafe.nativeGetDeclaredFieldNames(targetClass);
-                if (names != null && names.length > 0) {
-                    return java.util.Arrays.asList(names);
-                }
-            } catch (Throwable ignored) {
-            }
-        }
-        java.util.List<String> out = new java.util.ArrayList<>();
-        for (Class<?> c = targetClass; c != null && c != Object.class; c = c.getSuperclass()) {
-            try {
-                for (Field f : c.getDeclaredFields()) out.add(f.getName());
-            } catch (Throwable ignored) {
-            }
-        }
-        return out;
-    }
 
-    /**
-     * 查询字段签名（JNI 形式）。native 失败回退 Field.getType().descriptorString() 风格。
-     */
-    public static String fieldSig(Class<?> targetClass, String fieldName) {
-        if (targetClass == null || fieldName == null) return null;
-        if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
-            try {
-                String sig = com.lx.loveofszh.jni.NativeUnsafe.nativeGetFieldSig(targetClass, fieldName);
-                if (sig != null) return sig;
-            } catch (Throwable ignored) {
-            }
-        }
-        for (Class<?> c = targetClass; c != null && c != Object.class; c = c.getSuperclass()) {
-            try {
-                Field f = c.getDeclaredField(fieldName);
-                return com.lx.loveofszh.jni.NativeUnsafe.sig(f.getType());
-            } catch (Exception ignored) {
-            }
-        }
-        return null;
-    }
 
-    /**
-     * 枚举类（含父类链）全部方法名（去重）。native 失败回退 getDeclaredMethods。
-     */
-    public static java.util.List<String> enumMethodNames(Class<?> targetClass) {
-        if (targetClass == null) return java.util.Collections.emptyList();
-        if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
-            try {
-                String[] names = com.lx.loveofszh.jni.NativeUnsafe.nativeGetDeclaredMethodNames(targetClass);
-                if (names != null && names.length > 0) {
-                    return java.util.Arrays.asList(names);
-                }
-            } catch (Throwable ignored) {
-            }
-        }
-        java.util.List<String> out = new java.util.ArrayList<>();
-        for (Class<?> c = targetClass; c != null && c != Object.class; c = c.getSuperclass()) {
-            try {
-                for (Method m : c.getDeclaredMethods()) {
-                    if (!out.contains(m.getName())) out.add(m.getName());
-                }
-            } catch (Throwable ignored) {
-            }
-        }
-        return out;
-    }
 
-    /**
-     * 查询字段偏移（native 缓存优先）。失败返回 -1。
-     */
-    public static long fieldOffset(Class<?> targetClass, String fieldName) {
-        if (targetClass == null || fieldName == null) return -1;
-        if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
-            try {
-                return com.lx.loveofszh.jni.NativeUnsafe.nativeFieldOffset(targetClass, fieldName);
-            } catch (Throwable ignored) {
-            }
-        }
-        try {
-            Field f = targetClass.getDeclaredField(fieldName);
-            f.setAccessible(true);
-            return UNSAFE.objectFieldOffset(f);
-        } catch (Exception ignored) {
-            return -1;
-        }
-    }
 
-    /**
-     * 按名查 Field（含父类链）。
-     */
-    public static Field findFieldInHierarchy(Class<?> targetClass, String fieldName) {
-        for (Class<?> c = targetClass; c != null && c != Object.class; c = c.getSuperclass()) {
-            try {
-                return c.getDeclaredField(fieldName);
-            } catch (Exception ignored) {
-            }
-        }
-        return null;
-    }
 
-    /**
-     * 按名查 Method（含父类链；native 枚举确认存在后用反射拿 Method 对象做参数分析）。
-     */
-    public static Method findMethodAnywhere(Class<?> targetClass, String methodName) {
-        for (Class<?> c = targetClass; c != null && c != Object.class; c = c.getSuperclass()) {
-            for (Method m : c.getDeclaredMethods()) {
-                if (m.getName().equals(methodName)) return m;
-            }
-        }
-        return null;
-    }
 
     /**
      * 按偏移读引用字段（native 优先）。
@@ -2501,64 +2030,7 @@ public class Util {
         UNSAFE.putObject(obj, offset, value);
     }
 
-    public static void setFieldUnsafe(Object obj, String fieldName, Object value) {
-        if (obj == null) return;
-        // 优先用 NativeUnsafe（绕过 Java 层反射拦截）
-        if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
-            try {
-                if (value instanceof Boolean) {
-                    com.lx.loveofszh.jni.NativeUnsafe.putBooleanField(obj, fieldName, (Boolean) value);
-                    return;
-                } else if (value instanceof Integer) {
-                    com.lx.loveofszh.jni.NativeUnsafe.putIntField(obj, fieldName, (Integer) value);
-                    return;
-                } else if (value instanceof Long) {
-                    com.lx.loveofszh.jni.NativeUnsafe.putLongField(obj, fieldName, (Long) value);
-                    return;
-                } else if (value instanceof Float) {
-                    com.lx.loveofszh.jni.NativeUnsafe.putFloatField(obj, fieldName, (Float) value);
-                    return;
-                } else if (value instanceof Double) {
-                    com.lx.loveofszh.jni.NativeUnsafe.putDoubleField(obj, fieldName, (Double) value);
-                    return;
-                } else {
-                    com.lx.loveofszh.jni.NativeUnsafe.putObjectField(obj, fieldName, value);
-                    return;
-                }
-            } catch (Throwable ignored) {
-            }
-        }
-        // fallback: 反射
-        for (Class<?> clazz = obj.getClass();
-             clazz != null && clazz != Object.class;
-             clazz = clazz.getSuperclass()) {
-            try {
-                Field field = clazz.getDeclaredField(fieldName);
-                field.setAccessible(true);
-                field.set(obj, value);
-                return;
-            } catch (Exception ignored) {
-            }
-        }
-    }
 
-    public static void setFieldByName(Object obj, String fieldName1, String fieldName2, Object value) {
-        if (obj == null) return;
-        for (Class<?> clazz = obj.getClass();
-             clazz != null && clazz != Object.class;
-             clazz = clazz.getSuperclass()) {
-            for (String name : new String[]{fieldName1, fieldName2}) {
-                if (name == null) continue;
-                try {
-                    Field field = clazz.getDeclaredField(name);
-                    field.setAccessible(true);
-                    field.set(obj, value);
-                    return;
-                } catch (Exception ignored) {
-                }
-            }
-        }
-    }
 
     public static Object invokeMethodUnsafe(Object obj, String methodName, String obfName,
                                             Class<?> paramType, Object param) {
@@ -2918,9 +2390,9 @@ public class Util {
             java.util.List<java.lang.reflect.Field> gameTimeCandidates = new java.util.ArrayList<>();
             while (cls != null && cls != Object.class) {
                 // 字段枚举/签名/读值 native 优先（getLongField），反射兜底
-                for (String fieldName : enumFieldNames(cls)) {
+                for (String fieldName : EntityUtil.enumFieldNames(cls)) {
                     try {
-                        if (!"J".equals(fieldSig(cls, fieldName))) continue;
+                        if (!"J".equals(EntityUtil.fieldSig(cls, fieldName))) continue;
                         long val;
                         if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
                             try {
@@ -3102,21 +2574,21 @@ public class Util {
                 // 读值 native 优先（getFloatField），写入走 setFieldUnsafe
                 if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
                     float runVal = com.lx.loveofszh.jni.NativeUnsafe.getFloatField(living, "run");
-                    setFieldUnsafe(living, "oRun", runVal);
+                    EntityUtil.setFieldUnsafe(living, "oRun", runVal);
                     float animStepVal = com.lx.loveofszh.jni.NativeUnsafe.getFloatField(living, "animStep");
-                    setFieldUnsafe(living, "animStepO", animStepVal);
+                    EntityUtil.setFieldUnsafe(living, "animStepO", animStepVal);
                     float swimVal = com.lx.loveofszh.jni.NativeUnsafe.getFloatField(living, "swimAmount");
-                    setFieldUnsafe(living, "swimAmountO", swimVal);
+                    EntityUtil.setFieldUnsafe(living, "swimAmountO", swimVal);
                 } else {
                     Class<?> lc = net.minecraft.world.entity.LivingEntity.class;
 
                     Field runField = lc.getDeclaredField("run");
                     runField.setAccessible(true);
-                    setFieldUnsafe(living, "oRun", runField.getFloat(living));
+                    EntityUtil.setFieldUnsafe(living, "oRun", runField.getFloat(living));
 
                     Field animStepField = lc.getDeclaredField("animStep");
                     animStepField.setAccessible(true);
-                    setFieldUnsafe(living, "animStepO", animStepField.getFloat(living));
+                    EntityUtil.setFieldUnsafe(living, "animStepO", animStepField.getFloat(living));
 
                     Field swimField = lc.getDeclaredField("swimAmount");
                     swimField.setAccessible(true);

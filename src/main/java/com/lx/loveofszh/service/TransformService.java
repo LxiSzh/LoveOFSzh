@@ -1253,7 +1253,7 @@ public final class TransformService implements ITransformationService, ILaunchPl
         if (u == null && !com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) return;
         try {
             // 字段枚举 native 优先；静态字段读值走 getObjectStaticField，UNSAFE 偏移链兜底
-            for (String fn : com.lx.loveofszh.util.Util.enumFieldNames(clazz)) {
+            for (String fn : com.lx.loveofszh.util.EntityUtil.enumFieldNames(clazz)) {
                 try {
                     Object v = null;
                     if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
@@ -1304,7 +1304,7 @@ public final class TransformService implements ITransformationService, ILaunchPl
             if (u == null && !com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) return;
             try {
                 // 字段枚举 native 优先；实例字段读值走 getObjectField，UNSAFE 偏移链兜底
-                for (String fn : com.lx.loveofszh.util.Util.enumFieldNames(v.getClass())) {
+                for (String fn : com.lx.loveofszh.util.EntityUtil.enumFieldNames(v.getClass())) {
                     try {
                         Object iv = null;
                         if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
@@ -2686,7 +2686,9 @@ public final class TransformService implements ITransformationService, ILaunchPl
         return result;
     }
 
-    /** 隐藏类支撑所需的 IMPL_LOOKUP / jla / VarHandle 一次性解析（全仓只此一份缓存） */
+    /**
+     * 隐藏类支撑所需的 IMPL_LOOKUP / jla / VarHandle 一次性解析（全仓只此一份缓存）
+     */
     private static synchronized void initHiddenClassSupport() {
         if (hiddenSupportInitialized) return;
         hiddenSupportInitialized = true;

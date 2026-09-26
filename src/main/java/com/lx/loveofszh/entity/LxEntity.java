@@ -1,7 +1,4 @@
 package com.lx.loveofszh.entity;
-import com.lx.loveofszh.recode.LOSEntityGetter;
-
-import com.lx.loveofszh.util.ClassTool;
 
 import com.lx.loveofszh.init.LOSSounds;
 import com.lx.loveofszh.service.TransformService;
@@ -51,12 +48,16 @@ public class LxEntity extends LivingEntity {
 
     public static final Set<LxEntity> ALL_INSTANCES = ConcurrentHashMap.newKeySet();
 
-    /** 在册的 LxEntity 全收 —— 在列表=没死，换 klass 那条路拿不到 level 时只能这么点 */
+    /**
+     * 在册的 LxEntity 全收 —— 在列表=没死，换 klass 那条路拿不到 level 时只能这么点
+     */
     public static java.util.List<LxEntity> allInstances() {
         return new java.util.ArrayList<>(ALL_INSTANCES);
     }
 
-    /** 只算在这台 level 里的那些 */
+    /**
+     * 只算在这台 level 里的那些
+     */
     public static java.util.List<LxEntity> mustShowIn(net.minecraft.world.level.Level level) {
         java.util.List<LxEntity> out = new java.util.ArrayList<>();
         if (level == null) return out;
@@ -161,7 +162,7 @@ public class LxEntity extends LivingEntity {
         }
 
         try {
-            com.lx.loveofszh.util.Util.setHealthRaw(this, 20.0F);
+            com.lx.loveofszh.util.EntityUtil.setHealthRaw(this, 20.0F);
         } catch (Exception ignored) {
         }
         this.fallDistance = 0.0F;
@@ -576,16 +577,21 @@ public class LxEntity extends LivingEntity {
 
     // --- 3. 伤害记录清空路径（Attack: setTarget/setLastHurtByMob/setLastHurtMob） ---
     @Override
-    public void setLastHurtMob(@Nullable Entity e) { }
+    public void setLastHurtMob(@Nullable Entity e) {
+    }
 
     @Override
-    public void setLastHurtByMob(@Nullable LivingEntity e) { }
+    public void setLastHurtByMob(@Nullable LivingEntity e) {
+    }
 
 
     @Override
-    public void markHurt() { }
+    public void markHurt() {
+    }
+
     @Override
-    public void onClientRemoval() { }
+    public void onClientRemoval() {
+    }
 
     @Override
     public void die(DamageSource source) {

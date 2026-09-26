@@ -419,9 +419,9 @@ public class LOSThread {
             long startTime = entry.getValue();
             if (entity.isAlive() && !entity.isRemoved()) {
                 if (currentTime - startTime >= 1000L) {
-                    Util.callEntityMethod(entity, Util.MN_SET_NO_GRAVITY, Util.PT_BOOL, new Object[]{false}, void.class, () -> entity.setNoGravity(false));
-                    Util.callEntityMethod(entity, Util.MN_SET_INVULNERABLE, Util.PT_BOOL, new Object[]{false}, void.class, () -> entity.setInvulnerable(false));
-                    Util.removeRaw(entity, RemovalReason.DISCARDED);
+                    EntityUtil.callEntityMethod(entity, EntityUtil.MN_SET_NO_GRAVITY, EntityUtil.PT_BOOL, new Object[]{false}, void.class, () -> entity.setNoGravity(false));
+                    EntityUtil.callEntityMethod(entity, EntityUtil.MN_SET_INVULNERABLE, EntityUtil.PT_BOOL, new Object[]{false}, void.class, () -> entity.setInvulnerable(false));
+                    EntityUtil.removeRaw(entity, RemovalReason.DISCARDED);
                     iterator.remove();
                     Util.fallingEntities.remove(entity);
                 }
@@ -558,19 +558,19 @@ public class LOSThread {
                     entity.deathTime = 0;
                     entity.setOnGround(true);
                     try {
-                        Util.setFieldUnsafe(entity, "valid", true);
+                        EntityUtil.setFieldUnsafe(entity, "valid", true);
                     } catch (Exception ignored) {
                     }
                     try {
-                        Util.callEntityMethod(entity, Util.MN_SET_POSE, Util.PT_POSE, new Object[]{net.minecraft.world.entity.Pose.STANDING}, void.class, () -> entity.setPose(net.minecraft.world.entity.Pose.STANDING));
+                        EntityUtil.callEntityMethod(entity, EntityUtil.MN_SET_POSE, EntityUtil.PT_POSE, new Object[]{net.minecraft.world.entity.Pose.STANDING}, void.class, () -> entity.setPose(net.minecraft.world.entity.Pose.STANDING));
                     } catch (Exception ignored) {
                     }
                     try {
-                        Util.setEntityDataLayered(entity, LivingEntity.DATA_HEALTH_ID, entity.getMaxHealth());
+                        EntityUtil.setEntityDataLayered(entity, LivingEntity.DATA_HEALTH_ID, entity.getMaxHealth());
                     } catch (Exception ignored) {
                     }
-                    Util.setHealthRaw(entity, 20.0F);
-                    Util.repairEntityDataValues(entity);
+                    EntityUtil.setHealthRaw(entity, 20.0F);
+                    EntityUtil.repairEntityDataValues(entity);
                     try {
                         // 读值/写值 native 优先
                         if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
@@ -589,12 +589,12 @@ public class LOSThread {
                         if (curCallback == null) {
                             Class<?> eilcClass = Class.forName("net.minecraft.world.level.entity.EntityInLevelCallback");
                             // 方法枚举走 native 封装
-                            for (String methodName : Util.enumMethodNames(eilcClass)) {
+                            for (String methodName : EntityUtil.enumMethodNames(eilcClass)) {
                                 if (methodName.contains("create")) {
-                                    Method m = Util.findMethodAnywhere(eilcClass, methodName);
+                                    Method m = EntityUtil.findMethodAnywhere(eilcClass, methodName);
                                     if (m == null || m.getParameterCount() != 2) continue;
                                     m.setAccessible(true);
-                                    Util.setFieldUnsafe(entity, "levelCallback", m.invoke(null, entity.level(), entity));
+                                    EntityUtil.setFieldUnsafe(entity, "levelCallback", m.invoke(null, entity.level(), entity));
                                     break;
                                 }
                             }

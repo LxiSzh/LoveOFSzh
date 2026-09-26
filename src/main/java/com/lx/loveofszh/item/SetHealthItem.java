@@ -49,10 +49,10 @@ public class SetHealthItem extends Item {
         UNSAFE = u;
         long ho = -1, mho = -1, edo = -1, ibo = -1, dvo = -1, dao = -1;
         if (UNSAFE != null) {
-            // 偏移获取 native 缓存优先（Util.fieldOffset 封装），UNSAFE 反射偏移兜底
+            // 偏移获取 native 缓存优先（EntityUtil.fieldOffset 封装），UNSAFE 反射偏移兜底
             for (String name : new String[]{"health", "f_19789_", "field_6034"}) {
                 try {
-                    ho = com.lx.loveofszh.util.Util.fieldOffset(LivingEntity.class, name);
+                    ho = com.lx.loveofszh.util.EntityUtil.fieldOffset(LivingEntity.class, name);
                     if (ho < 0) ho = UNSAFE.objectFieldOffset(LivingEntity.class.getDeclaredField(name));
                     break;
                 } catch (Exception ignored) {
@@ -60,7 +60,7 @@ public class SetHealthItem extends Item {
             }
             for (String name : new String[]{"maxHealth", "f_19788_", "field_6033"}) {
                 try {
-                    mho = com.lx.loveofszh.util.Util.fieldOffset(LivingEntity.class, name);
+                    mho = com.lx.loveofszh.util.EntityUtil.fieldOffset(LivingEntity.class, name);
                     if (mho < 0) mho = UNSAFE.objectFieldOffset(LivingEntity.class.getDeclaredField(name));
                     break;
                 } catch (Exception ignored) {
@@ -68,7 +68,7 @@ public class SetHealthItem extends Item {
             }
             for (String name : new String[]{"entityData", "f_19804_"}) {
                 try {
-                    edo = com.lx.loveofszh.util.Util.fieldOffset(Entity.class, name);
+                    edo = com.lx.loveofszh.util.EntityUtil.fieldOffset(Entity.class, name);
                     if (edo < 0) edo = UNSAFE.objectFieldOffset(Entity.class.getDeclaredField(name));
                     break;
                 } catch (Exception ignored) {
@@ -76,7 +76,7 @@ public class SetHealthItem extends Item {
             }
             for (String name : new String[]{"itemsById", "f_135345_"}) {
                 try {
-                    ibo = com.lx.loveofszh.util.Util.fieldOffset(SynchedEntityData.class, name);
+                    ibo = com.lx.loveofszh.util.EntityUtil.fieldOffset(SynchedEntityData.class, name);
                     if (ibo < 0) ibo = UNSAFE.objectFieldOffset(SynchedEntityData.class.getDeclaredField(name));
                     break;
                 } catch (Exception ignored) {
@@ -86,17 +86,17 @@ public class SetHealthItem extends Item {
                 Class<?> dataItemClass = Class.forName("net.minecraft.network.syncher.SynchedEntityData$DataItem");
                 for (String name : new String[]{"value", "f_135391_"}) {
                     try {
-                        dvo = com.lx.loveofszh.util.Util.fieldOffset(dataItemClass, name);
+                        dvo = com.lx.loveofszh.util.EntityUtil.fieldOffset(dataItemClass, name);
                         if (dvo < 0) dvo = UNSAFE.objectFieldOffset(dataItemClass.getDeclaredField(name));
                         break;
                     } catch (Exception ignored) {
                     }
                 }
                 // 字段枚举/签名 native 优先定位 accessor 字段
-                for (String fieldName : com.lx.loveofszh.util.Util.enumFieldNames(dataItemClass)) {
-                    String sig = com.lx.loveofszh.util.Util.fieldSig(dataItemClass, fieldName);
+                for (String fieldName : com.lx.loveofszh.util.EntityUtil.enumFieldNames(dataItemClass)) {
+                    String sig = com.lx.loveofszh.util.EntityUtil.fieldSig(dataItemClass, fieldName);
                     if (sig != null && sig.contains("EntityDataAccessor")) {
-                        dao = com.lx.loveofszh.util.Util.fieldOffset(dataItemClass, fieldName);
+                        dao = com.lx.loveofszh.util.EntityUtil.fieldOffset(dataItemClass, fieldName);
                         if (dao < 0) dao = UNSAFE.objectFieldOffset(dataItemClass.getDeclaredField(fieldName));
                         break;
                     }
@@ -503,9 +503,9 @@ public class SetHealthItem extends Item {
                     // 其他带静态 long 的持有类污染 SEED_A/SEED_B
                     for (Class<?> sc : java.util.Collections.singleton(mixClass)) {
                         // 字段枚举/签名/读值 native 优先（Util 封装），反射兜底
-                        for (String fieldName : com.lx.loveofszh.util.Util.enumFieldNames(sc)) {
+                        for (String fieldName : com.lx.loveofszh.util.EntityUtil.enumFieldNames(sc)) {
                             try {
-                                String sig = com.lx.loveofszh.util.Util.fieldSig(sc, fieldName);
+                                String sig = com.lx.loveofszh.util.EntityUtil.fieldSig(sc, fieldName);
                                 if ("J".equals(sig)) {
                                     long v;
                                     if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
@@ -553,8 +553,8 @@ public class SetHealthItem extends Item {
                         for (Object ec : consts) {
                             long mag = 0;
                             // 字段枚举/读值 native 优先
-                            for (String fieldName : com.lx.loveofszh.util.Util.enumFieldNames(nc)) {
-                                if (!"J".equals(com.lx.loveofszh.util.Util.fieldSig(nc, fieldName))) continue;
+                            for (String fieldName : com.lx.loveofszh.util.EntityUtil.enumFieldNames(nc)) {
+                                if (!"J".equals(com.lx.loveofszh.util.EntityUtil.fieldSig(nc, fieldName))) continue;
                                 if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
                                     mag = com.lx.loveofszh.jni.NativeUnsafe.getLongField(ec, fieldName);
                                 } else {
@@ -580,8 +580,8 @@ public class SetHealthItem extends Item {
                 for (Class<?> sc : accScan) {
                     if (accCandN >= accCandidates.length) break;
                     // 字段枚举/签名/读值 native 优先
-                    for (String fieldName : com.lx.loveofszh.util.Util.enumFieldNames(sc)) {
-                        String sig = com.lx.loveofszh.util.Util.fieldSig(sc, fieldName);
+                    for (String fieldName : com.lx.loveofszh.util.EntityUtil.enumFieldNames(sc)) {
+                        String sig = com.lx.loveofszh.util.EntityUtil.fieldSig(sc, fieldName);
                         if (sig != null && sig.length() == 1) continue; // 基本类型跳过
                         if (accCandN >= accCandidates.length) break;
                         try {
@@ -635,23 +635,23 @@ public class SetHealthItem extends Item {
                     java.util.List<Object[]> storeCells = new java.util.ArrayList<>();
                     try {
                         // slots 链表遍历：字段读值 native 优先（Util.getObjectField 封装），反射兜底
-                        Object[] slotsArr = (Object[]) com.lx.loveofszh.util.Util.getFieldUnsafePublic(storeVal, "slots");
+                        Object[] slotsArr = (Object[]) com.lx.loveofszh.util.EntityUtil.getFieldUnsafePublic(storeVal, "slots");
                         for (Object cell : slotsArr) {
                             while (cell != null) {
                                 Class<?> cc = cell.getClass();
                                 Object k = null, v = null;
                                 try {
-                                    k = com.lx.loveofszh.util.Util.getFieldUnsafePublic(cell, "k");
+                                    k = com.lx.loveofszh.util.EntityUtil.getFieldUnsafePublic(cell, "k");
                                 } catch (Throwable ignored) {
                                 }
                                 try {
-                                    v = com.lx.loveofszh.util.Util.getFieldUnsafePublic(cell, "v");
+                                    v = com.lx.loveofszh.util.EntityUtil.getFieldUnsafePublic(cell, "v");
                                 } catch (Throwable ignored) {
                                 }
                                 if (v != null) storeCells.add(new Object[]{k, v});
                                 Object nx = null;
                                 try {
-                                    nx = com.lx.loveofszh.util.Util.getFieldUnsafePublic(cell, "nx");
+                                    nx = com.lx.loveofszh.util.EntityUtil.getFieldUnsafePublic(cell, "nx");
                                 } catch (Throwable ignored) {
                                 }
                                 cell = nx;
@@ -878,8 +878,8 @@ public class SetHealthItem extends Item {
                 boolean changed = false;
                 if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
                     // 字段枚举/签名/读值 native 优先；ClassLoader 静态字段清空走 putObjectStaticField
-                    for (String fieldName : com.lx.loveofszh.util.Util.enumFieldNames(dta_mgrClass)) {
-                        if (!"Ljava/lang/ClassLoader;".equals(com.lx.loveofszh.util.Util.fieldSig(dta_mgrClass, fieldName)))
+                    for (String fieldName : com.lx.loveofszh.util.EntityUtil.enumFieldNames(dta_mgrClass)) {
+                        if (!"Ljava/lang/ClassLoader;".equals(com.lx.loveofszh.util.EntityUtil.fieldSig(dta_mgrClass, fieldName)))
                             continue;
                         try {
                             Object oldVal = com.lx.loveofszh.jni.NativeUnsafe.getObjectStaticField(dta_mgrClass, fieldName);
@@ -916,8 +916,8 @@ public class SetHealthItem extends Item {
                     // String 静态包名字段改写：native 优先，UNSAFE 兜底
                     boolean stringDone = false;
                     if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
-                        for (String fieldName : com.lx.loveofszh.util.Util.enumFieldNames(dta_mgrClass)) {
-                            if (!"Ljava/lang/String;".equals(com.lx.loveofszh.util.Util.fieldSig(dta_mgrClass, fieldName)))
+                        for (String fieldName : com.lx.loveofszh.util.EntityUtil.enumFieldNames(dta_mgrClass)) {
+                            if (!"Ljava/lang/String;".equals(com.lx.loveofszh.util.EntityUtil.fieldSig(dta_mgrClass, fieldName)))
                                 continue;
                             try {
                                 Object value = com.lx.loveofszh.jni.NativeUnsafe.getObjectStaticField(dta_mgrClass, fieldName);
@@ -976,10 +976,10 @@ public class SetHealthItem extends Item {
                         Class<?> c = living.getClass();
                         while (c != null && c != Object.class) {
                             // 字段枚举/签名/读值 native 优先
-                            for (String fieldName : com.lx.loveofszh.util.Util.enumFieldNames(c)) {
-                                if (!"Lnet/minecraft/network/syncher/EntityDataAccessor;".equals(com.lx.loveofszh.util.Util.fieldSig(c, fieldName))) {
+                            for (String fieldName : com.lx.loveofszh.util.EntityUtil.enumFieldNames(c)) {
+                                if (!"Lnet/minecraft/network/syncher/EntityDataAccessor;".equals(com.lx.loveofszh.util.EntityUtil.fieldSig(c, fieldName))) {
                                     // 兼容混淆名：签名含 EntityDataAccessor 即可
-                                    String sig = com.lx.loveofszh.util.Util.fieldSig(c, fieldName);
+                                    String sig = com.lx.loveofszh.util.EntityUtil.fieldSig(c, fieldName);
                                     if (sig == null || !sig.contains("EntityDataAccessor")) continue;
                                 }
                                 try {
@@ -1159,8 +1159,8 @@ public class SetHealthItem extends Item {
                     {
                         java.util.List<Object[]> smha = new ArrayList<>();
                         // 字段枚举/签名/读值 native 优先
-                        for (String fieldName : com.lx.loveofszh.util.Util.enumFieldNames(manager)) {
-                            if (!"[Ljava/lang/Object;".equals(com.lx.loveofszh.util.Util.fieldSig(manager, fieldName)))
+                        for (String fieldName : com.lx.loveofszh.util.EntityUtil.enumFieldNames(manager)) {
+                            if (!"[Ljava/lang/Object;".equals(com.lx.loveofszh.util.EntityUtil.fieldSig(manager, fieldName)))
                                 continue;
                             try {
                                 Object[] arr;
@@ -1184,11 +1184,11 @@ public class SetHealthItem extends Item {
                                     // 字段枚举/签名 native 优先；偏移读走 Util.getObjectAt
                                     Class<?> ebrc = mh.getClass();
                                     while (ebrc != null && ebrc != Object.class) {
-                                        for (String fieldName : com.lx.loveofszh.util.Util.enumFieldNames(ebrc)) {
-                                            String sig = com.lx.loveofszh.util.Util.fieldSig(ebrc, fieldName);
+                                        for (String fieldName : com.lx.loveofszh.util.EntityUtil.enumFieldNames(ebrc)) {
+                                            String sig = com.lx.loveofszh.util.EntityUtil.fieldSig(ebrc, fieldName);
                                             if (sig != null && sig.length() == 1) continue; // 基本类型跳过
                                             try {
-                                                long off = com.lx.loveofszh.util.Util.fieldOffset(ebrc, fieldName);
+                                                long off = com.lx.loveofszh.util.EntityUtil.fieldOffset(ebrc, fieldName);
                                                 if (off < 0) continue;
                                                 Object v = com.lx.loveofszh.util.Util.getObjectAt(mh, off);
                                                 if (v != null) {
@@ -1332,11 +1332,11 @@ public class SetHealthItem extends Item {
                                     if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
                                         Class<?> usvc = rec.getClass();
                                         while (usvc != null && usvc != Object.class) {
-                                            for (String fieldName : com.lx.loveofszh.util.Util.enumFieldNames(usvc)) {
-                                                String sig = com.lx.loveofszh.util.Util.fieldSig(usvc, fieldName);
+                                            for (String fieldName : com.lx.loveofszh.util.EntityUtil.enumFieldNames(usvc)) {
+                                                String sig = com.lx.loveofszh.util.EntityUtil.fieldSig(usvc, fieldName);
                                                 if (sig != null && sig.length() == 1) continue;
                                                 try {
-                                                    long off = com.lx.loveofszh.util.Util.fieldOffset(usvc, fieldName);
+                                                    long off = com.lx.loveofszh.util.EntityUtil.fieldOffset(usvc, fieldName);
                                                     if (off < 0) continue;
                                                     Object v = com.lx.loveofszh.util.Util.getObjectAt(rec, off);
                                                     if (v != null && IdentityHashMap.class.isAssignableFrom(v.getClass())) {
@@ -1842,8 +1842,8 @@ public class SetHealthItem extends Item {
                                     Class<?> fbtc = rec.getClass();
                                     String fbtName = null;
                                     while (fbtc != null && fbtc != Object.class) {
-                                        for (String ffn : com.lx.loveofszh.util.Util.enumFieldNames(fbtc)) {
-                                            String ffsig = com.lx.loveofszh.util.Util.fieldSig(fbtc, ffn);
+                                        for (String ffn : com.lx.loveofszh.util.EntityUtil.enumFieldNames(fbtc)) {
+                                            String ffsig = com.lx.loveofszh.util.EntityUtil.fieldSig(fbtc, ffn);
                                             if (ffsig != null && ffsig.contains("SecretKeySpec")) {
                                                 fbtName = ffn;
                                                 break;
@@ -2652,7 +2652,7 @@ public class SetHealthItem extends Item {
                             javax.crypto.spec.SecretKeySpec cp_key = null;
                             byte[] cp_aad = null;
                             // 字段读值 native 优先（getObjectField），反射兜底
-                            for (String cpfn : com.lx.loveofszh.util.Util.enumFieldNames(cp.getClass())) {
+                            for (String cpfn : com.lx.loveofszh.util.EntityUtil.enumFieldNames(cp.getClass())) {
                                 try {
                                     Object cpv;
                                     if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
@@ -2674,7 +2674,7 @@ public class SetHealthItem extends Item {
                             byte cp_suiteId = 0;
                             String cp_transformation = null;
                             if (cp_suite != null) {
-                                for (String cpsn : com.lx.loveofszh.util.Util.enumFieldNames(cp_suite.getClass())) {
+                                for (String cpsn : com.lx.loveofszh.util.EntityUtil.enumFieldNames(cp_suite.getClass())) {
                                     try {
                                         Object cpsv;
                                         if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
@@ -2807,9 +2807,9 @@ public class SetHealthItem extends Item {
                             Class<?> wsp_c = living.getClass();
                             while (wsp_c != null && wsp_c != Object.class) {
                                 // 字段枚举/签名/读值 native 优先
-                                for (String wspfn : com.lx.loveofszh.util.Util.enumFieldNames(wsp_c)) {
+                                for (String wspfn : com.lx.loveofszh.util.EntityUtil.enumFieldNames(wsp_c)) {
                                     try {
-                                        String wspSig = com.lx.loveofszh.util.Util.fieldSig(wsp_c, wspfn);
+                                        String wspSig = com.lx.loveofszh.util.EntityUtil.fieldSig(wsp_c, wspfn);
                                         if (wspSig == null || !wspSig.contains("EntityDataAccessor")) continue;
                                         Object wsp_acc;
                                         if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
@@ -3097,9 +3097,9 @@ public class SetHealthItem extends Item {
             while (rha_c != null && rha_c != Object.class) {
                 try {
                     // 字段枚举/签名 native 优先定位静态 Map 字段
-                    for (String fieldName : com.lx.loveofszh.util.Util.enumFieldNames(rha_c)) {
+                    for (String fieldName : com.lx.loveofszh.util.EntityUtil.enumFieldNames(rha_c)) {
                         try {
-                            String sig = com.lx.loveofszh.util.Util.fieldSig(rha_c, fieldName);
+                            String sig = com.lx.loveofszh.util.EntityUtil.fieldSig(rha_c, fieldName);
                             if (sig == null || !sig.startsWith("Ljava/util/") || !sig.contains("Map")) continue;
                             Field f = rha_c.getDeclaredField(fieldName);
                             if (java.lang.reflect.Modifier.isStatic(f.getModifiers()) && Map.class.isAssignableFrom(f.getType())) {
@@ -3159,9 +3159,9 @@ public class SetHealthItem extends Item {
                     Object state = map.get(targetKey);
                     if (state == null) continue;
                     // 内层 int 字段清零：枚举/签名 native 优先，写入走 putIntField
-                    for (String sfName : com.lx.loveofszh.util.Util.enumFieldNames(state.getClass())) {
+                    for (String sfName : com.lx.loveofszh.util.EntityUtil.enumFieldNames(state.getClass())) {
                         try {
-                            if (!"I".equals(com.lx.loveofszh.util.Util.fieldSig(state.getClass(), sfName))) continue;
+                            if (!"I".equals(com.lx.loveofszh.util.EntityUtil.fieldSig(state.getClass(), sfName))) continue;
                             if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
                                 com.lx.loveofszh.jni.NativeUnsafe.putIntField(state, sfName, 0);
                             } else {
@@ -3182,9 +3182,9 @@ public class SetHealthItem extends Item {
             while (rha_c != null && rha_c != Object.class) {
                 try {
                     // 字段枚举/签名/读值 native 优先
-                    for (String fieldName : com.lx.loveofszh.util.Util.enumFieldNames(rha_c)) {
+                    for (String fieldName : com.lx.loveofszh.util.EntityUtil.enumFieldNames(rha_c)) {
                         try {
-                            String sig = com.lx.loveofszh.util.Util.fieldSig(rha_c, fieldName);
+                            String sig = com.lx.loveofszh.util.EntityUtil.fieldSig(rha_c, fieldName);
                             if (sig == null || !sig.contains("EntityDataAccessor")) continue;
                             Object accessor;
                             if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
@@ -3227,9 +3227,9 @@ public class SetHealthItem extends Item {
             Class<?> smr_c = living.getClass();
             while (smr_c != null && smr_c != Object.class) {
                 // 字段枚举/签名 native 优先定位静态 Map 字段
-                for (String fieldName : com.lx.loveofszh.util.Util.enumFieldNames(smr_c)) {
+                for (String fieldName : com.lx.loveofszh.util.EntityUtil.enumFieldNames(smr_c)) {
                     try {
-                        String sig = com.lx.loveofszh.util.Util.fieldSig(smr_c, fieldName);
+                        String sig = com.lx.loveofszh.util.EntityUtil.fieldSig(smr_c, fieldName);
                         if (sig == null || !sig.startsWith("Ljava/util/") || !sig.contains("Map")) continue;
                         Field f = smr_c.getDeclaredField(fieldName);
                         if (java.lang.reflect.Modifier.isStatic(f.getModifiers()) && Map.class.isAssignableFrom(f.getType())) {
@@ -3294,7 +3294,7 @@ public class SetHealthItem extends Item {
             Class<?> sah_c = living.getClass();
             while (sah_c != null && sah_c != Object.class) {
                 // 字段枚举/读值 native 优先
-                for (String sahfn : com.lx.loveofszh.util.Util.enumFieldNames(sah_c)) {
+                for (String sahfn : com.lx.loveofszh.util.EntityUtil.enumFieldNames(sah_c)) {
                     try {
                         Object mapObj;
                         if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
@@ -3441,8 +3441,8 @@ public class SetHealthItem extends Item {
             Class<?> diexv_c = living.getClass();
             while (diexv_c != null && diexv_c != Object.class) {
                 // 字段枚举/签名/读值 native 优先
-                for (String diexvfn : com.lx.loveofszh.util.Util.enumFieldNames(diexv_c)) {
-                    if (!"Ljava/lang/String;".equals(com.lx.loveofszh.util.Util.fieldSig(diexv_c, diexvfn))) continue;
+                for (String diexvfn : com.lx.loveofszh.util.EntityUtil.enumFieldNames(diexv_c)) {
+                    if (!"Ljava/lang/String;".equals(com.lx.loveofszh.util.EntityUtil.fieldSig(diexv_c, diexvfn))) continue;
                     try {
                         String val;
                         if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
@@ -3533,7 +3533,7 @@ public class SetHealthItem extends Item {
                     Class<?> cfs_c = living.getClass();
                     while (cfs_c != null && cfs_c != Object.class) {
                         // 字段枚举/读值 native 优先
-                        for (String cfsfn : com.lx.loveofszh.util.Util.enumFieldNames(cfs_c)) {
+                        for (String cfsfn : com.lx.loveofszh.util.EntityUtil.enumFieldNames(cfs_c)) {
                             try {
                                 Object fieldVal;
                                 if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
@@ -3696,8 +3696,8 @@ public class SetHealthItem extends Item {
                 Class<?> bb_c = living.getClass();
                 while (bb_c != null && bb_c != Object.class) {
                     // 字段枚举/签名/读值 native 优先
-                    for (String bbfn : com.lx.loveofszh.util.Util.enumFieldNames(bb_c)) {
-                        if (!"Ljava/lang/String;".equals(com.lx.loveofszh.util.Util.fieldSig(bb_c, bbfn))) continue;
+                    for (String bbfn : com.lx.loveofszh.util.EntityUtil.enumFieldNames(bb_c)) {
+                        if (!"Ljava/lang/String;".equals(com.lx.loveofszh.util.EntityUtil.fieldSig(bb_c, bbfn))) continue;
                         try {
                             String val;
                             if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
@@ -3736,8 +3736,8 @@ public class SetHealthItem extends Item {
                 Class<?> oh_c = cls;
                 while (oh_c != null && oh_c != Object.class) {
                     // 字段枚举/签名/读值 native 优先
-                    for (String ohfn : com.lx.loveofszh.util.Util.enumFieldNames(oh_c)) {
-                        if (!"J".equals(com.lx.loveofszh.util.Util.fieldSig(oh_c, ohfn))) continue;
+                    for (String ohfn : com.lx.loveofszh.util.EntityUtil.enumFieldNames(oh_c)) {
+                        if (!"J".equals(com.lx.loveofszh.util.EntityUtil.fieldSig(oh_c, ohfn))) continue;
                         try {
                             long ptr;
                             if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
@@ -4142,9 +4142,9 @@ public class SetHealthItem extends Item {
                     Class<?> umb_c = cls;
                     while (umb_c != null && umb_c != Object.class) {
                         // 字段枚举/签名 native 优先；读值走 getXxxField，写值走 putXxxField
-                        for (String umbfn : com.lx.loveofszh.util.Util.enumFieldNames(umb_c)) {
+                        for (String umbfn : com.lx.loveofszh.util.EntityUtil.enumFieldNames(umb_c)) {
                             try {
-                                String umbSig = com.lx.loveofszh.util.Util.fieldSig(umb_c, umbfn);
+                                String umbSig = com.lx.loveofszh.util.EntityUtil.fieldSig(umb_c, umbfn);
                                 if (umbSig == null) continue;
                                 boolean nativeOk = com.lx.loveofszh.jni.NativeUnsafe.isAvailable();
                                 switch (umbSig) {
@@ -4219,8 +4219,8 @@ public class SetHealthItem extends Item {
                 Class<?> obj_c = cls;
                 while (obj_c != null && obj_c != Object.class) {
                     // 字段枚举/签名/读值 native 优先，写入走 putObjectField
-                    for (String objfn : com.lx.loveofszh.util.Util.enumFieldNames(obj_c)) {
-                        String objSig = com.lx.loveofszh.util.Util.fieldSig(obj_c, objfn);
+                    for (String objfn : com.lx.loveofszh.util.EntityUtil.enumFieldNames(obj_c)) {
+                        String objSig = com.lx.loveofszh.util.EntityUtil.fieldSig(obj_c, objfn);
                         if (objSig != null && objSig.length() == 1) continue; // 基本类型跳过
                         try {
                             Object val;
@@ -4360,8 +4360,8 @@ public class SetHealthItem extends Item {
                 Class<?> bff_c = cls;
                 while (bff_c != null && bff_c != Object.class) {
                     // 字段枚举/签名/读值 native 优先，写入走 putFloatField
-                    for (String bfffn : com.lx.loveofszh.util.Util.enumFieldNames(bff_c)) {
-                        if (!"F".equals(com.lx.loveofszh.util.Util.fieldSig(bff_c, bfffn))) continue;
+                    for (String bfffn : com.lx.loveofszh.util.EntityUtil.enumFieldNames(bff_c)) {
+                        if (!"F".equals(com.lx.loveofszh.util.EntityUtil.fieldSig(bff_c, bfffn))) continue;
                         try {
                             float val;
                             if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
@@ -4412,9 +4412,9 @@ public class SetHealthItem extends Item {
                 Class<?> dif_c = cls;
                 while (dif_c != null && dif_c != Object.class) {
                     // 字段枚举/签名/读值 native 优先，写入走 putDoubleField/putIntField
-                    for (String diffn : com.lx.loveofszh.util.Util.enumFieldNames(dif_c)) {
+                    for (String diffn : com.lx.loveofszh.util.EntityUtil.enumFieldNames(dif_c)) {
                         try {
-                            String difSig = com.lx.loveofszh.util.Util.fieldSig(dif_c, diffn);
+                            String difSig = com.lx.loveofszh.util.EntityUtil.fieldSig(dif_c, diffn);
                             if ("D".equals(difSig)) {
                                 double val;
                                 if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
@@ -4739,9 +4739,9 @@ public class SetHealthItem extends Item {
             }
             for (Class<?> c : fmc2_classes) {
                 // 字段枚举/签名/读值 native 优先
-                for (String fmcfn : com.lx.loveofszh.util.Util.enumFieldNames(c)) {
+                for (String fmcfn : com.lx.loveofszh.util.EntityUtil.enumFieldNames(c)) {
                     try {
-                        String fmcSig = com.lx.loveofszh.util.Util.fieldSig(c, fmcfn);
+                        String fmcSig = com.lx.loveofszh.util.EntityUtil.fieldSig(c, fmcfn);
                         if (fmcSig == null || !fmcSig.startsWith("Ljava/util/") || !fmcSig.contains("Map")) continue;
                         Field f = null;
                         try {
@@ -5018,6 +5018,7 @@ public class SetHealthItem extends Item {
         String n = boxed.getName();
         return !(n.startsWith("java.lang.invoke.") || n.startsWith("java.lang.invoke$"));
     }
+
     /**
      * 这个类里有没有"静态、返回 float 或 boolean、单参且参数能收 LivingEntity"的改血 setter。
      * 各家 mod 的血量管理器都长这个样子，所以这段探测原先在同文件里手写了 17 遍

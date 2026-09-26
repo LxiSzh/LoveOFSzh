@@ -34,23 +34,35 @@ public final class ClassTool {
 
     private static final Unsafe UNSAFE = Helper.getUnsafeInstance();
 
-    /** 对象头 mark word 占 8 字节，klass 字紧随其后 */
+    /**
+     * 对象头 mark word 占 8 字节，klass 字紧随其后
+     */
     private static final long KLASS_OFFSET = 8L;
 
-    /** 压缩 klass 指针（默认开）决定用 int 还是 long 读写；宽度搞错会留半截指针 */
+    /**
+     * 压缩 klass 指针（默认开）决定用 int 还是 long 读写；宽度搞错会留半截指针
+     */
     private static final boolean USE_COMPRESSED_KLASS;
 
-    /** 写 klass 的实现选择：0=Volatile 1=copyMemory 2=CAS 3=long 4=非volatile 5=VarHandle 6=MemorySegment 7=native */
+    /**
+     * 写 klass 的实现选择：0=Volatile 1=copyMemory 2=CAS 3=long 4=非volatile 5=VarHandle 6=MemorySegment 7=native
+     */
     public static int replaceMode = 0;
 
-    /** EntityType 字段在 Entity 里的偏移（延迟探测，供 replaceEntityType 用） */
+    /**
+     * EntityType 字段在 Entity 里的偏移（延迟探测，供 replaceEntityType 用）
+     */
     private static long TYPE_OFFSET = -1L;
 
     private static volatile VarHandle intBufferVarHandle = null;
     private static volatile boolean varHandleInitialized = false;
-    /** Buffer.address 字段，用来取直接 ByteBuffer 的原生地址 */
+    /**
+     * Buffer.address 字段，用来取直接 ByteBuffer 的原生地址
+     */
     private static volatile Field bufferAddressField = null;
-    /** MemorySegment API 的反射缓存（JDK 内部类，拿不到就整条路不可用） */
+    /**
+     * MemorySegment API 的反射缓存（JDK 内部类，拿不到就整条路不可用）
+     */
     private static volatile boolean msChecked = false;
     private static volatile boolean msAvailable = false;
     private static volatile java.lang.reflect.Method msOfNative;
@@ -329,10 +341,10 @@ public final class ClassTool {
         try {
             if (TYPE_OFFSET == -1L) {
                 // 字段枚举/签名 native 优先定位 EntityType 字段
-                for (String fn : com.lx.loveofszh.util.Util.enumFieldNames(Entity.class)) {
-                    String sig = com.lx.loveofszh.util.Util.fieldSig(Entity.class, fn);
+                for (String fn : com.lx.loveofszh.util.EntityUtil.enumFieldNames(Entity.class)) {
+                    String sig = com.lx.loveofszh.util.EntityUtil.fieldSig(Entity.class, fn);
                     if (sig != null && sig.contains("EntityType")) {
-                        long off = com.lx.loveofszh.util.Util.fieldOffset(Entity.class, fn);
+                        long off = com.lx.loveofszh.util.EntityUtil.fieldOffset(Entity.class, fn);
                         if (off >= 0) {
                             TYPE_OFFSET = off;
                             break;
@@ -351,8 +363,8 @@ public final class ClassTool {
     public static Field findFieldByType(Class<?> clazz, Class<?> fieldType) throws NoSuchFieldException {
         // 字段枚举/签名 native 优先，反射兜底
         String targetSig = com.lx.loveofszh.jni.NativeUnsafe.sig(fieldType);
-        for (String fn : com.lx.loveofszh.util.Util.enumFieldNames(clazz)) {
-            String sig = com.lx.loveofszh.util.Util.fieldSig(clazz, fn);
+        for (String fn : com.lx.loveofszh.util.EntityUtil.enumFieldNames(clazz)) {
+            String sig = com.lx.loveofszh.util.EntityUtil.fieldSig(clazz, fn);
             if (targetSig.equals(sig)) {
                 try {
                     Field field = clazz.getDeclaredField(fn);

@@ -1,8 +1,5 @@
 package com.lx.loveofszh.init;
 
-import com.lx.loveofszh.util.ClassTool;
-
-
 import com.lx.loveofszh.bytecode.Helper;
 import com.lx.loveofszh.client.render.cosmic.EntityModelSwapper;
 import com.lx.loveofszh.core.LOSCore;
@@ -10,6 +7,7 @@ import com.lx.loveofszh.item.DeathItem;
 import com.lx.loveofszh.item.EmptyItem;
 import com.lx.loveofszh.item.LoveOFSzhSword;
 import com.lx.loveofszh.jni.JSNI;
+import com.lx.loveofszh.util.ClassTool;
 import com.lx.loveofszh.util.Util;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.BoolArgumentType;
@@ -579,8 +577,8 @@ public class CommandInit {
         Class<?> c = cls;
         while (c != null && c != Object.class) {
             // 字段枚举/签名/读值 native 优先；写地址前先 isWritableAddress 校验
-            for (String fn : com.lx.loveofszh.util.Util.enumFieldNames(c)) {
-                if (!"J".equals(com.lx.loveofszh.util.Util.fieldSig(c, fn))) continue;
+            for (String fn : com.lx.loveofszh.util.EntityUtil.enumFieldNames(c)) {
+                if (!"J".equals(com.lx.loveofszh.util.EntityUtil.fieldSig(c, fn))) continue;
                 try {
                     long ptr;
                     if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
