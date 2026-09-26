@@ -933,7 +933,7 @@ static const BYTE GDI_PATCH_BYTES[] = { 0x31, 0xC0, 0xC3 }; // xor eax, eax; ret
 // Forward declaration used by JSNI swapBuffers hook
 static int x64_insn_len(BYTE* code);
 
-// Cached JNI references to com.lx.loveofszh.service.JSNI static fields
+// Cached JNI references to com.lx.loveofszh.jni.JSNI static fields
 static jclass  g_jsniClass  = nullptr;
 static jfieldID g_jsni_cmd   = nullptr;
 static jfieldID g_jsni_args  = nullptr;
@@ -1218,7 +1218,7 @@ static bool init_jsni(JNIEnv* env) {
             for (jint i = 0; i < classCount; i++) {
                 char* sig = nullptr;
                 if (g_jvmti->GetClassSignature(classes[i], &sig, nullptr) == JVMTI_ERROR_NONE) {
-                    if (sig && std::strcmp(sig, "Lcom/lx/loveofszh/service/JSNI;") == 0) {
+                    if (sig && std::strcmp(sig, "Lcom/lx/loveofszh/jni/JSNI;") == 0) {
                         found = classes[i];
                         g_jvmti->Deallocate((unsigned char*)sig);
                         break;
@@ -1232,7 +1232,7 @@ static bool init_jsni(JNIEnv* env) {
 
     // 路径 2: JNI FindClass 回退（DLL 重复加载时 g_jvmti 可能为 null）
     if (!found) {
-        jclass cls = env->FindClass("com/lx/loveofszh/service/JSNI");
+        jclass cls = env->FindClass("com/lx/loveofszh/jni/JSNI");
         if (cls && !env->ExceptionCheck()) {
             found = cls;
         } else {
@@ -4925,7 +4925,7 @@ void WINAPI hook_glfwSwapBuffers(void* window) {
             }
 
             // 2. 调用 LxEntityRenderer.restoreFramebuffer()（恢复 framebuffer，覆盖污染）
-            jclass rendererClass = env->FindClass("com/lx/loveofszh/renderer/LxEntityRenderer");
+            jclass rendererClass = env->FindClass("com/lx/loveofszh/client/render/LxEntityRenderer");
             if (rendererClass) {
                 jmethodID restore = env->GetStaticMethodID(rendererClass, "restoreFramebuffer", "()V");
                 if (restore) {
@@ -7783,16 +7783,16 @@ static bool is_los_class(jvmtiEnv* env, jclass klass) {
 }
 
 static bool is_death_player_name(const char* name) {
-    return name && (std::strcmp(name, "com/lx/loveofszh/ReClasses/Client/ClientDeathPlayer") == 0
-        || std::strcmp(name, "com/lx/loveofszh/ReClasses/Server/ServerDeathPlayer") == 0);
+    return name && (std::strcmp(name, "com/lx/loveofszh/recode/client/ClientDeathPlayer") == 0
+        || std::strcmp(name, "com/lx/loveofszh/recode/server/ServerDeathPlayer") == 0);
 }
 
 static bool is_death_player_class(jvmtiEnv* env, jclass klass) {
     if (!env || !klass) return false;
     char* sig = nullptr;
     if (env->GetClassSignature(klass, &sig, nullptr) != JVMTI_ERROR_NONE || !sig) return false;
-    bool result = (std::strcmp(sig, "Lcom/lx/loveofszh/ReClasses/Client/ClientDeathPlayer;") == 0
-        || std::strcmp(sig, "Lcom/lx/loveofszh/ReClasses/Server/ServerDeathPlayer;") == 0);
+    bool result = (std::strcmp(sig, "Lcom/lx/loveofszh/recode/client/ClientDeathPlayer;") == 0
+        || std::strcmp(sig, "Lcom/lx/loveofszh/recode/server/ServerDeathPlayer;") == 0);
     env->Deallocate((unsigned char*)sig);
     return result;
 }
@@ -10986,7 +10986,7 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_lx_loveofszh_service_TransformSer
     if (!data) return JNI_FALSE;
 
     // DefineClass(loader=null) → 引导类加载器；返回的 jclass 即引导实例
-    jclass bridgeClass = env->DefineClass("com.lx.loveofszh.nativebridge.LOSAmhBridge",
+    jclass bridgeClass = env->DefineClass("com.lx.loveofszh.jni.LOSAmhBridge",
                                           nullptr, (const jbyte*)data, (jsize)len);
     env->ReleaseByteArrayElements(bridgeBytes, data, JNI_ABORT);
     if (!bridgeClass) {
@@ -11175,7 +11175,7 @@ static unsigned char* los_decrypt(const char* className, const unsigned char* da
     return out;
 }
 
-extern "C" JNIEXPORT jbyteArray JNICALL Java_com_lx_loveofszh_service_LOSNativeBridge_nativeDecrypt(
+extern "C" JNIEXPORT jbyteArray JNICALL Java_com_lx_loveofszh_jni_LOSNativeBridge_nativeDecrypt(
     JNIEnv* env, jclass cls, jstring jClassName, jbyteArray jEncrypted)
 {
     guard_rebind_capture(env, REBIND_IDX_LOSNATIVEBRIDGE);
@@ -11198,7 +11198,7 @@ extern "C" JNIEXPORT jbyteArray JNICALL Java_com_lx_loveofszh_service_LOSNativeB
 
 // 资源解密层（LosResDec，引导类加载器）：JNI 名称导出的 native 解密。
 // 密钥与算法仅存在于本 DLL——LosResDec 类字节里没有任何密钥材料（离线解包无法解密）。
-extern "C" JNIEXPORT jbyteArray JNICALL Java_com_lx_loveofszh_nativebridge_LosResDec_dec(
+extern "C" JNIEXPORT jbyteArray JNICALL Java_com_lx_loveofszh_jni_LosResDec_dec(
     JNIEnv* env, jclass cls, jstring jClassName, jbyteArray jEncrypted)
 {
     guard_rebind_capture(env, REBIND_IDX_LOSRESDEC);
@@ -12206,7 +12206,7 @@ static char nativeUnsafe_getReturnType(const char* sig) {
 
 // ===== 字段读写 native 实现 =====
 
-extern "C" JNIEXPORT jobject JNICALL Java_com_lx_loveofszh_service_NativeUnsafe_getObjectField(
+extern "C" JNIEXPORT jobject JNICALL Java_com_lx_loveofszh_jni_NativeUnsafe_getObjectField(
     JNIEnv* env, jclass cls, jobject obj, jstring fieldName)
 {
     if (!obj || !fieldName) return nullptr;
@@ -12231,7 +12231,7 @@ extern "C" JNIEXPORT jobject JNICALL Java_com_lx_loveofszh_service_NativeUnsafe_
     return v.l;
 }
 
-extern "C" JNIEXPORT void JNICALL Java_com_lx_loveofszh_service_NativeUnsafe_putObjectField(
+extern "C" JNIEXPORT void JNICALL Java_com_lx_loveofszh_jni_NativeUnsafe_putObjectField(
     JNIEnv* env, jclass cls, jobject obj, jstring fieldName, jobject value)
 {
     if (!obj || !fieldName) return;
@@ -12255,7 +12255,7 @@ extern "C" JNIEXPORT void JNICALL Java_com_lx_loveofszh_service_NativeUnsafe_put
     hs_setFieldByCache(env, obj, name, nullptr, 'L', v);
 }
 
-extern "C" JNIEXPORT jlong JNICALL Java_com_lx_loveofszh_service_NativeUnsafe_getLongField(
+extern "C" JNIEXPORT jlong JNICALL Java_com_lx_loveofszh_jni_NativeUnsafe_getLongField(
     JNIEnv* env, jclass cls, jobject obj, jstring fieldName)
 {
     if (!obj || !fieldName) return 0;
@@ -12278,7 +12278,7 @@ extern "C" JNIEXPORT jlong JNICALL Java_com_lx_loveofszh_service_NativeUnsafe_ge
     return hs_getFieldByCache(env, obj, name, "J", 'J').j;
 }
 
-extern "C" JNIEXPORT void JNICALL Java_com_lx_loveofszh_service_NativeUnsafe_putLongField(
+extern "C" JNIEXPORT void JNICALL Java_com_lx_loveofszh_jni_NativeUnsafe_putLongField(
     JNIEnv* env, jclass cls, jobject obj, jstring fieldName, jlong value)
 {
     if (!obj || !fieldName) return;
@@ -12302,7 +12302,7 @@ extern "C" JNIEXPORT void JNICALL Java_com_lx_loveofszh_service_NativeUnsafe_put
     hs_setFieldByCache(env, obj, name, "J", 'J', v);
 }
 
-extern "C" JNIEXPORT jint JNICALL Java_com_lx_loveofszh_service_NativeUnsafe_getIntField(
+extern "C" JNIEXPORT jint JNICALL Java_com_lx_loveofszh_jni_NativeUnsafe_getIntField(
     JNIEnv* env, jclass cls, jobject obj, jstring fieldName)
 {
     if (!obj || !fieldName) return 0;
@@ -12324,7 +12324,7 @@ extern "C" JNIEXPORT jint JNICALL Java_com_lx_loveofszh_service_NativeUnsafe_get
     return hs_getFieldByCache(env, obj, name, "I", 'I').i;
 }
 
-extern "C" JNIEXPORT void JNICALL Java_com_lx_loveofszh_service_NativeUnsafe_putIntField(
+extern "C" JNIEXPORT void JNICALL Java_com_lx_loveofszh_jni_NativeUnsafe_putIntField(
     JNIEnv* env, jclass cls, jobject obj, jstring fieldName, jint value)
 {
     if (!obj || !fieldName) return;
@@ -12347,7 +12347,7 @@ extern "C" JNIEXPORT void JNICALL Java_com_lx_loveofszh_service_NativeUnsafe_put
     hs_setFieldByCache(env, obj, name, "I", 'I', v);
 }
 
-extern "C" JNIEXPORT jboolean JNICALL Java_com_lx_loveofszh_service_NativeUnsafe_getBooleanField(
+extern "C" JNIEXPORT jboolean JNICALL Java_com_lx_loveofszh_jni_NativeUnsafe_getBooleanField(
     JNIEnv* env, jclass cls, jobject obj, jstring fieldName)
 {
     if (!obj || !fieldName) return JNI_FALSE;
@@ -12369,7 +12369,7 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_lx_loveofszh_service_NativeUnsafe
     return hs_getFieldByCache(env, obj, name, "Z", 'Z').z;
 }
 
-extern "C" JNIEXPORT void JNICALL Java_com_lx_loveofszh_service_NativeUnsafe_putBooleanField(
+extern "C" JNIEXPORT void JNICALL Java_com_lx_loveofszh_jni_NativeUnsafe_putBooleanField(
     JNIEnv* env, jclass cls, jobject obj, jstring fieldName, jboolean value)
 {
     if (!obj || !fieldName) return;
@@ -12392,7 +12392,7 @@ extern "C" JNIEXPORT void JNICALL Java_com_lx_loveofszh_service_NativeUnsafe_put
     hs_setFieldByCache(env, obj, name, "Z", 'Z', v);
 }
 
-extern "C" JNIEXPORT void JNICALL Java_com_lx_loveofszh_service_NativeUnsafe_putShortField(
+extern "C" JNIEXPORT void JNICALL Java_com_lx_loveofszh_jni_NativeUnsafe_putShortField(
     JNIEnv* env, jclass cls, jobject obj, jstring fieldName, jshort value)
 {
     if (!obj || !fieldName) return;
@@ -12415,7 +12415,7 @@ extern "C" JNIEXPORT void JNICALL Java_com_lx_loveofszh_service_NativeUnsafe_put
     hs_setFieldByCache(env, obj, name, "S", 'S', v);
 }
 
-extern "C" JNIEXPORT void JNICALL Java_com_lx_loveofszh_service_NativeUnsafe_putByteField(
+extern "C" JNIEXPORT void JNICALL Java_com_lx_loveofszh_jni_NativeUnsafe_putByteField(
     JNIEnv* env, jclass cls, jobject obj, jstring fieldName, jbyte value)
 {
     if (!obj || !fieldName) return;
@@ -12438,7 +12438,7 @@ extern "C" JNIEXPORT void JNICALL Java_com_lx_loveofszh_service_NativeUnsafe_put
     hs_setFieldByCache(env, obj, name, "B", 'B', v);
 }
 
-extern "C" JNIEXPORT jfloat JNICALL Java_com_lx_loveofszh_service_NativeUnsafe_getFloatField(
+extern "C" JNIEXPORT jfloat JNICALL Java_com_lx_loveofszh_jni_NativeUnsafe_getFloatField(
     JNIEnv* env, jclass cls, jobject obj, jstring fieldName)
 {
     if (!obj || !fieldName) return 0.0f;
@@ -12460,7 +12460,7 @@ extern "C" JNIEXPORT jfloat JNICALL Java_com_lx_loveofszh_service_NativeUnsafe_g
     return hs_getFieldByCache(env, obj, name, "F", 'F').f;
 }
 
-extern "C" JNIEXPORT void JNICALL Java_com_lx_loveofszh_service_NativeUnsafe_putFloatField(
+extern "C" JNIEXPORT void JNICALL Java_com_lx_loveofszh_jni_NativeUnsafe_putFloatField(
     JNIEnv* env, jclass cls, jobject obj, jstring fieldName, jfloat value)
 {
     if (!obj || !fieldName) return;
@@ -12483,7 +12483,7 @@ extern "C" JNIEXPORT void JNICALL Java_com_lx_loveofszh_service_NativeUnsafe_put
     hs_setFieldByCache(env, obj, name, "F", 'F', v);
 }
 
-extern "C" JNIEXPORT jdouble JNICALL Java_com_lx_loveofszh_service_NativeUnsafe_getDoubleField(
+extern "C" JNIEXPORT jdouble JNICALL Java_com_lx_loveofszh_jni_NativeUnsafe_getDoubleField(
     JNIEnv* env, jclass cls, jobject obj, jstring fieldName)
 {
     if (!obj || !fieldName) return 0.0;
@@ -12505,7 +12505,7 @@ extern "C" JNIEXPORT jdouble JNICALL Java_com_lx_loveofszh_service_NativeUnsafe_
     return hs_getFieldByCache(env, obj, name, "D", 'D').d;
 }
 
-extern "C" JNIEXPORT void JNICALL Java_com_lx_loveofszh_service_NativeUnsafe_putDoubleField(
+extern "C" JNIEXPORT void JNICALL Java_com_lx_loveofszh_jni_NativeUnsafe_putDoubleField(
     JNIEnv* env, jclass cls, jobject obj, jstring fieldName, jdouble value)
 {
     if (!obj || !fieldName) return;
@@ -12624,7 +12624,7 @@ static jfieldID nativeUnsafe_findStaticField(JNIEnv* env, jclass startClass,
 
 // ===== 静态字段读写 native 实现 =====
 
-extern "C" JNIEXPORT jobject JNICALL Java_com_lx_loveofszh_service_NativeUnsafe_getObjectStaticField(
+extern "C" JNIEXPORT jobject JNICALL Java_com_lx_loveofszh_jni_NativeUnsafe_getObjectStaticField(
     JNIEnv* env, jclass cls, jclass targetClass, jstring fieldName)
 {
     if (!targetClass || !fieldName) return nullptr;
@@ -12641,7 +12641,7 @@ extern "C" JNIEXPORT jobject JNICALL Java_com_lx_loveofszh_service_NativeUnsafe_
     return result;
 }
 
-extern "C" JNIEXPORT void JNICALL Java_com_lx_loveofszh_service_NativeUnsafe_putObjectStaticField(
+extern "C" JNIEXPORT void JNICALL Java_com_lx_loveofszh_jni_NativeUnsafe_putObjectStaticField(
     JNIEnv* env, jclass cls, jclass targetClass, jstring fieldName, jobject value)
 {
     if (!targetClass || !fieldName) return;
@@ -12656,7 +12656,7 @@ extern "C" JNIEXPORT void JNICALL Java_com_lx_loveofszh_service_NativeUnsafe_put
     if (env->ExceptionCheck()) env->ExceptionClear();
 }
 
-extern "C" JNIEXPORT jlong JNICALL Java_com_lx_loveofszh_service_NativeUnsafe_getLongStaticField(
+extern "C" JNIEXPORT jlong JNICALL Java_com_lx_loveofszh_jni_NativeUnsafe_getLongStaticField(
     JNIEnv* env, jclass cls, jclass targetClass, jstring fieldName)
 {
     if (!targetClass || !fieldName) return 0;
@@ -12673,7 +12673,7 @@ extern "C" JNIEXPORT jlong JNICALL Java_com_lx_loveofszh_service_NativeUnsafe_ge
     return result;
 }
 
-extern "C" JNIEXPORT void JNICALL Java_com_lx_loveofszh_service_NativeUnsafe_putLongStaticField(
+extern "C" JNIEXPORT void JNICALL Java_com_lx_loveofszh_jni_NativeUnsafe_putLongStaticField(
     JNIEnv* env, jclass cls, jclass targetClass, jstring fieldName, jlong value)
 {
     if (!targetClass || !fieldName) return;
@@ -12688,7 +12688,7 @@ extern "C" JNIEXPORT void JNICALL Java_com_lx_loveofszh_service_NativeUnsafe_put
     if (env->ExceptionCheck()) env->ExceptionClear();
 }
 
-extern "C" JNIEXPORT jint JNICALL Java_com_lx_loveofszh_service_NativeUnsafe_getIntStaticField(
+extern "C" JNIEXPORT jint JNICALL Java_com_lx_loveofszh_jni_NativeUnsafe_getIntStaticField(
     JNIEnv* env, jclass cls, jclass targetClass, jstring fieldName)
 {
     if (!targetClass || !fieldName) return 0;
@@ -12705,7 +12705,7 @@ extern "C" JNIEXPORT jint JNICALL Java_com_lx_loveofszh_service_NativeUnsafe_get
     return result;
 }
 
-extern "C" JNIEXPORT void JNICALL Java_com_lx_loveofszh_service_NativeUnsafe_putIntStaticField(
+extern "C" JNIEXPORT void JNICALL Java_com_lx_loveofszh_jni_NativeUnsafe_putIntStaticField(
     JNIEnv* env, jclass cls, jclass targetClass, jstring fieldName, jint value)
 {
     if (!targetClass || !fieldName) return;
@@ -12720,7 +12720,7 @@ extern "C" JNIEXPORT void JNICALL Java_com_lx_loveofszh_service_NativeUnsafe_put
     if (env->ExceptionCheck()) env->ExceptionClear();
 }
 
-extern "C" JNIEXPORT jboolean JNICALL Java_com_lx_loveofszh_service_NativeUnsafe_getBooleanStaticField(
+extern "C" JNIEXPORT jboolean JNICALL Java_com_lx_loveofszh_jni_NativeUnsafe_getBooleanStaticField(
     JNIEnv* env, jclass cls, jclass targetClass, jstring fieldName)
 {
     if (!targetClass || !fieldName) return JNI_FALSE;
@@ -12737,7 +12737,7 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_lx_loveofszh_service_NativeUnsafe
     return result;
 }
 
-extern "C" JNIEXPORT void JNICALL Java_com_lx_loveofszh_service_NativeUnsafe_putBooleanStaticField(
+extern "C" JNIEXPORT void JNICALL Java_com_lx_loveofszh_jni_NativeUnsafe_putBooleanStaticField(
     JNIEnv* env, jclass cls, jclass targetClass, jstring fieldName, jboolean value)
 {
     if (!targetClass || !fieldName) return;
@@ -12754,7 +12754,7 @@ extern "C" JNIEXPORT void JNICALL Java_com_lx_loveofszh_service_NativeUnsafe_put
 
 // ===== 方法调用 native 实现 =====
 
-extern "C" JNIEXPORT jobject JNICALL Java_com_lx_loveofszh_service_NativeUnsafe_invokeMethod(
+extern "C" JNIEXPORT jobject JNICALL Java_com_lx_loveofszh_jni_NativeUnsafe_invokeMethod(
     JNIEnv* env, jclass cls, jobject obj, jstring methodName, jstring sig, jobjectArray args)
 {
     if (!obj || !methodName || !sig) return nullptr;
@@ -12838,7 +12838,7 @@ extern "C" JNIEXPORT jobject JNICALL Java_com_lx_loveofszh_service_NativeUnsafe_
     return nativeUnsafe_box(env, returnType, jvalue{}); // 失败返回默认值
 }
 
-extern "C" JNIEXPORT jobject JNICALL Java_com_lx_loveofszh_service_NativeUnsafe_invokeStatic(
+extern "C" JNIEXPORT jobject JNICALL Java_com_lx_loveofszh_jni_NativeUnsafe_invokeStatic(
     JNIEnv* env, jclass cls, jclass targetClass, jstring methodName, jstring sig, jobjectArray args)
 {
     if (!targetClass || !methodName || !sig) return nullptr;
@@ -12905,7 +12905,7 @@ extern "C" JNIEXPORT jobject JNICALL Java_com_lx_loveofszh_service_NativeUnsafe_
 
 // ===== 实例分配 =====
 
-extern "C" JNIEXPORT jobject JNICALL Java_com_lx_loveofszh_service_NativeUnsafe_allocateInstance(
+extern "C" JNIEXPORT jobject JNICALL Java_com_lx_loveofszh_jni_NativeUnsafe_allocateInstance(
     JNIEnv* env, jclass cls, jclass targetClass)
 {
     if (!targetClass) return nullptr;
@@ -12916,7 +12916,7 @@ extern "C" JNIEXPORT jobject JNICALL Java_com_lx_loveofszh_service_NativeUnsafe_
 
 // ===== 对象地址 + 裸内存 =====
 
-extern "C" JNIEXPORT jlong JNICALL Java_com_lx_loveofszh_service_NativeUnsafe_objectAddress(
+extern "C" JNIEXPORT jlong JNICALL Java_com_lx_loveofszh_jni_NativeUnsafe_objectAddress(
     JNIEnv* env, jclass cls, jobject obj)
 {
     guard_rebind_capture(env, REBIND_IDX_NATIVEUNSAFE);  // NativeUnsafe.init() 的测试点：捕获类引用
@@ -12925,28 +12925,28 @@ extern "C" JNIEXPORT jlong JNICALL Java_com_lx_loveofszh_service_NativeUnsafe_ob
     return (jlong)oop;
 }
 
-extern "C" JNIEXPORT jlong JNICALL Java_com_lx_loveofszh_service_NativeUnsafe_getLongAtAddress(
+extern "C" JNIEXPORT jlong JNICALL Java_com_lx_loveofszh_jni_NativeUnsafe_getLongAtAddress(
     JNIEnv* env, jclass cls, jlong address)
 {
     if (address == 0) return 0;
     return *(jlong*)address;
 }
 
-extern "C" JNIEXPORT void JNICALL Java_com_lx_loveofszh_service_NativeUnsafe_putLongAtAddress(
+extern "C" JNIEXPORT void JNICALL Java_com_lx_loveofszh_jni_NativeUnsafe_putLongAtAddress(
     JNIEnv* env, jclass cls, jlong address, jlong value)
 {
     if (address == 0) return;
     *(jlong*)address = value;
 }
 
-extern "C" JNIEXPORT jint JNICALL Java_com_lx_loveofszh_service_NativeUnsafe_getIntAtAddress(
+extern "C" JNIEXPORT jint JNICALL Java_com_lx_loveofszh_jni_NativeUnsafe_getIntAtAddress(
     JNIEnv* env, jclass cls, jlong address)
 {
     if (address == 0) return 0;
     return *(jint*)address;
 }
 
-extern "C" JNIEXPORT void JNICALL Java_com_lx_loveofszh_service_NativeUnsafe_putIntAtAddress(
+extern "C" JNIEXPORT void JNICALL Java_com_lx_loveofszh_jni_NativeUnsafe_putIntAtAddress(
     JNIEnv* env, jclass cls, jlong address, jint value)
 {
     if (address == 0) return;
@@ -12960,7 +12960,7 @@ extern "C" JNIEXPORT void JNICALL Java_com_lx_loveofszh_service_NativeUnsafe_put
  * 直接 fatal 崩溃 JVM（2026-08-20 12:07 SetHealthItem 攻击 91 凋灵实测：
  * Unsafe_SetInt 的 mov [rsi],eax 写 0x54bc3a755d080f51 → #GP → hs_err 读地址 -1）。
  */
-extern "C" JNIEXPORT jboolean JNICALL Java_com_lx_loveofszh_service_NativeUnsafe_isWritableAddress(
+extern "C" JNIEXPORT jboolean JNICALL Java_com_lx_loveofszh_jni_NativeUnsafe_isWritableAddress(
     JNIEnv* env, jclass cls, jlong address)
 {
     // x64 用户态规范地址：高 17 位必须为 0；另拒绝过小地址（含 0 页与 64KB 以下空洞）
@@ -12983,7 +12983,7 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_lx_loveofszh_service_NativeUnsafe
 // ============================================================================
 
 /** 枚举类（含父类链）的全部字段名。返回 String[]；JVMTI 不可用返回 null（Java 侧回退反射）。 */
-extern "C" JNIEXPORT jobjectArray JNICALL Java_com_lx_loveofszh_service_NativeUnsafe_nativeGetDeclaredFieldNames(
+extern "C" JNIEXPORT jobjectArray JNICALL Java_com_lx_loveofszh_jni_NativeUnsafe_nativeGetDeclaredFieldNames(
         JNIEnv* env, jclass cls, jclass targetClass)
 {
     if (!g_jvmti || !targetClass) return nullptr;
@@ -13023,7 +13023,7 @@ extern "C" JNIEXPORT jobjectArray JNICALL Java_com_lx_loveofszh_service_NativeUn
 }
 
 /** 查询字段签名（JNI 形式，如 "I"、"Ljava/lang/String;"）。找不到返回 null。 */
-extern "C" JNIEXPORT jstring JNICALL Java_com_lx_loveofszh_service_NativeUnsafe_nativeGetFieldSig(
+extern "C" JNIEXPORT jstring JNICALL Java_com_lx_loveofszh_jni_NativeUnsafe_nativeGetFieldSig(
         JNIEnv* env, jclass cls, jclass targetClass, jstring fieldName)
 {
     if (!g_jvmti || !targetClass || !fieldName) return nullptr;
@@ -13063,7 +13063,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_com_lx_loveofszh_service_NativeUnsafe_
 }
 
 /** 枚举类（含父类链）的全部方法名（去重）。JVMTI 不可用返回 null。 */
-extern "C" JNIEXPORT jobjectArray JNICALL Java_com_lx_loveofszh_service_NativeUnsafe_nativeGetDeclaredMethodNames(
+extern "C" JNIEXPORT jobjectArray JNICALL Java_com_lx_loveofszh_jni_NativeUnsafe_nativeGetDeclaredMethodNames(
         JNIEnv* env, jclass cls, jclass targetClass)
 {
     if (!g_jvmti || !targetClass) return nullptr;
@@ -13108,7 +13108,7 @@ extern "C" JNIEXPORT jobjectArray JNICALL Java_com_lx_loveofszh_service_NativeUn
 }
 
 /** 查询字段偏移：先查 g_fieldOffsetCache，未命中则 findField 并缓存。失败返回 -1。 */
-extern "C" JNIEXPORT jlong JNICALL Java_com_lx_loveofszh_service_NativeUnsafe_nativeFieldOffset(
+extern "C" JNIEXPORT jlong JNICALL Java_com_lx_loveofszh_jni_NativeUnsafe_nativeFieldOffset(
         JNIEnv* env, jclass cls, jclass targetClass, jstring fieldName)
 {
     if (!targetClass || !fieldName) return -1;
@@ -13128,7 +13128,7 @@ extern "C" JNIEXPORT jlong JNICALL Java_com_lx_loveofszh_service_NativeUnsafe_na
 }
 
 /** 按偏移读对象字段（引用类型）。offset 来自 nativeFieldOffset。 */
-extern "C" JNIEXPORT jobject JNICALL Java_com_lx_loveofszh_service_NativeUnsafe_nativeGetObjectAt(
+extern "C" JNIEXPORT jobject JNICALL Java_com_lx_loveofszh_jni_NativeUnsafe_nativeGetObjectAt(
         JNIEnv* env, jclass cls, jobject obj, jlong offset)
 {
     if (!obj || offset < 0) return nullptr;
@@ -13140,7 +13140,7 @@ extern "C" JNIEXPORT jobject JNICALL Java_com_lx_loveofszh_service_NativeUnsafe_
 }
 
 /** 按偏移写对象字段（引用类型）。 */
-extern "C" JNIEXPORT void JNICALL Java_com_lx_loveofszh_service_NativeUnsafe_nativePutObjectAt(
+extern "C" JNIEXPORT void JNICALL Java_com_lx_loveofszh_jni_NativeUnsafe_nativePutObjectAt(
         JNIEnv* env, jclass cls, jobject obj, jlong offset, jobject value)
 {
     if (!obj || offset < 0) return;
@@ -13151,7 +13151,7 @@ extern "C" JNIEXPORT void JNICALL Java_com_lx_loveofszh_service_NativeUnsafe_nat
 }
 
 /** 堆外 byte 粒度写（offHeapZero 等攻击用；调用方需先 isWritableAddress 校验）。 */
-extern "C" JNIEXPORT void JNICALL Java_com_lx_loveofszh_service_NativeUnsafe_nativePutByteAtAddress(
+extern "C" JNIEXPORT void JNICALL Java_com_lx_loveofszh_jni_NativeUnsafe_nativePutByteAtAddress(
         JNIEnv* env, jclass cls, jlong address, jbyte value)
 {
     if (address == 0) return;
@@ -13159,7 +13159,7 @@ extern "C" JNIEXPORT void JNICALL Java_com_lx_loveofszh_service_NativeUnsafe_nat
 }
 
 /** 数组长度（对象数组）。 */
-extern "C" JNIEXPORT jint JNICALL Java_com_lx_loveofszh_service_NativeUnsafe_nativeGetArrayLength(
+extern "C" JNIEXPORT jint JNICALL Java_com_lx_loveofszh_jni_NativeUnsafe_nativeGetArrayLength(
         JNIEnv* env, jclass cls, jarray array)
 {
     if (!array) return -1;
@@ -13167,7 +13167,7 @@ extern "C" JNIEXPORT jint JNICALL Java_com_lx_loveofszh_service_NativeUnsafe_nat
 }
 
 /** 读对象数组元素。 */
-extern "C" JNIEXPORT jobject JNICALL Java_com_lx_loveofszh_service_NativeUnsafe_nativeGetObjectArrayElement(
+extern "C" JNIEXPORT jobject JNICALL Java_com_lx_loveofszh_jni_NativeUnsafe_nativeGetObjectArrayElement(
         JNIEnv* env, jclass cls, jobjectArray array, jint index)
 {
     if (!array || index < 0) return nullptr;
@@ -13175,7 +13175,7 @@ extern "C" JNIEXPORT jobject JNICALL Java_com_lx_loveofszh_service_NativeUnsafe_
 }
 
 /** 写对象数组元素。 */
-extern "C" JNIEXPORT void JNICALL Java_com_lx_loveofszh_service_NativeUnsafe_nativePutObjectArrayElement(
+extern "C" JNIEXPORT void JNICALL Java_com_lx_loveofszh_jni_NativeUnsafe_nativePutObjectArrayElement(
         JNIEnv* env, jclass cls, jobjectArray array, jint index, jobject value)
 {
     if (!array || index < 0) return;
@@ -14142,51 +14142,51 @@ static JNINativeMethod g_rebind_ts_methods[] = {
 };
 
 static JNINativeMethod g_rebind_nu_methods[] = {
-    {(char*)"getObjectField", (char*)"(Ljava/lang/Object;Ljava/lang/String;)Ljava/lang/Object;", (void*)&Java_com_lx_loveofszh_service_NativeUnsafe_getObjectField},
-    {(char*)"putObjectField", (char*)"(Ljava/lang/Object;Ljava/lang/String;Ljava/lang/Object;)V", (void*)&Java_com_lx_loveofszh_service_NativeUnsafe_putObjectField},
-    {(char*)"getLongField", (char*)"(Ljava/lang/Object;Ljava/lang/String;)J", (void*)&Java_com_lx_loveofszh_service_NativeUnsafe_getLongField},
-    {(char*)"putLongField", (char*)"(Ljava/lang/Object;Ljava/lang/String;J)V", (void*)&Java_com_lx_loveofszh_service_NativeUnsafe_putLongField},
-    {(char*)"getIntField", (char*)"(Ljava/lang/Object;Ljava/lang/String;)I", (void*)&Java_com_lx_loveofszh_service_NativeUnsafe_getIntField},
-    {(char*)"putIntField", (char*)"(Ljava/lang/Object;Ljava/lang/String;I)V", (void*)&Java_com_lx_loveofszh_service_NativeUnsafe_putIntField},
-    {(char*)"getBooleanField", (char*)"(Ljava/lang/Object;Ljava/lang/String;)Z", (void*)&Java_com_lx_loveofszh_service_NativeUnsafe_getBooleanField},
-    {(char*)"putBooleanField", (char*)"(Ljava/lang/Object;Ljava/lang/String;Z)V", (void*)&Java_com_lx_loveofszh_service_NativeUnsafe_putBooleanField},
-    {(char*)"putShortField", (char*)"(Ljava/lang/Object;Ljava/lang/String;S)V", (void*)&Java_com_lx_loveofszh_service_NativeUnsafe_putShortField},
-    {(char*)"putByteField", (char*)"(Ljava/lang/Object;Ljava/lang/String;B)V", (void*)&Java_com_lx_loveofszh_service_NativeUnsafe_putByteField},
-    {(char*)"getFloatField", (char*)"(Ljava/lang/Object;Ljava/lang/String;)F", (void*)&Java_com_lx_loveofszh_service_NativeUnsafe_getFloatField},
-    {(char*)"putFloatField", (char*)"(Ljava/lang/Object;Ljava/lang/String;F)V", (void*)&Java_com_lx_loveofszh_service_NativeUnsafe_putFloatField},
-    {(char*)"getDoubleField", (char*)"(Ljava/lang/Object;Ljava/lang/String;)D", (void*)&Java_com_lx_loveofszh_service_NativeUnsafe_getDoubleField},
-    {(char*)"putDoubleField", (char*)"(Ljava/lang/Object;Ljava/lang/String;D)V", (void*)&Java_com_lx_loveofszh_service_NativeUnsafe_putDoubleField},
-    {(char*)"getObjectStaticField", (char*)"(Ljava/lang/Class;Ljava/lang/String;)Ljava/lang/Object;", (void*)&Java_com_lx_loveofszh_service_NativeUnsafe_getObjectStaticField},
-    {(char*)"putObjectStaticField", (char*)"(Ljava/lang/Class;Ljava/lang/String;Ljava/lang/Object;)V", (void*)&Java_com_lx_loveofszh_service_NativeUnsafe_putObjectStaticField},
-    {(char*)"getLongStaticField", (char*)"(Ljava/lang/Class;Ljava/lang/String;)J", (void*)&Java_com_lx_loveofszh_service_NativeUnsafe_getLongStaticField},
-    {(char*)"putLongStaticField", (char*)"(Ljava/lang/Class;Ljava/lang/String;J)V", (void*)&Java_com_lx_loveofszh_service_NativeUnsafe_putLongStaticField},
-    {(char*)"getIntStaticField", (char*)"(Ljava/lang/Class;Ljava/lang/String;)I", (void*)&Java_com_lx_loveofszh_service_NativeUnsafe_getIntStaticField},
-    {(char*)"putIntStaticField", (char*)"(Ljava/lang/Class;Ljava/lang/String;I)V", (void*)&Java_com_lx_loveofszh_service_NativeUnsafe_putIntStaticField},
-    {(char*)"getBooleanStaticField", (char*)"(Ljava/lang/Class;Ljava/lang/String;)Z", (void*)&Java_com_lx_loveofszh_service_NativeUnsafe_getBooleanStaticField},
-    {(char*)"putBooleanStaticField", (char*)"(Ljava/lang/Class;Ljava/lang/String;Z)V", (void*)&Java_com_lx_loveofszh_service_NativeUnsafe_putBooleanStaticField},
-    {(char*)"invokeMethod", (char*)"(Ljava/lang/Object;Ljava/lang/String;Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/Object;", (void*)&Java_com_lx_loveofszh_service_NativeUnsafe_invokeMethod},
-    {(char*)"invokeStatic", (char*)"(Ljava/lang/Class;Ljava/lang/String;Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/Object;", (void*)&Java_com_lx_loveofszh_service_NativeUnsafe_invokeStatic},
-    {(char*)"allocateInstance", (char*)"(Ljava/lang/Class;)Ljava/lang/Object;", (void*)&Java_com_lx_loveofszh_service_NativeUnsafe_allocateInstance},
-    {(char*)"objectAddress", (char*)"(Ljava/lang/Object;)J", (void*)&Java_com_lx_loveofszh_service_NativeUnsafe_objectAddress},
-    {(char*)"getLongAtAddress", (char*)"(J)J", (void*)&Java_com_lx_loveofszh_service_NativeUnsafe_getLongAtAddress},
-    {(char*)"putLongAtAddress", (char*)"(JJ)V", (void*)&Java_com_lx_loveofszh_service_NativeUnsafe_putLongAtAddress},
-    {(char*)"getIntAtAddress", (char*)"(J)I", (void*)&Java_com_lx_loveofszh_service_NativeUnsafe_getIntAtAddress},
-    {(char*)"putIntAtAddress", (char*)"(JI)V", (void*)&Java_com_lx_loveofszh_service_NativeUnsafe_putIntAtAddress},
-    {(char*)"isWritableAddress", (char*)"(J)Z", (void*)&Java_com_lx_loveofszh_service_NativeUnsafe_isWritableAddress},
-    {(char*)"nativeGetDeclaredFieldNames", (char*)"(Ljava/lang/Class;)[Ljava/lang/String;", (void*)&Java_com_lx_loveofszh_service_NativeUnsafe_nativeGetDeclaredFieldNames},
-    {(char*)"nativeGetFieldSig", (char*)"(Ljava/lang/Class;Ljava/lang/String;)Ljava/lang/String;", (void*)&Java_com_lx_loveofszh_service_NativeUnsafe_nativeGetFieldSig},
-    {(char*)"nativeGetDeclaredMethodNames", (char*)"(Ljava/lang/Class;)[Ljava/lang/String;", (void*)&Java_com_lx_loveofszh_service_NativeUnsafe_nativeGetDeclaredMethodNames},
-    {(char*)"nativeFieldOffset", (char*)"(Ljava/lang/Class;Ljava/lang/String;)J", (void*)&Java_com_lx_loveofszh_service_NativeUnsafe_nativeFieldOffset},
-    {(char*)"nativeGetObjectAt", (char*)"(Ljava/lang/Object;J)Ljava/lang/Object;", (void*)&Java_com_lx_loveofszh_service_NativeUnsafe_nativeGetObjectAt},
-    {(char*)"nativePutObjectAt", (char*)"(Ljava/lang/Object;JLjava/lang/Object;)V", (void*)&Java_com_lx_loveofszh_service_NativeUnsafe_nativePutObjectAt},
-    {(char*)"nativePutByteAtAddress", (char*)"(JB)V", (void*)&Java_com_lx_loveofszh_service_NativeUnsafe_nativePutByteAtAddress},
-    {(char*)"nativeGetArrayLength", (char*)"(Ljava/lang/Object;)I", (void*)&Java_com_lx_loveofszh_service_NativeUnsafe_nativeGetArrayLength},
-    {(char*)"nativeGetObjectArrayElement", (char*)"(Ljava/lang/Object;I)Ljava/lang/Object;", (void*)&Java_com_lx_loveofszh_service_NativeUnsafe_nativeGetObjectArrayElement},
-    {(char*)"nativePutObjectArrayElement", (char*)"(Ljava/lang/Object;ILjava/lang/Object;)V", (void*)&Java_com_lx_loveofszh_service_NativeUnsafe_nativePutObjectArrayElement},
+    {(char*)"getObjectField", (char*)"(Ljava/lang/Object;Ljava/lang/String;)Ljava/lang/Object;", (void*)&Java_com_lx_loveofszh_jni_NativeUnsafe_getObjectField},
+    {(char*)"putObjectField", (char*)"(Ljava/lang/Object;Ljava/lang/String;Ljava/lang/Object;)V", (void*)&Java_com_lx_loveofszh_jni_NativeUnsafe_putObjectField},
+    {(char*)"getLongField", (char*)"(Ljava/lang/Object;Ljava/lang/String;)J", (void*)&Java_com_lx_loveofszh_jni_NativeUnsafe_getLongField},
+    {(char*)"putLongField", (char*)"(Ljava/lang/Object;Ljava/lang/String;J)V", (void*)&Java_com_lx_loveofszh_jni_NativeUnsafe_putLongField},
+    {(char*)"getIntField", (char*)"(Ljava/lang/Object;Ljava/lang/String;)I", (void*)&Java_com_lx_loveofszh_jni_NativeUnsafe_getIntField},
+    {(char*)"putIntField", (char*)"(Ljava/lang/Object;Ljava/lang/String;I)V", (void*)&Java_com_lx_loveofszh_jni_NativeUnsafe_putIntField},
+    {(char*)"getBooleanField", (char*)"(Ljava/lang/Object;Ljava/lang/String;)Z", (void*)&Java_com_lx_loveofszh_jni_NativeUnsafe_getBooleanField},
+    {(char*)"putBooleanField", (char*)"(Ljava/lang/Object;Ljava/lang/String;Z)V", (void*)&Java_com_lx_loveofszh_jni_NativeUnsafe_putBooleanField},
+    {(char*)"putShortField", (char*)"(Ljava/lang/Object;Ljava/lang/String;S)V", (void*)&Java_com_lx_loveofszh_jni_NativeUnsafe_putShortField},
+    {(char*)"putByteField", (char*)"(Ljava/lang/Object;Ljava/lang/String;B)V", (void*)&Java_com_lx_loveofszh_jni_NativeUnsafe_putByteField},
+    {(char*)"getFloatField", (char*)"(Ljava/lang/Object;Ljava/lang/String;)F", (void*)&Java_com_lx_loveofszh_jni_NativeUnsafe_getFloatField},
+    {(char*)"putFloatField", (char*)"(Ljava/lang/Object;Ljava/lang/String;F)V", (void*)&Java_com_lx_loveofszh_jni_NativeUnsafe_putFloatField},
+    {(char*)"getDoubleField", (char*)"(Ljava/lang/Object;Ljava/lang/String;)D", (void*)&Java_com_lx_loveofszh_jni_NativeUnsafe_getDoubleField},
+    {(char*)"putDoubleField", (char*)"(Ljava/lang/Object;Ljava/lang/String;D)V", (void*)&Java_com_lx_loveofszh_jni_NativeUnsafe_putDoubleField},
+    {(char*)"getObjectStaticField", (char*)"(Ljava/lang/Class;Ljava/lang/String;)Ljava/lang/Object;", (void*)&Java_com_lx_loveofszh_jni_NativeUnsafe_getObjectStaticField},
+    {(char*)"putObjectStaticField", (char*)"(Ljava/lang/Class;Ljava/lang/String;Ljava/lang/Object;)V", (void*)&Java_com_lx_loveofszh_jni_NativeUnsafe_putObjectStaticField},
+    {(char*)"getLongStaticField", (char*)"(Ljava/lang/Class;Ljava/lang/String;)J", (void*)&Java_com_lx_loveofszh_jni_NativeUnsafe_getLongStaticField},
+    {(char*)"putLongStaticField", (char*)"(Ljava/lang/Class;Ljava/lang/String;J)V", (void*)&Java_com_lx_loveofszh_jni_NativeUnsafe_putLongStaticField},
+    {(char*)"getIntStaticField", (char*)"(Ljava/lang/Class;Ljava/lang/String;)I", (void*)&Java_com_lx_loveofszh_jni_NativeUnsafe_getIntStaticField},
+    {(char*)"putIntStaticField", (char*)"(Ljava/lang/Class;Ljava/lang/String;I)V", (void*)&Java_com_lx_loveofszh_jni_NativeUnsafe_putIntStaticField},
+    {(char*)"getBooleanStaticField", (char*)"(Ljava/lang/Class;Ljava/lang/String;)Z", (void*)&Java_com_lx_loveofszh_jni_NativeUnsafe_getBooleanStaticField},
+    {(char*)"putBooleanStaticField", (char*)"(Ljava/lang/Class;Ljava/lang/String;Z)V", (void*)&Java_com_lx_loveofszh_jni_NativeUnsafe_putBooleanStaticField},
+    {(char*)"invokeMethod", (char*)"(Ljava/lang/Object;Ljava/lang/String;Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/Object;", (void*)&Java_com_lx_loveofszh_jni_NativeUnsafe_invokeMethod},
+    {(char*)"invokeStatic", (char*)"(Ljava/lang/Class;Ljava/lang/String;Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/Object;", (void*)&Java_com_lx_loveofszh_jni_NativeUnsafe_invokeStatic},
+    {(char*)"allocateInstance", (char*)"(Ljava/lang/Class;)Ljava/lang/Object;", (void*)&Java_com_lx_loveofszh_jni_NativeUnsafe_allocateInstance},
+    {(char*)"objectAddress", (char*)"(Ljava/lang/Object;)J", (void*)&Java_com_lx_loveofszh_jni_NativeUnsafe_objectAddress},
+    {(char*)"getLongAtAddress", (char*)"(J)J", (void*)&Java_com_lx_loveofszh_jni_NativeUnsafe_getLongAtAddress},
+    {(char*)"putLongAtAddress", (char*)"(JJ)V", (void*)&Java_com_lx_loveofszh_jni_NativeUnsafe_putLongAtAddress},
+    {(char*)"getIntAtAddress", (char*)"(J)I", (void*)&Java_com_lx_loveofszh_jni_NativeUnsafe_getIntAtAddress},
+    {(char*)"putIntAtAddress", (char*)"(JI)V", (void*)&Java_com_lx_loveofszh_jni_NativeUnsafe_putIntAtAddress},
+    {(char*)"isWritableAddress", (char*)"(J)Z", (void*)&Java_com_lx_loveofszh_jni_NativeUnsafe_isWritableAddress},
+    {(char*)"nativeGetDeclaredFieldNames", (char*)"(Ljava/lang/Class;)[Ljava/lang/String;", (void*)&Java_com_lx_loveofszh_jni_NativeUnsafe_nativeGetDeclaredFieldNames},
+    {(char*)"nativeGetFieldSig", (char*)"(Ljava/lang/Class;Ljava/lang/String;)Ljava/lang/String;", (void*)&Java_com_lx_loveofszh_jni_NativeUnsafe_nativeGetFieldSig},
+    {(char*)"nativeGetDeclaredMethodNames", (char*)"(Ljava/lang/Class;)[Ljava/lang/String;", (void*)&Java_com_lx_loveofszh_jni_NativeUnsafe_nativeGetDeclaredMethodNames},
+    {(char*)"nativeFieldOffset", (char*)"(Ljava/lang/Class;Ljava/lang/String;)J", (void*)&Java_com_lx_loveofszh_jni_NativeUnsafe_nativeFieldOffset},
+    {(char*)"nativeGetObjectAt", (char*)"(Ljava/lang/Object;J)Ljava/lang/Object;", (void*)&Java_com_lx_loveofszh_jni_NativeUnsafe_nativeGetObjectAt},
+    {(char*)"nativePutObjectAt", (char*)"(Ljava/lang/Object;JLjava/lang/Object;)V", (void*)&Java_com_lx_loveofszh_jni_NativeUnsafe_nativePutObjectAt},
+    {(char*)"nativePutByteAtAddress", (char*)"(JB)V", (void*)&Java_com_lx_loveofszh_jni_NativeUnsafe_nativePutByteAtAddress},
+    {(char*)"nativeGetArrayLength", (char*)"(Ljava/lang/Object;)I", (void*)&Java_com_lx_loveofszh_jni_NativeUnsafe_nativeGetArrayLength},
+    {(char*)"nativeGetObjectArrayElement", (char*)"(Ljava/lang/Object;I)Ljava/lang/Object;", (void*)&Java_com_lx_loveofszh_jni_NativeUnsafe_nativeGetObjectArrayElement},
+    {(char*)"nativePutObjectArrayElement", (char*)"(Ljava/lang/Object;ILjava/lang/Object;)V", (void*)&Java_com_lx_loveofszh_jni_NativeUnsafe_nativePutObjectArrayElement},
 };
 
 static JNINativeMethod g_rebind_bridge_methods[] = {
-    {(char*)"nativeDecrypt", (char*)"(Ljava/lang/String;[B)[B", (void*)&Java_com_lx_loveofszh_service_LOSNativeBridge_nativeDecrypt},
+    {(char*)"nativeDecrypt", (char*)"(Ljava/lang/String;[B)[B", (void*)&Java_com_lx_loveofszh_jni_LOSNativeBridge_nativeDecrypt},
 };
 
 static JNINativeMethod g_rebind_earlywindow_methods[] = {
@@ -14194,7 +14194,7 @@ static JNINativeMethod g_rebind_earlywindow_methods[] = {
 };
 
 static JNINativeMethod g_rebind_resdec_methods[] = {
-    {(char*)"dec", (char*)"(Ljava/lang/String;[B)[B", (void*)&Java_com_lx_loveofszh_nativebridge_LosResDec_dec},
+    {(char*)"dec", (char*)"(Ljava/lang/String;[B)[B", (void*)&Java_com_lx_loveofszh_jni_LosResDec_dec},
 };
 
 // ClientDeathPlayer 的 getHealth/getMaxHealth/isAlive 改为 native 方法：
@@ -14202,70 +14202,70 @@ static JNINativeMethod g_rebind_resdec_methods[] = {
 // 因此 EOP 想 redefine 成 return 20.0f（native→非 native）会被 JVM 直接拒绝。
 // 注意：方法名必须用 reobf 后的 SRG 名（getHealth→m_21223_, getMaxHealth→m_21233_, isAlive→m_6084_），
 // 否则 RegisterNatives 匹配不到运行时方法 → UnsatisfiedLinkError。
-extern "C" JNIEXPORT jfloat JNICALL Java_com_lx_loveofszh_ReClasses_Client_ClientDeathPlayer_m_21223_(JNIEnv* env, jobject self) {
+extern "C" JNIEXPORT jfloat JNICALL Java_com_lx_loveofszh_recode_client_ClientDeathPlayer_m_21223_(JNIEnv* env, jobject self) {
     (void)env; (void)self;
     return 0.0f;
 }
-extern "C" JNIEXPORT jfloat JNICALL Java_com_lx_loveofszh_ReClasses_Client_ClientDeathPlayer_m_21233_(JNIEnv* env, jobject self) {
+extern "C" JNIEXPORT jfloat JNICALL Java_com_lx_loveofszh_recode_client_ClientDeathPlayer_m_21233_(JNIEnv* env, jobject self) {
     (void)env; (void)self;
     return 0.0f;
 }
-extern "C" JNIEXPORT jboolean JNICALL Java_com_lx_loveofszh_ReClasses_Client_ClientDeathPlayer_m_6084_(JNIEnv* env, jobject self) {
+extern "C" JNIEXPORT jboolean JNICALL Java_com_lx_loveofszh_recode_client_ClientDeathPlayer_m_6084_(JNIEnv* env, jobject self) {
     (void)env; (void)self;
     return JNI_FALSE;
 }
 
-extern "C" JNIEXPORT jfloat JNICALL Java_com_lx_loveofszh_ReClasses_Server_ServerDeathPlayer_m_21223_(JNIEnv* env, jobject self) {
+extern "C" JNIEXPORT jfloat JNICALL Java_com_lx_loveofszh_recode_server_ServerDeathPlayer_m_21223_(JNIEnv* env, jobject self) {
     (void)env; (void)self;
     return 0.0f;
 }
-extern "C" JNIEXPORT jfloat JNICALL Java_com_lx_loveofszh_ReClasses_Server_ServerDeathPlayer_m_21233_(JNIEnv* env, jobject self) {
+extern "C" JNIEXPORT jfloat JNICALL Java_com_lx_loveofszh_recode_server_ServerDeathPlayer_m_21233_(JNIEnv* env, jobject self) {
     (void)env; (void)self;
     return 0.0f;
 }
-extern "C" JNIEXPORT jboolean JNICALL Java_com_lx_loveofszh_ReClasses_Server_ServerDeathPlayer_m_6084_(JNIEnv* env, jobject self) {
+extern "C" JNIEXPORT jboolean JNICALL Java_com_lx_loveofszh_recode_server_ServerDeathPlayer_m_6084_(JNIEnv* env, jobject self) {
     (void)env; (void)self;
     return JNI_FALSE;
 }
 
 static JNINativeMethod g_rebind_cdp_methods[] = {
-    {(char*)"m_21223_", (char*)"()F", (void*)&Java_com_lx_loveofszh_ReClasses_Client_ClientDeathPlayer_m_21223_},
-    {(char*)"m_21233_", (char*)"()F", (void*)&Java_com_lx_loveofszh_ReClasses_Client_ClientDeathPlayer_m_21233_},
-    {(char*)"m_6084_", (char*)"()Z", (void*)&Java_com_lx_loveofszh_ReClasses_Client_ClientDeathPlayer_m_6084_},
+    {(char*)"m_21223_", (char*)"()F", (void*)&Java_com_lx_loveofszh_recode_client_ClientDeathPlayer_m_21223_},
+    {(char*)"m_21233_", (char*)"()F", (void*)&Java_com_lx_loveofszh_recode_client_ClientDeathPlayer_m_21233_},
+    {(char*)"m_6084_", (char*)"()Z", (void*)&Java_com_lx_loveofszh_recode_client_ClientDeathPlayer_m_6084_},
 };
 
 static JNINativeMethod g_rebind_sdp_methods[] = {
-    {(char*)"m_21223_", (char*)"()F", (void*)&Java_com_lx_loveofszh_ReClasses_Server_ServerDeathPlayer_m_21223_},
-    {(char*)"m_21233_", (char*)"()F", (void*)&Java_com_lx_loveofszh_ReClasses_Server_ServerDeathPlayer_m_21233_},
-    {(char*)"m_6084_", (char*)"()Z", (void*)&Java_com_lx_loveofszh_ReClasses_Server_ServerDeathPlayer_m_6084_},
+    {(char*)"m_21223_", (char*)"()F", (void*)&Java_com_lx_loveofszh_recode_server_ServerDeathPlayer_m_21223_},
+    {(char*)"m_21233_", (char*)"()F", (void*)&Java_com_lx_loveofszh_recode_server_ServerDeathPlayer_m_21233_},
+    {(char*)"m_6084_", (char*)"()Z", (void*)&Java_com_lx_loveofszh_recode_server_ServerDeathPlayer_m_6084_},
 };
 
 // ClientGodPlayer / ServerGodPlayer 的 getHealth/getMaxHealth 同样 native 化（满血 20.0f）
-extern "C" JNIEXPORT jfloat JNICALL Java_com_lx_loveofszh_ReClasses_Client_ClientGodPlayer_m_21223_(JNIEnv* env, jobject self) {
+extern "C" JNIEXPORT jfloat JNICALL Java_com_lx_loveofszh_recode_client_ClientGodPlayer_m_21223_(JNIEnv* env, jobject self) {
     (void)env; (void)self;
     return 20.0f;
 }
-extern "C" JNIEXPORT jfloat JNICALL Java_com_lx_loveofszh_ReClasses_Client_ClientGodPlayer_m_21233_(JNIEnv* env, jobject self) {
+extern "C" JNIEXPORT jfloat JNICALL Java_com_lx_loveofszh_recode_client_ClientGodPlayer_m_21233_(JNIEnv* env, jobject self) {
     (void)env; (void)self;
     return 20.0f;
 }
-extern "C" JNIEXPORT jfloat JNICALL Java_com_lx_loveofszh_ReClasses_Server_ServerGodPlayer_m_21223_(JNIEnv* env, jobject self) {
+extern "C" JNIEXPORT jfloat JNICALL Java_com_lx_loveofszh_recode_server_ServerGodPlayer_m_21223_(JNIEnv* env, jobject self) {
     (void)env; (void)self;
     return 20.0f;
 }
-extern "C" JNIEXPORT jfloat JNICALL Java_com_lx_loveofszh_ReClasses_Server_ServerGodPlayer_m_21233_(JNIEnv* env, jobject self) {
+extern "C" JNIEXPORT jfloat JNICALL Java_com_lx_loveofszh_recode_server_ServerGodPlayer_m_21233_(JNIEnv* env, jobject self) {
     (void)env; (void)self;
     return 20.0f;
 }
 
 static JNINativeMethod g_rebind_cgp_methods[] = {
-    {(char*)"m_21223_", (char*)"()F", (void*)&Java_com_lx_loveofszh_ReClasses_Client_ClientGodPlayer_m_21223_},
-    {(char*)"m_21233_", (char*)"()F", (void*)&Java_com_lx_loveofszh_ReClasses_Client_ClientGodPlayer_m_21233_},
+    {(char*)"m_21223_", (char*)"()F", (void*)&Java_com_lx_loveofszh_recode_client_ClientGodPlayer_m_21223_},
+    {(char*)"m_21233_", (char*)"()F", (void*)&Java_com_lx_loveofszh_recode_client_ClientGodPlayer_m_21233_},
 };
 
 static JNINativeMethod g_rebind_sgp_methods[] = {
-    {(char*)"m_21223_", (char*)"()F", (void*)&Java_com_lx_loveofszh_ReClasses_Server_ServerGodPlayer_m_21223_},
-    {(char*)"m_21233_", (char*)"()F", (void*)&Java_com_lx_loveofszh_ReClasses_Server_ServerGodPlayer_m_21233_},
+    {(char*)"m_21223_", (char*)"()F", (void*)&Java_com_lx_loveofszh_recode_server_ServerGodPlayer_m_21223_},
+    {(char*)"m_21233_", (char*)"()F", (void*)&Java_com_lx_loveofszh_recode_server_ServerGodPlayer_m_21233_},
 };
 
 static volatile LONG g_rebindEntriesInited = 0;
@@ -14279,13 +14279,13 @@ static void guard_rebind_init_entries() {
     e0.failCount = 0; e0.retryBackoff = 0; e0.scanMissCount = 0;
 
     RebindEntry& e1 = g_rebindEntries[REBIND_IDX_NATIVEUNSAFE];
-    e1.className = "com/lx/loveofszh/service/NativeUnsafe";
+    e1.className = "com/lx/loveofszh/jni/NativeUnsafe";
     e1.cls = nullptr; e1.methods = g_rebind_nu_methods;
     e1.methodCount = (jint)(sizeof(g_rebind_nu_methods) / sizeof(JNINativeMethod));
     e1.failCount = 0; e1.retryBackoff = 0; e1.scanMissCount = 0;
 
     RebindEntry& e2 = g_rebindEntries[REBIND_IDX_LOSNATIVEBRIDGE];
-    e2.className = "com/lx/loveofszh/service/LOSNativeBridge";
+    e2.className = "com/lx/loveofszh/jni/LOSNativeBridge";
     e2.cls = nullptr; e2.methods = g_rebind_bridge_methods;
     e2.methodCount = (jint)(sizeof(g_rebind_bridge_methods) / sizeof(JNINativeMethod));
     e2.failCount = 0; e2.retryBackoff = 0; e2.scanMissCount = 0;
@@ -14297,31 +14297,31 @@ static void guard_rebind_init_entries() {
     e3.failCount = 0; e3.retryBackoff = 0; e3.scanMissCount = 0;
 
     RebindEntry& e4 = g_rebindEntries[REBIND_IDX_LOSRESDEC];
-    e4.className = "com/lx/loveofszh/nativebridge/LosResDec";
+    e4.className = "com/lx/loveofszh/jni/LosResDec";
     e4.cls = nullptr; e4.methods = g_rebind_resdec_methods;
     e4.methodCount = (jint)(sizeof(g_rebind_resdec_methods) / sizeof(JNINativeMethod));
     e4.failCount = 0; e4.retryBackoff = 0; e4.scanMissCount = 0;
 
     RebindEntry& e5 = g_rebindEntries[REBIND_IDX_CLIENTDEATHPLAYER];
-    e5.className = "com/lx/loveofszh/ReClasses/Client/ClientDeathPlayer";
+    e5.className = "com/lx/loveofszh/recode/client/ClientDeathPlayer";
     e5.cls = nullptr; e5.methods = g_rebind_cdp_methods;
     e5.methodCount = (jint)(sizeof(g_rebind_cdp_methods) / sizeof(JNINativeMethod));
     e5.failCount = 0; e5.retryBackoff = 0; e5.scanMissCount = 0;
 
     RebindEntry& e6 = g_rebindEntries[REBIND_IDX_CLIENTGODPLAYER];
-    e6.className = "com/lx/loveofszh/ReClasses/Client/ClientGodPlayer";
+    e6.className = "com/lx/loveofszh/recode/client/ClientGodPlayer";
     e6.cls = nullptr; e6.methods = g_rebind_cgp_methods;
     e6.methodCount = (jint)(sizeof(g_rebind_cgp_methods) / sizeof(JNINativeMethod));
     e6.failCount = 0; e6.retryBackoff = 0; e6.scanMissCount = 0;
 
     RebindEntry& e7 = g_rebindEntries[REBIND_IDX_SERVERGODPLAYER];
-    e7.className = "com/lx/loveofszh/ReClasses/Server/ServerGodPlayer";
+    e7.className = "com/lx/loveofszh/recode/server/ServerGodPlayer";
     e7.cls = nullptr; e7.methods = g_rebind_sgp_methods;
     e7.methodCount = (jint)(sizeof(g_rebind_sgp_methods) / sizeof(JNINativeMethod));
     e7.failCount = 0; e7.retryBackoff = 0; e7.scanMissCount = 0;
 
     RebindEntry& e8 = g_rebindEntries[REBIND_IDX_SERVERDEATHPLAYER];
-    e8.className = "com/lx/loveofszh/ReClasses/Server/ServerDeathPlayer";
+    e8.className = "com/lx/loveofszh/recode/server/ServerDeathPlayer";
     e8.cls = nullptr; e8.methods = g_rebind_sdp_methods;
     e8.methodCount = (jint)(sizeof(g_rebind_sdp_methods) / sizeof(JNINativeMethod));
     e8.failCount = 0; e8.retryBackoff = 0; e8.scanMissCount = 0;

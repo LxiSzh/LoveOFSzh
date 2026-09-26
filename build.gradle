@@ -230,6 +230,76 @@ task compileNativeDll(type: Exec) {
     }
 }
 
+// ============================================================
+// JNI 绑定对账：C++ 里写死的 Java 类名必须还能在 src/main/java 找得到
+//   上一轮做包结构对齐（service/*→jni/、ReClasses/→recode/、renderer/→client/render/）
+//   只改了 Java 侧，native 里 106 个导出符号 + FindClass/签名字符串全都指向不存在的类，
+//   按名解析与 g_rebindEntries 的 RegisterNatives 两条路同时静默失效 —— 编译、打包全绿也看不出来。
+// ============================================================
+ext.losJavaClassPaths = {
+    def root = file('src/main/java/com/lx/loveofszh')
+    def out = []
+    root.eachFileRecurse { f ->
+        if (f.name.endsWith('.java')) {
+            out << f.absolutePath.substring(root.absolutePath.length() + 1)
+                    .replace(File.separatorChar, ((char) '/')).replaceAll(/\.java$/, '')
+        }
+    }
+    return out.sort { -it.length() }
+}
+
+ext.losJniDrift = { File cpp ->
+    def paths = losJavaClassPaths()
+    def symbolKeys = paths.collect { it.replace('/', '_') }
+    def bad = [] as LinkedHashSet
+    def text = cpp.text
+    // 1) 导出符号 Java_com_lx_loveofszh_<包_类>_<方法>
+    (text =~ /Java_com_lx_loveofszh_([A-Za-z0-9_]+)/).each { m, rest ->
+        if (!symbolKeys.any { rest.startsWith(it + '_') }) {
+            def camel = rest.tokenize('_').find { it ==~ /^[A-Z].*/ } ?: rest
+            def hint = paths.findAll { it.tokenize('/').last() == camel }.join(', ')
+            bad << "导出符号 Java_com_lx_loveofszh_${rest.tokenize('_').take(3).join('_')}… " +
+                    "Java 侧没有该类；${hint ? '现在它在 ' + hint : '连名字都对不上任何 Java 文件'}"
+        }
+    }
+    // 2) 字符串 / 方法描述符里的类名：com/lx/loveofszh/x/Yyy 与 com.lx.loveofszh.x.Yyy
+    def checkForm = { java.util.regex.Pattern re, String sep ->
+        def mm = re.matcher(text)
+        while (mm.find()) {
+            def full = mm.group()
+            def tail = full.substring(full.lastIndexOf('loveofszh') + 'loveofszh'.length())
+            def p = tail.split(java.util.regex.Pattern.quote(sep)).findAll { it }
+            if (!p || !Character.isUpperCase(p.last().charAt(0) as char)) continue
+            if (!(p.join('/') in paths)) {
+                def where = paths.findAll { it.tokenize('/').last() == p.last() }.join(', ')
+                bad << "类名字符串 ${full} —— Java 侧现在是 ${where ?: '???'}"
+            }
+        }
+    }
+    checkForm(java.util.regex.Pattern.compile('com/lx/loveofszh(?:/[A-Za-z0-9_]+)+'), '/')
+    checkForm(java.util.regex.Pattern.compile('com\\.lx\\.loveofszh(?:\\.[A-Za-z0-9_]+)+'), '.')
+    return bad
+}
+
+task verifyJniBindings {
+    description 'C++ 侧的 JNI 类名要与 src/main/java 真实包名一一对上（改包名后必查）'
+    inputs.files losNativeCpp
+    inputs.files fileTree(dir: 'src/main/java', include: '**/*.java')
+    outputs.file new File(buildDir, 'los-jni-ok.txt')
+    doLast {
+        def cpp = project.hasProperty('jniCpp') ? file(project.jniCpp as String) : losNativeCpp
+        def bad = losJniDrift(cpp)
+        if (bad) {
+            // 字符串形式的数量少、信息量大，排在前面；导出符号常常几十条同因，折在后面
+            def ordered = bad.findAll { it.startsWith('类名字符串') } + bad.findAll { !it.startsWith('类名字符串') }
+            throw new GradleException("[LOS] native 与 Java 包名脱节 ${bad.size()} 处：\n  " +
+                    ordered.take(40).join('\n  ') + (ordered.size() > 40 ? "\n  …另有 ${ordered.size() - 40} 处" : ''))
+        }
+        new File(buildDir, 'los-jni-ok.txt').text = 'ok'
+        println "[LOS] JNI 绑定对账通过（对照 ${losJavaClassPaths().size()} 个 Java 类）"
+    }
+}
+
 // 运行期是从 classpath 取这份 DLL 解压到临时目录再 System.load 的，
 // 所以 jar 里那份必须就是刚编出来的那份，不能靠人肉比对。
 // 逐字节比对而非摘要；不写 java.util.zip.ZipFile——本机 JAVA_HOME 是 Zulu 25（class 69），
@@ -382,7 +452,7 @@ task stageSrgForDev(type: Copy) {
 }
 
 tasks.named('processResources') {
-    dependsOn compileNativeDll, generateSrgMethodMap
+    dependsOn compileNativeDll, generateSrgMethodMap, verifyJniBindings
     // 这两个是早期注入方案的遗留件：代码里零引用，却要跟着 jar 发出去。
     // injector.log 还会泄露本机绝对路径和目标 PID，等于给破解者递线索。
     exclude 'LOSDllInjector.exe', 'injector.log'

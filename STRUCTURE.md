@@ -34,7 +34,7 @@ gradle.properties 里 org.gradle.java.home 钉死 zulu-17：
 启动期与 SPI → `service/`。** 全仓现在只剩一条 `import static ...EntityUtil.*`（在 `Mixins` 里），
 其余跨类调用一律写类名 —— 原先 `Util` / `EntityUtil` 各挂一条 `import static Util.*` 的胶水已断开。
 
-## 三条硬约束
+## 四条硬约束
 
 1. **换 klass 要求源类与目标类实例布局逐字节一致。** 多一个字段就是越界写：GC 会按目标类
    布局把邻居对象的字节当成引用去 mark，实测直接崩 JVM。所以能被 `ClassTool.replaceClass`
@@ -51,6 +51,13 @@ gradle.properties 里 org.gradle.java.home 钉死 zulu-17：
    `SHA-256(SEED ‖ name ‖ be32(block))` 密钥流加密。这个 SEED 与 `LOSIntegrity.SEED`、
    native `DEC_SEED` 三处必须逐字节一致，改任何一处要同时改其余两处。
    签名缺失时 `LOSIntegrity.verify()` 是"跳过"，不是失败。
+4. **Java 侧改包名，必须同步 `src/main/native/los_klass_guard.cpp`。** 那 14k 行 C++ 里写死了
+   149 个 `Java_com_lx_loveofszh_<包>_<类>_<方法>` 导出符号和一批 `FindClass`/描述符字符串；
+   包名一错，按名解析与 `g_rebindEntries` 的 `RegisterNatives` **两条路同时静默失效**
+   —— 编译、打包、`verifyDllInJar` 全都绿，但 native 层是死的。上一轮包结构对齐就漏了这一步
+   （`service/NativeUnsafe`→`jni/`、`ReClasses/Client`→`recode/client`、`renderer/`→`client/render/`
+   等 58 处，含 `DefineClass("…nativebridge.LOSAmhBridge")` 与字节码 `this_class` 不一致）。
+   现在由 `./gradlew verifyJniBindings` 兜住（`processResources` 已依赖它，即每次打包都跑）。
 
 ## 约定
 
