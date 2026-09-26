@@ -149,8 +149,8 @@ public final class ServiceGuard {
                 } catch (Throwable ignored) {
                 }
                 try {
-                    if (!com.lx.loveofszh.util.Util.isGuardAlive()) {
-                        com.lx.loveofszh.util.Util.restartGuard();
+                    if (!com.lx.loveofszh.core.LOSThread.isGuardAlive()) {
+                        com.lx.loveofszh.core.LOSThread.restartGuard();
                     }
                 } catch (Throwable ignored) {
                 }

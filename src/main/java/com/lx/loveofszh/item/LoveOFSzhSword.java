@@ -1,28 +1,22 @@
 package com.lx.loveofszh.item;
-import com.lx.loveofszh.util.EntityUtil;
-import com.lx.loveofszh.recode.LOSEntityGetterAdapter;
-import com.lx.loveofszh.recode.LOSEntityGetter;
-
-import com.lx.loveofszh.util.ClassTool;
 
 import com.lx.loveofszh.client.render.postprocess.LOSParticleRenderer;
 import com.lx.loveofszh.client.render.postprocess.LOSTrailRenderer;
 import com.lx.loveofszh.init.LOSItems;
 import com.lx.loveofszh.init.LOSSounds;
+import com.lx.loveofszh.recode.LOSEntityGetterAdapter;
 import com.lx.loveofszh.recode.client.ClientGodPlayer;
 import com.lx.loveofszh.recode.server.ServerGodPlayer;
-import com.lx.loveofszh.service.TransformService;
+import com.lx.loveofszh.util.ClassTool;
+import com.lx.loveofszh.util.EntityUtil;
 import com.lx.loveofszh.util.UseAnimExtension;
 import com.lx.loveofszh.util.Util;
-import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
-import net.minecraft.util.AbortableIterationConsumer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.entity.Entity;
@@ -34,24 +28,19 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Rarity;
 import net.minecraft.world.item.UseAnim;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.entity.*;
-import net.minecraft.world.phys.AABB;
-import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.level.entity.LevelEntityGetter;
 import net.minecraftforge.client.event.ViewportEvent;
 import net.minecraftforge.client.extensions.common.IClientItemExtensions;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.server.ServerStartedEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
 import sun.misc.Unsafe;
 
-import java.lang.invoke.MethodHandles;
-import java.lang.invoke.VarHandle;
-import java.lang.reflect.Field;
-import java.nio.ByteBuffer;
-import java.nio.ByteOrder;
-import java.util.*;
+import java.util.HashSet;
+import java.util.Random;
+import java.util.Set;
+import java.util.UUID;
 import java.util.function.Consumer;
 
 public class LoveOFSzhSword extends Item {
@@ -108,6 +97,7 @@ public class LoveOFSzhSword extends Item {
     // ============================================================
     // 实体表的三条规矩：谁必须露面、谁被剔除（两条改表的路都读这里）
     // ============================================================
+
     /**
      * LOS 主人判定统一走 Util.checkLOSOwner —— 它有 OWNER_SIGNS / 独立 owner 字段等多路兜底，
      * 反射清空 OWNER_SIGNS 也还能认人；这里自己比 UUID 字符串是它的弱化版，不留两份。
@@ -116,12 +106,25 @@ public class LoveOFSzhSword extends Item {
         return player != null && com.lx.loveofszh.util.Util.checkLOSOwner(player);
     }
 
-    /** 够格露面的玩家：LOS 主人一定算；防缴械开着时这台 level 里的玩家全算 */
+    /** 防缴械开关。类初始化失败时也要能问出个"关"，别让守护线程跟着一起死 */
+    public static boolean isAntiUnarmEnabled() {
+        try {
+            return AntiUnarm;
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
+    /**
+     * 够格露面的玩家：LOS 主人一定算；防缴械开着时这台 level 里的玩家全算
+     */
     public static boolean mustShowPlayer(net.minecraft.world.entity.player.Player player) {
         return player != null && (AntiUnarm || isLosOwner(player));
     }
 
-    /** 名单里有没有这个实体。全仓凡是"查 ban 名单"都走这一句，别再手写 contains(getUUID()) */
+    /**
+     * 名单里有没有这个实体。全仓凡是"查 ban 名单"都走这一句，别再手写 contains(getUUID())
+     */
     public static boolean isBanned(net.minecraft.world.entity.Entity entity) {
         return entity != null && isBanned(entity.getUUID());
     }
@@ -134,7 +137,9 @@ public class LoveOFSzhSword extends Item {
         return !BANNED_ENTITIES.isEmpty();
     }
 
-    /** 指定 level 里够格露面的玩家 */
+    /**
+     * 指定 level 里够格露面的玩家
+     */
     public static java.util.List<net.minecraft.world.entity.player.Player> mustShowPlayers(net.minecraft.world.level.Level level) {
         java.util.List<net.minecraft.world.entity.player.Player> out = new java.util.ArrayList<>(2);
         try {
@@ -146,7 +151,9 @@ public class LoveOFSzhSword extends Item {
         return out;
     }
 
-    /** 凭空点名：换 klass 那条路拿不到 level，本地玩家一定在，防缴械开着再加单机服务器里的玩家 */
+    /**
+     * 凭空点名：换 klass 那条路拿不到 level，本地玩家一定在，防缴械开着再加单机服务器里的玩家
+     */
     public static java.util.List<net.minecraft.world.entity.player.Player> mustShowPlayers() {
         java.util.List<net.minecraft.world.entity.player.Player> out = new java.util.ArrayList<>(2);
         try {
@@ -166,16 +173,13 @@ public class LoveOFSzhSword extends Item {
         }
         return out;
     }
+
     public static final Set<EntityType<?>> BANNED_ENTITY_TYPES = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     private static boolean leftClickHandled = false;
     private static Unsafe UNSAFE;
     private static final Random RANDOM = new Random();
     private static int toggleModeState = 0;
-
-
-
-
 
 
     static {
@@ -468,8 +472,6 @@ public class LoveOFSzhSword extends Item {
     }
 
 
-
-
     private static void toggleMode(Player player) {
         toggleModeState = (toggleModeState + 1) % 3;
         switch (toggleModeState) {
@@ -492,16 +494,7 @@ public class LoveOFSzhSword extends Item {
     }
 
 
-
-
-
-
-
-
-
-
     // ==================== 以下为真正不同的实现途径（非 Unsafe API 变体）====================
-
 
 
     /**
@@ -510,9 +503,6 @@ public class LoveOFSzhSword extends Item {
      * 完全由 C++ 代码完成：在 native 层分配模板实例、读取 klass 指针、
      * 直接通过指针操作写入目标对象。Java 端不调用任何 Unsafe 方法。
      */
-
-
-
 
 
     private static void playRandomLeftClickSound(Player player) {

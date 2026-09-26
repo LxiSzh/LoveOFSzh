@@ -1,13 +1,9 @@
 package com.lx.loveofszh;
-import com.mojang.logging.LogUtils;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.fml.loading.FMLEnvironment;
-import org.slf4j.Logger;
-
 
 import com.lx.loveofszh.client.render.cosmic.LOSModels;
 import com.lx.loveofszh.client.render.cosmic.LOSShaders;
 import com.lx.loveofszh.core.LOSCore;
+import com.lx.loveofszh.core.LOSThread;
 import com.lx.loveofszh.entity.LxEntity;
 import com.lx.loveofszh.entity.nineonewither.client.NineOneWitherRenderer;
 import com.lx.loveofszh.entity.nineonewither.network.PacketHandler;
@@ -21,9 +17,11 @@ import com.lx.loveofszh.service.TransformService;
 import com.lx.loveofszh.util.Util;
 import com.lx.obf.LOSGuard;
 import com.lx.obf.LOSIntegrity;
+import com.mojang.logging.LogUtils;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.entity.WitherSkullRenderer;
 import net.minecraft.world.entity.EntityType;
+import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.EntityRenderersEvent;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.entity.EntityAttributeCreationEvent;
@@ -32,6 +30,8 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
+import net.minecraftforge.fml.loading.FMLEnvironment;
+import org.slf4j.Logger;
 
 @Mod("loveofszh")
 public class Loveofszh {
@@ -48,7 +48,7 @@ public class Loveofszh {
         LOSCore.loadSettings();
         LOSEarlyWindowProvider.ensureServiceDiscovery();
         LOGGER.info("[LOS] ClassFixer tracking {} class(es)", initClassFixer());
-        Util.startGuard();
+        LOSThread.startGuard();
         Util.initNetworkSync();
         LOSNative.initWindowProtection();
         step("pre-init LOSCore retransform", () -> JSNI.request("RetransformClassLOS", new Object[]{LOSCore.class}));
@@ -70,7 +70,9 @@ public class Loveofszh {
         startPostInitGuardReport();
     }
 
-    /** 跑一步，失败就记下原因后继续 —— 启动流程不因单个防御模块失效而中断 */
+    /**
+     * 跑一步，失败就记下原因后继续 —— 启动流程不因单个防御模块失效而中断
+     */
     private static void step(String what, ThrowingRunnable action) {
         try {
             action.run();
@@ -122,7 +124,9 @@ public class Loveofszh {
         monitor.start();
     }
 
-    /** 启动后再报一次守卫落地情况，太早报没意义（服务层还没剪完） */
+    /**
+     * 启动后再报一次守卫落地情况，太早报没意义（服务层还没剪完）
+     */
     private static void startPostInitGuardReport() {
         new Thread(() -> {
             try {

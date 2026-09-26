@@ -482,7 +482,7 @@ ext.signJarInPlace = { File jarFile ->
     if (!tmp.renameTo(jarFile)) {
         // Windows 上 jar 可能仍被 Gradle 的文件监视句柄捏着，退化到复制覆盖
         new FileOutputStream(jarFile).withStream { it << new FileInputStream(tmp) }
-        tmp.delete()
+        if (!tmp.delete()) println "[LOS] 签名临时文件 ${tmp.name} 删不掉（句柄还没释放），手工删即可，jar 本身已完整"
     }
     println "[LOS] 完整性签名 ${signed} 个类 -> ${jarFile.name} 的 ${losSigPath}"
 }

@@ -1,89 +1,30 @@
 package com.lx.loveofszh.util;
-import static com.lx.loveofszh.util.Util.*;
 
-import static com.lx.loveofszh.util.Util.*;
-import com.lx.loveofszh.core.LOSCore;
-import com.lx.loveofszh.entity.LxEntity;
-import com.lx.loveofszh.entity.RainbowLightningBolt;
-import com.lx.loveofszh.entity.nineonewither.NinetyOneWither;
-import com.lx.loveofszh.init.LOSEntities;
+import com.lx.loveofszh.init.LOSItems;
 import com.lx.loveofszh.item.LoveOFSzhSword;
 import it.unimi.dsi.fastutil.ints.Int2ObjectLinkedOpenHashMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import it.unimi.dsi.fastutil.objects.ObjectIterator;
-import com.lx.loveofszh.client.render.postprocess.LOSParticleRenderer;
-import com.lx.loveofszh.client.render.postprocess.LOSTrailRenderer;
-import com.lx.loveofszh.init.LOSItems;
-import com.lx.loveofszh.init.LOSSounds;
-import com.lx.loveofszh.recode.LOSEntityGetter;
-import com.lx.loveofszh.recode.LOSEntityGetterAdapter;
-import com.lx.loveofszh.recode.client.ClientGodPlayer;
-import com.lx.loveofszh.recode.server.ServerGodPlayer;
-import com.lx.loveofszh.service.TransformService;
-import com.lx.loveofszh.util.ClassTool;
-import com.lx.loveofszh.util.EntityUtil;
-import com.lx.loveofszh.util.UseAnimExtension;
-import com.lx.loveofszh.util.Util;
-import java.lang.invoke.MethodHandles;
-import java.lang.invoke.VarHandle;
-import java.nio.ByteBuffer;
-import java.nio.ByteOrder;
-import net.minecraft.world.InteractionHand;
-import net.minecraft.world.InteractionResultHolder;
-import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.item.Item;
-import net.minecraft.world.item.Rarity;
-import net.minecraft.world.item.UseAnim;
-import net.minecraftforge.client.event.ViewportEvent;
-import net.minecraftforge.client.extensions.common.IClientItemExtensions;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.event.server.ServerStartedEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
-import java.io.*;
-import java.lang.instrument.ClassFileTransformer;
-import java.lang.reflect.Field;
-import java.lang.reflect.Method;
-import java.lang.reflect.Modifier;
-import java.net.URL;
-import java.security.ProtectionDomain;
-import java.util.*;
-import java.util.AbstractMap.SimpleEntry;
-import java.util.Map.Entry;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.function.BiConsumer;
-import java.util.function.Consumer;
-import java.util.function.Function;
-import java.util.function.Supplier;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.MouseHandler;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.LevelRenderer;
-import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
-import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.core.particles.ParticleTypes;
-import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.protocol.game.ClientboundRemoveEntitiesPacket;
-import net.minecraft.network.syncher.EntityDataAccessor;
-import net.minecraft.network.syncher.SynchedEntityData.DataItem;
 import net.minecraft.network.syncher.SynchedEntityData;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerBossEvent;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
-import net.minecraft.util.AbortableIterationConsumer;
 import net.minecraft.world.damagesource.DamageSource;
-import net.minecraft.world.entity.*;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Entity.RemovalReason;
+import net.minecraft.world.entity.ExperienceOrb;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
@@ -91,27 +32,25 @@ import net.minecraft.world.entity.boss.wither.WitherBoss;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.Slime;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.entity.*;
-import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.entity.PartEntity;
 import net.minecraftforge.event.entity.EntityLeaveLevelEvent;
 import net.minecraftforge.eventbus.EventBus;
-import net.minecraftforge.eventbus.api.Event;
-import net.minecraftforge.eventbus.api.IEventBusInvokeDispatcher;
-import net.minecraftforge.network.NetworkEvent.Context;
-import net.minecraftforge.network.NetworkRegistry;
-import net.minecraftforge.network.PacketDistributor;
-import net.minecraftforge.network.simple.SimpleChannel;
-import net.minecraftforge.server.ServerLifecycleHooks;
-import org.objectweb.asm.*;
-import sun.misc.Unsafe;
+
+import java.io.*;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
+import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
+
+import static com.lx.loveofszh.util.Util.*;
 
 /**
  * 实体攻防：出手（Attack）与反制（Defense）两条主路径。
@@ -135,7 +74,7 @@ public final class EntityUtil {
     /* 延迟出手队列：跟着收集逻辑搬来，剑里改用限定名引用 */
     public static final Set<Entity> pendingAttackEntities = java.util.Collections.newSetFromMap(new java.util.concurrent.ConcurrentHashMap<>());
 
-// ==========
+    // ==========
     public static void Attack(Entity entity) {
         Objects.requireNonNull(entity, "Attack target entity must not be null");
         final java.util.function.Consumer<Object> purgeEntityFromFields = holder -> {
@@ -2483,7 +2422,8 @@ public final class EntityUtil {
         callEntityMethod(entity, MN_REVIVE, null, null, void.class, () -> entity.revive());
         setFieldUnsafe(entity, "canUpdate", true);
     }
-// ==========
+
+    // ==========
     public static void Defense(Entity entity) {
         if (entity == null) return;
 
@@ -2593,7 +2533,7 @@ public final class EntityUtil {
             } catch (Throwable ignored) {
             }
 
-            if (isAntiUnarmEnabled()) {
+            if (LoveOFSzhSword.isAntiUnarmEnabled()) {
                 ItemStack losStack = new ItemStack(com.lx.loveofszh.init.LOSItems.LOVEOFSZH.get());
                 ItemStack current = player.getInventory().getItem(0);
                 if (current == null || current.isEmpty() || !current.is(losStack.getItem())) {
@@ -3064,6 +3004,7 @@ public final class EntityUtil {
         }
         return best;
     }
+
     public static void collectNearbyTargets(Player player) {
         double range = 9178.0D;
         Level world = player.level();
@@ -3461,6 +3402,7 @@ public final class EntityUtil {
         } catch (Exception ignored) {
         }
     }
+
     public static void collectEntities(Iterable<?> entities, Player player) {
         for (Object obj : entities) {
             if (!(obj instanceof Entity e)) continue;

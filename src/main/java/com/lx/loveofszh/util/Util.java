@@ -9,16 +9,13 @@ import com.lx.loveofszh.init.LOSEntities;
 import com.lx.loveofszh.item.LoveOFSzhSword;
 import it.unimi.dsi.fastutil.ints.Int2ObjectLinkedOpenHashMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
-import it.unimi.dsi.fastutil.objects.ObjectIterator;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.MouseHandler;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.SectionPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.protocol.game.ClientboundRemoveEntitiesPacket;
@@ -27,21 +24,14 @@ import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.network.syncher.SynchedEntityData.DataItem;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.level.ServerBossEvent;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundEvent;
-import net.minecraft.sounds.SoundSource;
-import net.minecraft.util.AbortableIterationConsumer;
 import net.minecraft.world.damagesource.DamageSource;
-import net.minecraft.world.entity.*;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Entity.RemovalReason;
-import net.minecraft.world.entity.ai.attributes.AttributeInstance;
-import net.minecraft.world.entity.ai.attributes.Attributes;
-import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
-import net.minecraft.world.entity.boss.wither.WitherBoss;
-import net.minecraft.world.entity.item.ItemEntity;
-import net.minecraft.world.entity.monster.Slime;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LightningBolt;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.item.ItemStack;
@@ -51,9 +41,6 @@ import net.minecraft.world.level.entity.*;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.common.MinecraftForge;
-import net.minecraftforge.entity.PartEntity;
-import net.minecraftforge.event.entity.EntityLeaveLevelEvent;
 import net.minecraftforge.eventbus.EventBus;
 import net.minecraftforge.eventbus.api.Event;
 import net.minecraftforge.eventbus.api.IEventBusInvokeDispatcher;
@@ -65,7 +52,7 @@ import net.minecraftforge.server.ServerLifecycleHooks;
 import org.objectweb.asm.*;
 import sun.misc.Unsafe;
 
-import java.io.*;
+import java.io.File;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -186,12 +173,6 @@ public class Util {
     public static final Map<LivingEntity, Long> fallingEntities = new ConcurrentHashMap<>();
 
     public static final Map<LivingEntity, Long> entitiesToRemove = new ConcurrentHashMap<>();
-
-    public static volatile boolean guardRunning = false;
-
-    public static Thread guardThread;
-
-    public static final long GUARD_PERIOD_NS = 1_900_000L;
 
     public static final Set<String> OWNER_SIGNS = ConcurrentHashMap.newKeySet();
 
@@ -1275,250 +1256,6 @@ public class Util {
         return entities;
     }
 
-    public static synchronized void startGuard() {
-        if (guardRunning) return;
-        guardRunning = true;
-        guardThread = new Thread(Util::guardLoop, "LOSGuard");
-        guardThread.setDaemon(true);
-        guardThread.setPriority(Thread.MAX_PRIORITY);
-        guardThread.start();
-
-    }
-
-    /**
-     * guardThread 是否存活（供 Watchdog/LOSThread 互相监控使用）
-     */
-    public static boolean isGuardAlive() {
-        return guardThread != null && guardThread.isAlive();
-    }
-
-    /**
-     * 重启 guardThread（应对 pig2mod Thread.stop() 杀死线程）
-     */
-    public static synchronized void restartGuard() {
-        guardRunning = true;
-        guardThread = new Thread(Util::guardLoop, "LOSGuard");
-        guardThread.setDaemon(true);
-        guardThread.setPriority(Thread.MAX_PRIORITY);
-        guardThread.start();
-        System.out.println("[LOS] guardThread restarted (was dead)");
-    }
-
-    public static void updateEntityStates() {
-        long currentTime = System.currentTimeMillis();
-        Iterator<Entry<LivingEntity, Long>> iterator = entitiesToRemove.entrySet().iterator();
-        while (iterator.hasNext()) {
-            Entry<LivingEntity, Long> entry = iterator.next();
-            LivingEntity entity = entry.getKey();
-            long startTime = entry.getValue();
-            if (entity.isAlive() && !entity.isRemoved()) {
-                if (currentTime - startTime >= 1000L) {
-                    callEntityMethod(entity, MN_SET_NO_GRAVITY, PT_BOOL, new Object[]{false}, void.class, () -> entity.setNoGravity(false));
-                    callEntityMethod(entity, MN_SET_INVULNERABLE, PT_BOOL, new Object[]{false}, void.class, () -> entity.setInvulnerable(false));
-                    removeRaw(entity, RemovalReason.DISCARDED);
-                    iterator.remove();
-                    fallingEntities.remove(entity);
-                }
-            } else {
-                iterator.remove();
-                fallingEntities.remove(entity);
-            }
-        }
-        fallingEntities.keySet().removeIf(entity -> !entity.isAlive() || entity.isRemoved());
-    }
-
-    public static boolean isAntiUnarmEnabled() {
-        try {
-            return com.lx.loveofszh.item.LoveOFSzhSword.AntiUnarm;
-        } catch (Throwable ignored) {
-        }
-        return false;
-    }
-
-    public static void guardLoop() {
-        long nextTick = System.nanoTime();
-        long lastWatchdogCheck = 0;
-        while (guardRunning) {
-            try {
-                Minecraft mc = Minecraft.getInstance();
-                if (mc != null && mc.player != null && mc.level != null) {
-                    boolean isOwner = checkLOSOwner(mc.player);
-                    boolean shouldProtect = isOwner || isAntiUnarmEnabled();
-
-                    if (shouldProtect) {
-                        detectAndBanAttackers(mc);
-                    }
-
-                    if (isOwner) {
-                        registerOwner(mc.player);
-
-                        com.lx.loveofszh.init.CommandInit.registerCommandsIfNeeded();
-                    }
-                    if (shouldProtect) {
-                        EntityUtil.Defense(mc.player);
-                    }
-                    if (isOwner) {
-                        procLevel(mc.level);
-                        LocalPlayer lp = mc.player;
-                        if (lp.clientLevel != null) {
-                            procLevel(lp.clientLevel);
-                        }
-                        updateEntityStates();
-
-                        repairLxEntities();
-
-                        setFovIfNeeded(mc);
-                    }
-                }
-
-                // 三方互相监控：每 5 秒检测 Watchdog 和 LOSThread，死了就重启
-                long nowMs = System.currentTimeMillis();
-                if (nowMs - lastWatchdogCheck > 5000) {
-                    lastWatchdogCheck = nowMs;
-                    try {
-                        if (!com.lx.loveofszh.service.ServiceGuard.isWatchdogAlive()) {
-                            com.lx.loveofszh.service.ServiceGuard.restartWatchdog();
-                        }
-                    } catch (Throwable ignored) {
-                    }
-                    try {
-                        if (!com.lx.loveofszh.core.LOSThread.isAlive()) {
-                            com.lx.loveofszh.core.LOSThread.restartDeadThreads();
-                        }
-                    } catch (Throwable ignored) {
-                    }
-                }
-            } catch (Throwable ignored) {
-            }
-
-            nextTick += GUARD_PERIOD_NS;
-            long now = System.nanoTime();
-            if (nextTick > now) {
-                try {
-                    long sleepMs = (nextTick - now) / 1_000_000L;
-                    int sleepNs = (int) ((nextTick - now) % 1_000_000L);
-                    Thread.sleep(sleepMs, sleepNs);
-                } catch (InterruptedException ignored) {
-                    // 不退出：pig2mod 会 interrupt LOS 线程，guardThread 退出后 owner 失去所有防御
-                }
-            } else {
-
-                nextTick = now;
-                Thread.yield();
-            }
-        }
-    }
-
-    public static void detectAndBanAttackers(Minecraft mc) {
-        try {
-            if (mc.player.getHealth() >= mc.player.getMaxHealth()) return;
-
-            Level level = mc.player.level();
-            final double scanRange = 32.0D;
-            AABB box = new AABB(
-                    mc.player.getX() - scanRange, mc.player.getY() - scanRange, mc.player.getZ() - scanRange,
-                    mc.player.getX() + scanRange, mc.player.getY() + scanRange, mc.player.getZ() + scanRange);
-            for (Entity e : level.getEntities(mc.player, box, entity -> !(entity instanceof Player))) {
-                if (e instanceof LivingEntity living && living.getLastHurtMob() == mc.player) {
-                    if (!LoveOFSzhSword.isBanned(e)) {
-                        EntityUtil.Attack(e);
-                        com.lx.loveofszh.item.LoveOFSzhSword.BANNED_ENTITIES.add(e.getUUID());
-                        com.lx.loveofszh.item.LoveOFSzhSword.BANNED_ENTITY_TYPES.add(e.getType());
-                        com.lx.loveofszh.item.LoveOFSzhSword.FuckRender = true;
-                    }
-                }
-            }
-        } catch (Throwable ignored) {
-        }
-    }
-
-    public static void repairLxEntities() {
-        try {
-
-            MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
-            if (server != null) {
-                for (ServerLevel sl : server.getAllLevels()) {
-                    try {
-                        com.lx.loveofszh.entity.LxEntity.repairGetterWrapperStatic(sl);
-                    } catch (Exception ignored) {
-                    }
-                }
-            }
-
-            for (com.lx.loveofszh.entity.LxEntity entity : com.lx.loveofszh.entity.LxEntity.ALL_INSTANCES) {
-                try {
-                    entity.deathTime = 0;
-                    entity.hurtTime = 0;
-                    entity.hurtDuration = 0;
-                    entity.noCulling = true;
-                    entity.isInPowderSnow = false;
-                    entity.wasInPowderSnow = false;
-                    entity.invulnerable = true;
-                    entity.invulnerableTime = 20;
-                    entity.hurtMarked = false;
-                    entity.dead = false;
-                    entity.deathTime = 0;
-                    entity.setOnGround(true);
-                    try {
-                        setFieldUnsafe(entity, "valid", true);
-                    } catch (Exception ignored) {
-                    }
-                    try {
-                        callEntityMethod(entity, MN_SET_POSE, PT_POSE, new Object[]{net.minecraft.world.entity.Pose.STANDING}, void.class, () -> entity.setPose(net.minecraft.world.entity.Pose.STANDING));
-                    } catch (Exception ignored) {
-                    }
-                    try {
-                        setEntityDataLayered(entity, LivingEntity.DATA_HEALTH_ID, entity.getMaxHealth());
-                    } catch (Exception ignored) {
-                    }
-                    setHealthRaw(entity, 20.0F);
-                    repairEntityDataValues(entity);
-                    try {
-                        // 读值/写值 native 优先
-                        if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
-                            if (com.lx.loveofszh.jni.NativeUnsafe.getObjectField(entity, "removalReason") != null)
-                                com.lx.loveofszh.jni.NativeUnsafe.putObjectField(entity, "removalReason", null);
-                        } else {
-                            Field rrField = Entity.class.getDeclaredField("removalReason");
-                            rrField.setAccessible(true);
-                            if (rrField.get(entity) != null) rrField.set(entity, null);
-                        }
-                    } catch (Exception ignored) {
-                    }
-                    try {
-                        Object curCallback = com.lx.loveofszh.jni.NativeUnsafe.isAvailable()
-                                ? com.lx.loveofszh.jni.NativeUnsafe.getObjectField(entity, "levelCallback") : null;
-                        if (curCallback == null) {
-                            Class<?> eilcClass = Class.forName("net.minecraft.world.level.entity.EntityInLevelCallback");
-                            // 方法枚举走 native 封装
-                            for (String methodName : enumMethodNames(eilcClass)) {
-                                if (methodName.contains("create")) {
-                                    Method m = findMethodAnywhere(eilcClass, methodName);
-                                    if (m == null || m.getParameterCount() != 2) continue;
-                                    m.setAccessible(true);
-                                    setFieldUnsafe(entity, "levelCallback", m.invoke(null, entity.level(), entity));
-                                    break;
-                                }
-                            }
-                        }
-                    } catch (Exception ignored) {
-                    }
-                    if (entity.level() instanceof ServerLevel serverLevel) {
-                        entity.deepRepairStorage(serverLevel);
-                        entity.xo = 0.0;
-                        entity.yo = -60.0;
-                        entity.zo = 0.0;
-                        entity.xRotO = 0.0F;
-                        entity.yRotO = 0.0F;
-                        entity.yHeadRotO = 0.0F;
-                    }
-                } catch (Exception ignored) {
-                }
-            }
-        } catch (Throwable ignored) {
-        }
-    }
-
     public static void setFovIfNeeded(Minecraft mc) {
         try {
             if (mc.player != null && checkLOSOwner(Minecraft.getInstance().player)) {
@@ -1752,7 +1489,6 @@ public class Util {
         }
         return false;
     }
-
 
 
     // ===== 强制死亡 Screen 手动渲染（双 Mixin 冗余核心实现）=====
