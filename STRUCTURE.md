@@ -18,15 +18,21 @@ gradle.properties 里 org.gradle.java.home 钉死 zulu-17：
 
 | 包 | 管什么 |
 |---|---|
-| `service/` | 只放 ModLauncher / FML 的 SPI 接線：`TransformService`（ITransformationService + ILaunchPluginService）、`LOSEarlyWindowProvider`（ImmediateWindowProvider，最早启动的一批代码）、`LOSModLocator`、`ServiceGuard` |
+| `service/` | 只放 ModLauncher / FML 的 SPI 接線：`TransformService`（ITransformationService + ILaunchPluginService）、`LOSEarlyWindowProvider`（ImmediateWindowProvider，最早启动的一批代码）、`LOSModLocator`、`ServiceGuard`；另有 `LOSEventBus`（会吞事件的 EventBus）和 `LOSModDisabler`（把别人 mod 的方法体改成空壳的 ClassFileTransformer）—— **这两个全仓零引用**，从 `util/Util` 的内部类独立出来只是按职责安置，删不删等你拍板 |
 | `bytecode/` | 字节码引擎：`MixinNext`（自研注解式织入，替代 Sponge Mixin）、`ClassFixer`、`ClassStruct`、`LOSAsmGuard`、`Helper`（trusted Lookup / Unsafe / VarHandle 的共享入口）、`FastStack` |
-| `jni/` | Java↔Native 门面：`NativeUnsafe`（native 自实现的 Unsafe/反射，绕过 Java 层拦截）、`JSNI`（自旋桥）、`LOSNativeBridge`、`LOSNative`、`LOSAmhBridge`、`LosResDec` |
-| `core/` | 运行期控制：`LOSCore`（Anti-Unsafe/Reflect/MethodHandle/Exec 注入、设置、帧接管）、`LOSThread` |
-| `util/` | 无状态工具 + 实体攻防：`EntityUtil`（**Attack / Defense 两条主路径**）、`Util`（名字表 `MN_*`/`PT_*`、对象头偏移、OWNER_SIGNS / DEATH_* / GETTERS 等共享状态与反射辅助）、`ClassTool`（**klass 字读写与换体**）、`LOSNative` 装载、`UseAnimExtension` |
+| `jni/` | Java↔Native 门面：`NativeUnsafe`（native 自实现的 Unsafe/反射，绕过 Java 层拦截）、`JSNI`（自旋桥）、`LOSNativeBridge`、`LOSNative`（窗口保护 **加** 原生攻击 / GDI 守护开关：`setNativeAttackMode` / `setGdiGuard` / `NativeAttackMode` / `DisableWindowEnabled`）、`LOSAmhBridge`、`LosResDec` |
+| `core/` | 运行期控制：`LOSCore`（Anti-Unsafe/Reflect/MethodHandle/Exec 注入、设置、帧接管、MixinPro 重注入）、`LOSThread`（threadSafe / threadKey **加守护线程环 guardThread**）、`LOSNetwork`（同步通道 + `SynchedBool` / `LambdaPacket`）、`LOSTimeStop`（时间冻结：dayTime / gameTime / LevelData / 实体插值） |
+| `util/` | **没有 `Util.java` 了**（2026-09-26 拆完，3424 行归零）。`EntityUtil`（5371 行）= 实体域的一切：Attack / Defense 两条主路径、裸调用层与 `MN_*`/`PT_*` 名字表、实体表与索引、终止与生死簿、owner 登记、各种标记表；`ClassTool`（580 行）= klass 字读写、换体、隐藏类定义、`UNSAFE` 与字段偏移；`UseAnimExtension` = 物品动画扩展点。对照 TaiChiSword：它的 `util/` 也只有这三个文件 |
+| `client/` | 渲染与界面，外加 `LOSClient`：客户端开关（BlockGUI / FakeBlood / ALLOWED_SCREENS / 强制死亡屏）和鼠标、FOV、开屏判定这些只在客户端成立的 helper |
 | `recode/` | 重写/MC 里同名角色的替身：`LOSEntityGetter`（包表：改它露出什么）、`LOSEntityGetterAdapter`（换 klass 顶替 MC 的实体表实例）、`client/`、`server/` |
 | `mixin/` | `Mixins.java` —— 157 个 `@LxMixinPlus` 钩子的宿主类，由 `MixinNext` 扫描织入 |
-| `item/ entity/ init/ client/` | 面向游戏的物品、实体、注册、渲染与界面 |
+| `item/ entity/ init/` | 面向游戏的物品、实体、注册 |
 | `com/lx/obf/` | 反篡改运行期支持（`LOSGuard`、`LOSIntegrity`），**不是**构建期工具 |
+
+找方法该住哪儿：**改实体行为 → `EntityUtil`；改类 / 字段 / klass → `ClassTool`；线程与守护 →
+`LOSThread`；时间停止 → `LOSTimeStop`；收发报文 → `LOSNetwork`；只在客户端成立的事 → `LOSClient`；
+启动期与 SPI → `service/`。** 全仓现在只剩一条 `import static ...EntityUtil.*`（在 `Mixins` 里），
+其余跨类调用一律写类名 —— 原先 `Util` / `EntityUtil` 各挂一条 `import static Util.*` 的胶水已断开。
 
 ## 三条硬约束
 
@@ -58,8 +64,19 @@ gradle.properties 里 org.gradle.java.home 钉死 zulu-17：
 
 ## 现在的欠账
 
-- **游戏内实测全欠**：本轮所有改动只有编译与产物指纹（`jar` 签名类数 166、逐字节 DLL 校验、
-  srg 覆盖断言）作证据。
+- **游戏内实测全欠**：拆 `Util` 这一轮（守护线程环、裸调用层、实体生死簿、时间冻结、同步通道、
+  客户端开关、原生开关、隐藏类/偏移，共 8 个提交）只有编译与产物指纹作证据：`jar` 签名 168 个类、
+  逐字节 DLL 校验、srg 覆盖断言、`javap` 逐类比对搬前搬后成员数。**没有跑过一次游戏**。
+  最需要实测的是：出手四条路、Defense、实体表三条规矩（两条路各一遍）、`say @e`、
+  `ClassTool` 的 `USE_COMPRESSED_KLASS` 日志、`Unsafe obtained via NativeUnsafe`、
+  守护线程被 `Thread.stop()` 之后还能不能自愈（`LOSThread` ↔ `ServiceGuard` ↔ `guardThread` 三方互看）。
+- **`LOSEventBus` / `LOSModDisabler` 全仓零引用**：一个没人 `new`，一个没人 `addTransformer`。
+  它们从 `util/Util` 的内部类独立成 `service/` 下的两个文件，但**没有删** —— 这属于对抗能力，
+  删不删你定。
+- **`LoveOFSzhSword.java` 会被你的 IDE 回写成旧版**：本轮至少两次（11:32、11:42）我改完的引用
+  被编辑器保存的旧缓冲覆盖，表现为 `import com.lx.loveofszh.util.Util;` 和
+  `Util.NativeAttackMode` 复活、构建变红。改完这个文件请在 IDE 里做一次
+  Reload from Disk / Synchronize，别直接保存缓冲。
 - `SetHealthItem` 的 17 处"探测静态 float/boolean 单参 LivingEntity setter"已收成
   `hasLivingEntitySetter(Class)`（5245 → 5048 行；净减 197 = 折叠省 225 行减去 helper 自身 28 行）。
   **另有 2 处故意没并**：那里的判据只认 `float` 返回值，比这条窄，并进去会让返回 boolean 的
