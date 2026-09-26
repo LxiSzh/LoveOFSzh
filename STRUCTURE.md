@@ -60,9 +60,17 @@ gradle.properties 里 org.gradle.java.home 钉死 zulu-17：
 
 - **游戏内实测全欠**：本轮所有改动只有编译与产物指纹（`jar` 签名类数 166、逐字节 DLL 校验、
   srg 覆盖断言）作证据。
-- `SetHealthItem` 里 17+ 处"该类有没有静态 float/boolean 单参 setter"探针未收成
-  `hasLivingEntitySetter(Class)`（约 120 行）；`TestAttackItem` 的 66 个 `isAssignableFrom`
-  分支未表驱动（改表会丢"第一个匹配优先"的语义，需先确认顺序无关）。
+- `SetHealthItem` 的 17 处"探测静态 float/boolean 单参 LivingEntity setter"已收成
+  `hasLivingEntitySetter(Class)`（5245 → 5048 行；净减 197 = 折叠省 225 行减去 helper 自身 28 行）。
+  **另有 2 处故意没并**：那里的判据只认 `float` 返回值，比这条窄，并进去会让返回 boolean 的
+  setter 也被判命中。
+- `TestAttackItem.replaceOne` 的 66 个 `isAssignableFrom` 分支**未表驱动**，且已确认
+  **顺序是有意义的**：原写法是 `if` + 65 个 `else if`，第一个命中即定案（`EnderDragon` 与
+  `EnderDragonPart` 的先后、末尾 `LivingEntity → ArmorStand` 的兜底都依赖顺序）。
+  若要改，必须用保序结构（按声明顺序遍历的数组/LinkedHashMap）+ 一个"直接放过"的哨兵值
+  （`EnderDragonPart` 那支是 `return`），并保持链尾 `ClassTool.replaceClass` →
+  `replaceEntityType` → `refreshEntityData` → `clearAI` 的顺序。收益约 121 行观感，
+  我评估后没在本轮做。
 - `Game` 内 Java 编辑器（`client/gui/`，3,500 行 + 打进 jar 的 Vineflower/ECJ）仍是可达入口，
   未加发布期开关。
 - `mixin/Mixins.java.new`（2545 行的另一版本）留在树里不入库、不删除，等定夺。
