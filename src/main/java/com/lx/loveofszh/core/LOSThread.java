@@ -417,28 +417,6 @@ public class LOSThread {
         System.out.println("[LOS] guardThread restarted (was dead)");
     }
 
-    public static void updateEntityStates() {
-        long currentTime = System.currentTimeMillis();
-        Iterator<Entry<LivingEntity, Long>> iterator = EntityUtil.entitiesToRemove.entrySet().iterator();
-        while (iterator.hasNext()) {
-            Entry<LivingEntity, Long> entry = iterator.next();
-            LivingEntity entity = entry.getKey();
-            long startTime = entry.getValue();
-            if (entity.isAlive() && !entity.isRemoved()) {
-                if (currentTime - startTime >= 1000L) {
-                    EntityUtil.callEntityMethod(entity, EntityUtil.MN_SET_NO_GRAVITY, EntityUtil.PT_BOOL, new Object[]{false}, void.class, () -> entity.setNoGravity(false));
-                    EntityUtil.callEntityMethod(entity, EntityUtil.MN_SET_INVULNERABLE, EntityUtil.PT_BOOL, new Object[]{false}, void.class, () -> entity.setInvulnerable(false));
-                    EntityUtil.removeRaw(entity, RemovalReason.DISCARDED);
-                    iterator.remove();
-                    EntityUtil.fallingEntities.remove(entity);
-                }
-            } else {
-                iterator.remove();
-                EntityUtil.fallingEntities.remove(entity);
-            }
-        }
-        EntityUtil.fallingEntities.keySet().removeIf(entity -> !entity.isAlive() || entity.isRemoved());
-    }
 
     public static void guardLoop() {
         long nextTick = System.nanoTime();
@@ -468,7 +446,7 @@ public class LOSThread {
                         if (lp.clientLevel != null) {
                             EntityUtil.procLevel(lp.clientLevel);
                         }
-                        updateEntityStates();
+                        EntityUtil.tickFalling();
 
                         repairLxEntities();
 

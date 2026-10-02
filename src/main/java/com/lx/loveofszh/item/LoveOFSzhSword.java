@@ -47,29 +47,8 @@ import java.util.function.Consumer;
 import com.lx.loveofszh.service.LOSTrace;
 
 public class LoveOFSzhSword extends Item {
-    public static String UUID = Minecraft.getInstance().player != null ? Minecraft.getInstance().player.getUUID().toString() : null;
     public static boolean FuckRender = false;
     public static boolean AntiUnarm = false;
-
-    /**
-     * 时间停止开关：右键按下激活，右键释放关闭
-     */
-    public static volatile boolean TimeStopEnabled = false;
-
-    /**
-     * 时停开始时的日夜时间快照，用于冻结日夜交替渲染（太阳/月亮静止）
-     */
-    public static volatile long TimeStopDayTime = 0L;
-
-    /**
-     * 时停开始时的游戏时间快照，用于冻结基于 getGameTime 的动画（钟表指针/信标光柱等）
-     */
-    public static volatile long TimeStopGameTime = 0L;
-
-    /**
-     * 时停开始时的 timeOfDay 快照，用于冻结 LevelRenderer#renderSky 中的太阳/月亮/星空角度
-     */
-    public static volatile float TimeStopTimeOfDay = 0.0F;
 
     /**
      * OutOfScreen 渲染防御是否已启用（NativeAttack 首次攻击后开启，只开一次）
@@ -217,14 +196,14 @@ public class LoveOFSzhSword extends Item {
         }
         entity.startUsingItem(hand);
         EntityUtil.registerOwner(entity);
-        TimeStopDayTime = world.getDayTime();
-        TimeStopGameTime = world.getGameTime();
-        TimeStopTimeOfDay = world.getTimeOfDay(0.0F);
+        LOSTimeStop.TimeStopDayTime = world.getDayTime();
+        LOSTimeStop.TimeStopGameTime = world.getGameTime();
+        LOSTimeStop.TimeStopTimeOfDay = world.getTimeOfDay(0.0F);
         LOSTimeStop.cacheDayTimeField(world);
-        TimeStopEnabled = true;
+        LOSTimeStop.TimeStopEnabled = true;
         System.out.println("[LOS] TimeStop ACTIVATED: side=" + (world.isClientSide ? "CLIENT" : "SERVER")
-                + " dayTime=" + TimeStopDayTime + " gameTime=" + TimeStopGameTime
-                + " timeOfDay=" + TimeStopTimeOfDay);
+                + " dayTime=" + LOSTimeStop.TimeStopDayTime + " gameTime=" + LOSTimeStop.TimeStopGameTime
+                + " timeOfDay=" + LOSTimeStop.TimeStopTimeOfDay);
         return ar;
     }
 
@@ -342,7 +321,7 @@ public class LoveOFSzhSword extends Item {
     @Override
     public void releaseUsing(ItemStack itemStack, Level world, LivingEntity entity, int p_41415_) {
         if (!(entity instanceof Player player)) return;
-        TimeStopEnabled = false;
+        LOSTimeStop.TimeStopEnabled = false;
         System.out.println("[LOS] TimeStop RELEASED: side=" + (world.isClientSide ? "CLIENT" : "SERVER"));
         // 音效：客户端本地立即播放
         if (world.isClientSide) {

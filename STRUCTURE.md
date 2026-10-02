@@ -62,6 +62,11 @@ Minecraft Forge 1.20.1（47.4.18）mod「永爱之刃 / silent_love_sword」。�
    `SHA-256(SEED ‖ name ‖ be32(block))` 密钥流加密。这个 SEED 与 `LOSIntegrity.SEED`、
    native `DEC_SEED` 三处必须逐字节一致，改任何一处要同时改其余两处。
    签名缺失时 `LOSIntegrity.verify()` 是"跳过"，不是失败。
+5. **`LOSCore.SOURCE` 是字符串反射绑定面，勿动勿改名。** S8 侦察发现：
+   `core/MixinProReapply`（getEopSourceBytes 路径）按字段名字符串
+   `"LOSCore.SOURCE"` 反射读写该字段（EOP 侧镜像字段的对抗手法）——
+   这是按名访问，IDE rename 不报错、编译不拦截，改字段名即静默断链。
+
 4. **Java 侧改包名，必须同步 `src/main/native/los_klass_guard.cpp`。** 那 14k 行 C++ 里写死了
    149 个 `Java_com_lx_loveofszh_<包>_<类>_<方法>` 导出符号和一批 `FindClass`/描述符字符串；
    包名一错，按名解析与 `g_rebindEntries` 的 `RegisterNatives` **两条路同时静默失效**

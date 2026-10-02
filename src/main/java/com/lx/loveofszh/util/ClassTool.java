@@ -114,7 +114,7 @@ public final class ClassTool {
         HEALTH_OFFSET = ho;
         MAX_HEALTH_OFFSET = mho;
     }
-    public static final java.lang.invoke.MethodHandles.Lookup IMPL_LOOKUP;
+    private static final java.lang.invoke.MethodHandles.Lookup IMPL_LOOKUP;
     static {
         java.lang.invoke.MethodHandles.Lookup lkp = null;
         // native 优先读取静态字段（绕过 Java 层反射拦截），Unsafe 偏移链兜底

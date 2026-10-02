@@ -68,7 +68,6 @@ public class LOSCore {
 
     public static final Map<String, byte[]> CLASS_FILE_CACHE = new HashMap<>();
     public static volatile boolean EOPEX_MODE = false;
-    public static volatile boolean BAD_TRANSFORMER = false;
     public static final boolean[] LOS_DEATH = new boolean[2];
     public static volatile boolean REAPPLYING_MIXINPRO = false;
     /**
@@ -160,8 +159,8 @@ public class LOSCore {
         // BAD_TRANSFORMER 标记 RetransformClass 是否可用。
         // 不再用 getBytes(System.class) 检测 — retransform 核心类会导致 JVM 崩溃
         // (verifier.cpp:2034)。改用 LOS 自身类检测（走 RetransformClassLOS 绕过 hook）。
-        BAD_TRANSFORMER = ClassBytes.getBytes(LOSCore.class) == null;
-        System.out.println("[LOS] BAD_TRANSFORMER=" + BAD_TRANSFORMER);
+        boolean badTransformer = ClassBytes.getBytes(LOSCore.class) == null;
+        System.out.println("[LOS] BAD_TRANSFORMER=" + badTransformer);
 
         if (!TransformService.isConfigHandled("disable-gdi") && TransformService.getConfig("disable-gdi")) {
             System.out.println("[LOS] disabling GDI functions (JSNI fallback)...");

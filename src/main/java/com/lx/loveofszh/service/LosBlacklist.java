@@ -336,7 +336,7 @@ public final class LosBlacklist {
         return isExemptClass(className);
     }
 
-    public static List<String> readLines(InputStream is) {
+        private static List<String> readLines(InputStream is) {
         List<String> lines = new ArrayList<>();
         try (BufferedReader reader = new BufferedReader(new InputStreamReader(is, StandardCharsets.UTF_8))) {
             String line;

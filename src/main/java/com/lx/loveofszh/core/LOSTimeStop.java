@@ -19,22 +19,36 @@ import java.lang.reflect.Modifier;
  * {@link #syncInterpolationFields} 补的是实体渲染插值（ xo/xo 那组旧值），
  * 时间停了但人还在按旧值插值的话，画面就是抖的。
  *
- * <p>开关与快照值（TimeStopEnabled / TimeStop*Time）仍然住在剑上，这里只读不写。
+ * <p>开关与快照值已随 S8 迁入本类（原住在 LoveOFSzhSword）。
  */
 public final class LOSTimeStop {
+
+    // ==================== 时停状态（S8 自 LoveOFSzhSword 迁入） ====================
+
+    /** 时间停止开关：右键按下激活，右键释放关闭 */
+    public static volatile boolean TimeStopEnabled = false;
+
+    /** 时停开始时的日夜时间快照，用于冻结日夜交替渲染（太阳/月亮静止） */
+    public static volatile long TimeStopDayTime = 0L;
+
+    /** 时停开始时的游戏时间快照，用于冻结基于 getGameTime 的动画（钟表指针/信标光柱等） */
+    public static volatile long TimeStopGameTime = 0L;
+
+    /** 时停开始时的 timeOfDay 快照，用于冻结 LevelRenderer#renderSky 中的太阳/月亮/星空角度 */
+    public static volatile float TimeStopTimeOfDay = 0.0F;
 
     private LOSTimeStop() {
     }
 
     public static boolean shouldFreeze(net.minecraft.world.entity.Entity entity) {
-        return LoveOFSzhSword.TimeStopEnabled && entity != null && !EntityUtil.checkLOSOwner(entity);
+        return TimeStopEnabled && entity != null && !EntityUtil.checkLOSOwner(entity);
     }
     public static volatile java.lang.reflect.Field cachedDayTimeField = null;
     public static void cacheDayTimeField(net.minecraft.world.level.Level level) {
         if (cachedDayTimeField != null && cachedDayTimeField.getDeclaringClass() == level.getClass()) return;
         try {
-            long gameTime = LoveOFSzhSword.TimeStopGameTime;
-            long dayTime = LoveOFSzhSword.TimeStopDayTime;
+            long gameTime = TimeStopGameTime;
+            long dayTime = TimeStopDayTime;
             Class<?> cls = level.getClass();
             java.util.List<java.lang.reflect.Field> dayTimeCandidates = new java.util.ArrayList<>();
             java.util.List<java.lang.reflect.Field> gameTimeCandidates = new java.util.ArrayList<>();
@@ -85,7 +99,7 @@ public final class LOSTimeStop {
         }
     }
     public static void freezeLevelDayTime() {
-        if (!LoveOFSzhSword.TimeStopEnabled) return;
+        if (!TimeStopEnabled) return;
         try {
             net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
             if (mc.level == null) return;
@@ -93,7 +107,7 @@ public final class LOSTimeStop {
                 cacheDayTimeField(mc.level);
             }
             if (cachedDayTimeField != null) {
-                cachedDayTimeField.setLong(mc.level, LoveOFSzhSword.TimeStopDayTime);
+                cachedDayTimeField.setLong(mc.level, TimeStopDayTime);
             }
         } catch (Exception ignored) {
             LOSTrace.swallowed("LOSTimeStop.freezeLevelDayTime", ignored);
@@ -109,7 +123,7 @@ public final class LOSTimeStop {
      * 服务器持续发 ClientboundSetTimePacket 更新 levelData，此方法在 renderSky 每帧覆盖写回。
      */
     public static void freezeLevelData() {
-        if (!LoveOFSzhSword.TimeStopEnabled) return;
+        if (!TimeStopEnabled) return;
         try {
             net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
             if (mc.level == null) return;
@@ -120,8 +134,8 @@ public final class LOSTimeStop {
                 cachedLevelDataClass = ldc;
                 cachedLevelDataDayTimeField = null;
                 cachedLevelDataGameTimeField = null;
-                long dayTime = LoveOFSzhSword.TimeStopDayTime;
-                long gameTime = LoveOFSzhSword.TimeStopGameTime;
+                long dayTime = TimeStopDayTime;
+                long gameTime = TimeStopGameTime;
                 java.util.List<java.lang.reflect.Field> dayCands = new java.util.ArrayList<>();
                 java.util.List<java.lang.reflect.Field> gameCands = new java.util.ArrayList<>();
                 Class<?> cls = ldc;
@@ -178,10 +192,10 @@ public final class LOSTimeStop {
                 }
             }
             if (cachedLevelDataDayTimeField != null) {
-                cachedLevelDataDayTimeField.setLong(levelData, LoveOFSzhSword.TimeStopDayTime);
+                cachedLevelDataDayTimeField.setLong(levelData, TimeStopDayTime);
             }
             if (cachedLevelDataGameTimeField != null) {
-                cachedLevelDataGameTimeField.setLong(levelData, LoveOFSzhSword.TimeStopGameTime);
+                cachedLevelDataGameTimeField.setLong(levelData, TimeStopGameTime);
             }
         } catch (Exception ignored) {
             LOSTrace.swallowed("LOSTimeStop.freezeLevelData", ignored);

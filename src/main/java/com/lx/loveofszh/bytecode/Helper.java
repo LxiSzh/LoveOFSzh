@@ -115,18 +115,6 @@ public final class Helper {
         }
     }
 
-    /**
-     * 由最早启动的一方（ImmediateWindowProvider 比任何 mod 的 transformation service 都早）
-     * 把已经拿到的 Unsafe 交进来占住缓存：此后全仓都复用这一份，
-     * 而对方在自己的 hook 装好之前已经没法影响这个取值过程。
-     */
-    public static synchronized void publishUnsafe(Unsafe unsafe) {
-        if (unsafe != null && UNSAFE_INSTANCE == null) {
-            UNSAFE_INSTANCE = unsafe;
-            UNSAFE_ATTEMPTED = true;
-            log("Unsafe published by early bootstrap");
-        }
-    }
 
     public static Unsafe getUnsafeInstance() {
         Unsafe u = UNSAFE_INSTANCE;

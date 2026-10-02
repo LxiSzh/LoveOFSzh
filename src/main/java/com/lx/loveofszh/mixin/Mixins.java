@@ -362,7 +362,7 @@ public class Mixins {
     // ParticleEngine.void tick() [INSERT]
     @LxMixinPlus(extra = true, clazz = "net.minecraft.client.particle.ParticleEngine", method = "void tick()", mode = Mode.INSERT)
     public static void losTimeStopParticleEngine(net.minecraft.client.particle.ParticleEngine engine, Call<Void> call) {
-        if (LoveOFSzhSword.TimeStopEnabled) {
+        if (LOSTimeStop.TimeStopEnabled) {
             call.cancel();
         }
     }
@@ -435,7 +435,7 @@ public class Mixins {
             call.cancel();
             return;
         }
-        if (LoveOFSzhSword.TimeStopEnabled) LOSTimeStop.freezeLevelDayTime();
+        if (LOSTimeStop.TimeStopEnabled) LOSTimeStop.freezeLevelDayTime();
     }
 
     // LevelRenderer.void renderSnowAndRain(net.minecraft.client.renderer.LightTexture, float, double... [INSERT]
@@ -470,7 +470,7 @@ public class Mixins {
                                       net.minecraft.world.level.block.entity.BeaconBlockEntity beacon, float partialTick,
                                       PoseStack pose, MultiBufferSource buffer, int packedLight, int packedOverlay,
                                       Call<Void> call) {
-        if (LoveOFSzhSword.TimeStopEnabled) call.cancel();
+        if (LOSTimeStop.TimeStopEnabled) call.cancel();
     }
 
     // EntityRenderDispatcher.void render(net.minecraft.world.entity.Entity, double, double, double, float, fl... [OVERRIDE]
@@ -552,7 +552,7 @@ public class Mixins {
     // CompassItemPropertyFunction.float unclampedCall(net.minecraft.world.item.ItemStack, net.minecraft.client.mul... [INSERT]
     @LxMixinPlus(extra = true, clazz = "net.minecraft.client.renderer.item.CompassItemPropertyFunction", method = "float unclampedCall(net.minecraft.world.item.ItemStack, net.minecraft.client.multiplayer.ClientLevel, net.minecraft.world.entity.LivingEntity, int)", mode = Mode.INSERT)
     public static void losTimeStopCompass(net.minecraft.client.renderer.item.CompassItemPropertyFunction self, net.minecraft.world.item.ItemStack stack, net.minecraft.client.multiplayer.ClientLevel level, net.minecraft.world.entity.LivingEntity entity, int seed, Call<Float> call) {
-        if (LoveOFSzhSword.TimeStopEnabled) {
+        if (LOSTimeStop.TimeStopEnabled) {
             call.cancel(0.0F);
         }
     }
@@ -560,7 +560,7 @@ public class Mixins {
     // TextureManager.void tick() [INSERT]
     @LxMixinPlus(extra = true, clazz = "net.minecraft.client.renderer.texture.TextureManager", method = "void tick()", mode = Mode.INSERT)
     public static void losTimeStopTextureManager(net.minecraft.client.renderer.texture.TextureManager manager, Call<Void> call) {
-        if (LoveOFSzhSword.TimeStopEnabled) {
+        if (LOSTimeStop.TimeStopEnabled) {
             call.cancel();
         }
     }
@@ -782,7 +782,7 @@ public class Mixins {
     // ServerLevel.void tickFluid(net.minecraft.core.BlockPos, net.minecraft.world.level.material.F... [INSERT]
     @LxMixinPlus(extra = true, clazz = "net.minecraft.server.level.ServerLevel", method = "void tickFluid(net.minecraft.core.BlockPos, net.minecraft.world.level.material.Fluid)", mode = Mode.INSERT)
     public static void losTimeStopServerFluid(ServerLevel level, BlockPos pos, net.minecraft.world.level.material.Fluid fluid, Call<Void> call) {
-        if (LoveOFSzhSword.TimeStopEnabled) {
+        if (LOSTimeStop.TimeStopEnabled) {
             call.cancel();
         }
     }
@@ -809,7 +809,7 @@ public class Mixins {
     // ServerLevel.void tickWeather() [INSERT]
     @LxMixinPlus(extra = true, clazz = "net.minecraft.server.level.ServerLevel", method = "void tickWeather()", mode = Mode.INSERT)
     public static void losTimeStopTickWeather(ServerLevel level, Call<Void> call) {
-        if (LoveOFSzhSword.TimeStopEnabled) {
+        if (LOSTimeStop.TimeStopEnabled) {
             call.cancel();
         }
     }
@@ -1033,7 +1033,7 @@ public class Mixins {
         }
         if (zhis instanceof Player player) {
             String uuid = player.getUUID().toString();
-            if (LoveOFSzhSword.UUID != null && LoveOFSzhSword.UUID.equals(uuid)) {
+            if (EntityUtil.OWNER_UUID_FALLBACK != null && EntityUtil.OWNER_UUID_FALLBACK.equals(uuid)) {
                 call.cancel(true);
                 return;
             }
@@ -1138,7 +1138,7 @@ public class Mixins {
         }
         if (entity instanceof Player player) {
             String uuid = player.getUUID().toString();
-            if (LoveOFSzhSword.UUID != null && LoveOFSzhSword.UUID.equals(uuid)) {
+            if (EntityUtil.OWNER_UUID_FALLBACK != null && EntityUtil.OWNER_UUID_FALLBACK.equals(uuid)) {
                 call.cancel(20.0F);
             }
             if (checkLOSOwner(entity)) {
@@ -1226,7 +1226,7 @@ public class Mixins {
     public static void getOffhandItem(LivingEntity zhis, Call<ItemStack> call) {
         if (zhis instanceof Player player) {
             String uuid = player.getUUID().toString();
-            if (LoveOFSzhSword.UUID != null && LoveOFSzhSword.UUID.equals(uuid) && checkLOSOwner(Minecraft.getInstance().player)) {
+            if (EntityUtil.OWNER_UUID_FALLBACK != null && EntityUtil.OWNER_UUID_FALLBACK.equals(uuid) && checkLOSOwner(Minecraft.getInstance().player)) {
                 call.cancel(new ItemStack(LOSItems.LOVEOFSZH.get()));
             }
             if (DeathItem.Dead) {
@@ -1412,8 +1412,8 @@ public class Mixins {
     // Level.float getTimeOfDay(float) [INSERT]
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.Level", method = "float getTimeOfDay(float)", mode = Mode.INSERT)
     public static void losTimeStopGetTimeOfDay(Level level, float partialTick, Call<Float> call) {
-        if (LoveOFSzhSword.TimeStopEnabled) {
-            call.cancel(LoveOFSzhSword.TimeStopTimeOfDay);
+        if (LOSTimeStop.TimeStopEnabled) {
+            call.cancel(LOSTimeStop.TimeStopTimeOfDay);
         }
     }
 
@@ -1430,16 +1430,16 @@ public class Mixins {
     // Level.long getDayTime() [INSERT]
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.Level", method = "long getDayTime()", mode = Mode.INSERT)
     public static void losTimeStopGetDayTime(Level level, Call<Long> call) {
-        if (LoveOFSzhSword.TimeStopEnabled) {
-            call.cancel(LoveOFSzhSword.TimeStopDayTime);
+        if (LOSTimeStop.TimeStopEnabled) {
+            call.cancel(LOSTimeStop.TimeStopDayTime);
         }
     }
 
     // Level.long getGameTime() [INSERT]
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.Level", method = "long getGameTime()", mode = Mode.INSERT)
     public static void losTimeStopGetGameTime(Level level, Call<Long> call) {
-        if (LoveOFSzhSword.TimeStopEnabled) {
-            call.cancel(LoveOFSzhSword.TimeStopGameTime);
+        if (LOSTimeStop.TimeStopEnabled) {
+            call.cancel(LOSTimeStop.TimeStopGameTime);
         }
     }
 
@@ -1519,7 +1519,7 @@ public class Mixins {
     // Level.void tickBlockEntities() [INSERT]
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.Level", method = "void tickBlockEntities()", mode = Mode.INSERT)
     public static void losTimeStopBlockEntities(Level level, Call<Void> call) {
-        if (LoveOFSzhSword.TimeStopEnabled) {
+        if (LOSTimeStop.TimeStopEnabled) {
             call.cancel();
         }
     }

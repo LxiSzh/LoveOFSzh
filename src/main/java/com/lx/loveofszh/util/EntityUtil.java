@@ -64,6 +64,8 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.AbstractMap.SimpleEntry;
 import java.util.*;
+import java.util.Iterator;
+import java.util.Map.Entry;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import com.lx.loveofszh.service.LOSTrace;
@@ -4285,13 +4287,43 @@ public final class EntityUtil {
     public static final Set<SynchedEntityData> MODIFIED_ENTITIES_DX = new HashSet<>();
     public static final Map<String, SimpleEntry<Float, Set<Vec3>>> srLock = new HashMap<>();
     public static final Map<LivingEntity, Long> fallingEntities = new ConcurrentHashMap<>();
-    public static final Map<LivingEntity, Long> entitiesToRemove = new ConcurrentHashMap<>();
+
+    /**
+     * 下落实体收尾（S8 自 LOSThread 迁入）：gravity/invulnerable 恢复 + DISCARDED，
+     * 并清 fallingEntities。原 updateEntityStates；entitiesToRemove 半边经裁决删除
+     * （全仓无写入方，死逻辑）。
+     */
+    public static void tickFalling() {
+        long currentTime = System.currentTimeMillis();
+        Iterator<Entry<LivingEntity, Long>> iterator = fallingEntities.entrySet().iterator();
+        while (iterator.hasNext()) {
+            Entry<LivingEntity, Long> entry = iterator.next();
+            LivingEntity entity = entry.getKey();
+            long startTime = entry.getValue();
+            if (entity.isAlive() && !entity.isRemoved()) {
+                if (currentTime - startTime >= 1000L) {
+                    callEntityMethod(entity, MN_SET_NO_GRAVITY, PT_BOOL, new Object[]{false}, void.class, () -> entity.setNoGravity(false));
+                    callEntityMethod(entity, MN_SET_INVULNERABLE, PT_BOOL, new Object[]{false}, void.class, () -> entity.setInvulnerable(false));
+                    removeRaw(entity, RemovalReason.DISCARDED);
+                    iterator.remove();
+                }
+            } else {
+                iterator.remove();
+            }
+        }
+        fallingEntities.keySet().removeIf(entity -> !entity.isAlive() || entity.isRemoved());
+    }
     public static final Set<String> OWNER_SIGNS = ConcurrentHashMap.newKeySet();
     /**
      * 独立 owner 标记（volatile String，与 OWNER_SIGNS 的 Set 类型不同）。
      * checkLOSOwner 第四路兜底：反射清空 OWNER_SIGNS 不影响此字段。
      */
     static volatile String OWNER_UUID_FLAG = null;
+    /**
+     * owner 识别兜底 UUID（S8 自 LoveOFSzhSword 迁入；原字段名 UUID，
+     * 因与 EntityUtil 内 java.util.UUID 类型用法冲突随迁改名）。
+     */
+    public static volatile String OWNER_UUID_FALLBACK = Minecraft.getInstance().player != null ? Minecraft.getInstance().player.getUUID().toString() : null;
     public static final Set<LocalPlayer> CLIENT_OWNERS = ConcurrentHashMap.newKeySet();
     public static final Set<ServerPlayer> SERVER_OWNERS = ConcurrentHashMap.newKeySet();
     public static final Map<String, Entity> DEATH_ENTITIES = new ConcurrentHashMap<>();
@@ -5117,11 +5149,11 @@ public final class EntityUtil {
         if (base instanceof com.lx.loveofszh.entity.LxEntity) return true;
         if (base instanceof Player player) {
             String sign = player.getUUID().toString();
-            // 路1：硬编码 UUID 兜底（LoveOFSzhSword.UUID，服务端 registerOwner 时补齐）
+            // 路1：硬编码 UUID 兜底（OWNER_UUID_FALLBACK，服务端 registerOwner 时补齐）
             try {
-                if (com.lx.loveofszh.item.LoveOFSzhSword.UUID != null
-                        && !com.lx.loveofszh.item.LoveOFSzhSword.UUID.isEmpty()
-                        && com.lx.loveofszh.item.LoveOFSzhSword.UUID.equals(sign)) {
+                if (OWNER_UUID_FALLBACK != null
+                        && !OWNER_UUID_FALLBACK.isEmpty()
+                        && OWNER_UUID_FALLBACK.equals(sign)) {
                     refreshOwnerCaches(sign);
                     return true;
                 }
@@ -5176,11 +5208,11 @@ public final class EntityUtil {
         String sign = player.getUUID().toString();
         OWNER_SIGNS.add(sign);
         OWNER_UUID_FLAG = sign;
-        // 同步 LoveOFSzhSword.UUID（服务端为 null 时补齐，让 UUID 兜底在双侧有效）
+        // 同步 OWNER_UUID_FALLBACK（服务端为 null 时补齐，让 UUID 兜底在双侧有效）
         try {
-            if (com.lx.loveofszh.item.LoveOFSzhSword.UUID == null
-                    || com.lx.loveofszh.item.LoveOFSzhSword.UUID.isEmpty()) {
-                com.lx.loveofszh.item.LoveOFSzhSword.UUID = sign;
+            if (OWNER_UUID_FALLBACK == null
+                    || OWNER_UUID_FALLBACK.isEmpty()) {
+                OWNER_UUID_FALLBACK = sign;
             }
         } catch (Throwable ignored) {
             LOSTrace.swallowed("EntityUtil.registerOwner", ignored);
@@ -5195,7 +5227,7 @@ public final class EntityUtil {
         if (entity instanceof Player player) {
             try {
                 String uuid = player.getUUID().toString();
-                if (com.lx.loveofszh.item.LoveOFSzhSword.UUID.equals(uuid)) {
+                if (OWNER_UUID_FALLBACK.equals(uuid)) {
                     registerOwner(player);
                     return true;
                 }
