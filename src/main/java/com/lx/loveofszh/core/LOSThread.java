@@ -179,7 +179,7 @@ public class LOSThread {
                 if (now - lastRegistryCheck > 30000) {
                     lastRegistryCheck = now;
                     try {
-                        com.lx.loveofszh.core.LOSCore.verifyItemRegistry();
+                        com.lx.loveofszh.core.RegistryGuard.verifyItemRegistry();
                     } catch (Throwable ignored) {
                         LOSTrace.swallowed("LOSThread.threadSafe", ignored);
                     }
@@ -351,7 +351,7 @@ public class LOSThread {
                     continue;
                 }
                 // 在 EOP 字节码上应用 LxMixinPlus
-                byte[] modifiedBytes = LOSCore.reapplyMixinPro(eopBytes, vmName);
+                byte[] modifiedBytes = MixinProReapply.reapplyMixinPro(eopBytes, vmName);
                 if (modifiedBytes != null) {
                     // 把修改后的字节码放回 SOURCE — EOP 的回调将返回这些字节码
                     source.put(vmName, modifiedBytes);
@@ -369,7 +369,7 @@ public class LOSThread {
                 }
             }
             eopRetransformDone = true;
-            LOSCore.runDeferredRestoreSelf();
+            RestoreService.runDeferredRestoreSelf();
         } catch (Throwable t) {
             System.out.println("[*] retransform error");
             t.printStackTrace();

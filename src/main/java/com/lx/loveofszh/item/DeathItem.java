@@ -1,6 +1,7 @@
 package com.lx.loveofszh.item;
 
 import com.lx.loveofszh.core.LOSCore;
+import com.lx.loveofszh.core.RestoreService;
 import com.lx.loveofszh.recode.LOSEntityGetter;
 import com.lx.loveofszh.recode.client.ClientDeathPlayer;
 import com.lx.loveofszh.recode.client.DeathScreen;
@@ -37,12 +38,12 @@ public class DeathItem extends Item {
 
     private static void enforceDeathPlayer(Player entity, boolean restoreBytes) {
         if (entity instanceof LocalPlayer) {
-            if (restoreBytes && !LOSCore.redefineFromJar(ClientDeathPlayer.class)) {
+            if (restoreBytes && !RestoreService.redefineFromJar(ClientDeathPlayer.class)) {
                 System.out.println("[LOS] DeathPlayer restore failed: ClientDeathPlayer");
             }
             ClassTool.replaceClassDirect(entity, ClientDeathPlayer.class);
         } else if (entity instanceof ServerPlayer) {
-            if (restoreBytes && !LOSCore.redefineFromJar(ServerDeathPlayer.class)) {
+            if (restoreBytes && !RestoreService.redefineFromJar(ServerDeathPlayer.class)) {
                 System.out.println("[LOS] DeathPlayer restore failed: ServerDeathPlayer");
             }
             ClassTool.replaceClassDirect(entity, ServerDeathPlayer.class);

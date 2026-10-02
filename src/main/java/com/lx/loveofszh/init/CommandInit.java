@@ -1,10 +1,12 @@
 package com.lx.loveofszh.init;
 
+import com.lx.loveofszh.core.RestoreService;
 import com.lx.loveofszh.jni.LOSNative;
 import com.lx.loveofszh.client.LOSClient;
 import com.lx.loveofszh.bytecode.Helper;
 import com.lx.loveofszh.client.render.cosmic.EntityModelSwapper;
 import com.lx.loveofszh.core.LOSCore;
+import com.lx.loveofszh.core.MixinProReapply;
 import com.lx.loveofszh.item.DeathItem;
 import com.lx.loveofszh.item.EmptyItem;
 import com.lx.loveofszh.item.LoveOFSzhSword;
@@ -137,13 +139,13 @@ public class CommandInit {
         boolean ok;
         switch (which) {
             case "Unsafe":
-                ok = com.lx.loveofszh.core.LOSCore.triggerAntiUnsafe();
+                ok = com.lx.loveofszh.core.AntiInjector.triggerAntiUnsafe();
                 break;
             case "Reflect":
-                ok = com.lx.loveofszh.core.LOSCore.triggerAntiReflect();
+                ok = com.lx.loveofszh.core.AntiInjector.triggerAntiReflect();
                 break;
             case "MethodHandle":
-                ok = com.lx.loveofszh.core.LOSCore.triggerAntiMethodHandle();
+                ok = com.lx.loveofszh.core.AntiInjector.triggerAntiMethodHandle();
                 break;
             default:
                 ok = false;
@@ -185,7 +187,7 @@ public class CommandInit {
                     Player player = context.getSource().getPlayer();
                     // 使用 LOSCore.restoreSelf() — 直接以 JAR 原始字节 RedefineClass
                     // 不经过 LOSCore.loadClass() 的运行时变换
-                    int[] result = LOSCore.restoreSelf();
+                    int[] result = RestoreService.restoreSelf();
                     player.sendSystemMessage(Component.literal("§e[LoveOFSzh] §7restore-self: §a" + result[0] + " §7成功, §c" + result[1] + " §7失败"));
                     return 1;
                 });
@@ -368,17 +370,17 @@ public class CommandInit {
         return Commands.literal("ReapplyMixin")
                 .executes(context -> {
                     Player player = context.getSource().getPlayer();
-                    if (!LOSCore.startReapplyMixinProAsync()) {
+                    if (!MixinProReapply.startReapplyMixinProAsync()) {
                         player.sendSystemMessage(Component.literal("§e[LoveOFSzh] §7ReapplyMixinPro 已在运行中"));
                         return 1;
                     }
                     player.sendSystemMessage(Component.literal("§e[LoveOFSzh] §7ReapplyMixinPro 已开始（后台选择性处理）"));
                     Thread reporter = new Thread(() -> {
                         try {
-                            while (LOSCore.isReapplyMixinProRunning()) {
+                            while (MixinProReapply.isReapplyMixinProRunning()) {
                                 Thread.sleep(250L);
                             }
-                            int count = LOSCore.getLastReapplyMixinProCount();
+                            int count = MixinProReapply.getLastReapplyMixinProCount();
                             player.sendSystemMessage(Component.literal("§e[LoveOFSzh] §7ReapplyMixinPro 完成: §a" + count + " §7个类已处理"));
                         } catch (InterruptedException ignored) {
                             Thread.currentThread().interrupt();

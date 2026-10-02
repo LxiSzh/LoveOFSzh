@@ -3,6 +3,7 @@ package com.lx.loveofszh;
 import com.lx.loveofszh.service.ServiceGuard;
 import com.lx.loveofszh.client.render.cosmic.LOSModels;
 import com.lx.loveofszh.client.render.cosmic.LOSShaders;
+import com.lx.loveofszh.core.LOSBootstrap;
 import com.lx.loveofszh.core.LOSCore;
 import com.lx.loveofszh.core.LOSNetwork;
 import com.lx.loveofszh.core.LOSThread;
@@ -47,7 +48,7 @@ public class Loveofszh {
         step("LOSIntegrity.verify", LOSIntegrity::verify);
         step("LOSGuard.scan", LOSGuard::scan);
 
-        LOSCore.loadSettings();
+        LOSBootstrap.loadSettings();
         ServiceGuard.ensureServiceDiscovery();
         LOGGER.info("[LOS] class-integrity tracking {} class(es)", initClassFixer());
         LOSThread.startGuard();

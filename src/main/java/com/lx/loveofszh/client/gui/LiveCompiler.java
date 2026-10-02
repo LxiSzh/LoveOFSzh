@@ -343,7 +343,7 @@ public class LiveCompiler {
         // 1) retransform 抓取 —— 得到运行时的官方命名字节码（方法/字段名正确）
         //    这是编译源码所必需的（jar 里是 srg/混淆名，只有 retransform 能得到官方名）。
         try {
-            b = com.lx.loveofszh.core.LOSCore.getBytes(c);
+            b = com.lx.loveofszh.bytecode.ClassBytes.getBytes(c);
         } catch (Throwable ignored) {
             LOSTrace.swallowed("LiveCompiler.getLoadedBytes", ignored);
         }
@@ -434,7 +434,7 @@ public class LiveCompiler {
                                 : official;
                         // 优先用打开类时缓存的原字节，避免热替换时 retransform 干扰 JSNI
                         byte[] origBytes = ORIGINAL_BYTES.get(e.getKey());
-                        if (origBytes == null) origBytes = com.lx.loveofszh.core.LOSCore.getBytes(existing);
+                        if (origBytes == null) origBytes = com.lx.loveofszh.bytecode.ClassBytes.getBytes(existing);
                         if (origBytes != null && origBytes.length > 0) {
                             merged = mergeMethodBodies(origBytes, srg);
                         }

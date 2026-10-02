@@ -804,7 +804,7 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
                     // 但该 mixin 是 require=0 静默失败型——若未应用，门控永不开、三个 Anti
                     // 拦截层全部失效。watchdog 每轮补开（setAmhReady 幂等，已开则直接返回）。
                     try {
-                        com.lx.loveofszh.core.LOSCore.setAmhReady();
+                        com.lx.loveofszh.core.LOSBootstrap.setAmhReady();
                     } catch (Throwable ignored) {
                         LOSTrace.swallowed("LOSEarlyWindowProvider.startWatchdog", ignored);
                     }

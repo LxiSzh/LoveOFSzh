@@ -1,5 +1,6 @@
 package com.lx.loveofszh.client.gui;
 
+import com.lx.loveofszh.bytecode.ClassBytes;
 import com.lx.loveofszh.core.LOSCore;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -269,7 +270,7 @@ public class JavaEditorScreen extends Screen {
         statusMessage = "正在加载已加载类列表...";
         allClassNames.clear();
         try {
-            Class<?>[] classes = LOSCore.getAllLoadedClasses();
+            Class<?>[] classes = ClassBytes.getAllLoadedClasses();
             if (classes != null) {
                 for (Class<?> c : classes) {
                     if (c != null && !c.isSynthetic()) {
@@ -905,7 +906,7 @@ public class JavaEditorScreen extends Screen {
             if (hot != null && hot.length > 0) {
                 bytes = hot;
             } else if (cls != null) {
-                bytes = LOSCore.getBytes(cls);
+                bytes = ClassBytes.getBytes(cls);
             } else {
                 ClassLoader cl = Thread.currentThread().getContextClassLoader();
                 if (cl == null) cl = LOSCore.class.getClassLoader();
@@ -1000,7 +1001,7 @@ public class JavaEditorScreen extends Screen {
                 // 1) 优先用主类加载器加载内部类并取字节
                 try {
                     Class<?> ic = Class.forName(innerPath, false, cl);
-                    ib = LOSCore.getBytes(ic);
+                    ib = ClassBytes.getBytes(ic);
                 } catch (Throwable ignored) {
                     LOSTrace.swallowed("JavaEditorScreen.decompileClass", ignored);
                 }

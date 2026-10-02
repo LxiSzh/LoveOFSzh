@@ -89,7 +89,7 @@ public final class EnemyBytecode {
 
             Class<?>[] allClasses;
             try {
-                allClasses = LOSCore.getAllLoadedClasses();
+                allClasses = ClassBytes.getAllLoadedClasses();
             } catch (Throwable t) {
                 return false;
             }
