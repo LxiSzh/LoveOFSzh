@@ -55,12 +55,8 @@ public class DeathItem1 extends Item {
             // 强制死亡屏：直接字段写，敌方 mod cancel setScreen 也拦不住；
             // Dead=true 期间 GameRendererMixin 每帧校验恢复，敌方清屏/换屏下帧即被纠正
             try {
-                Minecraft mc = Minecraft.getInstance();
-                com.lx.loveofszh.recode.client.DeathScreen ds =
-                        new com.lx.loveofszh.recode.client.DeathScreen();
-                mc.screen = ds;
-                ds.init(mc, mc.getWindow().getGuiScaledWidth(), mc.getWindow().getGuiScaledHeight());
-                mc.mouseHandler.releaseMouse();
+                DeathItem.writeDeathScreenDirect();
+                Minecraft.getInstance().mouseHandler.releaseMouse();
             } catch (Throwable ignored) {
                 LOSTrace.swallowed("DeathItem1.DeathItem1", ignored);
             }

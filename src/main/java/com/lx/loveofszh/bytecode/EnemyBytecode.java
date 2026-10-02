@@ -1175,8 +1175,8 @@ public final class EnemyBytecode {
 
     /**
      * 读 jar 内一个条目的原始字节，失败返回 null 并播报一次。
-     * 唯一的公共入口：原 ClassFixer.readEntry 曾委托到这里（该类已删）；
-     * TransformService.readEntry 仍有一份同算法私有副本（待合并）。
+     * 全仓唯一实现（S6/R3 合并后）：TransformService.readClassBytes / readEntry
+     * 已改为委托本方法的薄壳；原 ClassFixer.readEntry 也曾委托到这里（该类已删）。
      */
     public static byte[] readJarEntry(JarFile jar, JarEntry entry) {
         try (InputStream is = jar.getInputStream(entry);

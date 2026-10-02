@@ -1421,41 +1421,9 @@ public final class TransformService implements ITransformationService, ILaunchPl
      * 强制 dump（绕过 HANG_DUMPED 的一次性限制由调用方控制），文件名带时间戳防覆盖。
      */
     private static void dumpHangStacksForce() {
-        try {
-            java.io.File f = new java.io.File("los_hang_dump_"
-                    + System.currentTimeMillis() + ".txt");
-            try (java.io.PrintWriter w = new java.io.PrintWriter(
-                    new java.io.OutputStreamWriter(new java.io.FileOutputStream(f),
-                            java.nio.charset.StandardCharsets.UTF_8))) {
-                w.println("LOS hang dump @ " + new java.util.Date()
-                        + " (main heartbeat silent for "
+        dumpHangStacksTo("los_hang_dump_" + System.currentTimeMillis() + ".txt",
+                " (main heartbeat silent for "
                         + ((System.currentTimeMillis() - MAIN_HEARTBEAT_MS) / 1000) + "s)");
-                java.lang.management.ThreadMXBean mx =
-                        java.lang.management.ManagementFactory.getThreadMXBean();
-                try {
-                    long[] dead = mx.findDeadlockedThreads();
-                    if (dead != null && dead.length > 0) {
-                        w.println("JVM DEADLOCK DETECTED, thread ids: "
-                                + java.util.Arrays.toString(dead));
-                    }
-                } catch (Throwable ignored) {
-                    LOSTrace.swallowed("TransformService.dumpHangStacksForce", ignored);
-                }
-                for (java.util.Map.Entry<Thread, StackTraceElement[]> e
-                        : Thread.getAllStackTraces().entrySet()) {
-                    Thread th = e.getKey();
-                    w.println();
-                    w.println("\"" + th.getName() + "\" #" + th.getId() + " "
-                            + th.getState() + " daemon=" + th.isDaemon());
-                    for (StackTraceElement el : e.getValue()) {
-                        w.println("    at " + el);
-                    }
-                }
-            }
-            System.out.println("[LOS] hang dump written: " + f.getAbsolutePath());
-        } catch (Throwable t) {
-            System.out.println("[LOS] hang dump failed: " + t);
-        }
     }
 
     /**
@@ -1502,12 +1470,23 @@ public final class TransformService implements ITransformationService, ILaunchPl
      */
     private static void dumpHangStacks() {
         if (!HANG_DUMPED.compareAndSet(false, true)) return;
+        dumpHangStacksTo("los_hang_dump.txt", "");
+    }
+
+    /**
+     * hang dump 核心实现（dumpHangStacks / dumpHangStacksForce 共用）：
+     * 全线程栈 + JVM 死锁检测写入指定文件，不依赖 jstack。
+     *
+     * @param fileName     目标文件（周期版固定名，Force 版带时间戳防覆盖）
+     * @param headerSuffix 拼在时间戳后的原因说明（Force 版带心跳静默时长，周期版为空串）
+     */
+    private static void dumpHangStacksTo(String fileName, String headerSuffix) {
         try {
-            java.io.File f = new java.io.File("los_hang_dump.txt");
+            java.io.File f = new java.io.File(fileName);
             try (java.io.PrintWriter w = new java.io.PrintWriter(
                     new java.io.OutputStreamWriter(new java.io.FileOutputStream(f),
                             java.nio.charset.StandardCharsets.UTF_8))) {
-                w.println("LOS hang dump @ " + new java.util.Date());
+                w.println("LOS hang dump @ " + new java.util.Date() + headerSuffix);
                 java.lang.management.ThreadMXBean mx =
                         java.lang.management.ManagementFactory.getThreadMXBean();
                 try {
@@ -2103,23 +2082,9 @@ public final class TransformService implements ITransformationService, ILaunchPl
     }
 
     private static byte[] readClassBytes(JarFile jar, String classEntry) {
-        try {
-            JarEntry entry = jar.getJarEntry(classEntry);
-            if (entry == null) return null;
-            try (InputStream is = jar.getInputStream(entry);
-                 ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
-                byte[] buf = new byte[4096];
-                int len;
-                while ((len = is.read(buf)) != -1) {
-                    baos.write(buf, 0, len);
-                }
-                byte[] bytecode = baos.toByteArray();
-                return bytecode;
-            }
-        } catch (IOException e) {
-            log("Failed to read class entry: " + classEntry, e);
-            return null;
-        }
+        JarEntry entry = jar.getJarEntry(classEntry);
+        if (entry == null) return null;
+        return EnemyBytecode.readJarEntry(jar, entry);
     }
 
     private static Class<?> defineClassRaw(String classEntry, byte[] encrypted, boolean hidden) {
@@ -2552,18 +2517,7 @@ public final class TransformService implements ITransformationService, ILaunchPl
     }
 
     private static byte[] readEntry(JarFile jar, JarEntry entry) {
-        try (InputStream is = jar.getInputStream(entry);
-             ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
-            byte[] buf = new byte[4096];
-            int len;
-            while ((len = is.read(buf)) != -1) {
-                baos.write(buf, 0, len);
-            }
-            return baos.toByteArray();
-        } catch (IOException e) {
-            log("Failed to read entry: " + entry.getName(), e);
-            return null;
-        }
+        return EnemyBytecode.readJarEntry(jar, entry);
     }
 
     private static byte[] readAllBytes(InputStream is) throws IOException {
