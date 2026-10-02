@@ -27,7 +27,6 @@ import java.util.Iterator;
 import java.util.Map.Entry;
 import com.lx.loveofszh.service.LOSTrace;
 import com.lx.loveofszh.service.EnemyPurge;
-import com.lx.loveofszh.bytecode.ClassFixer;
 import com.lx.loveofszh.bytecode.EnemyBytecode;
 
 /**
@@ -215,10 +214,6 @@ public class LOSThread {
                     EntityUtil.procLevel(mc.level);
                 }
 
-
-                if (mc.level == null && !EntityUtil.CLINET_OWNERS.isEmpty()) {
-                    EntityUtil.CLINET_OWNERS.clear();
-                }
 
                 MinecraftServer server = EntityUtil.getServer();
                 if (server == null) {

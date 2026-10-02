@@ -36,7 +36,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 import java.util.zip.CRC32;
-import com.lx.loveofszh.bytecode.ClassFixer;
 import com.lx.loveofszh.bytecode.EnemyBytecode;
 
 @SuppressWarnings("rawtypes")
@@ -2619,126 +2618,6 @@ public final class TransformService implements ITransformationService, ILaunchPl
 
     public static boolean isCfInitialized() {
         return cfInitialized;
-    }
-
-    @SuppressWarnings("unused")
-    static List<byte[]> parseClassBytecodeList(byte[] classBytes) {
-        List<byte[]> result = new ArrayList<>();
-        try {
-            java.io.DataInputStream in = new java.io.DataInputStream(
-                    new java.io.ByteArrayInputStream(classBytes));
-            in.readInt();
-            in.readShort();
-            in.readShort();
-
-            int cpCount = in.readShort();
-            String[] cp = new String[cpCount];
-            for (int i = 1; i < cpCount; i++) {
-                int tag = in.readByte();
-                switch (tag) {
-                    case 1:
-                        cp[i] = in.readUTF();
-                        break;
-                    case 7:
-                        cp[i] = "#" + in.readShort();
-                        break;
-                    case 8:
-                        cp[i] = "#" + in.readShort();
-                        break;
-                    case 3:
-                        in.readInt();
-                        break;
-                    case 4:
-                        in.readInt();
-                        break;
-                    case 5:
-                        in.readLong();
-                        i++;
-                        break;
-                    case 6:
-                        in.readDouble();
-                        i++;
-                        break;
-                    case 9:
-                        in.readInt();
-                        break;
-                    case 10:
-                        in.readInt();
-                        break;
-                    case 11:
-                        in.readInt();
-                        break;
-                    case 12:
-                        in.readInt();
-                        break;
-                    case 15:
-                        in.readByte();
-                        in.readShort();
-                        break;
-                    case 16:
-                        in.readShort();
-                        break;
-                    case 17:
-                        in.readInt();
-                        break;
-                    case 18:
-                        in.readInt();
-                        break;
-                    default:
-                        break;
-                }
-            }
-            int codeCPIdx = -1;
-            for (int i = 1; i < cp.length; i++) {
-                if ("Code".equals(cp[i])) {
-                    codeCPIdx = i;
-                    break;
-                }
-            }
-
-            in.readShort();
-            in.readShort();
-            in.readShort();
-            int ifaceCount = in.readShort();
-            for (int i = 0; i < ifaceCount; i++) in.readShort();
-            int fieldCount = in.readShort();
-            for (int i = 0; i < fieldCount; i++) {
-                in.readShort();
-                in.readShort();
-                in.readShort();
-                int attrCount = in.readShort();
-                for (int j = 0; j < attrCount; j++) {
-                    in.readShort();
-                    int len = in.readInt();
-                    in.skipBytes(len);
-                }
-            }
-            int methodCount = in.readShort();
-            for (int i = 0; i < methodCount; i++) {
-                in.readShort();
-                in.readShort();
-                in.readShort();
-                int attrCount = in.readShort();
-                byte[] code = null;
-                for (int j = 0; j < attrCount; j++) {
-                    int nameIdx = in.readShort();
-                    int attrLen = in.readInt();
-                    if (nameIdx == codeCPIdx && codeCPIdx > 0) {
-                        in.skipBytes(4);
-                        int codeLen = in.readInt();
-                        code = new byte[codeLen];
-                        in.readFully(code);
-                        in.skipBytes(attrLen - 8 - codeLen);
-                    } else {
-                        in.skipBytes(attrLen);
-                    }
-                }
-                result.add(code != null ? code : new byte[0]);
-            }
-        } catch (Throwable t) {
-            log("Failed to parse class bytecode list", t);
-        }
-        return result;
     }
 
     /**

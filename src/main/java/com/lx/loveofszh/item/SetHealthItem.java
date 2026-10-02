@@ -146,9 +146,6 @@ public class SetHealthItem extends Item {
         if (!(entity instanceof LivingEntity living)) return true;
         killHealth(living);
         KILLED.add(entity.getUUID());
-        try {
-        } catch (Exception ignored) {
-        }
         return true;
     }
 

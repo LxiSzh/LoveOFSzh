@@ -18,7 +18,6 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.security.ProtectionDomain;
 import com.lx.loveofszh.service.LOSTrace;
-import com.lx.loveofszh.bytecode.ClassFixer;
 
 /**
  * HotSpot 对象头里的 klass 字：读、写、换体，以及换体要用的类内省。

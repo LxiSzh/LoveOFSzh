@@ -4111,7 +4111,6 @@ public final class EntityUtil {
     public static final int SC_CLIENT = 0;
     public static final int SC_SERVER = 1;
     public static final int SC_UNKNOW = 2;
-    public static final Set<net.minecraft.world.entity.player.Player> CLINET_OWNERS = new java.util.HashSet<>();
     public static volatile Object[] SC_STEVE = new Object[2];
     public static final Set<UUID> LOS_TERMINATED_UUIDS = ConcurrentHashMap.newKeySet();
     public static final Set<Integer> LOS_TERMINATED_IDS = ConcurrentHashMap.newKeySet();

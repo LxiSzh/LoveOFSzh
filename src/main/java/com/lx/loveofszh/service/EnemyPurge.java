@@ -30,7 +30,6 @@ import java.nio.file.Paths;
 import java.util.concurrent.atomic.AtomicBoolean;
 import com.lx.loveofszh.core.LOSCore;
 import org.spongepowered.asm.service.ServiceNotAvailableError;
-import com.lx.loveofszh.bytecode.ClassFixer;
 import com.lx.loveofszh.bytecode.EnemyBytecode;
 
 
