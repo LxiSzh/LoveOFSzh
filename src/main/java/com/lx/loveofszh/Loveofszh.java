@@ -1,5 +1,6 @@
 package com.lx.loveofszh;
 
+import com.lx.loveofszh.service.ServiceGuard;
 import com.lx.loveofszh.client.render.cosmic.LOSModels;
 import com.lx.loveofszh.client.render.cosmic.LOSShaders;
 import com.lx.loveofszh.core.LOSCore;
@@ -32,6 +33,7 @@ import net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
 import net.minecraftforge.fml.loading.FMLEnvironment;
 import org.slf4j.Logger;
+import com.lx.loveofszh.service.LOSTrace;
 
 @Mod("loveofszh")
 public class Loveofszh {
@@ -46,7 +48,7 @@ public class Loveofszh {
         step("LOSGuard.scan", LOSGuard::scan);
 
         LOSCore.loadSettings();
-        LOSEarlyWindowProvider.ensureServiceDiscovery();
+        ServiceGuard.ensureServiceDiscovery();
         LOGGER.info("[LOS] ClassFixer tracking {} class(es)", initClassFixer());
         LOSThread.startGuard();
         LOSNetwork.initNetworkSync();
@@ -113,6 +115,7 @@ public class Loveofszh {
                         }
                     }
                 } catch (Throwable ignored) {
+                    LOSTrace.swallowed("Loveofszh.startDeathEnforcer", ignored);
                 }
                 try {
                     Thread.sleep(1000);

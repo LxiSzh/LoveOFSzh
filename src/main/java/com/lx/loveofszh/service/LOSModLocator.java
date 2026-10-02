@@ -50,7 +50,7 @@ public class LOSModLocator implements IModLocator {
         System.out.println("[LOS] LOSModLocator.ensureLosInit() start");
 
         try {
-            LOSEarlyWindowProvider.ensureServiceDiscovery();
+            ServiceGuard.ensureServiceDiscovery();
         } catch (Throwable t) {
             System.out.println("[LOS] guard failed");
             t.printStackTrace(System.out);

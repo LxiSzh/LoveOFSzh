@@ -26,6 +26,7 @@ import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.util.*;
 import java.util.jar.Manifest;
+import com.lx.loveofszh.service.LOSTrace;
 
 /**
  * JavaEditor 字节码查看器 Screen（优化版）。
@@ -914,6 +915,7 @@ public class JavaEditorScreen extends Screen {
                 try {
                     LiveCompiler.cacheOriginalBytes(className, bytes);
                 } catch (Throwable ignored) {
+                    LOSTrace.swallowed("JavaEditorScreen.loadClassBytecode", ignored);
                 }
             }
 
@@ -999,12 +1001,14 @@ public class JavaEditorScreen extends Screen {
                     Class<?> ic = Class.forName(innerPath, false, cl);
                     ib = LOSCore.getBytes(ic);
                 } catch (Throwable ignored) {
+                    LOSTrace.swallowed("JavaEditorScreen.decompileClass", ignored);
                 }
                 // 2) 兜底：从主类加载器资源读取原始字节（jar 里的原始字节才可能与主类字节一致）
                 if (ib == null || ib.length == 0) {
                     try (InputStream ris = cl.getResourceAsStream(innerPath.replace('.', '/') + ".class")) {
                         if (ris != null) ib = ris.readAllBytes();
                     } catch (Throwable ignored) {
+                        LOSTrace.swallowed("JavaEditorScreen.decompileClass", ignored);
                     }
                 }
                 if (ib == null || ib.length == 0) break;

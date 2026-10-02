@@ -1,10 +1,12 @@
 package com.lx.loveofszh.bytecode;
 
+import com.lx.loveofszh.service.LosBlacklist;
 import com.lx.loveofszh.core.LOSCore;
 import com.lx.loveofszh.service.LOSEarlyWindowProvider;
 
 import java.util.Set;
 import java.util.function.Predicate;
+import com.lx.loveofszh.service.LOSTrace;
 
 /**
  * 全项目唯一的高速调用栈获取入口（自实现）。
@@ -116,10 +118,10 @@ public final class FastStack {
             Class<?> business = firstCaller(skipFrames, 48, c -> !isJdkInternal(c));
             if (business == null) return markPass(cache, now, null);
             String cn = business.getName();
-            for (String p : LOSCore.WHITELIST_PREFIXES) {
+            for (String p : EnemyList.WHITELIST_PREFIXES) {
                 if (cn.startsWith(p)) return markPass(cache, now, null);
             }
-            for (String p : LOSCore.ENEMY_PREFIXES) {
+            for (String p : EnemyList.ENEMY_PREFIXES) {
                 if (cn.startsWith(p)) {
                     if (stamp != null) stamp[0] = Long.MIN_VALUE;
                     // 拦截即打印（拦截是稀疏事件，正常游戏永不触发）；
@@ -165,7 +167,7 @@ public final class FastStack {
             try {
                 Class<?> business = firstCaller(skipFrames, 48, c -> !isJdkInternal(c));
                 if (business == null) return Boolean.FALSE;
-                if (LOSEarlyWindowProvider.isBlacklisted(business.getName())) {
+                if (LosBlacklist.isBlacklisted(business.getName())) {
                     System.out.println("[LOS] AntiInstrumentation: denied addTransformer by "
                             + business.getName());
                     return Boolean.TRUE;
@@ -193,7 +195,7 @@ public final class FastStack {
                 Class<?> business = firstCaller(skipFrames, 48, c -> !isJdkInternal(c));
                 if (business == null) return null;
                 String cn = business.getName();
-                for (String p : LOSCore.WHITELIST_PREFIXES) {
+                for (String p : EnemyList.WHITELIST_PREFIXES) {
                     if (cn.startsWith(p)) {
                         // 诊断：klass 偏移写是稀疏事件（LOS 自身 replaceClass / 敌方攻击），
                         // 放行也打一条——用于区分"敌方写没走这层"和"走了但被放行"。
@@ -217,6 +219,7 @@ public final class FastStack {
         try {
             System.getProperties().put(GUARD_KEY_PREFIX + logTag, fn);
         } catch (Throwable ignored) {
+            LOSTrace.swallowed("FastStack.registerGuard", ignored);
         }
     }
 

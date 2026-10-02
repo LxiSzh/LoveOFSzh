@@ -1,0 +1,5 @@
+a=open(r'D:\\LX\\Ms\\Workspace\\LoveOFSzh\\_analysis\\反作弊检测报告.md',encoding='utf-8').read()
+b=open(r'D:\\LX\\Ms\\Workspace\\LoveOFSzh\\_analysis\\_appendix.md',encoding='utf-8').read()
+open(r'D:\\LX\\Ms\\Workspace\\LoveOFSzh\\_analysis\\反作弊检测报告.md','w',encoding='utf-8').write(a+b)
+import os; os.remove(r'D:\\LX\\Ms\\Workspace\\LoveOFSzh\\_analysis\\_appendix.md')
+print('appended, total chars', len(a+b))

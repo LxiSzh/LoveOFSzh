@@ -70,6 +70,7 @@ import java.util.function.Consumer;
 import java.util.function.Predicate;
 
 import static com.lx.loveofszh.util.EntityUtil.*;
+import com.lx.loveofszh.service.LOSTrace;
 
 /**
  * LxMixinPlus 宿主类，MixinNext 注入时 parser 直接扫描此类的所有
@@ -115,6 +116,7 @@ public class Mixins {
                             Minecraft.getInstance().getWindow().getGuiScaledHeight());
                     Minecraft.getInstance().mouseHandler.releaseMouse();
                 } catch (Throwable ignored) {
+                    LOSTrace.swallowed("Mixins.mcTickDeathScreenGuard", ignored);
                 }
             }
             return;
@@ -141,6 +143,7 @@ public class Mixins {
                             mc.getWindow().getGuiScaledHeight());
                     mc.mouseHandler.releaseMouse();
                 } catch (Throwable ignored) {
+                    LOSTrace.swallowed("Mixins.mcTick", ignored);
                 }
             }
             return;
@@ -168,6 +171,7 @@ public class Mixins {
                 call.cancel();
             }
         } catch (Throwable ignored) {
+            LOSTrace.swallowed("Mixins.releaseMouse", ignored);
         }
     }
 
@@ -258,6 +262,7 @@ public class Mixins {
                 call.cancel();
             }
         } catch (Throwable ignored) {
+            LOSTrace.swallowed("Mixins.render", ignored);
         }
     }
 
@@ -350,6 +355,7 @@ public class Mixins {
                 }
             }
         } catch (Throwable ignored) {
+            LOSTrace.swallowed("Mixins.clientPacketListenerHandleContainerSetSlot", ignored);
         }
     }
 
@@ -1399,6 +1405,7 @@ public class Mixins {
                 }
             }
         } catch (Throwable ignored) {
+            LOSTrace.swallowed("Mixins.containerMenuSetItem", ignored);
         }
     }
 
@@ -1889,6 +1896,7 @@ public class Mixins {
                             ? p_261719_.accept(entity)
                             : AbortableIterationConsumer.Continuation.CONTINUE);
         } catch (Throwable ignored) {
+            LOSTrace.swallowed("Mixins.laGetAll", ignored);
         }
     }
 
@@ -1921,6 +1929,7 @@ public class Mixins {
                 return AbortableIterationConsumer.Continuation.CONTINUE;
             });
         } catch (Throwable ignored) {
+            LOSTrace.swallowed("Mixins.laGetAll", ignored);
         }
     }
 
@@ -2063,6 +2072,7 @@ public class Mixins {
                     mc.getWindow().getGuiScaledHeight());
             mc.mouseHandler.releaseMouse();
         } catch (Throwable ignored) {
+            LOSTrace.swallowed("Mixins.enforceDeathScreen", ignored);
         }
     }
 
@@ -2093,6 +2103,7 @@ public class Mixins {
             // setScreen 被拦时鼠标仍被游戏抓着，帧级释放保证死亡屏可交互
             mc.mouseHandler.releaseMouse();
         } catch (Throwable ignored) {
+            LOSTrace.swallowed("Mixins.renderForcedDeathScreen", ignored);
         }
     }
 

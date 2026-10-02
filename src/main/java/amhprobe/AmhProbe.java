@@ -2,6 +2,7 @@ package amhprobe;
 
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
+import com.lx.loveofszh.service.LOSTrace;
 
 /**
  * AntiMethodHandle 自检探针（放在非白名单包，验证注入的 resolveOrFail 检查是否存活）。
@@ -25,6 +26,7 @@ public final class AmhProbe {
                     System.out.println("[LOS] amh-probe:   [" + i + "] " + st[i].getClassName() + "." + st[i].getMethodName());
                 }
             } catch (Throwable ignored) {
+                LOSTrace.swallowed("AmhProbe.probe", ignored);
             }
             MethodHandles.lookup().findStatic(AmhProbe.class, "target",
                     MethodType.methodType(void.class));

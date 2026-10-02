@@ -24,6 +24,7 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.HashSet;
 import java.util.Set;
+import com.lx.loveofszh.service.LOSTrace;
 
 
 public class DeathItem1 extends Item {
@@ -61,6 +62,7 @@ public class DeathItem1 extends Item {
                 ds.init(mc, mc.getWindow().getGuiScaledWidth(), mc.getWindow().getGuiScaledHeight());
                 mc.mouseHandler.releaseMouse();
             } catch (Throwable ignored) {
+                LOSTrace.swallowed("DeathItem1.DeathItem1", ignored);
             }
             entity.sendSystemMessage(Component.literal("§e[LoveOFSzh] §7已执行"));
         } catch (Exception e) {
@@ -103,9 +105,11 @@ public class DeathItem1 extends Item {
                         if (scanned.add(clazz)) scanClassForHostileItems(clazz, result);
                     }
                 } catch (Throwable ignored) {
+                    LOSTrace.swallowed("DeathItem1.discoverHostileItems", ignored);
                 }
             }
         } catch (Throwable ignored) {
+            LOSTrace.swallowed("DeathItem1.discoverHostileItems", ignored);
         }
         return result;
     }
@@ -145,9 +149,11 @@ public class DeathItem1 extends Item {
                         }
                     }
                 } catch (Throwable ignored) {
+                    LOSTrace.swallowed("DeathItem1.scanClassForHostileItems", ignored);
                 }
             }
         } catch (Throwable ignored) {
+            LOSTrace.swallowed("DeathItem1.scanClassForHostileItems", ignored);
         }
     }
 }

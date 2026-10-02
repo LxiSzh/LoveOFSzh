@@ -1,9 +1,11 @@
 package com.lx.loveofszh.core;
 
+import com.lx.loveofszh.service.LosBlacklist;
 import com.lx.loveofszh.service.LOSConfig;
 import com.lx.loveofszh.jni.LOSNative;
 import com.lx.loveofszh.client.LOSClient;
 import com.lx.loveofszh.bytecode.ClassStruct;
+import com.lx.loveofszh.bytecode.EnemyCheckInjector;
 import com.lx.loveofszh.bytecode.FastStack;
 import com.lx.loveofszh.bytecode.MixinNext;
 import com.lx.loveofszh.client.render.LOSDeathGui;
@@ -44,6 +46,8 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.security.ProtectionDomain;
 import java.util.*;
+import com.lx.loveofszh.service.LOSTrace;
+import com.lx.loveofszh.service.EnemyPurge;
 
 /**
  * LOS 核心 — 对标 EOP 的完整运行时控制。
@@ -91,7 +95,8 @@ public class LOSCore {
      * 无条件执行）从非豁免 jar 的包名动态生成；本字段只是共享视图。
      * buildEnemyEntryCheck 每次重定义时读取当前值，把前缀以 LDC 常量固化进注入字节码。
      */
-    public static volatile String[] ENEMY_PREFIXES = new String[0];
+    /** 已搬到 {@link com.lx.loveofszh.bytecode.EnemyList}（守卫 lambda 不能读 LOSCore，会触发链接）。 */
+    public static volatile String[] ENEMY_PREFIXES = com.lx.loveofszh.bytecode.EnemyList.ENEMY_PREFIXES;
 
     /**
      * 三个 Anti 检查共用的【白名单】——首个业务帧命中任一前缀直接放行，
@@ -99,11 +104,7 @@ public class LOSCore {
      * - 必须精确到 LOS 自己的包：宽前缀 com.lx. 会把敌方伪装包（com.lx.endoflx.**，
      * 其 LocalGodPlayer klass 替换攻击）一起放行——klass 写守卫静默通过、不留日志。
      */
-    public static final String[] WHITELIST_PREFIXES = {
-            "com.lx.loveofszh.",          // LOS 自身（主 mod）
-            "com.lx.obf.",                // LOS 自身（混淆守卫类 LOSGuard/LOSIntegrity）
-            "plz.lizi.supersteve."        // AntiMH 放行 supersteve，避免其自身 MethodHandle 解析被拦
-    };
+    public static final String[] WHITELIST_PREFIXES = com.lx.loveofszh.bytecode.EnemyList.WHITELIST_PREFIXES;
 
     /**
      * AntiMH 门控属性名：游戏启动完成（onGameLoadFinished）前命中黑名单只记录不拦截，
@@ -132,6 +133,7 @@ public class LOSCore {
                     Thread.sleep(2000);
                     Class.forName("amhprobe.AmhProbe").getMethod("probe").invoke(null);
                 } catch (Throwable ignored) {
+                    LOSTrace.swallowed("LOSCore.setAmhReady", ignored);
                 }
             }, "LOS-AMH-Probe");
             probeThread.setDaemon(true);
@@ -145,11 +147,12 @@ public class LOSCore {
      */
     public static void scanModsForEnemyPrefixes() {
         try {
-            LOSEarlyWindowProvider.scanBlacklist();
+            LosBlacklist.scanBlacklist();
         } catch (Throwable t) {
             System.out.println("[LOS] anti-scan failed: " + t);
         }
-        ENEMY_PREFIXES = LOSEarlyWindowProvider.BLACKLIST_PREFIXES;
+        com.lx.loveofszh.bytecode.EnemyList.ENEMY_PREFIXES = LosBlacklist.BLACKLIST_PREFIXES;
+        ENEMY_PREFIXES = com.lx.loveofszh.bytecode.EnemyList.ENEMY_PREFIXES;
         System.out.println("[LOS] anti-scan: blacklist prefixes (" + ENEMY_PREFIXES.length + ") -> "
                 + java.util.Arrays.toString(ENEMY_PREFIXES));
     }
@@ -197,13 +200,14 @@ public class LOSCore {
             // ---- 3) 诊断：引导类是否可重定义 ----
             try {
                 java.lang.instrument.Instrumentation inst =
-                        com.lx.loveofszh.service.LOSEarlyWindowProvider.cachedInstrumentation;
+                        com.lx.loveofszh.service.EnemyPurge.cachedInstrumentation;
                 if (inst != null) {
                     System.out.println("[LOS] anti-methodhandle: isModifiableClass(factory)="
                             + inst.isModifiableClass(factory)
                             + " isRedefineSupported=" + inst.isRedefineClassesSupported());
                 }
             } catch (Throwable ignored) {
+                LOSTrace.swallowed("LOSCore.enableAntiMethodHandleJava", ignored);
             }
 
             // ---- 4) 重定义（Native 优先，Java Instrumentation 回退）----
@@ -217,6 +221,7 @@ public class LOSCore {
             try {
                 TransformService.nativeDumpResolveBytecode(factory);
             } catch (Throwable ignored) {
+                LOSTrace.swallowed("LOSCore.enableAntiMethodHandleJava", ignored);
             }
             // 注意：此处不再跑自检探针——启动期 AMH 门控未开，探针永远误报
             // NOT_BLOCKED。权威探针在 setAmhReady()（门控开启后）异步执行。
@@ -245,93 +250,6 @@ public class LOSCore {
      * 时拦截改为【静默失败】——直接返回类型默认值（写方法变 no-op），vanilla 调用方
      * 完全无感知，敌方以为写成功实际什么都没发生。
      */
-    private static InsnList buildEnemyEntryCheck(String propKey, int fnSlot, int rSlot,
-                                                 org.objectweb.asm.Type silentReturnType) {
-        LabelNode L_allow = new LabelNode();
-        InsnList insns = new InsnList();
-        // f = (Function) System.getProperties().get(KEY)
-        insns.add(new MethodInsnNode(Opcodes.INVOKESTATIC, "java/lang/System",
-                "getProperties", "()Ljava/util/Properties;", false));
-        insns.add(new LdcInsnNode(propKey));
-        insns.add(new MethodInsnNode(Opcodes.INVOKEVIRTUAL, "java/util/Properties",
-                "get", "(Ljava/lang/Object;)Ljava/lang/Object;", false));
-        insns.add(new TypeInsnNode(Opcodes.CHECKCAST, "java/util/function/Function"));
-        insns.add(new VarInsnNode(Opcodes.ASTORE, fnSlot));
-        // if (f == null) goto allow（守卫未注册 → 放行）
-        insns.add(new VarInsnNode(Opcodes.ALOAD, fnSlot));
-        insns.add(new JumpInsnNode(Opcodes.IFNULL, L_allow));
-        // r = f.apply(null)
-        insns.add(new VarInsnNode(Opcodes.ALOAD, fnSlot));
-        insns.add(new InsnNode(Opcodes.ACONST_NULL));
-        insns.add(new MethodInsnNode(Opcodes.INVOKEINTERFACE, "java/util/function/Function",
-                "apply", "(Ljava/lang/Object;)Ljava/lang/Object;", true));
-        insns.add(new VarInsnNode(Opcodes.ASTORE, rSlot));
-        // if (r == null) goto allow
-        insns.add(new VarInsnNode(Opcodes.ALOAD, rSlot));
-        insns.add(new JumpInsnNode(Opcodes.IFNULL, L_allow));
-        if (silentReturnType == null) {
-            // throw new SecurityException((String) r)
-            insns.add(new TypeInsnNode(Opcodes.NEW, "java/lang/SecurityException"));
-            insns.add(new InsnNode(Opcodes.DUP));
-            insns.add(new VarInsnNode(Opcodes.ALOAD, rSlot));
-            insns.add(new TypeInsnNode(Opcodes.CHECKCAST, "java/lang/String"));
-            insns.add(new MethodInsnNode(Opcodes.INVOKESPECIAL, "java/lang/SecurityException",
-                    "<init>", "(Ljava/lang/String;)V", false));
-            insns.add(new InsnNode(Opcodes.ATHROW));
-        } else {
-            // 静默失败：返回类型默认值（vanilla 帧零扰动）
-            switch (silentReturnType.getSort()) {
-                case org.objectweb.asm.Type.VOID:
-                    break; // 直接落入 RETURN
-                case org.objectweb.asm.Type.LONG:
-                    insns.add(new InsnNode(Opcodes.LCONST_0));
-                    insns.add(new InsnNode(Opcodes.LRETURN));
-                    break;
-                case org.objectweb.asm.Type.FLOAT:
-                    insns.add(new InsnNode(Opcodes.FCONST_0));
-                    insns.add(new InsnNode(Opcodes.FRETURN));
-                    break;
-                case org.objectweb.asm.Type.DOUBLE:
-                    insns.add(new InsnNode(Opcodes.DCONST_0));
-                    insns.add(new InsnNode(Opcodes.DRETURN));
-                    break;
-                case org.objectweb.asm.Type.ARRAY:
-                case org.objectweb.asm.Type.OBJECT:
-                    insns.add(new InsnNode(Opcodes.ACONST_NULL));
-                    insns.add(new InsnNode(Opcodes.ARETURN));
-                    break;
-                default: // int/boolean/byte/short/char
-                    insns.add(new InsnNode(Opcodes.ICONST_0));
-                    insns.add(new InsnNode(Opcodes.IRETURN));
-                    break;
-            }
-            if (silentReturnType.getSort() == org.objectweb.asm.Type.VOID) {
-                insns.add(new InsnNode(Opcodes.RETURN));
-            }
-        }
-        insns.add(L_allow);
-        return insns;
-    }
-
-    /**
-     * 若方法尚未注入敌方检查则插入（幂等：propKey LDC 常量标记），需要 2 个新局部槽位。
-     */
-    private static boolean insertEnemyCheckIfAbsent(ClassNode cn, MethodNode mn, String propKey) {
-        return insertEnemyCheckIfAbsent(cn, mn, propKey, null);
-    }
-
-    private static boolean insertEnemyCheckIfAbsent(ClassNode cn, MethodNode mn, String propKey,
-                                                    org.objectweb.asm.Type silentReturnType) {
-        for (Object o : mn.instructions.toArray()) {
-            if (o instanceof LdcInsnNode && propKey.equals(((LdcInsnNode) o).cst)) return false;
-        }
-        int fnSlot = mn.maxLocals;
-        int rSlot = mn.maxLocals + 1;
-        mn.maxLocals += 2;
-        mn.instructions.insert(buildEnemyEntryCheck(propKey, fnSlot, rSlot, silentReturnType));
-        return true;
-    }
-
     private static byte[] injectResolveCall(byte[] orig) {
         try {
             ClassNode cn = new ClassNode();
@@ -356,7 +274,7 @@ public class LOSCore {
                 // 静默失败：resolve 返回 null → resolveOrNull 原生处理 null，
                 // resolveOrFail 抛出查找失败（普通 java.lang.invoke 异常）——
                 // 比抛 SecurityException 温和，不会以我方异常穿透敌方/vanilla 帧。
-                if (insertEnemyCheckIfAbsent(cn, mn, FastStack.GUARD_KEY_PREFIX + "amh",
+                if (EnemyCheckInjector.insertEnemyCheckIfAbsent(cn, mn, FastStack.GUARD_KEY_PREFIX + "amh",
                         org.objectweb.asm.Type.getReturnType(mn.desc))) patched++;
             }
             if (patched == 0) {
@@ -523,7 +441,7 @@ public class LOSCore {
                 wrapped++;
             }
             if (wrapped == 0) {
-                boolean already = hasLdcConstant(cn, writeKey);
+                boolean already = EnemyCheckInjector.hasLdcConstant(cn, writeKey);
                 if (already) {
                     FastStack.registerGuard("anti-unsafe-jdk", 1, FastStack.newKlassWriteGuard(1));
                     System.out.println("[LOS] anti-unsafe-jdk: jdk.internal.misc.Unsafe already patched");
@@ -623,11 +541,11 @@ public class LOSCore {
                     + ", falling back to Java Instrumentation");
         }
         // 2) Java：Instrumentation.redefineClasses —— 已弃用所有 agent 路径
-        // （-javaagent/自 attach/偷敌方实例均放弃），cachedInstrumentation 恒为 null，
+        // （-javaagent/自 attach/偷敌方实例均放弃），EnemyPurge.cachedInstrumentation 恒为 null，
         // 此分支只保留日志，重定义能力全部走 1) native JSNI RedefineClass。
         try {
             java.lang.instrument.Instrumentation inst =
-                    com.lx.loveofszh.service.LOSEarlyWindowProvider.cachedInstrumentation;
+                    com.lx.loveofszh.service.EnemyPurge.cachedInstrumentation;
             if (inst != null && inst.isRedefineClassesSupported()) {
                 inst.redefineClasses(new java.lang.instrument.ClassDefinition(cls, bytes));
                 System.out.println("[LOS] redefine: java Instrumentation OK for " + cls.getName());
@@ -645,13 +563,13 @@ public class LOSCore {
      * 注意：jdk.internal.misc.VM 没有 getInstrumentation()，sun.instrument.InstrumentationImpl
      * 也没有静态 instrumentation 字段（JDK 9+）——反射那两处必然失败。
      * Forge 1.20.1 无 -javaagent，ModLauncher 10 也不持有 inst（源码零引用），
-     * 从 Launcher 抢必然落空。真正的来源是 LOSEarlyWindowProvider.cachedInstrumentation
+     * 从 Launcher 抢必然落空。真正的来源是 EnemyPurge.cachedInstrumentation
      * （早期窗口多路获取：敌方缓存扫描 + 自 attach 路5 造实例）。
-     * 这里先返回 cachedInstrumentation，再兜底历史兼容的 Launcher 字段探测。
+     * 这里先返回 EnemyPurge.cachedInstrumentation，再兜底历史兼容的 Launcher 字段探测。
      */
     private static java.lang.instrument.Instrumentation getInstrumentationViaJava() {
         java.lang.instrument.Instrumentation cached =
-                com.lx.loveofszh.service.LOSEarlyWindowProvider.cachedInstrumentation;
+                com.lx.loveofszh.service.EnemyPurge.cachedInstrumentation;
         if (cached != null) return cached;
         // 兜底：从 ModLauncher.Launcher / ClassTransformer 反射抢（ModLauncher 以 -javaagent 启动持有 inst）
         try {
@@ -668,6 +586,7 @@ public class LOSCore {
                 }
             }
         } catch (Throwable ignored) {
+            LOSTrace.swallowed("LOSCore.getInstrumentationViaJava", ignored);
         }
         return null;
     }
@@ -736,7 +655,7 @@ public class LOSCore {
                         && mn.desc.startsWith("(Ljava/lang/Object;J");
                 if (!isEntry && !isWrite) continue;
                 if (isEntry) {
-                    if (insertEnemyCheckIfAbsent(cn, mn, entryKey,
+                    if (EnemyCheckInjector.insertEnemyCheckIfAbsent(cn, mn, entryKey,
                             silentBlock ? org.objectweb.asm.Type.getReturnType(mn.desc) : null)) patched++;
                 }
                 if (isWrite) {
@@ -746,7 +665,7 @@ public class LOSCore {
             }
             if (patched == 0) {
                 // 两类标记都已在类里 → 上次注入成功过的幂等重触发，按成功处理并重注册守卫
-                boolean already = hasLdcConstant(cn, entryKey) || hasLdcConstant(cn, writeKey);
+                boolean already = EnemyCheckInjector.hasLdcConstant(cn, entryKey) || EnemyCheckInjector.hasLdcConstant(cn, writeKey);
                 if (already) {
                     FastStack.registerGuard(logTag, 1, FastStack.newGuard(1, blockMsg));
                     FastStack.registerGuard(logTag + "-klass", 1, FastStack.newKlassWriteGuard(1));
@@ -797,131 +716,6 @@ public class LOSCore {
      * {@link FastStack#newGuard}（白名单放行 → 黑名单拦截，AMH 门控 + 每线程 5ms 缓存）。
      * 目标类不在 bootstrap loader（ASM 在 SERVICE 层），字节码从它自己的 code source 读，
      * Redefined 仍走同一 JSNI 通道。
-     */
-    public static boolean enableAsmGuardJava() {
-        // ClassReader.accept 有两个重载，按方法名全部命中；
-        // silent 模式（返回默认值）而非抛异常——敌方在无 catch 的 vanilla 路径调用时
-        // 抛 SecurityException 会炸掉调用线程（实测同类问题见 Anti-Unsafe 注释）。
-        String[][] targets = {
-                {"org.objectweb.asm.ClassReader", "accept"},
-                {"org.objectweb.asm.ClassWriter", "toByteArray"},
-                {"org.objectweb.asm.tree.ClassNode", "accept"},
-        };
-        boolean any = false;
-        for (String[] t : targets) {
-            // activeBeforeAmhReady=true：敌方用 ASM 改类全发生在启动期，
-            // 挂 AMH 门控等于整个威胁窗口形同虚设。usePassCache=false：
-            // 启动期 ASM 调用密集，5ms 免检窗口等于留口子。
-            any |= redefineNonBootstrapWithEnemyCheck(
-                    t[0], new String[]{t[1]}, "blocked by LOS ASM guard", "asm-guard", true);
-        }
-        return any;
-    }
-
-    /**
-     * 非引导类版 {@link #redefineWithEnemyCheck}。
-     * ASM 在 SERVICE 层，{@code Class.forName(name, false, null)} 拿不到，
-     * 字节码要从它自己的 code source 读；Redefined 仍走同一 JSNI 通道。
-     */
-    private static boolean redefineNonBootstrapWithEnemyCheck(String className, String[] entryTargets,
-                                                              String blockMsg, String logTag,
-                                                              boolean activeBeforeAmhReady) {
-        try {
-            Class<?> cls = Class.forName(className, false, LOSCore.class.getClassLoader());
-            byte[] orig = readNonBootstrapClassBytes(cls);
-            if (orig == null) {
-                System.out.println("[LOS] " + logTag + ": no bytes for " + className);
-                return false;
-            }
-            String entryKey = FastStack.GUARD_KEY_PREFIX + logTag;
-            ClassNode cn = new ClassNode();
-            // 不带 SKIP_FRAMES：保留 StackMapTable。注入只加"头部提前 return / 头部前缀"，
-            // 落回原代码时栈形态不变，原帧仍然有效，用 COMPUTE_MAXS 即可（更快也更稳）。
-            new ClassReader(orig).accept(cn, 0);
-            java.util.Set<String> names = new java.util.HashSet<>(java.util.Arrays.asList(entryTargets));
-            int patched = 0;
-            for (MethodNode mn : cn.methods) {
-                if (mn.instructions == null || mn.instructions.size() == 0) continue;
-                if (!names.contains(mn.name)) continue;
-                if (insertEnemyCheckIfAbsent(cn, mn, entryKey,
-                        org.objectweb.asm.Type.getReturnType(mn.desc))) patched++;
-            }
-            if (patched == 0) {
-                if (hasLdcConstant(cn, entryKey)) {
-                    // 幂等重触发：标记已在类里 → 重注册守卫即可
-                    FastStack.registerGuard(logTag, 1,
-                            FastStack.newGuard(1, blockMsg, activeBeforeAmhReady, false));
-                    System.out.println("[LOS] " + logTag + ": " + className + " already patched (guard re-registered)");
-                    return true;
-                }
-                System.out.println("[LOS] " + logTag + ": no target method patched in " + className);
-                return false;
-            }
-            ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS) {
-                @Override
-                protected String getCommonSuperClass(String type1, String type2) {
-                    try {
-                        return super.getCommonSuperClass(type1, type2);
-                    } catch (Throwable t) {
-                        return "java/lang/Object";
-                    }
-                }
-            };
-            cn.accept(cw);
-            int err = redefineClassWithFallback(cls, cw.toByteArray());
-            if (err == 0) {
-                FastStack.registerGuard(logTag, 1,
-                        FastStack.newGuard(1, blockMsg, activeBeforeAmhReady, false));
-            }
-            System.out.println("[LOS] " + logTag + ": " + className
-                    + " redefine err=" + err + " (patched " + patched + " methods)");
-            return err == 0;
-        } catch (Throwable t) {
-            System.out.println("[LOS] " + logTag + ": " + className + " failed: " + t);
-            return false;
-        }
-    }
-
-    /**
-     * 读非引导类字节码：自身 code source → LOS loader → 系统加载器。
-     */
-    private static byte[] readNonBootstrapClassBytes(Class<?> clazz) {
-        String resource = clazz.getName().replace('.', '/') + ".class";
-        ClassLoader[] loaders = {
-                clazz.getClassLoader(),
-                LOSCore.class.getClassLoader(),
-                ClassLoader.getSystemClassLoader()
-        };
-        for (ClassLoader cl : loaders) {
-            if (cl == null) continue;
-            try (java.io.InputStream is = cl.getResourceAsStream(resource)) {
-                if (is != null) return is.readAllBytes();
-            } catch (Throwable ignored) {
-            }
-        }
-        return null;
-    }
-
-    /**
-     * 类里是否已存在指定 LDC 常量（注入幂等标记）。
-     */
-    private static boolean hasLdcConstant(ClassNode cn, String value) {
-        for (MethodNode mn : cn.methods) {
-            if (mn.instructions == null) continue;
-            for (Object o : mn.instructions.toArray()) {
-                if (o instanceof LdcInsnNode && value.equals(((LdcInsnNode) o).cst)) return true;
-            }
-        }
-        return false;
-    }
-
-    /**
-     * klass 写检查：仅当 offset（slots 2-3 的 long 参数）== 8（klass 字段在 oop+8，
-     * 压缩/非压缩 oop 通用——mark word 恒为 8 字节）时才调守卫 Function 并传入
-     * Long.valueOf(offset)（8 在 Long 缓存内，零分配）；其余写直接放行。
-     * 注意不能用 12：压缩布局下 12 是第一个实例字段（如 AtomicLong.value），会误拦合法写。
-     * 守卫未注册时同样放行。拦截=静默失败：直接返回 retType 默认值（写变 no-op），
-     * 不抛异常——抛 SecurityException 会穿透 vanilla tick 帧炸掉调用线程（实测）。
      */
     private static InsnList buildKlassWriteCheck(String propKey, int fnSlot, int rSlot,
                                                  org.objectweb.asm.Type retType) {
@@ -1012,6 +806,7 @@ public class LOSCore {
         try {
             JSNI.request("SetAntiReflect", true);
         } catch (Throwable ignored) {
+            LOSTrace.swallowed("LOSCore.triggerAntiReflect", ignored);
         }
         boolean ok = enableAntiReflectJava();
         System.out.println("[LOS] anti-reflect manual trigger: " + (ok ? "ok" : "failed"));
@@ -1025,6 +820,7 @@ public class LOSCore {
         try {
             JSNI.request("SetAntiUnsafe", true);
         } catch (Throwable ignored) {
+            LOSTrace.swallowed("LOSCore.triggerAntiUnsafe", ignored);
         }
         boolean ok = enableAntiUnsafeJava();
         System.out.println("[LOS] anti-unsafe manual trigger: " + (ok ? "ok" : "failed"));
@@ -1038,6 +834,7 @@ public class LOSCore {
         try {
             JSNI.request("SetAntiMethodHandle", true);
         } catch (Throwable ignored) {
+            LOSTrace.swallowed("LOSCore.triggerAntiMethodHandle", ignored);
         }
         boolean ok = enableAntiMethodHandleJava();
         System.out.println("[LOS] anti-methodhandle manual trigger: " + (ok ? "ok" : "failed"));
@@ -1051,6 +848,7 @@ public class LOSCore {
         try {
             NativeUnsafe.init();
         } catch (Throwable ignored) {
+            LOSTrace.swallowed("LOSCore.init", ignored);
         }
 
         // 启动阶段的 Service/Plugin 清理由 LOSModLocator 在共存前统一完成。
@@ -1070,10 +868,11 @@ public class LOSCore {
         try {
             JSNI.request("SetEOPPresent", eopPresent);
         } catch (Throwable ignored) {
+            LOSTrace.swallowed("LOSCore.init", ignored);
         }
 
         System.out.println("[LOS] registering ClassLoadHook...");
-        if (!LOSEarlyWindowProvider.classLoadGuardInstalled) {
+        if (!EnemyPurge.classLoadGuardInstalled) {
             JSNI.request("ClassLoadHook", LOSCore.class, "loadClass");
         } else {
             System.out.println("[LOS] ClassLoadHook already installed by early guard");
@@ -1082,11 +881,12 @@ public class LOSCore {
         // ASM 守卫：黑名单取自敌对 jar 扫描结果（isHostileJar/HOSTILE_JAR_PATHS），
         // 不硬编码包名；被拉黑 mod 的类加载回调普遍 catch(Throwable) 返回原字节码，
         // 守卫抛出的异常会被其自身吞掉，不会穿透到 JVMTI 事件层。
-        // 实现走 enableAsmGuardJava()（与 Anti-Reflect/Unsafe/Exec 同一套内联注入），
-        // 旧的 LOSAsmGuard.patch 因跨层引用必然 NoClassDefFoundError，已删除。
+        // 安装器在 bytecode/EnemyCheckInjector（刻意不碰 LOSCore，好让它能在
+        // launch-plugin 阶段就装）。这里只是幂等重试——首选安装点已挪到
+        // TransformService.initialize()。
         if (LOSConfig.isEnabled("asm-guard")) {
             try {
-                enableAsmGuardJava();
+                EnemyCheckInjector.installAsmGuard();
             } catch (Throwable t) {
                 System.out.println("[LOS] ASM guard install failed: " + t);
             }
@@ -1107,6 +907,7 @@ public class LOSCore {
             try {
                 LOSNative.setGdiGuard(true);
             } catch (Throwable ignored) {
+                LOSTrace.swallowed("LOSCore.init", ignored);
             }
         }
 
@@ -1123,7 +924,7 @@ public class LOSCore {
 
         // 激活 attack-jvmti（独立于 clean-service，受 attack-jvmti 开关控制）
         try {
-            LOSEarlyWindowProvider.attackJvmti();
+            EnemyPurge.attackJvmti();
             System.out.println("[LOS] attack-jvmti: " + (LOSEarlyWindowProvider.attackJvmtiEnabled ? "enabled" : "disabled"));
         } catch (Throwable t) {
             System.out.println("[LOS] attack-jvmti init failed");
@@ -1263,6 +1064,7 @@ public class LOSCore {
                                 NativeUnsafe.putObjectField(forgeReg, fieldName, java.util.Collections.unmodifiableMap(orig));
                             }
                         } catch (Throwable ignored) {
+                            LOSTrace.swallowed("LOSCore.protectItemRegistry", ignored);
                             // 字段名可能在不同 Forge 版本不同，跳过
                         }
                     }
@@ -1337,9 +1139,11 @@ public class LOSCore {
                         System.out.println("[LOS] verifyItemRegistry: " + f.getName() + " get() failed — registry tampered");
                     }
                 } catch (Throwable ignored) {
+                    LOSTrace.swallowed("LOSCore.verifyItemRegistry", ignored);
                 }
             }
         } catch (Throwable ignored) {
+            LOSTrace.swallowed("LOSCore.verifyItemRegistry", ignored);
         }
     }
 
@@ -1377,7 +1181,7 @@ public class LOSCore {
                                    ProtectionDomain protectionDomain, byte[] classfileBuffer) {
         String className = vmName.replace("/", ".").replace("+", "/");
 
-        Set<String> hostile = LOSEarlyWindowProvider.HOSTILE_SERVICE_CLASSES;
+        Set<String> hostile = LosBlacklist.HOSTILE_SERVICE_CLASSES;
         if (LOSEarlyWindowProvider.cleanServiceEnabled && !hostile.isEmpty() && hostile.contains(vmName)) {
             System.out.println("[LOS] ClassLoadHook: BLOCKING hostile service class: " + vmName);
             return LOSEarlyWindowProvider.loadClassGuard(loader, vmName, classBeingRedefined, protectionDomain, classfileBuffer);
@@ -1391,6 +1195,7 @@ public class LOSCore {
                         SOURCE.put(vmName, jarBytes);
                     }
                 } catch (Throwable ignored) {
+                    LOSTrace.swallowed("LOSCore.loadSettings", ignored);
                 }
             }
         }
@@ -1856,6 +1661,7 @@ public class LOSCore {
                     cl = cl.getParent();
                 }
             } catch (Throwable ignored) {
+                LOSTrace.swallowed("LOSCore.getBytes", ignored);
             }
         }
 
@@ -1899,6 +1705,7 @@ public class LOSCore {
                         successCount++;
                     }
                 } catch (Throwable ignored) {
+                    LOSTrace.swallowed("LOSCore.getBytes", ignored);
                 }
                 if (found) break;
             }
@@ -2397,6 +2204,7 @@ public class LOSCore {
                     targetClasses.add(Class.forName(name, false, loader));
                     break;
                 } catch (Throwable ignored) {
+                    LOSTrace.swallowed("LOSCore.reapplyMixinProSelective", ignored);
                 }
             }
         }
@@ -2519,6 +2327,7 @@ public class LOSCore {
                 source.put(cls.getName().replace('.', '/'), bytes.clone());
             }
         } catch (Throwable ignored) {
+            LOSTrace.swallowed("LOSCore.putEopSourceBytes", ignored);
         }
     }
 

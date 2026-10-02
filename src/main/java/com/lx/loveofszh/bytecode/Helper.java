@@ -16,6 +16,7 @@ import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.security.ProtectionDomain;
 import java.util.*;
+import com.lx.loveofszh.service.LOSTrace;
 
 public final class Helper {
 
@@ -229,7 +230,6 @@ public final class Helper {
             return null;
         }
     }
-
 
     /**
      * 用 trusted lookup (IMPL_LOOKUP) 调用 ClassLoader.findLoadedClass，
@@ -572,13 +572,12 @@ public final class Helper {
         return defineClass(className, bytecode, true);
     }
 
-    private static void log(String msg) {
-        System.out.println("[LOS] " + msg);
+    static void log(String msg) {
+        LOSTrace.log(msg);
     }
 
-    private static void log(String msg, Throwable t) {
-        System.out.println("[LOS] " + msg);
-        t.printStackTrace(System.out);
+    static void log(String msg, Throwable t) {
+        LOSTrace.log(msg, t);
     }
 
     @SuppressWarnings("removal")
@@ -728,4 +727,173 @@ public final class Helper {
             }
         }
     }
+
+    // ==================== 共享字段读写入口（原 LOSEarlyWindowProvider 私有实现） ====================
+
+    /** ModLauncher Launcher.INSTANCE，native 自实现优先、trusted VarHandle 兜底。 */
+    public static Object resolveLauncher() {
+        try {
+            if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
+                return com.lx.loveofszh.jni.NativeUnsafe.getObjectStaticField(Launcher.class, "INSTANCE");
+            }
+            VarHandle vh = getStaticVarHandle(Launcher.class, "INSTANCE", Launcher.class);
+            return vh != null ? vh.get() : null;
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    /**
+     * 沿父类链找字段。直接 getDeclaredField 只看 target 自己的类，
+     * 字段声明在父类时（ModLauncher 的 handler 常是子类实例）会白找一趟返回 null。
+     */
+    static java.lang.reflect.Field findField(Class<?> c, String fieldName) throws NoSuchFieldException {
+        for (Class<?> k = c; k != null; k = k.getSuperclass()) {
+            try {
+                return k.getDeclaredField(fieldName);
+            } catch (NoSuchFieldException e) {
+                // 继续往上
+            }
+        }
+        throw new NoSuchFieldException(c.getName() + "." + fieldName);
+    }
+
+    /** 实例字段读值：native 优先，反射兜底；失败返回 null。 */
+    public static Object readField(Object target, String fieldName) {
+        try {
+            if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
+                return com.lx.loveofszh.jni.NativeUnsafe.getObjectField(target, fieldName);
+            }
+            java.lang.reflect.Field f = findField(target.getClass(), fieldName);
+            f.setAccessible(true);
+            return f.get(target);
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    /** 实例字段写值：native 优先，反射兜底。 */
+    public static void writeField(Object target, String fieldName, Object value) {
+        try {
+            if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
+                com.lx.loveofszh.jni.NativeUnsafe.putObjectField(target, fieldName, value);
+                return;
+            }
+            java.lang.reflect.Field f = findField(target.getClass(), fieldName);
+            f.setAccessible(true);
+            f.set(target, value);
+        } catch (Throwable t) {
+            log("writeField " + fieldName + " failed", t);
+        }
+    }
+
+    // ==================== ModLauncher 发现列表（found）共享入口 ====================
+
+    static volatile VarHandle modDirFoundVarHandle;
+    static volatile boolean modDirFoundAttempted;
+    static volatile VarHandle classpathFoundVarHandle;
+    static volatile boolean classpathFoundAttempted;
+
+    /** `ModDirTransformerDiscoverer.found`。只解析一次 VarHandle，失败后不再重试。 */
+    @SuppressWarnings("unchecked")
+    public static java.util.List<cpw.mods.modlauncher.api.NamedPath> getModDirFoundList() {
+        VarHandle vh = modDirFoundVarHandle;
+        if (vh == null) {
+            if (modDirFoundAttempted) return null;
+            synchronized (Helper.class) {
+                if (modDirFoundVarHandle != null) {
+                    vh = modDirFoundVarHandle;
+                } else if (!modDirFoundAttempted) {
+                    modDirFoundAttempted = true;
+                    try {
+                        Class<?> discovererClass = Class.forName(
+                                "net.minecraftforge.fml.loading.ModDirTransformerDiscoverer");
+                        vh = getStaticVarHandle(discovererClass, "found", java.util.List.class);
+                        modDirFoundVarHandle = vh;
+                    } catch (Throwable t) {
+                        log("Failed to get VarHandle for ModDirTransformerDiscoverer.found", t);
+                        return null;
+                    }
+                } else {
+                    return null;
+                }
+            }
+        }
+        if (vh == null) return null;
+        try {
+            return (java.util.List<cpw.mods.modlauncher.api.NamedPath>) vh.get();
+        } catch (Throwable t) {
+            log("Failed to read ModDirTransformerDiscoverer.found via VarHandle", t);
+            return null;
+        }
+    }
+
+    /** `ClasspathTransformerDiscoverer.found`。同上，只解析一次。 */
+    @SuppressWarnings("unchecked")
+    public static java.util.List<cpw.mods.modlauncher.api.NamedPath> getClasspathFoundList() {
+        VarHandle vh = classpathFoundVarHandle;
+        if (vh == null) {
+            if (classpathFoundAttempted) return null;
+            synchronized (Helper.class) {
+                if (classpathFoundVarHandle != null) {
+                    vh = classpathFoundVarHandle;
+                } else if (!classpathFoundAttempted) {
+                    classpathFoundAttempted = true;
+                    try {
+                        Class<?> discovererClass = Class.forName(
+                                "net.minecraftforge.fml.loading.ClasspathTransformerDiscoverer");
+                        vh = getStaticVarHandle(discovererClass, "found", java.util.List.class);
+                        classpathFoundVarHandle = vh;
+                    } catch (Throwable t) {
+                        log("Failed to get VarHandle for ClasspathTransformerDiscoverer.found", t);
+                        return null;
+                    }
+                } else {
+                    return null;
+                }
+            }
+        }
+        if (vh == null) return null;
+        try {
+            return (java.util.List<cpw.mods.modlauncher.api.NamedPath>) vh.get();
+        } catch (Throwable t) {
+            log("Failed to read ClasspathTransformerDiscoverer.found via VarHandle", t);
+            return null;
+        }
+    }
+
+    /** 发现列表里是否已有这个 jar（按绝对路径归一化比较）。 */
+    public static boolean isOurJarInList(java.util.List<cpw.mods.modlauncher.api.NamedPath> foundList,
+                                         java.nio.file.Path ourPath) {
+        for (cpw.mods.modlauncher.api.NamedPath np : foundList) {
+            java.nio.file.Path[] paths = np.paths();
+            if (paths != null) {
+                for (java.nio.file.Path p : paths) {
+                    if (p != null && p.toAbsolutePath().normalize()
+                            .equals(ourPath.toAbsolutePath().normalize())) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    // ==== 系统类加载器固化（原在 IWP，SM 装上后走它会多一次权限回调） ====
+
+    /**
+     * 系统类加载器固化值。SM 装上之后 ClassLoader.getSystemClassLoader() 会多走一次
+     * checkClassLoaderPermission → sm.checkPermission，与上面的惰性加载互为条件。
+     */
+    private static volatile ClassLoader cachedSystemLoader;
+
+    public static ClassLoader systemLoader() {
+        ClassLoader cl = cachedSystemLoader;
+        if (cl == null) {
+            cl = ClassLoader.getSystemClassLoader();
+            cachedSystemLoader = cl;
+        }
+        return cl;
+    }
+
 }

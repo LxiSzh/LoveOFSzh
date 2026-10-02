@@ -20,6 +20,8 @@ import java.lang.instrument.ClassDefinition;
 import java.lang.instrument.Instrumentation;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import com.lx.loveofszh.service.LOSTrace;
+import com.lx.loveofszh.service.EnemyPurge;
 
 /**
  * 源码在线编译服务：
@@ -94,6 +96,7 @@ public class LiveCompiler {
             ClassLoader cl = mc.getClassLoader();
             if (cl != null) return cl;
         } catch (Throwable ignored) {
+            LOSTrace.swallowed("LiveCompiler.findLoader", ignored);
         }
         // 2. 线程上下文
         ClassLoader ctx = Thread.currentThread().getContextClassLoader();
@@ -308,6 +311,7 @@ public class LiveCompiler {
                     try (java.io.InputStream ris = loader.getResourceAsStream(name.replace('.', '/') + ".class")) {
                         if (ris != null) bytes = ris.readAllBytes();
                     } catch (Throwable ignored) {
+                        LOSTrace.swallowed("LiveCompiler.answerFor", ignored);
                     }
                 }
                 if (bytes == null || bytes.length == 0) {
@@ -340,6 +344,7 @@ public class LiveCompiler {
         try {
             b = com.lx.loveofszh.core.LOSCore.getBytes(c);
         } catch (Throwable ignored) {
+            LOSTrace.swallowed("LiveCompiler.getLoadedBytes", ignored);
         }
         // 2) 兜底：直接从类加载器读资源（对 com.lx / 已加载 mod 类通常可用）
         if (b == null || b.length == 0) {
@@ -364,7 +369,7 @@ public class LiveCompiler {
      * 热替换已加载的同名类：优先 Instrumentation.redefineClasses，否则走 Native RedefineClass。
      */
     public static String hotReload(Map<String, byte[]> classes) {
-        Instrumentation inst = LOSEarlyWindowProvider.cachedInstrumentation;
+        Instrumentation inst = EnemyPurge.cachedInstrumentation;
         boolean useInst = inst != null && inst.isRedefineClassesSupported();
 
         List<ClassDefinition> defs = new ArrayList<>();
@@ -399,6 +404,7 @@ public class LiveCompiler {
                     try {
                         HOT_RELOADED_BYTES.put(d.getDefinitionClass().getName(), d.getDefinitionClassFile());
                     } catch (Throwable ignored) {
+                        LOSTrace.swallowed("LiveCompiler.hotReload", ignored);
                     }
                 }
             } catch (Throwable t) {
@@ -432,6 +438,7 @@ public class LiveCompiler {
                             merged = mergeMethodBodies(origBytes, srg);
                         }
                     } catch (Throwable ignored) {
+                        LOSTrace.swallowed("LiveCompiler.hotReload", ignored);
                     }
                     batchClasses.add(existing);
                     batchBytes.add(merged);

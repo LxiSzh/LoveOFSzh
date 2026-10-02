@@ -7,19 +7,27 @@ Minecraft Forge 1.20.1（47.4.18）mod「永爱之刃 / silent_love_sword」。�
 
 ```
 ./gradlew compileJava     # 最快门禁，基线约 13s
-./gradlew jar             # 产物 build/libs/LOS-<mod_version>.jar，约 15s
-gradle.properties 里 org.gradle.java.home 钉死 zulu-17：
+./gradlew jar             # 产物 build/libs/<archivesName>-<mod_version>.jar，约 15s
+./gradlew verifyJniBindings  # C++ 里的 JNI 类名与 src/main/java 真实包名对账
 ```
+`gradle.properties` 里 `org.gradle.java.home` 钉死 zulu-17：
 本机 `JAVA_HOME` 是 Zulu 25（class file 69），Gradle 8.8 的 Groovy 静态分析读不了它——
 **build.gradle 只要改动一次，连 `gradlew help` 都会炸**。换机器只改那一行。
 另：`./gradlew clean` 之后**第一次**构建必定失败（mapped-MC 产物在 build/ 下被清掉），再跑一次即过。
+
+**`base.archivesName` 里那个 O 是西里尔大写 O（U+041E），不是拉丁 O —— 这是作者手写的，不是笔误，别去"修"。**
+产物文件名会跟着它走（`LОS-<version>.jar`，肉眼和 `ls | grep LOS` 都分不清）。
+`build.gradle` 里所有需要按文件名找到 jar 的地方都必须写成
+`"build/libs/${project.base.archivesName.get()}-${mod_version}.jar"`，不要再抄字面量 ——
+因为 `verifyDllInJar` / `signJarInPlace` 在目标文件不存在时**直接抛错**（以前是 `return` 静默跳过，
+名字一错就等于整个 jar 没做完整性签名，构建却还是绿的）。
 
 ## 包职责
 
 | 包 | 管什么 |
 |---|---|
-| `service/` | 只放 ModLauncher / FML 的 SPI 接線：`TransformService`（ITransformationService + ILaunchPluginService）、`LOSEarlyWindowProvider`（ImmediateWindowProvider，最早启动的一批代码）、`LOSModLocator`、`ServiceGuard`；另有 `LOSEventBus`（会吞事件的 EventBus）和 `LOSModDisabler`（把别人 mod 的方法体改成空壳的 ClassFileTransformer）—— **这两个全仓零引用**，从 `util/Util` 的内部类独立出来只是按职责安置，删不删等你拍板 |
-| `bytecode/` | 字节码引擎：`MixinNext`（自研注解式织入，替代 Sponge Mixin）、`ClassFixer`、`ClassStruct`、`Helper`（trusted Lookup / Unsafe / VarHandle 的共享入口）、`FastStack` |
+| `service/` | ModLauncher / FML 的 SPI 接線与启动期守护：`TransformService`（ITransformationService + ILaunchPluginService）、`LOSEarlyWindowProvider`（ImmediateWindowProvider；2026-10-02 从 4377 行瘦到 997 行，现在只剩 SPI 外壳 + DisplayWindow 塞值 + SecurityManager 守卫 + 启动编排）、`LOSModLocator`、`ServiceGuard`（看门狗 / 服务层冻结 / 篡改检测 / 发现自愈）、`EnemyPurge`（敌方驻留清除：serviceLookup、launchPlugins、敌方线程、Instrumentation，以及 `fullGuardCleanup` 编排）、`LosBlacklist`（豁免表 + jar 扫描 + 黑名单判定，**唯一黑名单数据源**）、`LOSTrace`（诊断出口：`log` 与 535 处空吞 catch 的播报）；另有 `LOSConfig`（配置只读一次）、`LOSUpdateChecker`、`LOSEventBus`（会吞事件的 EventBus）和 `LOSModDisabler`（把别人 mod 的方法体改成空壳的 ClassFileTransformer）—— **后两个全仓零引用**，从 `util/Util` 的内部类独立出来只是按职责安置，删不删等你拍板 |
+| `bytecode/` | 字节码引擎：`MixinNext`（自研注解式织入，替代 Sponge Mixin）、`ClassFixer`（**只管** LOS 自身与受保护类的篡改跟踪 + 还原）、`EnemyBytecode`（**只管**抹掉敌方类：清 ModLauncher / TransformingClassLoader / ServiceLoader 各层缓存、重定义已加载敌方类、生成空壳字节码；2026-10-02 从 ClassFixer 拆出）、`ClassStruct`、`Helper`（trusted Lookup / Unsafe / VarHandle + 字段读写 `readField`/`writeField` + `resolveLauncher`/`systemLoader` + ModLauncher 发现列表 `getModDirFoundList`/`getClasspathFoundList` 的共享入口）、`FastStack` |
 | `jni/` | Java↔Native 门面：`NativeUnsafe`（native 自实现的 Unsafe/反射，绕过 Java 层拦截）、`JSNI`（自旋桥）、`LOSNativeBridge`、`LOSNative`（窗口保护 **加** 原生攻击 / GDI 守护开关：`setNativeAttackMode` / `setGdiGuard` / `NativeAttackMode` / `DisableWindowEnabled`）、`LOSAmhBridge`、`LosResDec` |
 | `core/` | 运行期控制：`LOSCore`（Anti-Unsafe/Reflect/MethodHandle/Exec 注入、设置、帧接管、MixinPro 重注入）、`LOSThread`（threadSafe / threadKey **加守护线程环 guardThread**）、`LOSNetwork`（同步通道 + `SynchedBool` / `LambdaPacket`）、`LOSTimeStop`（时间冻结：dayTime / gameTime / LevelData / 实体插值） |
 | `util/` | **没有 `Util.java` 了**（2026-09-26 拆完，3424 行归零）。`EntityUtil`（5371 行）= 实体域的一切：Attack / Defense 两条主路径、裸调用层与 `MN_*`/`PT_*` 名字表、实体表与索引、终止与生死簿、owner 登记、各种标记表；`ClassTool`（580 行）= klass 字读写、换体、隐藏类定义、`UNSAFE` 与字段偏移；`UseAnimExtension` = 物品动画扩展点。对照 TaiChiSword：它的 `util/` 也只有这三个文件 |
@@ -29,10 +37,13 @@ gradle.properties 里 org.gradle.java.home 钉死 zulu-17：
 | `item/ entity/ init/` | 面向游戏的物品、实体、注册 |
 | `com/lx/obf/` | 反篡改运行期支持（`LOSGuard`、`LOSIntegrity`），**不是**构建期工具 |
 
-找方法该住哪儿：**改实体行为 → `EntityUtil`；改类 / 字段 / klass → `ClassTool`；线程与守护 →
+找方法该住哪儿：**改实体行为 → `EntityUtil`；改类 / 字段 / klass → `ClassTool`；读别人的字段/拿 Launcher/拿系统加载器/读发现列表 → `Helper`；
+清敌方 transformer 与生成空壳 → `EnemyBytecode`；清敌方 Service/Plugin/线程 + 清除编排 → `EnemyPurge`；黑名单与豁免判定 → `LosBlacklist`；
+看门狗、服务层冻结、篡改检测、发现自愈 → `ServiceGuard`；打日志与播报被吞的异常 → `LOSTrace`；线程与守护 →
 `LOSThread`；时间停止 → `LOSTimeStop`；收发报文 → `LOSNetwork`；只在客户端成立的事 → `LOSClient`；
 启动期与 SPI → `service/`。** 全仓现在只剩一条 `import static ...EntityUtil.*`（在 `Mixins` 里），
 其余跨类调用一律写类名 —— 原先 `Util` / `EntityUtil` 各挂一条 `import static Util.*` 的胶水已断开。
+`log()` 全仓只有一处真实现（`LOSTrace`），其余各类的 `log` 都是一行委托；不要再新增 `System.out.println("[LOS] " + msg)`。
 
 ## 四条硬约束
 
@@ -95,6 +106,24 @@ gradle.properties 里 org.gradle.java.home 钉死 zulu-17：
    塞进 Mixin 全局缓存。删掉 = 那个崩溃复现。
 
 ## 现在的欠账
+
+- **2026-10-02 拆 `LOSEarlyWindowProvider`（4377 → 997 行）+ 空吞可观测化，全部只到"编译与产物指纹"，一次游戏都没跑。**
+  搬出去的是：`ServiceGuard`（冻结/检测/发现自愈）、`EnemyPurge`（清除与编排）、`LosBlacklist`（黑名单）、
+  `bytecode/EnemyBytecode`（敌方字节码处置）、`bytecode/Helper`（字段读写与加载器入口）。
+  成员守恒用"搬前成员名并集 − 现成员名并集 = 空"核过；门禁：`verifyJniBindings` 100 类、DLL 逐字节一致 617984、签名 174 类、srg 覆盖 129/129。
+  全仓 549 处 `catch (Throwable ignored)` 里 **535 处**接上了 `LOSTrace.swallowed("类.方法", t)`
+  （`verbose-log=false` 时一次 boolean 判断即返回；=true 时每个位置最多播 20 次）。
+  **还剩 14 处** body 里有 `return`/`continue`/赋值，没接。
+- **两处重复仍未合并**（要改方法体与失败语义，不是搬动）：`originalBytecodes` 同时存在
+  `LOSEarlyWindowProvider` 的静态表与 `ClassFixer` 的实例表；`readClassBytes` 在 `TransformService`
+  （`(JarFile, String)` 私有）与 `EnemyBytecode`（`(Class<?>, String)`）各一套。
+- **两个同名 `LOS-ServiceGuard-Watchdog` 线程**：`LOSEarlyWindowProvider.startWatchdog()`（IWP 内）与
+  `ServiceGuard.startWatchdog()` 各起一个，且 `isWatchdogAlive()` 只看得见自家那个 ——
+  `LOSThread` 因此总会再启一个。合并会改清理节奏（IWP 那份前 60 秒不清理、之后 1/5/30s；ServiceGuard 那份
+  从第一秒起每 1s 监控线程、每 10 轮查完整性），时效上要不要那个 60 秒窗口，等你定。
+- **正式版的早期窗体拿不到**：Forge 只在 SERVICE 层查 `ImmediateWindowProvider`，`mods/` 里的 jar 进不了那一层，
+  所以 IWP 在 PCL 实例里永不被实例化（实例 `config/fml.toml` 已改回 `fmlearlywindow`，dev 保留 `loveofszh_earlywindow`）。
+  连带影响：LOS 的 DLL/守卫在正式版是 TransformService 阶段才起来，**不是最早启动方**。
 
 - **`LOSAsmGuard` 已删除，ASM 守卫改由 `LOSCore.enableAsmGuardJava()` 实现**（2026-09-26）。
   旧实现往 `ClassReader.accept` 头部插 `INVOKESTATIC LOSAsmGuard.guard()V`，但 ASM 9.9 在

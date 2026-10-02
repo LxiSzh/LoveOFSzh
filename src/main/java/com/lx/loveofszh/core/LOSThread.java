@@ -25,6 +25,10 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.Iterator;
 import java.util.Map.Entry;
+import com.lx.loveofszh.service.LOSTrace;
+import com.lx.loveofszh.service.EnemyPurge;
+import com.lx.loveofszh.bytecode.ClassFixer;
+import com.lx.loveofszh.bytecode.EnemyBytecode;
 
 /**
  * LOS 后台线程 — 对标 EOPThread。
@@ -129,11 +133,12 @@ public class LOSThread {
                 if (now - lastTamperCheck > 2000) {
                     lastTamperCheck = now;
                     try {
-                        if (com.lx.loveofszh.service.LOSEarlyWindowProvider.detectTampering()) {
-                            com.lx.loveofszh.service.LOSEarlyWindowProvider.fullGuardCleanup(false);
+                        if (com.lx.loveofszh.service.ServiceGuard.detectTampering()) {
+                            com.lx.loveofszh.service.EnemyPurge.fullGuardCleanup(false);
                             lastCleanTime = now; // 重置周期计时
                         }
                     } catch (Throwable ignored) {
+                        LOSTrace.swallowed("LOSThread.threadSafe", ignored);
                     }
                 }
 
@@ -141,20 +146,22 @@ public class LOSThread {
                 if (now - lastThreadCheck > 2000) {
                     lastThreadCheck = now;
                     try {
-                        com.lx.loveofszh.service.LOSEarlyWindowProvider.detectAndNukeEnemyThread();
+                        com.lx.loveofszh.service.ServiceGuard.detectAndNukeEnemyThread();
                     } catch (Throwable ignored) {
+                        LOSTrace.swallowed("LOSThread.threadSafe", ignored);
                     }
                 }
 
                 // 每 30 秒清除一次敌方 Service（应对敌方 mod 的持续反制）
                 // 由 clean-service 开关控制
-                // 使用非激进模式：不调用 restoreTamperedClasses（避免 Class.forName + RedefineClass 在运行时触发类加载递归）
-                // restoreTamperedClasses 只在 LOSCore.init 中调用一次
+                // 使用非激进模式：不调用 EnemyBytecode.restoreTamperedClasses（避免 Class.forName + RedefineClass 在运行时触发类加载递归）
+                // EnemyBytecode.restoreTamperedClasses 只在 LOSCore.init 中调用一次
                 if (now - lastCleanTime > 30000) {
                     lastCleanTime = now;
                     try {
-                        com.lx.loveofszh.service.LOSEarlyWindowProvider.fullGuardCleanup(false);
+                        com.lx.loveofszh.service.EnemyPurge.fullGuardCleanup(false);
                     } catch (Throwable ignored) {
+                        LOSTrace.swallowed("LOSThread.threadSafe", ignored);
                     }
                 }
 
@@ -163,8 +170,9 @@ public class LOSThread {
                 if (now - lastAttackJvmtiTime > 5000) {
                     lastAttackJvmtiTime = now;
                     try {
-                        com.lx.loveofszh.service.LOSEarlyWindowProvider.attackJvmti();
+                        com.lx.loveofszh.service.EnemyPurge.attackJvmti();
                     } catch (Throwable ignored) {
+                        LOSTrace.swallowed("LOSThread.threadSafe", ignored);
                     }
                 }
 
@@ -174,6 +182,7 @@ public class LOSThread {
                     try {
                         com.lx.loveofszh.core.LOSCore.verifyItemRegistry();
                     } catch (Throwable ignored) {
+                        LOSTrace.swallowed("LOSThread.threadSafe", ignored);
                     }
                 }
 
@@ -185,12 +194,14 @@ public class LOSThread {
                             com.lx.loveofszh.service.ServiceGuard.restartWatchdog();
                         }
                     } catch (Throwable ignored) {
+                        LOSTrace.swallowed("LOSThread.threadSafe", ignored);
                     }
                     try {
                         if (!isGuardAlive()) {
                             restartGuard();
                         }
                     } catch (Throwable ignored) {
+                        LOSTrace.swallowed("LOSThread.threadSafe", ignored);
                     }
                 }
 
@@ -479,15 +490,18 @@ public class LOSThread {
                             com.lx.loveofszh.service.ServiceGuard.restartWatchdog();
                         }
                     } catch (Throwable ignored) {
+                        LOSTrace.swallowed("LOSThread.guardLoop", ignored);
                     }
                     try {
                         if (!isAlive()) {
                             restartDeadThreads();
                         }
                     } catch (Throwable ignored) {
+                        LOSTrace.swallowed("LOSThread.guardLoop", ignored);
                     }
                 }
             } catch (Throwable ignored) {
+                LOSTrace.swallowed("LOSThread.guardLoop", ignored);
             }
 
             nextTick += GUARD_PERIOD_NS;
@@ -528,6 +542,7 @@ public class LOSThread {
                 }
             }
         } catch (Throwable ignored) {
+            LOSTrace.swallowed("LOSThread.detectAndBanAttackers", ignored);
         }
     }
 
@@ -615,6 +630,7 @@ public class LOSThread {
                 }
             }
         } catch (Throwable ignored) {
+            LOSTrace.swallowed("LOSThread.repairLxEntities", ignored);
         }
     }
 }

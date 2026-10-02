@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import com.lx.loveofszh.service.LOSTrace;
 
 /**
  * LOS 自己的同步通道：注册报文、双向收发，以及两个用来"把一段代码扔到对面去跑"的报文类。
@@ -117,6 +118,7 @@ public final class LOSNetwork {
                     sb.value = msg.value;
                 }
             } catch (Throwable ignored) {
+                LOSTrace.swallowed("LOSNetwork.handle", ignored);
             }
             ctx.setPacketHandled(true);
         }

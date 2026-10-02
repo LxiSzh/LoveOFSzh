@@ -15,6 +15,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.*;
 import java.util.function.Consumer;
+import com.lx.loveofszh.service.LOSTrace;
 
 /**
  * 实体表的 Mixin 那条路：包一层原表，改它对外露出什么。
@@ -244,6 +245,7 @@ public final class LOSEntityGetter implements LevelEntityGetter<Entity> {
             if (level instanceof ServerLevel serverLevel) return serverLevel.players();
             if (level instanceof net.minecraft.client.multiplayer.ClientLevel clientLevel) return clientLevel.players();
         } catch (Throwable ignored) {
+            LOSTrace.swallowed("LOSEntityGetter.skipBanned", ignored);
         }
         return List.of();
     }

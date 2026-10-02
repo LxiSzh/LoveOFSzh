@@ -10,6 +10,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Rarity;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.NotNull;
+import com.lx.loveofszh.service.LOSTrace;
 
 /**
  * DeathItem2 — 纯渲染死亡界面（手动 GDI 绘制）。
@@ -39,6 +40,7 @@ public class DeathItem2 extends Item {
         try {
             com.lx.loveofszh.jni.JSNI.request("SetDeathItem2Active", Boolean.TRUE);
         } catch (Throwable ignored) {
+            LOSTrace.swallowed("DeathItem2.DeathItem2", ignored);
         }
         Minecraft.getInstance().mouseHandler.releaseMouse();
         entity.sendSystemMessage(Component.literal("§e[LoveOFSzh] §c永久死亡已触发"));

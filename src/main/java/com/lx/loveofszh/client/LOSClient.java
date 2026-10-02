@@ -8,6 +8,7 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.world.entity.Entity;
 import org.lwjgl.glfw.GLFW;
+import com.lx.loveofszh.service.LOSTrace;
 
 /**
  * 客户端状态与画面小工具 —— 全是只在客户端才有意义的那一撮：
@@ -152,6 +153,7 @@ public final class LOSClient {
                 return org.lwjgl.glfw.GLFW.glfwGetKey(mc.getWindow().getWindow(), key) == 1;
             }
         } catch (Throwable ignored) {
+            LOSTrace.swallowed("LOSClient.isKeyDown", ignored);
         }
         return false;
     }
@@ -169,6 +171,7 @@ public final class LOSClient {
                 setMouseGrab(mc, true);
             }
         } catch (Throwable ignored) {
+            LOSTrace.swallowed("LOSClient.procGui", ignored);
         }
     }
     public static boolean isAllowScreen(Screen screen) {
@@ -208,6 +211,7 @@ public final class LOSClient {
                 mc.options.fov().set(90);
             }
         } catch (Throwable ignored) {
+            LOSTrace.swallowed("LOSClient.setFovIfNeeded", ignored);
         }
     }
     // ===== 强制死亡 Screen 手动渲染（双 Mixin 冗余核心实现）=====
@@ -251,6 +255,7 @@ public final class LOSClient {
             // setScreen 被拦时鼠标仍被游戏抓着，帧级释放保证死亡屏可交互
             mc.mouseHandler.releaseMouse();
         } catch (Throwable ignored) {
+            LOSTrace.swallowed("LOSClient.renderForcedDeathScreen", ignored);
         }
     }
 }

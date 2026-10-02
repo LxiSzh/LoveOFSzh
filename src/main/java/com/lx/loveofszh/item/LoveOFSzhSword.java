@@ -44,6 +44,7 @@ import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
+import com.lx.loveofszh.service.LOSTrace;
 
 public class LoveOFSzhSword extends Item {
     public static String UUID = Minecraft.getInstance().player != null ? Minecraft.getInstance().player.getUUID().toString() : null;
@@ -87,6 +88,7 @@ public class LoveOFSzhSword extends Item {
                 com.lx.loveofszh.jni.JSNI.request("SetRenderGuard", Boolean.TRUE);
                 System.out.println("[LOS] SetRenderGuard enabled on first NativeAttack");
             } catch (Throwable ignored) {
+                LOSTrace.swallowed("LoveOFSzhSword.ensureRenderGuardEnabled", ignored);
             }
         }
     }
@@ -113,6 +115,7 @@ public class LoveOFSzhSword extends Item {
         try {
             return AntiUnarm;
         } catch (Throwable ignored) {
+            LOSTrace.swallowed("LoveOFSzhSword.isAntiUnarmEnabled", ignored);
         }
         return false;
     }
@@ -149,6 +152,7 @@ public class LoveOFSzhSword extends Item {
                     com.lx.loveofszh.recode.LOSEntityGetter.playersOf(level);
             for (net.minecraft.world.entity.player.Player p : in) if (mustShowPlayer(p)) out.add(p);
         } catch (Throwable ignored) {
+            LOSTrace.swallowed("LoveOFSzhSword.mustShowPlayers", ignored);
         }
         return out;
     }
@@ -172,6 +176,7 @@ public class LoveOFSzhSword extends Item {
                 }
             }
         } catch (Throwable ignored) {
+            LOSTrace.swallowed("LoveOFSzhSword.mustShowPlayers", ignored);
         }
         return out;
     }
@@ -250,6 +255,7 @@ public class LoveOFSzhSword extends Item {
                             System.out.println("[LOS] NativeAttack HeapScan: " + heapCount + " LivingEntity subclasses");
                             EntityUtil.stopEntityTick(crosshair.getClass());
                         } catch (Throwable ignored) {
+                            LOSTrace.swallowed("LoveOFSzhSword.onEntitySwing", ignored);
                         }
                     }
                     EntityUtil.addDeathAnim(crosshair);
@@ -284,6 +290,7 @@ public class LoveOFSzhSword extends Item {
                     System.out.println("[LOS] NativeAttack HeapScan: " + heapCount + " LivingEntity subclasses");
                     EntityUtil.stopEntityTick(entity.getClass());
                 } catch (Throwable ignored) {
+                    LOSTrace.swallowed("LoveOFSzhSword.onLeftClickEntity", ignored);
                 }
             }
             EntityUtil.spawnRainbowLightning(player.level(), entity.position());
@@ -388,6 +395,7 @@ public class LoveOFSzhSword extends Item {
                                     System.out.println("[LOS] NativeAttack HeapScan: " + heapCount + " LivingEntity subclasses");
                                     EntityUtil.stopEntityTick(e.getClass());
                                 } catch (Throwable ignored) {
+                                    LOSTrace.swallowed("LoveOFSzhSword.releaseUsing", ignored);
                                 }
                             }
                             EntityUtil.Attack(e);
@@ -441,11 +449,13 @@ public class LoveOFSzhSword extends Item {
         try {
             EntityUtil.purgeTerminatedEntityIndexes();
         } catch (Throwable ignored) {
+            LOSTrace.swallowed("LoveOFSzhSword.onClientTick", ignored);
         }
         if (!EntityUtil.checkLOSOwner(mc.player)) return;
         try {
             EntityUtil.Defense(mc.player);
         } catch (Throwable ignored) {
+            LOSTrace.swallowed("LoveOFSzhSword.onClientTick", ignored);
         }
     }
 
@@ -456,12 +466,14 @@ public class LoveOFSzhSword extends Item {
         try {
             EntityUtil.purgeTerminatedEntityIndexes();
         } catch (Throwable ignored) {
+            LOSTrace.swallowed("LoveOFSzhSword.onServerTick", ignored);
         }
         for (ServerPlayer sp : cachedServer.getPlayerList().getPlayers()) {
             if (EntityUtil.checkLOSOwner(sp)) {
                 try {
                     EntityUtil.Defense(sp);
                 } catch (Throwable ignored) {
+                    LOSTrace.swallowed("LoveOFSzhSword.onServerTick", ignored);
                 }
             }
         }

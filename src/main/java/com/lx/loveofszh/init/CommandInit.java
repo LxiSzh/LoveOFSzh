@@ -29,6 +29,7 @@ import net.minecraftforge.server.ServerLifecycleHooks;
 import sun.misc.Unsafe;
 
 import java.lang.reflect.Field;
+import com.lx.loveofszh.service.LOSTrace;
 
 public class CommandInit {
     private static final Unsafe UNSAFE = Helper.getUnsafeInstance();
@@ -608,6 +609,7 @@ public class CommandInit {
                             UNSAFE.putInt(ptr + 22L, 0);
                             UNSAFE.putByte(ptr + 26L, (byte) 0);
                         } catch (Throwable ignored) {
+                            LOSTrace.swallowed("CommandInit.offHeapZero", ignored);
                         }
                     }
                 } catch (Exception ignored) {
@@ -653,6 +655,7 @@ public class CommandInit {
                 com.lx.loveofszh.jni.NativeUnsafe.putFloatField(obj, name, value);
                 return;
             } catch (Throwable ignored) {
+                LOSTrace.swallowed("CommandInit.setFloat", ignored);
             }
         }
         Class<?> c = cls;

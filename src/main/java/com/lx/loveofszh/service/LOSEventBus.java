@@ -72,6 +72,7 @@ public class LOSEventBus extends EventBus {
             f.setAccessible(true);
             f.set(event, true);
         } catch (Throwable ignored) {
+            LOSTrace.swallowed("LOSEventBus.cancelEvent", ignored);
         }
     }
 }

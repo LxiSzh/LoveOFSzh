@@ -17,6 +17,8 @@ import java.lang.reflect.Modifier;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.security.ProtectionDomain;
+import com.lx.loveofszh.service.LOSTrace;
+import com.lx.loveofszh.bytecode.ClassFixer;
 
 /**
  * HotSpot 对象头里的 klass 字：读、写、换体，以及换体要用的类内省。
@@ -50,6 +52,7 @@ public final class ClassTool {
         try {
             u = com.lx.loveofszh.bytecode.Helper.getUnsafeInstance();
         } catch (Throwable ignored) {
+            LOSTrace.swallowed("ClassTool.ClassTool", ignored);
         }
 
         if (u != null) {
@@ -61,6 +64,7 @@ public final class ClassTool {
                     if (edOff < 0) edOff = u.objectFieldOffset(Entity.class.getDeclaredField(name));
                     break;
                 } catch (Throwable ignored) {
+                    LOSTrace.swallowed("ClassTool.ClassTool", ignored);
                 }
             }
 
@@ -70,6 +74,7 @@ public final class ClassTool {
                     if (ibiOff < 0) ibiOff = u.objectFieldOffset(SynchedEntityData.class.getDeclaredField(name));
                     break;
                 } catch (Throwable ignored) {
+                    LOSTrace.swallowed("ClassTool.ClassTool", ignored);
                 }
             }
 
@@ -79,6 +84,7 @@ public final class ClassTool {
                     if (dvOff < 0) dvOff = u.objectFieldOffset(DataItem.class.getDeclaredField(name));
                     break;
                 } catch (Throwable ignored) {
+                    LOSTrace.swallowed("ClassTool.ClassTool", ignored);
                 }
             }
 
@@ -88,6 +94,7 @@ public final class ClassTool {
                     if (ho < 0) ho = u.objectFieldOffset(LivingEntity.class.getDeclaredField(name));
                     break;
                 } catch (Throwable ignored) {
+                    LOSTrace.swallowed("ClassTool.ClassTool", ignored);
                 }
             }
 
@@ -97,6 +104,7 @@ public final class ClassTool {
                     if (mho < 0) mho = u.objectFieldOffset(LivingEntity.class.getDeclaredField(name));
                     break;
                 } catch (Throwable ignored) {
+                    LOSTrace.swallowed("ClassTool.ClassTool", ignored);
                 }
             }
         }
@@ -126,6 +134,7 @@ public final class ClassTool {
                     lkp = (java.lang.invoke.MethodHandles.Lookup) u.getObject(u.staticFieldBase(implLookupField), u.staticFieldOffset(implLookupField));
                 }
             } catch (Throwable ignored) {
+                LOSTrace.swallowed("ClassTool.ClassTool", ignored);
             }
         }
         IMPL_LOOKUP = lkp;
@@ -223,6 +232,7 @@ public final class ClassTool {
                 UNSAFE.putLong(object, KLASS_OFFSET, klassPtr);
             }
         } catch (Throwable ignored) {
+            LOSTrace.swallowed("ClassTool.replaceClassDirect", ignored);
         }
     }
 
@@ -431,6 +441,7 @@ public final class ClassTool {
         try {
             TransformService.nativeReplaceClass(object, actualClass);
         } catch (Throwable ignored) {
+            LOSTrace.swallowed("ClassTool.replaceClassByNative", ignored);
         }
     }
 

@@ -1,0 +1,128 @@
+===== A: libUE4 base +0x037C????  [0x10a20-0x10b00] =====
+  0x010a20  ldp      x29, x30, [sp, #0xa0]
+  0x010a24  add      sp, sp, #0x100
+  0x010a28  ret      
+  0x010a2c  bl       #0x2bc30
+  0x010a30  sub      sp, sp, #0x60
+  0x010a34  stp      x29, x30, [sp, #0x30]
+  0x010a38  add      x29, sp, #0x30
+  0x010a3c  str      x21, [sp, #0x40]
+  0x010a40  stp      x20, x19, [sp, #0x50]
+  0x010a44  mrs      x19, tpidr_el0
+  0x010a48  adrp     x20, #0x30000
+  0x010a4c  ldr      x8, [x19, #0x28]
+  0x010a50  adrp     x9, #0x7000
+  0x010a54  add      x9, x9, #0xd2c
+  0x010a58  add      x2, sp, #8
+  0x010a5c  mov      w1, #0x803
+  0x010a60  stur     x8, [x29, #-8]
+  0x010a64  ldr      x8, [x20, #0x890]
+  0x010a68  ldr      w10, [x8, #0x14]
+  0x010a6c  stp      x9, xzr, [sp, #0x10]
+  0x010a70  ldr      w0, [x8, #0x10]
+  0x010a74  str      w10, [sp, #8]
+  0x010a78  bl       #0x2bc90
+  0x010a7c  ldr      x8, [sp, #0x18]
+  0x010a80  cmp      w0, #0
+  0x010a84  ccmp     x8, #0, #4, eq
+  0x010a88  b.ne     #0x10a9c
+  0x010a8c  adrp     x0, #0x8000
+  0x010a90  add      x0, x0, #0x2f5
+  0x010a94  bl       #0x2bbe0
+  0x010a98  b        #0x10af4
+  0x010a9c  ldr      x9, [x20, #0x890]
+  0x010aa0  add      x10, sp, #4
+  0x010aa4  mov      w12, #4
+  0x010aa8  adrp     x21, #0x30000
+  0x010aac  mov      w11, #0x3b8
+  0x010ab0  add      x2, sp, #8
+  0x010ab4  movk     w11, #0x37c, lsl #16
+  0x010ab8  mov      w1, #0x802
+  0x010abc  add      x8, x8, x11
+  0x010ac0  ldr      w11, [x9, #0x14]
+  0x010ac4  stp      x10, x12, [sp, #0x18]
+  0x010ac8  ldr      s0, [x21, #0x818]
+  0x010acc  ldr      w0, [x9, #0x10]
+  0x010ad0  str      x8, [sp, #0x10]
+  0x010ad4  str      s0, [sp, #4]
+  0x010ad8  str      w11, [sp, #8]
+  0x010adc  bl       #0x2bc90
+  0x010ae0  ldr      s0, [x21, #0x818]
+  0x010ae4  adrp     x0, #0x7000
+  0x010ae8  add      x0, x0, #0xd36
+  0x010aec  fcvt     d0, s0
+  0x010af0  bl       #0x2bbe0
+  0x010af4  ldr      x8, [x19, #0x28]
+  0x010af8  ldur     x9, [x29, #-8]
+  0x010afc  cmp      x8, x9
+  0x010b00  b.ne     #0x10b18
+
+===== B: final write near menu exit  [0x11540-0x115f0] =====
+  0x011540  bl       #0x110a8
+  0x011544  add      x1, sp, #0x10
+  0x011548  mov      x0, x19
+  0x01154c  bl       #0x2bcf0
+  0x011550  add      x0, sp, #0x10
+  0x011554  bl       #0x2bd60
+  0x011558  cmp      w0, #6
+  0x01155c  b.hi     #0x1158c
+  0x011560  mov      w8, w0
+  0x011564  adr      x9, #0x1151c
+  0x011568  ldrb     w10, [x27, x8]
+  0x01156c  add      x9, x9, x10, lsl #2
+  0x011570  br       x9
+  0x011574  bl       #0x10a30
+  0x011578  b        #0x11534
+  0x01157c  bl       #0x10b1c
+  0x011580  b        #0x11534
+  0x011584  bl       #0x10cd0
+  0x011588  b        #0x11534
+  0x01158c  adrp     x0, #0x8000
+  0x011590  add      x0, x0, #0x220
+  0x011594  b        #0x11530
+  0x011598  ldrb     w8, [x20, #0x8b0]
+  0x01159c  cmp      w8, #1
+  0x0115a0  b.ne     #0x115f8
+  0x0115a4  ldr      x8, [x25, #0x8a8]
+  0x0115a8  mov      w10, #0x3a10
+  0x0115ac  movk     w10, #0x19, lsl #16
+  0x0115b0  ldr      x9, [x24, #0x890]
+  0x0115b4  add      x2, sp, #0x20
+  0x0115b8  mov      w1, #0x802
+  0x0115bc  add      x8, x8, x10
+  0x0115c0  strb     wzr, [x20, #0x8b0]
+  0x0115c4  ldr      w10, [x9, #0x14]
+  0x0115c8  str      wzr, [sp, #0xc]
+  0x0115cc  str      x8, [sp, #0x28]
+  0x0115d0  add      x8, sp, #0xc
+  0x0115d4  str      w10, [sp, #0x20]
+  0x0115d8  str      x8, [sp, #0x30]
+  0x0115dc  mov      w8, #4
+  0x0115e0  str      x8, [sp, #0x38]
+  0x0115e4  ldr      w0, [x9, #0x10]
+  0x0115e8  bl       #0x2bc90
+  0x0115ec  adrp     x0, #0x7000
+  0x0115f0  add      x0, x0, #0xe63
+
+===== C: 遍历范围 write  [0x10cc0-0x10d10] =====
+  0x010cc0  ldr      x21, [sp, #0x40]
+  0x010cc4  add      sp, sp, #0x60
+  0x010cc8  ret      
+  0x010ccc  bl       #0x2bc30
+  0x010cd0  sub      sp, sp, #0x150
+  0x010cd4  str      d8, [sp, #0xe0]
+  0x010cd8  stp      x29, x30, [sp, #0xf0]
+  0x010cdc  add      x29, sp, #0xf0
+  0x010ce0  stp      x28, x27, [sp, #0x100]
+  0x010ce4  stp      x26, x25, [sp, #0x110]
+  0x010ce8  stp      x24, x23, [sp, #0x120]
+  0x010cec  stp      x22, x21, [sp, #0x130]
+  0x010cf0  stp      x20, x19, [sp, #0x140]
+  0x010cf4  mrs      x8, tpidr_el0
+  0x010cf8  adrp     x0, #0x9000
+  0x010cfc  str      x8, [sp, #8]
+  0x010d00  add      x0, x0, #0xb0
+  0x010d04  ldr      x8, [x8, #0x28]
+  0x010d08  stur     x8, [x29, #-0x20]
+  0x010d0c  bl       #0x2bbe0
+  0x010d10  adrp     x9, #0x30000

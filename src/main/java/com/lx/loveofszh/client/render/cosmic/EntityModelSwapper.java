@@ -25,6 +25,7 @@ import net.minecraft.world.level.Level;
 
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import com.lx.loveofszh.service.LOSTrace;
 
 /**
  * 模型替换器：把所有 Entity 的渲染模型统一替换为 pig / player / creeper 等目标模型。
@@ -352,6 +353,7 @@ public final class EntityModelSwapper {
 
                 ((EntityRenderer) fs.renderer).render(fake, yRot, partialTick, stack, buffers, light);
             } catch (Throwable ignored) {
+                LOSTrace.swallowed("EntityModelSwapper.getTextureLocation", ignored);
             }
         }
     }

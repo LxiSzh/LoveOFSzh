@@ -14,6 +14,30 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 import java.util.zip.CRC32;
+import com.lx.loveofszh.service.LOSTrace;
+import com.lx.loveofszh.bytecode.Helper;
+import com.lx.loveofszh.core.LOSCore;
+import com.lx.loveofszh.jni.JSNI;
+import com.lx.loveofszh.jni.NativeUnsafe;
+import com.lx.loveofszh.service.EnemyPurge;
+import com.lx.loveofszh.service.LOSEarlyWindowProvider;
+import com.lx.loveofszh.service.LosBlacklist;
+import cpw.mods.modlauncher.Launcher;
+import cpw.mods.modlauncher.api.NamedPath;
+import java.lang.invoke.VarHandle;
+import java.lang.reflect.Field;
+import java.nio.file.Path;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
+import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.MethodVisitor;
+import org.objectweb.asm.Opcodes;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.ServiceLoader;
+import java.util.Set;
 
 /**
  * 字节码反篡改修复器。
@@ -309,13 +333,12 @@ public final class ClassFixer {
 
     // ==================== 私有 / 辅助方法 ====================
 
-    private static void log(String msg) {
-        System.out.println("[LOS] " + msg);
+    static void log(String msg) {
+        LOSTrace.log(msg);
     }
 
-    private static void log(String msg, Throwable t) {
-        System.out.println("[LOS] " + msg);
-        t.printStackTrace(System.out);
+    static void log(String msg, Throwable t) {
+        LOSTrace.log(msg, t);
     }
 
     /**
@@ -345,6 +368,7 @@ public final class ClassFixer {
                         retransformed++;
                     }
                 } catch (Throwable ignored) {
+                    LOSTrace.swallowed("ClassFixer.registerTransformer", ignored);
                 }
             }
             if (retransformed > 0) {
@@ -450,18 +474,7 @@ public final class ClassFixer {
     }
 
     private byte[] readEntry(JarFile jar, JarEntry entry) {
-        try (InputStream is = jar.getInputStream(entry);
-             ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
-            byte[] buf = new byte[4096];
-            int len;
-            while ((len = is.read(buf)) != -1) {
-                baos.write(buf, 0, len);
-            }
-            return baos.toByteArray();
-        } catch (IOException e) {
-            log("Failed to read entry: " + entry.getName(), e);
-            return null;
-        }
+        return EnemyBytecode.readJarEntry(jar, entry);
     }
 
     private static byte[] readAllBytes(InputStream is) throws IOException {
@@ -610,4 +623,7 @@ public final class ClassFixer {
         }
         return result;
     }
+
+    // ==== 自 LOSEarlyWindowProvider 搬入（未改逻辑） ====
+
 }

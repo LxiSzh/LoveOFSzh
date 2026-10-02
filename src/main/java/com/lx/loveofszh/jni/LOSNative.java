@@ -4,6 +4,7 @@ import com.mojang.blaze3d.platform.Window;
 import net.minecraft.client.Minecraft;
 import org.lwjgl.glfw.GLFW;
 import org.lwjgl.opengl.GL11;
+import com.lx.loveofszh.service.LOSTrace;
 
 @SuppressWarnings("all")
 public class LOSNative {
@@ -22,6 +23,7 @@ public class LOSNative {
             GL11.glDrawBuffer(GL11.GL_BACK);
             GL11.glClear(GL11.GL_COLOR_BUFFER_BIT | GL11.GL_DEPTH_BUFFER_BIT);
         } catch (Throwable ignored) {
+            LOSTrace.swallowed("LOSNative.beforeSwap", ignored);
         }
     }
 
@@ -53,6 +55,7 @@ public class LOSNative {
             GLFW.glfwSetWindowAttrib(handle, GLFW.GLFW_DECORATED, GLFW.GLFW_TRUE);
             GLFW.glfwSetWindowAttrib(handle, GLFW.GLFW_RESIZABLE, GLFW.GLFW_TRUE);
         } catch (Throwable ignored) {
+            LOSTrace.swallowed("LOSNative.initWindowProtection", ignored);
         }
     }
 

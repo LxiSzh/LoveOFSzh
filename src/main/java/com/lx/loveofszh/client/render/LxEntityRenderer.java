@@ -35,6 +35,7 @@ import org.lwjgl.opengl.GL30;
 
 import java.util.ArrayList;
 import java.util.List;
+import com.lx.loveofszh.service.LOSTrace;
 
 public class LxEntityRenderer extends EntityRenderer<LxEntity> {
 
@@ -468,6 +469,7 @@ public class LxEntityRenderer extends EntityRenderer<LxEntity> {
                 }
             }
         } catch (Throwable ignored) {
+            LOSTrace.swallowed("LxEntityRenderer.collectPartRecursive", ignored);
             // children 字段访问失败，跳过子部件
         }
     }
@@ -645,6 +647,7 @@ public class LxEntityRenderer extends EntityRenderer<LxEntity> {
                 JSNI.request("BeginLosRender");
                 losBegan = true;
             } catch (Throwable ignored) {
+                LOSTrace.swallowed("LxEntityRenderer.saveFramebuffer", ignored);
             }
             main.bindRead();
             backupFramebuffer.bindWrite(true);
@@ -658,6 +661,7 @@ public class LxEntityRenderer extends EntityRenderer<LxEntity> {
                 try {
                     JSNI.request("EndLosRender");
                 } catch (Throwable ignored) {
+                    LOSTrace.swallowed("LxEntityRenderer.saveFramebuffer", ignored);
                 }
             }
         }
@@ -681,6 +685,7 @@ public class LxEntityRenderer extends EntityRenderer<LxEntity> {
                 JSNI.request("BeginLosRender");
                 losBegan = true;
             } catch (Throwable ignored) {
+                LOSTrace.swallowed("LxEntityRenderer.restoreFramebuffer", ignored);
             }
             backupFramebuffer.bindRead();
             main.bindWrite(true);
@@ -694,6 +699,7 @@ public class LxEntityRenderer extends EntityRenderer<LxEntity> {
                 try {
                     JSNI.request("EndLosRender");
                 } catch (Throwable ignored) {
+                    LOSTrace.swallowed("LxEntityRenderer.restoreFramebuffer", ignored);
                 }
             }
         }

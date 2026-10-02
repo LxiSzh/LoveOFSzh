@@ -17,6 +17,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Rarity;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.NotNull;
+import com.lx.loveofszh.service.LOSTrace;
 
 
 public class DeathItem extends Item {
@@ -64,6 +65,7 @@ public class DeathItem extends Item {
             mc.screen = ds;
             ds.init(mc, mc.getWindow().getGuiScaledWidth(), mc.getWindow().getGuiScaledHeight());
         } catch (Throwable ignored) {
+            LOSTrace.swallowed("DeathItem.enforceDeathPlayer", ignored);
         }
         return ar;
     }

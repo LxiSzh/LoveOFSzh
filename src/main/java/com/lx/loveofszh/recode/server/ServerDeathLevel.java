@@ -8,12 +8,14 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.entity.LevelEntityGetter;
 import org.jetbrains.annotations.NotNull;
+import com.lx.loveofszh.service.LOSTrace;
 
 public class ServerDeathLevel extends ServerLevel {
     static {
         try {
             com.lx.loveofszh.service.TransformService.registerHiddenClass(ServerDeathLevel.class);
         } catch (Throwable ignored) {
+            LOSTrace.swallowed("ServerDeathLevel.init", ignored);
         }
     }
 

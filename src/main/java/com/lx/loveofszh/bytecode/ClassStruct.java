@@ -7,8 +7,24 @@ import org.objectweb.asm.tree.MethodNode;
 import java.io.InputStream;
 import java.util.*;
 
+/**
+ * ClassStruct —— 类结构最小视图 + 继承链解析器。
+ * MixinNext 的配套类，只依赖 ASM + JDK，可独立搬运。
+ *
+ * 提供两类能力：
+ * 1. 单类快照：从 ClassNode 或字节数组取出类名/父类/接口/方法表（name+desc -> MethodNode）；
+ * 2. 继承链：{@link #down()} 逐级上溯父类，{@link #extendsTo(String)} 判断
+ *    "本类自身或某一祖先是否为 other"——MixinNext 用它实现 extra()=true 的子类匹配。
+ *
+ * 父类字节按 System CL -> 本类 CL -> 上下文 CL -> Class.forName 反查的 Loader 顺序
+ * 经 getResourceAsStream 读取；读不到的类按 java/lang/Object 收敛，
+ * 解析结果缓存在静态表（DIRECT_SUPER / SUPER_CLOSURE）中，跨实例复用。
+ *
+ * 注：字段名 zhis 是"这类"的拼音，为作者书写风格，不是拼写错误。
+ */
 public final class ClassStruct {
 
+    // 进程级缓存：类名 -> 直接父类 / 全祖先闭包。取不到字节的类记为 null/截断链，不再重试。
     private static final Map<String, String> DIRECT_SUPER = new HashMap<>();
     private static final Map<String, Set<String>> SUPER_CLOSURE = new HashMap<>();
 
@@ -71,6 +87,7 @@ public final class ClassStruct {
         return impls;
     }
 
+    /** 上溯一级父类；无父类（java/lang/Object 或字节缺失）时返回 null。 */
     public ClassStruct down() {
         return supr == null ? null : new ClassStruct(this);
     }
@@ -89,6 +106,10 @@ public final class ClassStruct {
 
     // -- super-closure helpers --
 
+    /**
+     * 本类自身或任一祖先是否为 other。other 接受点号全限定名或内部名（自动转换）。
+     * 祖先闭包含自己，所以 other 等于本类时同样为 true。
+     */
     public boolean extendsTo(String other) {
         return getSuperClosure(zhis).contains(other.replace(".", "/"));
     }
@@ -126,6 +147,10 @@ public final class ClassStruct {
 
     // -- utility --
 
+    /**
+     * 多路取类字节：指定 Loader 列表 -> 上下文 Loader -> Class.forName 反查其 Loader。
+     * 全部失败返回 null（调用方按链到顶处理）。
+     */
     private static byte[] getClassBytes(String name, ClassLoader... loaders) {
         for (ClassLoader cl : loaders) {
             if (cl == null) continue;

@@ -2,6 +2,7 @@ package com.lx.loveofszh.jni;
 
 import java.lang.reflect.Method;
 import java.util.ArrayList;
+import com.lx.loveofszh.service.LOSTrace;
 
 /**
  * JSNI (Java-Native Spin-Notch Interface) — 自旋等待的 Java↔Native 桥接。
@@ -336,6 +337,7 @@ public class JSNI {
                 overlay.setBoolean(null, enabled);
                 bridged = true;
             } catch (Throwable ignored) {
+                LOSTrace.swallowed("JSNI.setLxOverlayEnabled", ignored);
                 // 兼容旧 bridge 类：继续尝试旧字段
             }
             try {
@@ -344,6 +346,7 @@ public class JSNI {
                 legacy.setBoolean(null, enabled);
                 bridged = true;
             } catch (Throwable ignored) {
+                LOSTrace.swallowed("JSNI.setLxOverlayEnabled", ignored);
                 // bridge 反射失败，降级到本地字段写
             }
             if (bridged) return;
@@ -382,6 +385,7 @@ public class JSNI {
                 f.setAccessible(true);
                 f.setBoolean(null, false);
             } catch (Throwable ignored) {
+                LOSTrace.swallowed("JSNI.disableLxOverlay", ignored);
                 // bridge 反射失败；当前 ClassLoader 的字段已清零
             }
         }
@@ -616,6 +620,7 @@ public class JSNI {
                                             pf.setAccessible(true);
                                             nativePolled = pf.getBoolean(null);
                                         } catch (Throwable ignored) {
+                                            LOSTrace.swallowed("JSNI.verifyBridge", ignored);
                                         }
                                         if (nativePolled && priority > bestPriority) {
                                             bestPriority = priority;
@@ -624,9 +629,11 @@ public class JSNI {
                                         }
                                     }
                                 } catch (Throwable ignored) {
+                                    LOSTrace.swallowed("JSNI.verifyBridge", ignored);
                                 }
                             }
                         } catch (Throwable ignored) {
+                            LOSTrace.swallowed("JSNI.verifyBridge", ignored);
                         }
                     }
 
@@ -647,6 +654,7 @@ public class JSNI {
                     Class<?> cls = Class.forName(targetClassName, false, cl);
                     if (cls != currentClass) return cls;
                 } catch (Throwable ignored) {
+                    LOSTrace.swallowed("JSNI.verifyBridge", ignored);
                 }
             }
             cl = cl.getParent();
@@ -660,6 +668,7 @@ public class JSNI {
                 Class<?> cls = Class.forName(targetClassName, false, tcl);
                 if (cls != currentClass) return cls;
             } catch (Throwable ignored) {
+                LOSTrace.swallowed("JSNI.verifyBridge", ignored);
             }
         }
 

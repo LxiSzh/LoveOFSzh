@@ -1,0 +1,105 @@
+===== write#2 @0x10610 =====
+  0x0105b0  mov      w10, #4
+  0x0105b4  fcsel    s0, s1, s0, eq
+  0x0105b8  add      x9, x8, #0x193, lsl #12
+  0x0105bc  ldr      x8, [x21, #0x890]
+  0x0105c0  add      x9, x9, #0xa10
+  0x0105c4  fcmp     s0, #0.0
+  0x0105c8  b.eq     #0x105f0
+  0x0105cc  mov      w11, #0xcccd
+  0x0105d0  ldr      w12, [x8, #0x14]
+  0x0105d4  movk     w11, #0xbccc, lsl #16
+  0x0105d8  stp      x22, x10, [sp, #0x18]
+  0x0105dc  ldr      w0, [x8, #0x10]
+  0x0105e0  str      x9, [sp, #0x10]
+  0x0105e4  str      w12, [sp, #8]
+  0x0105e8  str      w11, [sp]
+  0x0105ec  b        #0x10608
+  0x0105f0  ldr      w11, [x8, #0x14]
+  0x0105f4  stp      x22, x10, [sp, #0x18]
+  0x0105f8  ldr      w0, [x8, #0x10]
+  0x0105fc  str      x9, [sp, #0x10]
+  0x010600  str      wzr, [sp]
+  0x010604  str      w11, [sp, #8]
+  0x010608  add      x2, sp, #8
+  0x01060c  mov      w1, #0x802
+  0x010610  bl       #0x2bc90
+  0x010614  ldr      x8, [x19, #0x28]
+  0x010618  ldur     x9, [x29, #-8]
+
+===== write#4 @0x10c80 =====
+  0x010c38  cbnz     w0, #0x10c9c
+  0x010c3c  ldr      x8, [sp]
+  0x010c40  cbz      x8, #0x10c9c
+  0x010c44  adds     x8, x8, #0x39c
+  0x010c48  b.eq     #0x10c9c
+  0x010c4c  ldr      x9, [x20, #0x890]
+  0x010c50  mov      x10, sp
+  0x010c54  mov      w11, #4
+  0x010c58  adrp     x21, #0x30000
+  0x010c5c  add      x2, sp, #8
+  0x010c60  mov      w1, #0x802
+  0x010c64  ldr      w12, [x9, #0x14]
+  0x010c68  str      x8, [sp, #0x10]
+  0x010c6c  stp      x10, x11, [sp, #0x18]
+  0x010c70  ldr      s0, [x21, #0x81c]
+  0x010c74  ldr      w0, [x9, #0x10]
+  0x010c78  str      w12, [sp, #8]
+  0x010c7c  str      s0, [sp]
+  0x010c80  bl       #0x2bc90
+  0x010c84  ldr      s0, [x21, #0x81c]
+  0x010c88  adrp     x0, #0x9000
+
+===== write#5 @0x10f6c =====
+  0x010f20  fadd     s1, s0, s1
+  0x010f24  fabs     s1, s1
+  0x010f28  fcmp     s1, s2
+  0x010f2c  b.pl     #0x10f74
+  0x010f30  adrp     x8, #0x30000
+  0x010f34  add      x2, sp, #0x20
+  0x010f38  mov      w1, #0x802
+  0x010f3c  str      x25, [sp, #0x28]
+  0x010f40  ldr      s0, [x8, #0x810]
+  0x010f44  mov      w8, #0x417c0000
+  0x010f48  scvtf    s0, s0
+  0x010f4c  fmov     s1, w8
+  0x010f50  ldr      x8, [x27, #0x890]
+  0x010f54  fadd     s0, s0, s1
+  0x010f58  ldr      w9, [x8, #0x14]
+  0x010f5c  stp      x26, x28, [sp, #0x30]
+  0x010f60  ldr      w0, [x8, #0x10]
+  0x010f64  str      w9, [sp, #0x20]
+  0x010f68  stur     s0, [x29, #-0x40]
+  0x010f6c  bl       #0x2bc90
+  0x010f70  ldur     s0, [x29, #-0x4c]
+  0x010f74  mov      w8, #-0x3e740000
+
+===== write#6 @0x11018 =====
+  0x010fb0  mov      w8, #-0x3df50000
+  0x010fb4  ldur     s0, [x29, #-0x44]
+  0x010fb8  fmov     s1, w8
+  0x010fbc  fadd     s0, s0, s1
+  0x010fc0  fmov     s1, w22
+  0x010fc4  fabs     s0, s0
+  0x010fc8  fcmp     s0, s1
+  0x010fcc  b.pl     #0x10e78
+  0x010fd0  adrp     x8, #0x30000
+  0x010fd4  add      x2, sp, #0x20
+  0x010fd8  mov      w1, #0x802
+  0x010fdc  ldr      s0, [x8, #0x814]
+  0x010fe0  mov      w8, #0x420b0000
+  0x010fe4  scvtf    s0, s0
+  0x010fe8  fmov     s1, w8
+  0x010fec  ldr      x8, [x27, #0x890]
+  0x010ff0  dup      v2.2s, v0.s[0]
+  0x010ff4  fadd     s0, s0, s1
+  0x010ff8  ldr      w9, [x8, #0x14]
+  0x010ffc  stp      x25, x26, [sp, #0x28]
+  0x011000  str      x19, [sp, #0x38]
+  0x011004  ldr      w0, [x8, #0x10]
+  0x011008  fadd     v1.2s, v2.2s, v8.2s
+  0x01100c  stur     s0, [x29, #-0x38]
+  0x011010  str      w9, [sp, #0x20]
+  0x011014  stur     d1, [x29, #-0x40]
+  0x011018  bl       #0x2bc90
+  0x01101c  b        #0x10e78

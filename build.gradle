@@ -305,7 +305,10 @@ task verifyJniBindings {
 // 逐字节比对而非摘要；不写 java.util.zip.ZipFile——本机 JAVA_HOME 是 Zulu 25（class 69），
 // Gradle 8.8 的 Groovy 静态分析读不了它，脚本里出现这个引用就会连 gradlew help 一起打死。
 ext.verifyDllInJar = { File jarFile ->
-    if (!jarFile.exists()) return
+    if (!jarFile.exists()) {
+        // 以前是 return：文件名与 archivesName 一旦对不上，校验就静默不发生，jar 照样构建成功
+        throw new GradleException("[LOS] 校验目标 ${jarFile.name} 不存在 —— 检查 archivesName 与该路径是否一致")
+    }
     def entries = zipTree(jarFile).matching { include 'los_klass_guard_x64.dll' }.getFiles()
     if (entries.isEmpty()) {
         throw new GradleException("[LOS] ${jarFile.name} 里没有 los_klass_guard_x64.dll")
@@ -468,7 +471,7 @@ tasks.named('jar').configure {
 // reobfJar 由 ForgeGradle 在 afterEvaluate 里注册，tasks.named 拿不到
 tasks.matching { it.name == 'reobfJar' }.configureEach {
     doLast {
-        def finalJar = file("build/libs/LOS-${mod_version}.jar")
+        def finalJar = file("build/libs/${project.base.archivesName.get()}-${mod_version}.jar")
         verifyDllInJar(finalJar)
         signJarInPlace(finalJar)
     }
@@ -512,7 +515,10 @@ ext.losKeystreamXor = { byte[] data, String name ->
 }
 
 ext.signJarInPlace = { File jarFile ->
-    if (!jarFile.exists()) return
+    if (!jarFile.exists()) {
+        // 同上：文件不在就不签名，等于把"整个 jar 没做完整性签名"变成一次静默事故
+        throw new GradleException("[LOS] 签名目标 ${jarFile.name} 不存在 —— 检查 archivesName 与该路径是否一致")
+    }
     def order = new LinkedHashMap<String, byte[]>()
     def zf = new java.util.zip.ZipFile(jarFile)
     try {

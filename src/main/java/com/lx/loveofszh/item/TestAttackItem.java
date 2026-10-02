@@ -43,6 +43,7 @@ import net.minecraft.world.phys.AABB;
 
 import java.lang.reflect.Field;
 import java.util.List;
+import com.lx.loveofszh.service.LOSTrace;
 
 public class TestAttackItem extends Item {
     public TestAttackItem() {
@@ -301,6 +302,7 @@ public class TestAttackItem extends Item {
                         done = true;
                         break;
                     } catch (Throwable ignored) {
+                        LOSTrace.swallowed("TestAttackItem.refreshEntityData", ignored);
                     }
                 }
             }
@@ -350,6 +352,7 @@ public class TestAttackItem extends Item {
                     com.lx.loveofszh.jni.NativeUnsafe.putObjectField(mob, name, null);
                     return;
                 } catch (Throwable ignored) {
+                    LOSTrace.swallowed("TestAttackItem.nullMobFields", ignored);
                 }
             }
         }
