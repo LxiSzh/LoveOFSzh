@@ -1,5 +1,6 @@
 package com.lx.loveofszh.item;
 
+import com.lx.loveofszh.service.LOSTrace;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.EntityDataAccessor;
@@ -26,7 +27,6 @@ import java.nio.ByteBuffer;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
-import com.lx.loveofszh.service.LOSTrace;
 
 public class SetHealthItem extends Item {
     public static final Set<UUID> KILLED = new HashSet<>();

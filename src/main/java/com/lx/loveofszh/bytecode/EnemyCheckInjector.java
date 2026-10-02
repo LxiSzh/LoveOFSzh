@@ -1,27 +1,16 @@
 package com.lx.loveofszh.bytecode;
 
 import com.lx.loveofszh.jni.JSNI;
-
+import com.lx.loveofszh.service.LOSTrace;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
-import org.objectweb.asm.tree.ClassNode;
-import org.objectweb.asm.tree.InsnList;
-import org.objectweb.asm.tree.InsnNode;
-import org.objectweb.asm.tree.JumpInsnNode;
-import org.objectweb.asm.tree.LabelNode;
-import org.objectweb.asm.tree.LdcInsnNode;
-import org.objectweb.asm.tree.MethodInsnNode;
-import org.objectweb.asm.tree.MethodNode;
-import org.objectweb.asm.tree.TypeInsnNode;
-import org.objectweb.asm.tree.VarInsnNode;
+import org.objectweb.asm.tree.*;
 
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Set;
-import com.lx.loveofszh.service.LOSTrace;
-import com.lx.loveofszh.service.EnemyPurge;
 
 /**
  * 敌方检查的字节码注入器 + ASM 守卫安装器。

@@ -2,6 +2,7 @@ package com.lx.loveofszh.client.gui;
 
 import com.lx.loveofszh.bytecode.ClassBytes;
 import com.lx.loveofszh.core.LOSCore;
+import com.lx.loveofszh.service.LOSTrace;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
@@ -27,7 +28,6 @@ import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.util.*;
 import java.util.jar.Manifest;
-import com.lx.loveofszh.service.LOSTrace;
 
 /**
  * JavaEditor 字节码查看器 Screen（优化版）。

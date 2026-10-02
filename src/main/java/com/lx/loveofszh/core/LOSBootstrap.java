@@ -1,10 +1,9 @@
 package com.lx.loveofszh.core;
 
-import com.lx.loveofszh.bytecode.EnemyList;
-import com.lx.loveofszh.service.LosBlacklist;
 import com.lx.loveofszh.service.LOSConfig;
 import com.lx.loveofszh.service.LOSEarlyWindowProvider;
 import com.lx.loveofszh.service.LOSTrace;
+import com.lx.loveofszh.service.LosBlacklist;
 
 import java.util.Map;
 

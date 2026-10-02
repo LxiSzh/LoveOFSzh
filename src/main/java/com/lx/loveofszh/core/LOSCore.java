@@ -1,21 +1,17 @@
 package com.lx.loveofszh.core;
 
 import com.lx.loveofszh.bytecode.ClassBytes;
-import com.lx.loveofszh.service.LosBlacklist;
-import com.lx.loveofszh.service.LOSConfig;
-import com.lx.loveofszh.jni.LOSNative;
-import com.lx.loveofszh.client.LOSClient;
 import com.lx.loveofszh.bytecode.ClassStruct;
 import com.lx.loveofszh.bytecode.EnemyCheckInjector;
-import com.lx.loveofszh.bytecode.FastStack;
 import com.lx.loveofszh.bytecode.MixinNext;
+import com.lx.loveofszh.client.LOSClient;
 import com.lx.loveofszh.client.render.LOSDeathGui;
 import com.lx.loveofszh.client.render.LOSGuiGraphics;
 import com.lx.loveofszh.client.render.LOSMainTarget;
 import com.lx.loveofszh.jni.JSNI;
+import com.lx.loveofszh.jni.LOSNative;
 import com.lx.loveofszh.jni.NativeUnsafe;
-import com.lx.loveofszh.service.LOSEarlyWindowProvider;
-import com.lx.loveofszh.service.TransformService;
+import com.lx.loveofszh.service.*;
 import com.lx.loveofszh.util.EntityUtil;
 import com.mojang.blaze3d.pipeline.MainTarget;
 import com.mojang.blaze3d.pipeline.RenderTarget;
@@ -33,7 +29,6 @@ import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.network.chat.Component;
 import net.minecraftforge.client.ForgeHooksClient;
-import net.minecraftforge.fml.loading.FMLPaths;
 import org.joml.Matrix4f;
 import org.lwjgl.glfw.GLFW;
 import org.lwjgl.opengl.GL11C;
@@ -41,14 +36,13 @@ import org.lwjgl.opengl.GL30C;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Opcodes;
-import org.objectweb.asm.tree.*;
+import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.MethodNode;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.security.ProtectionDomain;
 import java.util.*;
-import com.lx.loveofszh.service.LOSTrace;
-import com.lx.loveofszh.service.EnemyPurge;
 
 /**
  * LOS 核心 — 对标 EOP 的完整运行时控制。
@@ -300,7 +294,7 @@ public class LOSCore {
         Set<String> hostile = LosBlacklist.HOSTILE_SERVICE_CLASSES;
         if (LOSEarlyWindowProvider.cleanServiceEnabled && !hostile.isEmpty() && hostile.contains(vmName)) {
             System.out.println("[LOS] ClassLoadHook: BLOCKING hostile service class: " + vmName);
-            return LOSEarlyWindowProvider.loadClassGuard(loader, vmName, classBeingRedefined, protectionDomain, classfileBuffer);
+            return LOSEarlyWindowProvider.loadClassGuard(vmName, classBeingRedefined, protectionDomain, classfileBuffer);
         }
 
         if (className.startsWith("com.lx.loveofszh.")) {

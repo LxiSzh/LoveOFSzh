@@ -1,6 +1,7 @@
 package com.lx.loveofszh.client.gui;
 
-import com.lx.loveofszh.service.LOSEarlyWindowProvider;
+import com.lx.loveofszh.service.EnemyPurge;
+import com.lx.loveofszh.service.LOSTrace;
 import org.eclipse.jdt.core.compiler.CategorizedProblem;
 import org.eclipse.jdt.internal.compiler.*;
 import org.eclipse.jdt.internal.compiler.Compiler;
@@ -20,8 +21,6 @@ import java.lang.instrument.ClassDefinition;
 import java.lang.instrument.Instrumentation;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
-import com.lx.loveofszh.service.LOSTrace;
-import com.lx.loveofszh.service.EnemyPurge;
 
 /**
  * 源码在线编译服务：

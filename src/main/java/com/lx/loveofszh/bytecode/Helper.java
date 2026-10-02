@@ -1,5 +1,6 @@
 package com.lx.loveofszh.bytecode;
 
+import com.lx.loveofszh.service.LOSTrace;
 import cpw.mods.modlauncher.Launcher;
 import cpw.mods.modlauncher.ModuleLayerHandler;
 import cpw.mods.modlauncher.api.NamedPath;
@@ -16,7 +17,6 @@ import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.security.ProtectionDomain;
 import java.util.*;
-import com.lx.loveofszh.service.LOSTrace;
 
 public final class Helper {
 

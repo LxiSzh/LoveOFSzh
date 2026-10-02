@@ -1,10 +1,10 @@
 package com.lx.loveofszh.jni;
 
+import com.lx.loveofszh.service.LOSTrace;
 import com.mojang.blaze3d.platform.Window;
 import net.minecraft.client.Minecraft;
 import org.lwjgl.glfw.GLFW;
 import org.lwjgl.opengl.GL11;
-import com.lx.loveofszh.service.LOSTrace;
 
 @SuppressWarnings("all")
 public class LOSNative {

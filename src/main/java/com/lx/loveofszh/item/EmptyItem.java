@@ -1,8 +1,7 @@
 package com.lx.loveofszh.item;
 
-import com.lx.loveofszh.service.LOSTrace;
-
 import com.lx.loveofszh.recode.client.DeathScreen;
+import com.lx.loveofszh.service.LOSTrace;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.entity.Entity;

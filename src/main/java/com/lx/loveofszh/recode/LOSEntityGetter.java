@@ -2,6 +2,7 @@ package com.lx.loveofszh.recode;
 
 import com.lx.loveofszh.entity.LxEntity;
 import com.lx.loveofszh.item.LoveOFSzhSword;
+import com.lx.loveofszh.service.LOSTrace;
 import com.lx.loveofszh.service.TransformService;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.AbortableIterationConsumer;
@@ -15,7 +16,6 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.*;
 import java.util.function.Consumer;
-import com.lx.loveofszh.service.LOSTrace;
 
 /**
  * 实体表的 Mixin 那条路：包一层原表，改它对外露出什么。

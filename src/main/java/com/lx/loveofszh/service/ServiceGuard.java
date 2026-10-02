@@ -1,19 +1,16 @@
 package com.lx.loveofszh.service;
 
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicBoolean;
-
-import cpw.mods.modlauncher.Launcher;
-import cpw.mods.modlauncher.api.NamedPath;
 import com.lx.loveofszh.bytecode.Helper;
+import cpw.mods.modlauncher.api.NamedPath;
+
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * 服务层看门狗 + 受保护类完整性检查。

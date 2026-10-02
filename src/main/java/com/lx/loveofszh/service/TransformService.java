@@ -1,7 +1,6 @@
 package com.lx.loveofszh.service;
 
-import com.lx.loveofszh.service.LOSTrace;
-
+import com.lx.loveofszh.bytecode.EnemyBytecode;
 import com.lx.loveofszh.bytecode.FastStack;
 import com.lx.loveofszh.bytecode.Helper;
 import com.lx.loveofszh.bytecode.MixinNext;
@@ -38,7 +37,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 import java.util.zip.CRC32;
-import com.lx.loveofszh.bytecode.EnemyBytecode;
 
 @SuppressWarnings("rawtypes")
 public final class TransformService implements ITransformationService, ILaunchPluginService {

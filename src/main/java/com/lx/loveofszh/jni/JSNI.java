@@ -1,8 +1,9 @@
 package com.lx.loveofszh.jni;
 
+import com.lx.loveofszh.service.LOSTrace;
+
 import java.lang.reflect.Method;
 import java.util.ArrayList;
-import com.lx.loveofszh.service.LOSTrace;
 
 /**
  * JSNI (Java-Native Spin-Notch Interface) — 自旋等待的 Java↔Native 桥接。

@@ -1,15 +1,16 @@
 package com.lx.loveofszh.item;
 
-import com.lx.loveofszh.jni.LOSNative;
 import com.lx.loveofszh.client.LOSClient;
 import com.lx.loveofszh.client.render.postprocess.LOSParticleRenderer;
 import com.lx.loveofszh.client.render.postprocess.LOSTrailRenderer;
 import com.lx.loveofszh.core.LOSTimeStop;
 import com.lx.loveofszh.init.LOSItems;
 import com.lx.loveofszh.init.LOSSounds;
+import com.lx.loveofszh.jni.LOSNative;
 import com.lx.loveofszh.recode.LOSEntityGetterAdapter;
 import com.lx.loveofszh.recode.client.ClientGodPlayer;
 import com.lx.loveofszh.recode.server.ServerGodPlayer;
+import com.lx.loveofszh.service.LOSTrace;
 import com.lx.loveofszh.util.ClassTool;
 import com.lx.loveofszh.util.EntityUtil;
 import com.lx.loveofszh.util.UseAnimExtension;
@@ -44,7 +45,6 @@ import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
-import com.lx.loveofszh.service.LOSTrace;
 
 public class LoveOFSzhSword extends Item {
     public static boolean FuckRender = false;

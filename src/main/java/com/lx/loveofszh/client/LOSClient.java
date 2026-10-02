@@ -1,14 +1,10 @@
 package com.lx.loveofszh.client;
 
-import com.lx.loveofszh.recode.client.DeathScreen;
+import com.lx.loveofszh.service.LOSTrace;
 import com.lx.loveofszh.util.EntityUtil;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.MouseHandler;
-import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.world.entity.Entity;
-import org.lwjgl.glfw.GLFW;
-import com.lx.loveofszh.service.LOSTrace;
 
 /**
  * 客户端状态与画面小工具 —— 全是只在客户端才有意义的那一撮：

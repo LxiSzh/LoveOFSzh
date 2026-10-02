@@ -1,12 +1,11 @@
 package com.lx.loveofszh.bytecode;
 
-import com.lx.loveofszh.service.LosBlacklist;
 import com.lx.loveofszh.core.LOSCore;
-import com.lx.loveofszh.service.LOSEarlyWindowProvider;
+import com.lx.loveofszh.service.LOSTrace;
+import com.lx.loveofszh.service.LosBlacklist;
 
 import java.util.Set;
 import java.util.function.Predicate;
-import com.lx.loveofszh.service.LOSTrace;
 
 /**
  * 全项目唯一的高速调用栈获取入口（自实现）。

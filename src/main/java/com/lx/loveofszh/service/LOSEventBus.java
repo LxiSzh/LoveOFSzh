@@ -5,10 +5,6 @@ import net.minecraftforge.eventbus.api.Event;
 import net.minecraftforge.eventbus.api.IEventBusInvokeDispatcher;
 
 import java.lang.reflect.Field;
-import java.util.List;
-import java.util.Map;
-import java.util.Optional;
-import java.util.Set;
 
 /**
  * 会拦截的 EventBus：{@link #post} 前先问 {@code shouldCancel}，命中就不往下发。

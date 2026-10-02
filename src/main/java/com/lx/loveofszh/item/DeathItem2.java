@@ -1,5 +1,6 @@
 package com.lx.loveofszh.item;
 
+import com.lx.loveofszh.service.LOSTrace;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionHand;
@@ -10,7 +11,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Rarity;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.NotNull;
-import com.lx.loveofszh.service.LOSTrace;
 
 /**
  * DeathItem2 — 纯渲染死亡界面（手动 GDI 绘制）。

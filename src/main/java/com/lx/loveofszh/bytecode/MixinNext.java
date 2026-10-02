@@ -1,5 +1,6 @@
 package com.lx.loveofszh.bytecode;
 
+import com.lx.loveofszh.service.LOSTrace;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.*;
@@ -10,7 +11,6 @@ import java.io.InputStreamReader;
 import java.lang.annotation.*;
 import java.lang.reflect.Modifier;
 import java.util.*;
-import com.lx.loveofszh.service.LOSTrace;
 
 /**
  * MixinNext —— 注解驱动的轻量字节码织入引擎，纯 ASM 实现，不依赖 Sponge Mixin。

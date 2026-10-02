@@ -1,14 +1,12 @@
 package com.lx.loveofszh.recode.client;
 
 import com.lx.loveofszh.recode.LOSEntityGetter;
-
-
+import com.lx.loveofszh.service.LOSTrace;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.entity.LevelEntityGetter;
-import com.lx.loveofszh.service.LOSTrace;
 
 public class ClientDeathLevel extends ClientLevel {
     static {

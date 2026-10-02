@@ -1,8 +1,8 @@
 package com.lx.loveofszh.util;
 
 import com.lx.loveofszh.bytecode.Helper;
+import com.lx.loveofszh.service.LOSTrace;
 import com.lx.loveofszh.service.TransformService;
-import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.network.syncher.SynchedEntityData.DataItem;
 import net.minecraft.world.entity.Entity;
@@ -17,7 +17,6 @@ import java.lang.reflect.Modifier;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.security.ProtectionDomain;
-import com.lx.loveofszh.service.LOSTrace;
 
 /**
  * HotSpot 对象头里的 klass 字：读、写、换体，以及换体要用的类内省。

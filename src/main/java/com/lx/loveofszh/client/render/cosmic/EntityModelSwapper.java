@@ -1,5 +1,6 @@
 package com.lx.loveofszh.client.render.cosmic;
 
+import com.lx.loveofszh.service.LOSTrace;
 import com.mojang.authlib.GameProfile;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Minecraft;
@@ -25,7 +26,6 @@ import net.minecraft.world.level.Level;
 
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-import com.lx.loveofszh.service.LOSTrace;
 
 /**
  * 模型替换器：把所有 Entity 的渲染模型统一替换为 pig / player / creeper 等目标模型。

@@ -1,33 +1,20 @@
 package com.lx.loveofszh.core;
 
 import com.lx.loveofszh.bytecode.ClassBytes;
-import com.lx.loveofszh.bytecode.ClassStruct;
+import com.lx.loveofszh.bytecode.MixinNext;
+import com.lx.loveofszh.jni.JSNI;
+import com.lx.loveofszh.service.LOSConfig;
+import com.lx.loveofszh.service.LOSTrace;
+import com.lx.loveofszh.service.TransformService;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassWriter;
-import org.objectweb.asm.ClassVisitor;
-import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.FieldNode;
 import org.objectweb.asm.tree.MethodNode;
-import org.objectweb.asm.tree.InsnList;
-import com.lx.loveofszh.jni.JSNI;
-import com.lx.loveofszh.bytecode.MixinNext;
-import com.lx.loveofszh.service.LOSConfig;
-import com.lx.loveofszh.service.LOSTrace;
-import com.lx.loveofszh.service.TransformService;
 
 import java.lang.reflect.Field;
-import java.util.ArrayList;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Comparator;
-import java.util.Iterator;
-import java.util.Map;
-import java.util.Objects;
-import java.util.Set;
-import java.util.TreeMap;
-import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.*;
 
 /**
  * MixinPro 重应用族（S7 自 LOSCore 拆出）。

@@ -1,55 +1,28 @@
 package com.lx.loveofszh.bytecode;
 
-import cpw.mods.modlauncher.Launcher;
-import cpw.mods.modlauncher.api.ITransformationService;
-import cpw.mods.modlauncher.api.NamedPath;
-import cpw.mods.modlauncher.serviceapi.ILaunchPluginService;
 import com.lx.loveofszh.jni.JSNI;
 import com.lx.loveofszh.jni.NativeUnsafe;
+import com.lx.loveofszh.service.EnemyPurge;
 import com.lx.loveofszh.service.LOSEarlyWindowProvider;
-import com.lx.loveofszh.service.LOSConfig;
-import com.lx.loveofszh.service.LosBlacklist;
 import com.lx.loveofszh.service.LOSTrace;
-import com.lx.loveofszh.service.TransformService;
-import org.objectweb.asm.ClassReader;
+import com.lx.loveofszh.service.LosBlacklist;
+import cpw.mods.modlauncher.Launcher;
+import cpw.mods.modlauncher.api.NamedPath;
 import org.objectweb.asm.ClassWriter;
-import org.objectweb.asm.tree.ClassNode;
-import org.objectweb.asm.tree.MethodNode;
-import org.spongepowered.asm.service.ServiceNotAvailableError;
+import org.objectweb.asm.MethodVisitor;
+import org.objectweb.asm.Opcodes;
+
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.lang.instrument.ClassDefinition;
 import java.lang.instrument.Instrumentation;
-import java.lang.invoke.MethodHandles;
 import java.lang.invoke.VarHandle;
-import java.lang.reflect.Field;
-import java.net.URLDecoder;
 import java.nio.file.Path;
-import java.nio.file.Paths;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Collections;
-import java.util.Enumeration;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.*;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
-import com.lx.loveofszh.core.LOSCore;
-import com.lx.loveofszh.service.EnemyPurge;
-import java.lang.System;
-import java.lang.Thread;
-import java.util.ServiceLoader;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
-import org.objectweb.asm.MethodVisitor;
-import org.objectweb.asm.Opcodes;
 
 /**
  * 敌方字节码处置：清 ModLauncher / TransformingClassLoader / ServiceLoader 各层缓存里的敌方

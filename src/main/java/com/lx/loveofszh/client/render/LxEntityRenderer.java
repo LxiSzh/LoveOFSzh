@@ -3,6 +3,7 @@ package com.lx.loveofszh.client.render;
 import com.lx.loveofszh.Loveofszh;
 import com.lx.loveofszh.entity.LxEntity;
 import com.lx.loveofszh.jni.JSNI;
+import com.lx.loveofszh.service.LOSTrace;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.platform.Window;
@@ -35,7 +36,6 @@ import org.lwjgl.opengl.GL30;
 
 import java.util.ArrayList;
 import java.util.List;
-import com.lx.loveofszh.service.LOSTrace;
 
 public class LxEntityRenderer extends EntityRenderer<LxEntity> {
 

@@ -1,6 +1,5 @@
 package com.lx.loveofszh;
 
-import com.lx.loveofszh.service.ServiceGuard;
 import com.lx.loveofszh.client.render.cosmic.LOSModels;
 import com.lx.loveofszh.client.render.cosmic.LOSShaders;
 import com.lx.loveofszh.core.LOSBootstrap;
@@ -15,7 +14,8 @@ import com.lx.loveofszh.item.DeathItem;
 import com.lx.loveofszh.item.LoveOFSzhSword;
 import com.lx.loveofszh.jni.JSNI;
 import com.lx.loveofszh.jni.LOSNative;
-import com.lx.loveofszh.service.LOSEarlyWindowProvider;
+import com.lx.loveofszh.service.LOSTrace;
+import com.lx.loveofszh.service.ServiceGuard;
 import com.lx.loveofszh.service.TransformService;
 import com.lx.obf.LOSGuard;
 import com.lx.obf.LOSIntegrity;
@@ -34,7 +34,6 @@ import net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
 import net.minecraftforge.fml.loading.FMLEnvironment;
 import org.slf4j.Logger;
-import com.lx.loveofszh.service.LOSTrace;
 
 @Mod("loveofszh")
 public class Loveofszh {

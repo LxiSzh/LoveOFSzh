@@ -1,65 +1,30 @@
 package com.lx.loveofszh.service;
 
-import com.lx.loveofszh.service.LOSTrace;
-
+import com.lx.loveofszh.bytecode.EnemyBytecode;
 import com.lx.loveofszh.bytecode.FastStack;
 import com.lx.loveofszh.bytecode.Helper;
-import com.lx.loveofszh.core.LOSCore;
 import com.lx.loveofszh.jni.JSNI;
 import com.lx.loveofszh.jni.NativeUnsafe;
-import cpw.mods.modlauncher.Launcher;
-import cpw.mods.modlauncher.api.NamedPath;
-import net.minecraftforge.fml.loading.ImmediateWindowProvider;
-import org.lwjgl.glfw.GLFW;
-import org.objectweb.asm.ClassWriter;
-import org.objectweb.asm.MethodVisitor;
-import org.objectweb.asm.Opcodes;
-import org.spongepowered.asm.service.ServiceNotAvailableError;
-
-import java.io.BufferedReader;
-import java.io.ByteArrayOutputStream;
-import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.lang.instrument.ClassDefinition;
-import java.lang.instrument.Instrumentation;
-import java.lang.invoke.VarHandle;
-import java.lang.reflect.Constructor;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Path;
-import java.nio.file.Paths;
-import java.security.ProtectionDomain;
-import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.function.*;
-import java.util.jar.JarEntry;
-import java.util.jar.JarFile;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipFile;
-
 import joptsimple.OptionParser;
 import net.minecraftforge.fml.earlydisplay.ColourScheme;
 import net.minecraftforge.fml.earlydisplay.DisplayWindow;
 import net.minecraftforge.fml.earlydisplay.PerformanceInfo;
 import net.minecraftforge.fml.loading.FMLConfig;
+import net.minecraftforge.fml.loading.ImmediateWindowProvider;
 import net.minecraftforge.fml.loading.progress.StartupNotificationManager;
 import org.lwjgl.glfw.GLFW;
 
 import java.io.InputStream;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.nio.file.StandardCopyOption;
+import java.security.ProtectionDomain;
+import java.util.Locale;
 import java.util.Optional;
-import java.util.function.Consumer;
-import java.util.function.IntSupplier;
-import java.util.function.LongSupplier;
-import java.util.function.Supplier;
-import com.lx.loveofszh.bytecode.EnemyBytecode;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.*;
 
 public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
 
@@ -528,17 +493,8 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
         System.out.println("[LOS] instrumentation acquisition disabled (agent paths abandoned, native JVMTI only)");
     }
 
-    // ==================== 事件驱动清除：检测篡改 ====================
 
-    // ==================== 扩展清除：Mixin 配置 / ServiceLoader 缓存 / TransformerCache ====================
-
-    // ==================== 除根：对已加载敌方类执行 RetransformClass 热替换 ====================
-
-    // ==================== 清除 ModLauncher 层面的敌方 Transformer ====================
-
-    // ==================== 除根：敌方 Service 类拦截 ====================
-
-    public static byte[] loadClassGuard(ClassLoader loader, String vmName, Class<?> classBeingRedefined,
+    public static byte[] loadClassGuard(String vmName, Class<?> classBeingRedefined,
                                         ProtectionDomain protectionDomain, byte[] classfileBuffer) {
         if (vmName == null) return classfileBuffer;
 

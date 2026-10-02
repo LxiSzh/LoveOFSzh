@@ -1,9 +1,8 @@
 package com.lx.loveofszh.entity.nineonewither;
 
-import com.lx.loveofszh.service.LOSTrace;
-
 import com.lx.loveofszh.entity.nineonewither.network.PacketHandler;
 import com.lx.loveofszh.entity.nineonewither.network.SyncWitherHealthPacket;
+import com.lx.loveofszh.service.LOSTrace;
 import com.lx.loveofszh.service.TransformService;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;

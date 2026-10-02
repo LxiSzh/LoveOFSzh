@@ -1,10 +1,11 @@
 package com.lx.loveofszh.core;
 
-import com.lx.loveofszh.service.LOSConfig;
-import com.lx.loveofszh.client.LOSClient;
 import com.lx.loveofszh.bytecode.Helper;
-import com.lx.loveofszh.jni.JSNI;
+import com.lx.loveofszh.client.LOSClient;
 import com.lx.loveofszh.item.LoveOFSzhSword;
+import com.lx.loveofszh.jni.JSNI;
+import com.lx.loveofszh.service.LOSConfig;
+import com.lx.loveofszh.service.LOSTrace;
 import com.lx.loveofszh.service.TransformService;
 import com.lx.loveofszh.util.EntityUtil;
 import net.minecraft.client.Minecraft;
@@ -13,7 +14,6 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.Entity.RemovalReason;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
@@ -23,11 +23,6 @@ import org.lwjgl.glfw.GLFW;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
-import java.util.Iterator;
-import java.util.Map.Entry;
-import com.lx.loveofszh.service.LOSTrace;
-import com.lx.loveofszh.service.EnemyPurge;
-import com.lx.loveofszh.bytecode.EnemyBytecode;
 
 /**
  * LOS 后台线程 — 对标 EOPThread。

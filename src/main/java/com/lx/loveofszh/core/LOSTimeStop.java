@@ -1,12 +1,7 @@
 package com.lx.loveofszh.core;
 
 import com.lx.loveofszh.service.LOSTrace;
-
-import com.lx.loveofszh.item.LoveOFSzhSword;
 import com.lx.loveofszh.util.EntityUtil;
-import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.level.Level;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;

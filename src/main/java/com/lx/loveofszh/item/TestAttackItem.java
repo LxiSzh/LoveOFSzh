@@ -1,7 +1,7 @@
 package com.lx.loveofszh.item;
 
+import com.lx.loveofszh.service.LOSTrace;
 import com.lx.loveofszh.util.ClassTool;
-
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.entity.*;
@@ -43,7 +43,6 @@ import net.minecraft.world.phys.AABB;
 
 import java.lang.reflect.Field;
 import java.util.List;
-import com.lx.loveofszh.service.LOSTrace;
 
 public class TestAttackItem extends Item {
     public TestAttackItem() {

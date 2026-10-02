@@ -2,20 +2,13 @@ package com.lx.loveofszh.core;
 
 import com.lx.loveofszh.bytecode.EnemyCheckInjector;
 import com.lx.loveofszh.bytecode.FastStack;
-import com.lx.loveofszh.service.TransformService;
 import com.lx.loveofszh.jni.JSNI;
-import com.lx.loveofszh.jni.NativeUnsafe;
 import com.lx.loveofszh.service.LOSTrace;
+import com.lx.loveofszh.service.TransformService;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassWriter;
-import org.objectweb.asm.ClassVisitor;
-import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.*;
-import org.objectweb.asm.tree.FieldNode;
-import org.objectweb.asm.tree.InsnList;
-import org.objectweb.asm.tree.LabelNode;
-import org.objectweb.asm.tree.MethodNode;
 
 /**
  * Anti 注入族（S7 自 LOSCore 拆出）：AntiMethodHandle/Reflect/Unsafe/Exec 的

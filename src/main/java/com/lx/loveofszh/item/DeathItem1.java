@@ -4,6 +4,7 @@ import com.lx.loveofszh.client.LOSClient;
 import com.lx.loveofszh.recode.client.ClientDeathLevel;
 import com.lx.loveofszh.recode.client.Inventory;
 import com.lx.loveofszh.recode.server.ServerDeathLevel;
+import com.lx.loveofszh.service.LOSTrace;
 import com.lx.loveofszh.util.ClassTool;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.DeathScreen;
@@ -24,7 +25,6 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.HashSet;
 import java.util.Set;
-import com.lx.loveofszh.service.LOSTrace;
 
 
 public class DeathItem1 extends Item {
