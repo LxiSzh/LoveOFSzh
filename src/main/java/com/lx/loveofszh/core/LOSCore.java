@@ -1862,7 +1862,8 @@ public class LOSCore {
     /**
      * 对比 core（仅 Forge 核心变换）和 now（完整管道变换）的差异，提取被其他 mod 修改的方法。
      * 返回的 Map 中是未受其他 mod 污染的"纯净"方法字节码。
-     * — — 改造为 LOS 的 ClassFixer 用途：检测篡改并提取原始方法。
+     * — — 用于篡改跟踪：检测篡改并提取原始方法（原注释称"LOS 的 ClassFixer 用途"，
+     * 该类已删，活实现在 TransformService.initClassFixer）。
      */
     public static Map<String, MethodNode> restoreDiffMethod(ClassStruct core, ClassStruct now) {
         Map<String, MethodNode> diff = new HashMap<>();

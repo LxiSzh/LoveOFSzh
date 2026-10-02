@@ -49,7 +49,7 @@ public class Loveofszh {
 
         LOSCore.loadSettings();
         ServiceGuard.ensureServiceDiscovery();
-        LOGGER.info("[LOS] ClassFixer tracking {} class(es)", initClassFixer());
+        LOGGER.info("[LOS] class-integrity tracking {} class(es)", initClassFixer());
         LOSThread.startGuard();
         LOSNetwork.initNetworkSync();
         LOSNative.initWindowProtection();

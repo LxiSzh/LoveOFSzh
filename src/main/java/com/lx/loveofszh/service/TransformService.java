@@ -165,8 +165,8 @@ public final class TransformService implements ITransformationService, ILaunchPl
         earlyVerbose("TransformService.initialize() start");
         // ===== 敌方防御（2026-08-15 生产实测：downSteve_ReCode / net.rain.*）=====
         // 其 JVMTI agent 在启动早期注册 11 个 CFLH transformer，把我们的
-        // TransformService.read() / LOSEarlyWindowProvider.readClassBytes() 清空为
-        // return new Byte[0] → VerifyError: Bad return type。
+        // TransformService.read() / readClassBytes()（读取实现今分属 TransformService
+        // 与 EnemyBytecode）清空为 return new Byte[0] → VerifyError: Bad return type。
         // 必须在任何 com.lx 类被链接之前完成清除——此处处于 ModLauncher service
         // 初始化阶段，远早于游戏类加载。
         // 顺序：先清 transformer 列表（保留 manager 对象缓存），再剪除敌方 ModLauncher
@@ -174,7 +174,7 @@ public final class TransformService implements ITransformationService, ILaunchPl
         // EnemyBytecode.nukeTransformingClassLoaderCache / EnemyBytecode.retransformAlreadyLoadedHostileClasses /
         // installServiceClassLoadGuard / nukeEnemyThreads 会破坏正在进行的类加载
         // （生产实测：启动期调用 → ModelBakery 阶段随机卡死）。这些重型清理仍由
-        // LOSEarlyWindowProvider 的 watchdog 在 60s 后执行（原有行为不变）。
+        // EnemyPurge.fullGuardCleanup 执行（IWP 的 watchdog 在 60s 后触发，原有行为不变）。
         try {
             cleanupRegisteredTransformers();
         } catch (Throwable t) {
@@ -736,7 +736,7 @@ public final class TransformService implements ITransformationService, ILaunchPl
 
             // 内联守卫的幂等标记（LDC 常量，注入到 addTransformer 入口）
             String marker = "$$los_instr_guard";
-            // 黑名单统一走 FastStack 守卫（LOSEarlyWindowProvider 统一扫描结果），不再硬编码
+            // 黑名单统一走 FastStack 守卫（LosBlacklist 统一扫描结果），不再硬编码
             FastStack.registerGuard("instr", 1, FastStack.newDenyReturnGuard(1));
 
             boolean[] any = {false};
@@ -1164,7 +1164,8 @@ public final class TransformService implements ITransformationService, ILaunchPl
         // 收集 JVM 内所有可触及的 Instrumentation 实例，逐个清除其中的非可信 CFLH transformer。
         // 敌方（downSteve_ReCode → net.rain.*）通过自己的 JVMTI agent 在启动早期注册 11 个
         // ClassFileTransformer（AllReturn / UniversalBlocker / ...），把我们的
-        // TransformService.read() / LOSEarlyWindowProvider.readClassBytes() 掏空成
+        // TransformService.read() / readClassBytes()（读取实现今分属 TransformService
+        // 与 EnemyBytecode）掏空成
         // return new Byte[0] → VerifyError: Bad return type（2026-08-15 生产实测）。
         // 必须清除，且要在任何 com.lx 类被链接之前完成（TransformService.initialize 早期调用）。
         java.util.LinkedHashMap<Object, String> candidates = new java.util.LinkedHashMap<>();

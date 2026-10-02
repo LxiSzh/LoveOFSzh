@@ -27,10 +27,10 @@ Minecraft Forge 1.20.1（47.4.18）mod「永爱之刃 / silent_love_sword」。�
 | 包 | 管什么 |
 |---|---|
 | `service/` | ModLauncher / FML 的 SPI 接線与启动期守护：`TransformService`（ITransformationService + ILaunchPluginService）、`LOSEarlyWindowProvider`（ImmediateWindowProvider；2026-10-02 从 4377 行瘦到 997 行，现在只剩 SPI 外壳 + DisplayWindow 塞值 + SecurityManager 守卫 + 启动编排）、`LOSModLocator`、`ServiceGuard`（看门狗 / 服务层冻结 / 篡改检测 / 发现自愈）、`EnemyPurge`（敌方驻留清除：serviceLookup、launchPlugins、敌方线程、Instrumentation，以及 `fullGuardCleanup` 编排）、`LosBlacklist`（豁免表 + jar 扫描 + 黑名单判定，**唯一黑名单数据源**）、`LOSTrace`（诊断出口：`log` 与 535 处空吞 catch 的播报）；另有 `LOSConfig`（配置只读一次）、`LOSUpdateChecker`、`LOSEventBus`（会吞事件的 EventBus）和 `LOSModDisabler`（把别人 mod 的方法体改成空壳的 ClassFileTransformer）—— **后两个全仓零引用**，从 `util/Util` 的内部类独立出来只是按职责安置，删不删等你拍板 |
-| `bytecode/` | 字节码引擎：`MixinNext`（自研注解式织入，替代 Sponge Mixin）、`ClassFixer`（**只管** LOS 自身与受保护类的篡改跟踪 + 还原）、`EnemyBytecode`（**只管**抹掉敌方类：清 ModLauncher / TransformingClassLoader / ServiceLoader 各层缓存、重定义已加载敌方类、生成空壳字节码；2026-10-02 从 ClassFixer 拆出）、`ClassStruct`、`Helper`（trusted Lookup / Unsafe / VarHandle + 字段读写 `readField`/`writeField` + `resolveLauncher`/`systemLoader` + ModLauncher 发现列表 `getModDirFoundList`/`getClasspathFoundList` 的共享入口）、`FastStack` |
+| `bytecode/` | 字节码引擎：`MixinNext`（自研注解式织入，替代 Sponge Mixin）、`EnemyBytecode`（**只管**抹掉敌方类：清 ModLauncher / TransformingClassLoader / ServiceLoader 各层缓存、重定义已加载敌方类、生成空壳字节码；2026-10-02 从原 `ClassFixer` 类拆出）、`ClassStruct`、`Helper`（trusted Lookup / Unsafe / VarHandle + 字段读写 `readField`/`writeField` + `resolveLauncher`/`systemLoader` + ModLauncher 发现列表 `getModDirFoundList`/`getClasspathFoundList` 的共享入口）、`FastStack`。**篡改跟踪 + 还原的活实现在 `TransformService.initClassFixer()`（cf* 子系统，native 优先）与 `ServiceGuard`（受保护类周期检查）** —— 原独立的 `bytecode/ClassFixer` 类从未被初始化（`getInstance()` 零调用），2026-10-02 已作为死代码删除 |
 | `jni/` | Java↔Native 门面：`NativeUnsafe`（native 自实现的 Unsafe/反射，绕过 Java 层拦截）、`JSNI`（自旋桥）、`LOSNativeBridge`、`LOSNative`（窗口保护 **加** 原生攻击 / GDI 守护开关：`setNativeAttackMode` / `setGdiGuard` / `NativeAttackMode` / `DisableWindowEnabled`）、`LOSAmhBridge`、`LosResDec` |
-| `core/` | 运行期控制：`LOSCore`（Anti-Unsafe/Reflect/MethodHandle/Exec 注入、设置、帧接管、MixinPro 重注入）、`LOSThread`（threadSafe / threadKey **加守护线程环 guardThread**）、`LOSNetwork`（同步通道 + `SynchedBool` / `LambdaPacket`）、`LOSTimeStop`（时间冻结：dayTime / gameTime / LevelData / 实体插值） |
-| `util/` | **没有 `Util.java` 了**（2026-09-26 拆完，3424 行归零）。`EntityUtil`（5371 行）= 实体域的一切：Attack / Defense 两条主路径、裸调用层与 `MN_*`/`PT_*` 名字表、实体表与索引、终止与生死簿、owner 登记、各种标记表；`ClassTool`（580 行）= klass 字读写、换体、隐藏类定义、`UNSAFE` 与字段偏移；`UseAnimExtension` = 物品动画扩展点。对照 TaiChiSword：它的 `util/` 也只有这三个文件 |
+| `core/` | 运行期控制：`LOSCore`（Anti-Unsafe/Reflect/MethodHandle/Exec 注入、设置、帧接管、MixinPro 重注入）、`LOSThread`（threadSafe / threadKey **加守护线程环 guardThread**）、`LOSNetwork`（**网络通道已删**，2026-10-02 手术 S0.5；仅剩 `initNetworkSync()` 空壳占位）、`LOSTimeStop`（时间冻结：dayTime / gameTime / LevelData / 实体插值） |
+| `util/` | **没有 `Util.java` 了**（2026-09-26 拆完，3424 行归零）。`EntityUtil`（5550 行）= 实体域的一切：Attack / Defense 两条主路径、裸调用层与 `MN_*`/`PT_*` 名字表、实体表与索引、终止与生死簿、owner 登记、各种标记表；`ClassTool`（590 行）= klass 字读写、换体、隐藏类定义、`UNSAFE` 与字段偏移；`UseAnimExtension` = 物品动画扩展点。对照 TaiChiSword：它的 `util/` 也只有这三个文件 |
 | `client/` | 渲染与界面，外加 `LOSClient`：客户端开关（BlockGUI / FakeBlood / ALLOWED_SCREENS / 强制死亡屏）和鼠标、FOV、开屏判定这些只在客户端成立的 helper |
 | `recode/` | 重写/MC 里同名角色的替身：`LOSEntityGetter`（包表：改它露出什么）、`LOSEntityGetterAdapter`（换 klass 顶替 MC 的实体表实例）、`client/`、`server/` |
 | `mixin/` | `Mixins.java` —— 157 个 `@LxMixinPlus` 钩子的宿主类，由 `MixinNext` 扫描织入 |
@@ -40,7 +40,7 @@ Minecraft Forge 1.20.1（47.4.18）mod「永爱之刃 / silent_love_sword」。�
 找方法该住哪儿：**改实体行为 → `EntityUtil`；改类 / 字段 / klass → `ClassTool`；读别人的字段/拿 Launcher/拿系统加载器/读发现列表 → `Helper`；
 清敌方 transformer 与生成空壳 → `EnemyBytecode`；清敌方 Service/Plugin/线程 + 清除编排 → `EnemyPurge`；黑名单与豁免判定 → `LosBlacklist`；
 看门狗、服务层冻结、篡改检测、发现自愈 → `ServiceGuard`；打日志与播报被吞的异常 → `LOSTrace`；线程与守护 →
-`LOSThread`；时间停止 → `LOSTimeStop`；收发报文 → `LOSNetwork`；只在客户端成立的事 → `LOSClient`；
+`LOSThread`；时间停止 → `LOSTimeStop`；只在客户端成立的事 → `LOSClient`；
 启动期与 SPI → `service/`。** 全仓现在只剩一条 `import static ...EntityUtil.*`（在 `Mixins` 里），
 其余跨类调用一律写类名 —— 原先 `Util` / `EntityUtil` 各挂一条 `import static Util.*` 的胶水已断开。
 `log()` 全仓只有一处真实现（`LOSTrace`），其余各类的 `log` 都是一行委托；不要再新增 `System.out.println("[LOS] " + msg)`。
@@ -114,13 +114,18 @@ Minecraft Forge 1.20.1（47.4.18）mod「永爱之刃 / silent_love_sword」。�
   全仓 549 处 `catch (Throwable ignored)` 里 **535 处**接上了 `LOSTrace.swallowed("类.方法", t)`
   （`verbose-log=false` 时一次 boolean 判断即返回；=true 时每个位置最多播 20 次）。
   **还剩 14 处** body 里有 `return`/`continue`/赋值，没接。
-- **两处重复仍未合并**（要改方法体与失败语义，不是搬动）：`originalBytecodes` 同时存在
-  `LOSEarlyWindowProvider` 的静态表与 `ClassFixer` 的实例表；`readClassBytes` 在 `TransformService`
-  （`(JarFile, String)` 私有）与 `EnemyBytecode`（`(Class<?>, String)`）各一套。
-- **两个同名 `LOS-ServiceGuard-Watchdog` 线程**：`LOSEarlyWindowProvider.startWatchdog()`（IWP 内）与
-  `ServiceGuard.startWatchdog()` 各起一个，且 `isWatchdogAlive()` 只看得见自家那个 ——
-  `LOSThread` 因此总会再启一个。合并会改清理节奏（IWP 那份前 60 秒不清理、之后 1/5/30s；ServiceGuard 那份
-  从第一秒起每 1s 监控线程、每 10 轮查完整性），时效上要不要那个 60 秒窗口，等你定。
+- **字节码原始缓存有两份、各有消费链，是故意双轨**：`LOSEarlyWindowProvider.originalBytecodes`
+  （静态表，存**明文** jar 字节，`EnemyBytecode` 写读）与 `TransformService.cfOriginalBytecodes`
+  （cf* 子系统表，存**解密后**字节）。原第三份 `ClassFixer` 实例表已随该死类一起删除（2026-10-02，手术 S1）。
+  `readClassBytes` 同名方法有三处、**语义不同非重复**：`TransformService`（`(JarFile, String)` 私有，读本体 jar）、
+  `EnemyBytecode`（`(Class<?>, String)`，读资源流）、`util/ClassTool`（`(String, ClassLoader)`，读 classpath，找不到即抛）。
+- **两个同名 `LOS-ServiceGuard-Watchdog` 线程**：`LOSEarlyWindowProvider.startWatchdog()`（IWP 内，局部变量、
+  不存字段）启动一个；`ServiceGuard.startWatchdog()` **全仓零调用**——ServiceGuard 侧的线程实际由
+  `LOSThread`（threadSafe / guardLoop 循环）检测 `isWatchdogAlive()` 为 false 时经 `restartWatchdog()` 拉起。
+  两条线程同名、各自独立计时，节奏同为 1s → 5s → 30s 递增（前 60 秒为 1s）；职责不同：IWP 那份前 60 秒
+  不清理、之后每轮 `EnemyPurge.fullGuardCleanup` + `LOSCore.setAmhReady` 兜底，ServiceGuard 那份做三方
+  线程互相监控、每 10 轮查完整性。已知隐患：`isWatchdogAlive()` 只看得见自家字段，**IWP 那个线程死掉
+  无人发现、无人重启**（监控盲区，AMH 兜底连带失效）。合并会改清理节奏，要不要那个 60 秒窗口，等你定。
 - **正式版的早期窗体拿不到**：Forge 只在 SERVICE 层查 `ImmediateWindowProvider`，`mods/` 里的 jar 进不了那一层，
   所以 IWP 在 PCL 实例里永不被实例化（实例 `config/fml.toml` 已改回 `fmlearlywindow`，dev 保留 `loveofszh_earlywindow`）。
   连带影响：LOS 的 DLL/守卫在正式版是 TransformService 阶段才起来，**不是最早启动方**。
@@ -159,7 +164,13 @@ Minecraft Forge 1.20.1（47.4.18）mod「永爱之刃 / silent_love_sword」。�
   我评估后没在本轮做。
 - `Game` 内 Java 编辑器（`client/gui/`，3,500 行 + 打进 jar 的 Vineflower/ECJ）仍是可达入口，
   未加发布期开关。
-- `mixin/Mixins.java.new`（2545 行的另一版本）留在树里不入库、不删除，等定夺。
+- **2026-10-02 手术记录**：S0.5 删除 `LOSNetwork` 的网络反射通道（`SimpleChannel` 注册、`SynchedBool`、
+  `LambdaPacket`、`runOnServer`/`runOnClient`）——通道曾注册双向处理器但全仓零发送方，且属无白名单的
+  "字符串→反射"攻击面；`initNetworkSync()` 保留为空壳占位。S1 删除已裁决死代码：`bytecode/ClassFixer`
+  整类（从未初始化）、其 5 个未使用 import、双份 `parseClassBytecodeList`（均零调用）、死字段
+  `EntityUtil.CLINET_OWNERS`（全仓零 add）、`SetHealthItem` 的空 try。两者均只过编译门禁，未跑游戏。
+  `Mixins.java.new` 从欠账除名：它不是遗留副本，是 `build_mixins.py:435` 的生成工件（gitignored，
+  与 `Mixins.java` 键集一致），勿手动编辑、不算欠账。
 - 13 个 SRG 名（`f_36406_ f_8414_ f_8846_ m_31140_ f_64077_ f_19731_ m_156837_ f_37695_ f_9546_ f_8244_` 等）
   连全量表都不存在，是陈旧或从他 mod 抄来的死名，构建每次都会打印。
 - TaiChiSword 侧同源隐患未修：它不是 git 仓库；它的 `build.gradle` 直接引用

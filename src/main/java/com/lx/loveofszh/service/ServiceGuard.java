@@ -18,7 +18,7 @@ import java.util.Map;
 /**
  * 服务层看门狗 + 受保护类完整性检查。
  * <p>
- * 全部清理/修剪逻辑统一由 {@link LOSEarlyWindowProvider} 作为权威实现（单一路径），
+ * 清理/修剪逻辑的权威实现是 {@link EnemyPurge}（fullGuardCleanup 编排，单一路径），
  * 本类负责：看门狗线程生命周期、三方线程互相监控、周期性完整性检查、
  * 受保护类注册与周期防篡改还原。
  * 历史遗留：本类曾与 LOSEarlyWindowProvider 各维护一份 prune/nuke/neutralize 副本，

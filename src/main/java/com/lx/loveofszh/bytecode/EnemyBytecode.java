@@ -55,8 +55,10 @@ import org.objectweb.asm.Opcodes;
  * 敌方字节码处置：清 ModLauncher / TransformingClassLoader / ServiceLoader 各层缓存里的敌方
  * transformer，把已加载的敌方类重定义成空壳，以及生成这些空壳字节码。
  *
- * <p>从 {@link ClassFixer} 拆出（未改逻辑）：ClassFixer 只管"LOS 自身与受保护类的
- * 篡改跟踪 + 还原"，本类只管"敌方的类怎么从运行期抹掉"。两件事共用一份 jar 读取实现。
+ * <p>从原 ClassFixer 类拆出（未改逻辑）：该类只管"LOS 自身与受保护类的
+ * 篡改跟踪 + 还原"（活实现在 TransformService.initClassFixer 与 ServiceGuard，
+ * 原类 2026-10-02 已作为死代码删除），本类只管"敌方的类怎么从运行期抹掉"。
+ * 两件事共用一份 jar 读取实现。
  *
  * <p>黑名单数据一律消费 {@code LosBlacklist} 的扫描结果，本类不硬编码敌方条目。
  */
@@ -68,7 +70,7 @@ public final class EnemyBytecode {
     // retransform 去重记录（原在 IWP）
     static volatile Set<String> RETRANSFORMED_HOSTILE_CLASSES = new HashSet<>();
 
-    // ==== 自 ClassFixer 搬入（未改逻辑） ====
+    // ==== 自原 ClassFixer 类搬入（未改逻辑；原类已删） ====
 
     /**
      * 清除全局 ServiceLoader 缓存。
@@ -1170,7 +1172,8 @@ public final class EnemyBytecode {
 
     /**
      * 读 jar 内一个条目的原始字节，失败返回 null 并播报一次。
-     * 全仓唯一实现：ClassFixer.readEntry 也走这里（原来两份同算法，一份播报一份静默吞）。
+     * 唯一的公共入口：原 ClassFixer.readEntry 曾委托到这里（该类已删）；
+     * TransformService.readEntry 仍有一份同算法私有副本（待合并）。
      */
     public static byte[] readJarEntry(JarFile jar, JarEntry entry) {
         try (InputStream is = jar.getInputStream(entry);
