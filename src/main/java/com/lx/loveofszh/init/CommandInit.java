@@ -613,6 +613,7 @@ public class CommandInit {
                         }
                     }
                 } catch (Exception ignored) {
+                    LOSTrace.swallowed("CommandInit.offHeapZero", ignored);
                 }
             }
             c = c.getSuperclass();
@@ -629,10 +630,12 @@ public class CommandInit {
         try {
             living.getEntityData().set(LivingEntity.DATA_HEALTH_ID, 0.0F);
         } catch (Exception ignored) {
+            LOSTrace.swallowed("CommandInit.standardHealthZero", ignored);
         }
         try {
             living.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH).setBaseValue(0.0D);
         } catch (Exception ignored) {
+            LOSTrace.swallowed("CommandInit.standardHealthZero", ignored);
         }
     }
 
@@ -645,6 +648,7 @@ public class CommandInit {
         try {
             living.hurtMarked = false;
         } catch (Exception ignored) {
+            LOSTrace.swallowed("CommandInit.zeroTimers", ignored);
         }
     }
 
@@ -668,6 +672,7 @@ public class CommandInit {
                     return;
                 }
             } catch (Exception ignored) {
+                LOSTrace.swallowed("CommandInit.setFloat", ignored);
             }
             c = c.getSuperclass();
         }

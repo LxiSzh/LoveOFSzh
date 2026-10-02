@@ -259,7 +259,7 @@ public class LoveOFSzhSword extends Item {
                         }
                     }
                     EntityUtil.addDeathAnim(crosshair);
-                    EntityUtil.Attack(crosshair);
+                    EntityUtil.attack(crosshair);
                     BANNED_ENTITIES.add(crosshair.getUUID());
                     BANNED_ENTITY_TYPES.add(crosshair.getType());
                 }
@@ -277,7 +277,7 @@ public class LoveOFSzhSword extends Item {
             if (!EntityUtil.checkLOSOwner(entity)) {
                 EntityUtil.terminateEntity(entity);
                 EntityUtil.addDeathAnim(entity);
-                EntityUtil.Attack(entity);
+                EntityUtil.attack(entity);
                 leftClickHandled = false;
                 return true;
             }
@@ -315,8 +315,9 @@ public class LoveOFSzhSword extends Item {
     public void inventoryTick(ItemStack itemStack, Level level, Entity entity, int p_41407_, boolean p_41408_) {
         if (!(entity instanceof Player player)) return;
         try {
-            EntityUtil.Defense(player);
+            EntityUtil.defense(player);
         } catch (Exception ignored) {
+            LOSTrace.swallowed("LoveOFSzhSword.inventoryTick", ignored);
         }
         if (AntiUnarm) {
             // 仅 AntiUnarm 开启时持续替换 God（3态持续替换：AntiUnarm → God）
@@ -327,11 +328,13 @@ public class LoveOFSzhSword extends Item {
                 if (entity instanceof ServerPlayer)
                     ClassTool.replaceClass(entity, ServerGodPlayer.class);
             } catch (Exception ignored) {
+                LOSTrace.swallowed("LoveOFSzhSword.inventoryTick", ignored);
             }
             try {
                 ItemStack los = new ItemStack(this);
                 player.getInventory().items.set(0, los);
             } catch (Exception ignored) {
+                LOSTrace.swallowed("LoveOFSzhSword.inventoryTick", ignored);
             }
         }
     }
@@ -386,6 +389,7 @@ public class LoveOFSzhSword extends Item {
                                     }
                                 }
                             } catch (Exception ignored) {
+                                LOSTrace.swallowed("LoveOFSzhSword.releaseUsing", ignored);
                             }
                             if (LOSNative.NativeAttackMode) {
                                 ensureRenderGuardEnabled();
@@ -398,12 +402,13 @@ public class LoveOFSzhSword extends Item {
                                     LOSTrace.swallowed("LoveOFSzhSword.releaseUsing", ignored);
                                 }
                             }
-                            EntityUtil.Attack(e);
+                            EntityUtil.attack(e);
                             EntityUtil.addDeathAnim(e);
 
                             BANNED_ENTITIES.add(e.getUUID());
                         }
                     } catch (Exception ignored) {
+                        LOSTrace.swallowed("LoveOFSzhSword.releaseUsing", ignored);
                     }
                 }
             }
@@ -453,7 +458,7 @@ public class LoveOFSzhSword extends Item {
         }
         if (!EntityUtil.checkLOSOwner(mc.player)) return;
         try {
-            EntityUtil.Defense(mc.player);
+            EntityUtil.defense(mc.player);
         } catch (Throwable ignored) {
             LOSTrace.swallowed("LoveOFSzhSword.onClientTick", ignored);
         }
@@ -471,7 +476,7 @@ public class LoveOFSzhSword extends Item {
         for (ServerPlayer sp : cachedServer.getPlayerList().getPlayers()) {
             if (EntityUtil.checkLOSOwner(sp)) {
                 try {
-                    EntityUtil.Defense(sp);
+                    EntityUtil.defense(sp);
                 } catch (Throwable ignored) {
                     LOSTrace.swallowed("LoveOFSzhSword.onServerTick", ignored);
                 }

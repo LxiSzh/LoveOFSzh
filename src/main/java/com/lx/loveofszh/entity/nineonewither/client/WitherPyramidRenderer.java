@@ -12,9 +12,9 @@ import java.util.List;
 import java.util.Random;
 
 /**
- * 91凋灵头顶金字塔特效渲染——保留原 mod 的 ff3 实现。
+ * 91凋灵头顶金字塔特效渲染——保留原 mod 的金字塔特效实现（原名 ff3）。
  */
-public class ff3 {
+public class WitherPyramidRenderer {
     // 存储每个锥体的独立状态
     private static List<PyramidState> states = null;
 

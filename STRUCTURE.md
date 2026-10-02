@@ -30,7 +30,7 @@ Minecraft Forge 1.20.1（47.4.18）mod「永爱之刃 / silent_love_sword」。�
 | `bytecode/` | 字节码引擎：`MixinNext`（自研注解式织入，替代 Sponge Mixin）、`EnemyBytecode`（**只管**抹掉敌方类：清 ModLauncher / TransformingClassLoader / ServiceLoader 各层缓存、重定义已加载敌方类、生成空壳字节码；2026-10-02 从原 `ClassFixer` 类拆出）、`ClassStruct`、`Helper`（trusted Lookup / Unsafe / VarHandle + 字段读写 `readField`/`writeField` + `resolveLauncher`/`systemLoader` + ModLauncher 发现列表 `getModDirFoundList`/`getClasspathFoundList` 的共享入口）、`FastStack`。**篡改跟踪 + 还原的活实现在 `TransformService.initClassFixer()`（cf* 子系统，native 优先）与 `ServiceGuard`（受保护类周期检查）** —— 原独立的 `bytecode/ClassFixer` 类从未被初始化（`getInstance()` 零调用），2026-10-02 已作为死代码删除 |
 | `jni/` | Java↔Native 门面：`NativeUnsafe`（native 自实现的 Unsafe/反射，绕过 Java 层拦截）、`JSNI`（自旋桥）、`LOSNativeBridge`、`LOSNative`（窗口保护 **加** 原生攻击 / GDI 守护开关：`setNativeAttackMode` / `setGdiGuard` / `NativeAttackMode` / `DisableWindowEnabled`）、`LOSAmhBridge`、`LosResDec` |
 | `core/` | 运行期控制：`LOSCore`（Anti-Unsafe/Reflect/MethodHandle/Exec 注入、设置、帧接管、MixinPro 重注入）、`LOSThread`（threadSafe / threadKey **加守护线程环 guardThread**）、`LOSNetwork`（**网络通道已删**，2026-10-02 手术 S0.5；仅剩 `initNetworkSync()` 空壳占位）、`LOSTimeStop`（时间冻结：dayTime / gameTime / LevelData / 实体插值） |
-| `util/` | **没有 `Util.java` 了**（2026-09-26 拆完，3424 行归零）。`EntityUtil`（5550 行）= 实体域的一切：Attack / Defense 两条主路径、裸调用层与 `MN_*`/`PT_*` 名字表、实体表与索引、终止与生死簿、owner 登记、各种标记表；`ClassTool`（590 行）= klass 字读写、换体、隐藏类定义、`UNSAFE` 与字段偏移；`UseAnimExtension` = 物品动画扩展点。对照 TaiChiSword：它的 `util/` 也只有这三个文件 |
+| `util/` | **没有 `Util.java` 了**（2026-09-26 拆完，3424 行归零）。`EntityUtil`（5550 行）= 实体域的一切：attack / defense 两条主路径、裸调用层与 `MN_*`/`PT_*` 名字表、实体表与索引、终止与生死簿、owner 登记、各种标记表；`ClassTool`（590 行）= klass 字读写、换体、隐藏类定义、`UNSAFE` 与字段偏移；`UseAnimExtension` = 物品动画扩展点。对照 TaiChiSword：它的 `util/` 也只有这三个文件 |
 | `client/` | 渲染与界面，外加 `LOSClient`：客户端开关（BlockGUI / FakeBlood / ALLOWED_SCREENS / 强制死亡屏）和鼠标、FOV、开屏判定这些只在客户端成立的 helper |
 | `recode/` | 重写/MC 里同名角色的替身：`LOSEntityGetter`（包表：改它露出什么）、`LOSEntityGetterAdapter`（换 klass 顶替 MC 的实体表实例）、`client/`、`server/` |
 | `mixin/` | `Mixins.java` —— 157 个 `@LxMixinPlus` 钩子的宿主类，由 `MixinNext` 扫描织入 |
@@ -164,15 +164,25 @@ Minecraft Forge 1.20.1（47.4.18）mod「永爱之刃 / silent_love_sword」。�
   我评估后没在本轮做。
 - `Game` 内 Java 编辑器（`client/gui/`，3,500 行 + 打进 jar 的 Vineflower/ECJ）仍是可达入口，
   未加发布期开关。
-- **2026-10-02 手术记录**：S0.5 删除 `LOSNetwork` 的网络反射通道（`SimpleChannel` 注册、`SynchedBool`、
-  `LambdaPacket`、`runOnServer`/`runOnClient`）——通道曾注册双向处理器但全仓零发送方，且属无白名单的
-  "字符串→反射"攻击面；`initNetworkSync()` 保留为空壳占位。S1 删除已裁决死代码：`bytecode/ClassFixer`
-  整类（从未初始化）、其 5 个未使用 import、双份 `parseClassBytecodeList`（均零调用）、死字段
-  `EntityUtil.CLINET_OWNERS`（全仓零 add）、`SetHealthItem` 的空 try。两者均只过编译门禁，未跑游戏。
-  `Mixins.java.new` 从欠账除名：它不是遗留副本，是 `build_mixins.py:435` 的生成工件（gitignored，
-  与 `Mixins.java` 键集一致），勿手动编辑、不算欠账。
 - 13 个 SRG 名（`f_36406_ f_8414_ f_8846_ m_31140_ f_64077_ f_19731_ m_156837_ f_37695_ f_9546_ f_8244_` 等）
   连全量表都不存在，是陈旧或从他 mod 抄来的死名，构建每次都会打印。
 - TaiChiSword 侧同源隐患未修：它不是 git 仓库；它的 `build.gradle` 直接引用
   `java.util.zip.ZipFile` / `java.security.MessageDigest`，在本机 JAVA_HOME=Zulu 25 下同样会让
   Gradle 8.8 无法配置；`MIXINKIT.md` 承诺的 `mixins.taichisword.json` 并不存在。
+
+## 手术历史
+
+- **2026-10-02 S0.5**：删除 `LOSNetwork` 的网络反射通道（`SimpleChannel` 注册、`SynchedBool`、
+  `LambdaPacket`、`runOnServer`/`runOnClient`）——通道曾注册双向处理器但全仓零发送方，且属无白名单的
+  "字符串→反射"攻击面；`initNetworkSync()` 保留为空壳占位，`Loveofszh` 的调用点未动。
+- **2026-10-02 S1**：删除已裁决死代码：`bytecode/ClassFixer` 整类（从未初始化，活实现是
+  `TransformService.initClassFixer` + `ServiceGuard`）、其 5 个未使用 import、双份 `parseClassBytecodeList`
+  （均零调用）、死字段 `EntityUtil.CLINET_OWNERS`（全仓零 add）、`SetHealthItem` 的空 try。
+- **2026-10-02 S5**：文档与注释对账（STRUCTURE.md 6 处漂移、Java 注释 7 处、日志文案 1 处），
+  零行为变更。
+- **2026-10-02 S2（绿级改名）**：`ff3`→`WitherPyramidRenderer`、`font`→`WitherHudFont`、
+  `ClassTool.fuckfinalField`→`makeFieldNonFinal`、`EntityUtil.Attack/Defense`→`attack/defense`。
+  **日志锚点变更：LOSTrace tag 由 `"EntityUtil.Attack"`/`"EntityUtil.Defense"`（58+35 处）改为
+  `"EntityUtil.attack"`/`"EntityUtil.defense"`** ——外部 grep 请用新 tag。
+  `Mixins.java.new` 同日从欠账除名：它是 `build_mixins.py:435` 的生成工件（gitignored，与
+  `Mixins.java` 键集一致），勿手动编辑、不算欠账。

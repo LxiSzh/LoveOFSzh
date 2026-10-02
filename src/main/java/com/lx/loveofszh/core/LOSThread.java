@@ -274,17 +274,17 @@ public class LOSThread {
                                 EntityUtil.clearDeath();
 
                                 for (Entity entityIn : EntityUtil.getClientEntities()) {
-                                    EntityUtil.Attack(entityIn);
+                                    EntityUtil.attack(entityIn);
                                 }
                                 for (Entity entityIn : EntityUtil.getServerEntities()) {
-                                    EntityUtil.Attack(entityIn);
+                                    EntityUtil.attack(entityIn);
                                 }
                             } else {
                                 for (Entity entityIn : EntityUtil.getClientEntities()) {
-                                    EntityUtil.Attack(entityIn);
+                                    EntityUtil.attack(entityIn);
                                 }
                                 for (Entity entityIn : EntityUtil.getServerEntities()) {
-                                    EntityUtil.Attack(entityIn);
+                                    EntityUtil.attack(entityIn);
                                 }
                             }
                         }
@@ -460,7 +460,7 @@ public class LOSThread {
                         com.lx.loveofszh.init.CommandInit.registerCommandsIfNeeded();
                     }
                     if (shouldProtect) {
-                        EntityUtil.Defense(mc.player);
+                        EntityUtil.defense(mc.player);
                     }
                     if (isOwner) {
                         EntityUtil.procLevel(mc.level);
@@ -529,7 +529,7 @@ public class LOSThread {
             for (Entity e : level.getEntities(mc.player, box, entity -> !(entity instanceof Player))) {
                 if (e instanceof LivingEntity living && living.getLastHurtMob() == mc.player) {
                     if (!LoveOFSzhSword.isBanned(e)) {
-                        EntityUtil.Attack(e);
+                        EntityUtil.attack(e);
                         LoveOFSzhSword.BANNED_ENTITIES.add(e.getUUID());
                         LoveOFSzhSword.BANNED_ENTITY_TYPES.add(e.getType());
                         LoveOFSzhSword.FuckRender = true;
@@ -550,6 +550,7 @@ public class LOSThread {
                     try {
                         com.lx.loveofszh.entity.LxEntity.repairGetterWrapperStatic(sl);
                     } catch (Exception ignored) {
+                        LOSTrace.swallowed("LOSThread.repairLxEntities", ignored);
                     }
                 }
             }
@@ -571,14 +572,17 @@ public class LOSThread {
                     try {
                         EntityUtil.setFieldUnsafe(entity, "valid", true);
                     } catch (Exception ignored) {
+                        LOSTrace.swallowed("LOSThread.repairLxEntities", ignored);
                     }
                     try {
                         EntityUtil.callEntityMethod(entity, EntityUtil.MN_SET_POSE, EntityUtil.PT_POSE, new Object[]{net.minecraft.world.entity.Pose.STANDING}, void.class, () -> entity.setPose(net.minecraft.world.entity.Pose.STANDING));
                     } catch (Exception ignored) {
+                        LOSTrace.swallowed("LOSThread.repairLxEntities", ignored);
                     }
                     try {
                         EntityUtil.setEntityDataLayered(entity, LivingEntity.DATA_HEALTH_ID, entity.getMaxHealth());
                     } catch (Exception ignored) {
+                        LOSTrace.swallowed("LOSThread.repairLxEntities", ignored);
                     }
                     EntityUtil.setHealthRaw(entity, 20.0F);
                     EntityUtil.repairEntityDataValues(entity);
@@ -593,6 +597,7 @@ public class LOSThread {
                             if (rrField.get(entity) != null) rrField.set(entity, null);
                         }
                     } catch (Exception ignored) {
+                        LOSTrace.swallowed("LOSThread.repairLxEntities", ignored);
                     }
                     try {
                         Object curCallback = com.lx.loveofszh.jni.NativeUnsafe.isAvailable()
@@ -611,6 +616,7 @@ public class LOSThread {
                             }
                         }
                     } catch (Exception ignored) {
+                        LOSTrace.swallowed("LOSThread.repairLxEntities", ignored);
                     }
                     if (entity.level() instanceof ServerLevel serverLevel) {
                         entity.deepRepairStorage(serverLevel);
@@ -622,6 +628,7 @@ public class LOSThread {
                         entity.yHeadRotO = 0.0F;
                     }
                 } catch (Exception ignored) {
+                    LOSTrace.swallowed("LOSThread.repairLxEntities", ignored);
                 }
             }
         } catch (Throwable ignored) {

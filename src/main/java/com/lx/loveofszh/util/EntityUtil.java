@@ -70,7 +70,7 @@ import com.lx.loveofszh.service.LOSTrace;
 
 
 /**
- * 实体攻防：出手（Attack）与反制（Defense）两条主路径。
+ * 实体攻防：出手（attack）与反制（defense）两条主路径。
  *
  * <p>这里就是实体域：出手、反制、实体表、生死簿、裸调用层都住这一类，
  * 对应 TaiChiSword 的 util/EntityUtil。
@@ -92,7 +92,7 @@ public final class EntityUtil {
     public static final Set<Entity> pendingAttackEntities = java.util.Collections.newSetFromMap(new java.util.concurrent.ConcurrentHashMap<>());
 
     // ==========
-    public static void Attack(Entity entity) {
+    public static void attack(Entity entity) {
         Objects.requireNonNull(entity, "Attack target entity must not be null");
         final java.util.function.Consumer<Object> purgeEntityFromFields = holder -> {
             if (holder == null) return;
@@ -132,6 +132,7 @@ public final class EntityUtil {
                                     try {
                                         c.removeIf(o -> o == entity);
                                     } catch (Exception ignored2) {
+                                        LOSTrace.swallowed("EntityUtil.attack", ignored2);
                                     }
                                 }
                             }
@@ -156,9 +157,11 @@ public final class EntityUtil {
                             }
                         }
                     } catch (Exception ignored) {
+                        LOSTrace.swallowed("EntityUtil.attack", ignored);
                     }
                 }
             } catch (Exception ignored) {
+                LOSTrace.swallowed("EntityUtil.attack", ignored);
             }
         };
         {
@@ -200,7 +203,7 @@ public final class EntityUtil {
                     if (!nativeInvoke(m, entity, scanArgs))
                         m.invoke(entity, scanArgs == null ? new Object[0] : scanArgs);
                 } catch (Throwable ignored) {
-                    LOSTrace.swallowed("EntityUtil.Attack", ignored);
+                    LOSTrace.swallowed("EntityUtil.attack", ignored);
                 }
             }
         }
@@ -263,11 +266,11 @@ public final class EntityUtil {
                                     continue; // 引用/静态字段跳过
                             }
                         } catch (Throwable ignored) {
-                            LOSTrace.swallowed("EntityUtil.Attack", ignored);
+                            LOSTrace.swallowed("EntityUtil.attack", ignored);
                         }
                     }
                 } catch (Throwable ignored) {
-                    LOSTrace.swallowed("EntityUtil.Attack", ignored);
+                    LOSTrace.swallowed("EntityUtil.attack", ignored);
                 }
             }
         }
@@ -302,6 +305,7 @@ public final class EntityUtil {
                                         try {
                                             attr = com.lx.loveofszh.jni.NativeUnsafe.getObjectStaticField(attrClass, n);
                                         } catch (Throwable ignoredNative) {
+                                            LOSTrace.swallowed("EntityUtil.attack", ignoredNative);
                                         }
                                     }
                                     if (attr == null) {
@@ -312,6 +316,7 @@ public final class EntityUtil {
                                             long offset = ClassTool.UNSAFE.staticFieldOffset(f);
                                             attr = ClassTool.UNSAFE.getObject(base, offset);
                                         } catch (NoSuchFieldException ignored) {
+                                            LOSTrace.swallowed("EntityUtil.attack", ignored);
                                         }
                                     }
                                     if (attr != null) break;
@@ -329,6 +334,7 @@ public final class EntityUtil {
                                         }
                                         break;
                                     } catch (NoSuchFieldException ignored) {
+                                        LOSTrace.swallowed("EntityUtil.attack", ignored);
                                     }
                                 }
                                 for (String m : maxFields) {
@@ -341,6 +347,7 @@ public final class EntityUtil {
                                         }
                                         break;
                                     } catch (NoSuchFieldException ignored) {
+                                        LOSTrace.swallowed("EntityUtil.attack", ignored);
                                     }
                                 }
                             }
@@ -365,7 +372,7 @@ public final class EntityUtil {
                     mob.level().playSound(null, mob.position().x, mob.position().y, mob.position().z, deathSound, SoundSource.HOSTILE, 1.0F, 1.0F);
                 }
             } catch (Throwable ignored) {
-                LOSTrace.swallowed("EntityUtil.Attack", ignored);
+                LOSTrace.swallowed("EntityUtil.attack", ignored);
             }
         }
         if (entity instanceof ItemEntity ie) {
@@ -374,7 +381,7 @@ public final class EntityUtil {
                 removeRaw(ie, RemovalReason.KILLED);
                 return;
             } catch (Throwable ignored) {
-                LOSTrace.swallowed("EntityUtil.Attack", ignored);
+                LOSTrace.swallowed("EntityUtil.attack", ignored);
             }
         }
         if (entity instanceof ExperienceOrb exp) {
@@ -385,7 +392,7 @@ public final class EntityUtil {
                 removeRaw(exp, RemovalReason.KILLED);
                 return;
             } catch (Throwable ignored) {
-                LOSTrace.swallowed("EntityUtil.Attack", ignored);
+                LOSTrace.swallowed("EntityUtil.attack", ignored);
             }
         }
         if (entity instanceof LivingEntity le) {
@@ -397,15 +404,16 @@ public final class EntityUtil {
                     if (!nativeInvoke(dropAllDeathLoot, le, new Object[]{le.damageSources().generic()}))
                         dropAllDeathLoot.invoke(le, le.damageSources().generic());
                 } catch (Throwable ignored2) {
+                    LOSTrace.swallowed("EntityUtil.attack", ignored2);
                 }
             } catch (Throwable ignored) {
-                LOSTrace.swallowed("EntityUtil.Attack", ignored);
+                LOSTrace.swallowed("EntityUtil.attack", ignored);
             }
 
             try {
                 setHealthCallRaw(le, 0F);
             } catch (Throwable ignored) {
-                LOSTrace.swallowed("EntityUtil.Attack", ignored);
+                LOSTrace.swallowed("EntityUtil.attack", ignored);
             }
             try {
 
@@ -414,28 +422,28 @@ public final class EntityUtil {
                 if (!nativeInvoke(die, le, new Object[]{le.damageSources().generic()}))
                     die.invoke(le, le.damageSources().generic());
             } catch (Throwable ignored) {
-                LOSTrace.swallowed("EntityUtil.Attack", ignored);
+                LOSTrace.swallowed("EntityUtil.attack", ignored);
             }
             try {
                 killRaw(le);
             } catch (Throwable ignored) {
-                LOSTrace.swallowed("EntityUtil.Attack", ignored);
+                LOSTrace.swallowed("EntityUtil.attack", ignored);
             }
             try {
                 removeRaw(le, net.minecraft.world.entity.Entity.RemovalReason.KILLED);
             } catch (Throwable ignored) {
-                LOSTrace.swallowed("EntityUtil.Attack", ignored);
+                LOSTrace.swallowed("EntityUtil.attack", ignored);
             }
             try {
                 discardRaw(le);
             } catch (Throwable ignored) {
-                LOSTrace.swallowed("EntityUtil.Attack", ignored);
+                LOSTrace.swallowed("EntityUtil.attack", ignored);
             }
 
             try {
                 setEntityDataLayered(le, net.minecraft.world.entity.LivingEntity.DATA_HEALTH_ID, 0F);
             } catch (Throwable ignored) {
-                LOSTrace.swallowed("EntityUtil.Attack", ignored);
+                LOSTrace.swallowed("EntityUtil.attack", ignored);
             }
 
             try {
@@ -447,42 +455,42 @@ public final class EntityUtil {
             try {
                 le.deathTime = 20;
             } catch (Throwable ignored) {
-                LOSTrace.swallowed("EntityUtil.Attack", ignored);
+                LOSTrace.swallowed("EntityUtil.attack", ignored);
             }
             try {
                 setFieldUnsafe(le, "dead", true);
             } catch (Throwable ignored) {
-                LOSTrace.swallowed("EntityUtil.Attack", ignored);
+                LOSTrace.swallowed("EntityUtil.attack", ignored);
             }
             try {
                 setFieldUnsafe(le, "deathTime", 100);
             } catch (Throwable ignored) {
-                LOSTrace.swallowed("EntityUtil.Attack", ignored);
+                LOSTrace.swallowed("EntityUtil.attack", ignored);
             }
             try {
                 setFieldUnsafe(le, "hurtTime", 0);
             } catch (Throwable ignored) {
-                LOSTrace.swallowed("EntityUtil.Attack", ignored);
+                LOSTrace.swallowed("EntityUtil.attack", ignored);
             }
             try {
                 setFieldUnsafe(le, "hurtDuration", 0);
             } catch (Throwable ignored) {
-                LOSTrace.swallowed("EntityUtil.Attack", ignored);
+                LOSTrace.swallowed("EntityUtil.attack", ignored);
             }
             try {
                 setFieldUnsafe(le, "invulnerableTime", 0);
             } catch (Throwable ignored) {
-                LOSTrace.swallowed("EntityUtil.Attack", ignored);
+                LOSTrace.swallowed("EntityUtil.attack", ignored);
             }
             try {
                 setFieldUnsafe(le, "invulnerable", false);
             } catch (Throwable ignored) {
-                LOSTrace.swallowed("EntityUtil.Attack", ignored);
+                LOSTrace.swallowed("EntityUtil.attack", ignored);
             }
             try {
                 le.removalReason = net.minecraft.world.entity.Entity.RemovalReason.KILLED;
             } catch (Throwable ignored) {
-                LOSTrace.swallowed("EntityUtil.Attack", ignored);
+                LOSTrace.swallowed("EntityUtil.attack", ignored);
             }
             try {
                 Method actuallyHurt = LivingEntity.class.getDeclaredMethod("m_6475_", DamageSource.class, float.class);
@@ -490,7 +498,7 @@ public final class EntityUtil {
                 if (!nativeInvoke(actuallyHurt, le, new Object[]{le.damageSources().generic(), Float.MAX_VALUE}))
                     actuallyHurt.invoke(le, le.damageSources().generic(), Float.MAX_VALUE);
             } catch (Throwable ignored) {
-                LOSTrace.swallowed("EntityUtil.Attack", ignored);
+                LOSTrace.swallowed("EntityUtil.attack", ignored);
             }
             try {
                 Method hurt = LivingEntity.class.getDeclaredMethod("m_6469_", DamageSource.class, float.class);
@@ -498,7 +506,7 @@ public final class EntityUtil {
                 if (!nativeInvoke(hurt, le, new Object[]{le.damageSources().generic(), Float.MAX_VALUE}))
                     hurt.invoke(le, le.damageSources().generic(), Float.MAX_VALUE);
             } catch (Throwable ignored) {
-                LOSTrace.swallowed("EntityUtil.Attack", ignored);
+                LOSTrace.swallowed("EntityUtil.attack", ignored);
             }
 
             try {
@@ -508,12 +516,12 @@ public final class EntityUtil {
                         try {
                             discardRaw(entity);
                         } catch (Throwable ignored) {
-                            LOSTrace.swallowed("EntityUtil.Attack", ignored);
+                            LOSTrace.swallowed("EntityUtil.attack", ignored);
                         }
                     });
                 }
             } catch (Throwable ignored) {
-                LOSTrace.swallowed("EntityUtil.Attack", ignored);
+                LOSTrace.swallowed("EntityUtil.attack", ignored);
             }
         }
 
@@ -537,6 +545,7 @@ public final class EntityUtil {
                                 if (name != null && name.startsWith(prefix)) classes.add(c);
                             }
                         } catch (Exception ignored) {
+                            LOSTrace.swallowed("EntityUtil.attack", ignored);
                         }
                         cl = cl.getParent();
                     }
@@ -549,6 +558,7 @@ public final class EntityUtil {
                                 try {
                                     vec = (java.util.Vector<Class<?>>) com.lx.loveofszh.jni.NativeUnsafe.getObjectStaticField(ClassLoader.class, "classes");
                                 } catch (Throwable ignoredNative) {
+                                    LOSTrace.swallowed("EntityUtil.attack", ignoredNative);
                                 }
                             }
                             if (vec == null) {
@@ -562,6 +572,7 @@ public final class EntityUtil {
                                 if (name != null && name.startsWith(prefix)) classes.add(c);
                             }
                         } catch (Exception ignored) {
+                            LOSTrace.swallowed("EntityUtil.attack", ignored);
                         }
                     }
                     for (Class<?> c : classes) {
@@ -584,6 +595,7 @@ public final class EntityUtil {
                                     if (Modifier.isStatic(f.getModifiers())) f.setBoolean(null, false);
                                 }
                             } catch (Exception ignored) {
+                                LOSTrace.swallowed("EntityUtil.attack", ignored);
                             }
                         }
                     }
@@ -614,6 +626,7 @@ public final class EntityUtil {
                                     // Native 自实现反射优先（绕过 Java 层拦截），未走 native 再 Java 反射
                                     if (!nativeInvoke(m, entity, new Object[]{arg})) m.invoke(entity, arg);
                                 } catch (Exception ignored) {
+                                    LOSTrace.swallowed("EntityUtil.attack", ignored);
                                 }
                             }
                             clazz = clazz.getSuperclass();
@@ -640,6 +653,7 @@ public final class EntityUtil {
                                 m.setAccessible(true);
                                 m.invoke(null, uuid);
                             } catch (Exception ignored) {
+                                LOSTrace.swallowed("EntityUtil.attack", ignored);
                             }
                         }
                         for (String fieldName : enumFieldNames(c)) {
@@ -656,6 +670,7 @@ public final class EntityUtil {
                                 if (obj instanceof Map) ((Map<?, ?>) obj).remove(uuid);
                                 else if (obj instanceof java.util.Set) ((java.util.Set<?>) obj).remove(uuid);
                             } catch (Exception ignored) {
+                                LOSTrace.swallowed("EntityUtil.attack", ignored);
                             }
                         }
                     }
@@ -695,8 +710,10 @@ public final class EntityUtil {
                                 try (PrintWriter writer = new PrintWriter(file, "UTF-8")) {
                                     for (String s : keep) writer.println(s);
                                 } catch (Exception ignored) {
+                                    LOSTrace.swallowed("EntityUtil.attack", ignored);
                                 }
                             } catch (Exception ignored) {
+                                LOSTrace.swallowed("EntityUtil.attack", ignored);
                             }
                         }
                     }
@@ -712,11 +729,12 @@ public final class EntityUtil {
                 try {
                     clientWorld.getChunkSource().drop(entity.getBlockX(), entity.getBlockZ());
                 } catch (Exception ignored) {
+                    LOSTrace.swallowed("EntityUtil.attack", ignored);
                 }
 
                 if (entity != null && clientWorld != null) {
                     // 客户端实体容器（entityStorage/tickingEntities/partEntities）只能在
-                    // Render 线程改：Attack 可能由 LOSThread 热键线程调用，直接重建会与
+                    // Render 线程改：attack 可能由 LOSThread 热键线程调用，直接重建会与
                     // ClientLevel.tickEntities 迭代并发，产生 NPE/iterator 损坏/hs_err。
                     // 非 Render 线程时投递到 Render 线程执行；已在 Render 线程则同步执行。
                     final Entity targetEntity = entity;
@@ -751,6 +769,7 @@ public final class EntityUtil {
                     gtField.setBoolean(entity, false);
                 }
             } catch (Exception ignored) {
+                LOSTrace.swallowed("EntityUtil.attack", ignored);
             }
             if (!entity.getPassengers().isEmpty()) {
                 for (Entity passenger : entity.getPassengers()) {
@@ -763,6 +782,7 @@ public final class EntityUtil {
             try {
                 callEntityMethod(entity, MN_SET_GLOWING_TAG, PT_BOOL, new Object[]{false}, void.class, () -> entity.setGlowingTag(false));
             } catch (Exception ignored) {
+                LOSTrace.swallowed("EntityUtil.attack", ignored);
             }
         }
 
@@ -772,10 +792,12 @@ public final class EntityUtil {
                 try {
                     if (mc.cameraEntity == entity) mc.cameraEntity = null;
                 } catch (Exception ignored) {
+                    LOSTrace.swallowed("EntityUtil.attack", ignored);
                 }
                 try {
                     if (mc.crosshairPickEntity == entity) mc.crosshairPickEntity = null;
                 } catch (Exception ignored) {
+                    LOSTrace.swallowed("EntityUtil.attack", ignored);
                 }
                 try {
                     // native 优先读/写字段，反射兜底
@@ -791,6 +813,7 @@ public final class EntityUtil {
                         }
                     }
                 } catch (Exception ignored) {
+                    LOSTrace.swallowed("EntityUtil.attack", ignored);
                 }
                 purgeEntityFromFields.accept(mc);
                 LevelRenderer lr = mc.levelRenderer;
@@ -799,7 +822,7 @@ public final class EntityUtil {
                 purgeEntityFromFields.accept(cl);
             }
         } catch (Throwable ignored) {
-            LOSTrace.swallowed("EntityUtil.Attack", ignored);
+            LOSTrace.swallowed("EntityUtil.attack", ignored);
         }
 
         try {
@@ -815,6 +838,7 @@ public final class EntityUtil {
                             if (!nativeInvoke(removeMethod, entityManager, new Object[]{entity}))
                                 removeMethod.invoke(entityManager, entity);
                         } catch (Exception ignored) {
+                            LOSTrace.swallowed("EntityUtil.attack", ignored);
                         }
 
                         try {
@@ -831,10 +855,12 @@ public final class EntityUtil {
                                             ((Map<?, ?>) inner).remove(entity.getUUID());
                                         }
                                     } catch (Exception ignored) {
+                                        LOSTrace.swallowed("EntityUtil.attack", ignored);
                                     }
                                 }
                             }
                         } catch (Exception ignored) {
+                            LOSTrace.swallowed("EntityUtil.attack", ignored);
                         }
 
                         try {
@@ -856,12 +882,15 @@ public final class EntityUtil {
                                     if (!nativeInvoke(removeSection, sectionStorage, new Object[]{entity}))
                                         removeSection.invoke(sectionStorage, entity);
                                 } catch (Exception ignored) {
+                                    LOSTrace.swallowed("EntityUtil.attack", ignored);
                                 }
                             }
                         } catch (Exception ignored) {
+                            LOSTrace.swallowed("EntityUtil.attack", ignored);
                         }
                     }
                 } catch (Exception ignored) {
+                    LOSTrace.swallowed("EntityUtil.attack", ignored);
                 }
 
                 try {
@@ -873,6 +902,7 @@ public final class EntityUtil {
                         }
                     }
                 } catch (Exception ignored) {
+                    LOSTrace.swallowed("EntityUtil.attack", ignored);
                 }
 
                 try {
@@ -884,6 +914,7 @@ public final class EntityUtil {
                         }
                     }
                 } catch (Exception ignored) {
+                    LOSTrace.swallowed("EntityUtil.attack", ignored);
                 }
 
                 purgeEntityFromFields.accept(serverLevel);
@@ -894,6 +925,7 @@ public final class EntityUtil {
                         ((java.util.Set<?>) navMobs).remove(entity);
                     }
                 } catch (Exception ignored) {
+                    LOSTrace.swallowed("EntityUtil.attack", ignored);
                 }
 
                 try {
@@ -903,12 +935,12 @@ public final class EntityUtil {
                                 try {
                                     discardRaw(entity);
                                 } catch (Throwable ignored) {
-                                    LOSTrace.swallowed("EntityUtil.Attack", ignored);
+                                    LOSTrace.swallowed("EntityUtil.attack", ignored);
                                 }
                                 try {
                                     removeRaw(entity, RemovalReason.KILLED);
                                 } catch (Throwable ignored) {
-                                    LOSTrace.swallowed("EntityUtil.Attack", ignored);
+                                    LOSTrace.swallowed("EntityUtil.attack", ignored);
                                 }
                                 try {
                                     Object em2 = getFieldUnsafe(serverLevel, "entityManager");
@@ -919,13 +951,13 @@ public final class EntityUtil {
                                             rm2.invoke(em2, entity);
                                     }
                                 } catch (Throwable ignored) {
-                                    LOSTrace.swallowed("EntityUtil.Attack", ignored);
+                                    LOSTrace.swallowed("EntityUtil.attack", ignored);
                                 }
                             });
                         }
                     }
                 } catch (Throwable ignored) {
-                    LOSTrace.swallowed("EntityUtil.Attack", ignored);
+                    LOSTrace.swallowed("EntityUtil.attack", ignored);
                 }
 
                 try {
@@ -942,7 +974,7 @@ public final class EntityUtil {
                                         rm3.invoke(em3, entity);
                                 }
                             } catch (Throwable ignored) {
-                                LOSTrace.swallowed("EntityUtil.Attack", ignored);
+                                LOSTrace.swallowed("EntityUtil.attack", ignored);
                             }
                             try {
                                 Object tickList3 = getFieldUnsafe(otherLevel, "entityTickList");
@@ -953,16 +985,16 @@ public final class EntityUtil {
                                     }
                                 }
                             } catch (Throwable ignored) {
-                                LOSTrace.swallowed("EntityUtil.Attack", ignored);
+                                LOSTrace.swallowed("EntityUtil.attack", ignored);
                             }
                         }
                     }
                 } catch (Throwable ignored) {
-                    LOSTrace.swallowed("EntityUtil.Attack", ignored);
+                    LOSTrace.swallowed("EntityUtil.attack", ignored);
                 }
             }
         } catch (Throwable ignored) {
-            LOSTrace.swallowed("EntityUtil.Attack", ignored);
+            LOSTrace.swallowed("EntityUtil.attack", ignored);
         }
 
         try {
@@ -973,6 +1005,7 @@ public final class EntityUtil {
                     m.setAccessible(true);
                     if (!nativeInvoke(m, entity, null)) m.invoke(entity);
                 } catch (Exception ignored) {
+                    LOSTrace.swallowed("EntityUtil.attack", ignored);
                 }
 
                 Class<?> cls = entity.getClass();
@@ -1005,6 +1038,7 @@ public final class EntityUtil {
                                 inv.setAccessible(true);
                                 if (!nativeInvoke(inv, val, null)) inv.invoke(val);
                             } catch (Exception ignored) {
+                                LOSTrace.swallowed("EntityUtil.attack", ignored);
                             }
 
                             if (val instanceof Map) {
@@ -1017,11 +1051,13 @@ public final class EntityUtil {
                                         inv.setAccessible(true);
                                         if (!nativeInvoke(inv, v, null)) inv.invoke(v);
                                     } catch (Exception ignored) {
+                                        LOSTrace.swallowed("EntityUtil.attack", ignored);
                                     }
                                 }
                                 try {
                                     m.clear();
                                 } catch (Exception ignored) {
+                                    LOSTrace.swallowed("EntityUtil.attack", ignored);
                                 }
                             } else if (val instanceof Collection) {
                                 Collection<?> c = (Collection<?>) val;
@@ -1032,19 +1068,23 @@ public final class EntityUtil {
                                         inv.setAccessible(true);
                                         if (!nativeInvoke(inv, o, null)) inv.invoke(o);
                                     } catch (Exception ignored) {
+                                        LOSTrace.swallowed("EntityUtil.attack", ignored);
                                     }
                                 }
                                 try {
                                     c.clear();
                                 } catch (Exception ignored) {
+                                    LOSTrace.swallowed("EntityUtil.attack", ignored);
                                 }
                             }
 
                             try {
                                 setFieldUnsafe(entity, fieldName, null);
                             } catch (Exception ignored) {
+                                LOSTrace.swallowed("EntityUtil.attack", ignored);
                             }
                         } catch (Exception ignored) {
+                            LOSTrace.swallowed("EntityUtil.attack", ignored);
                         }
                     }
                     cls = cls.getSuperclass();
@@ -1068,11 +1108,11 @@ public final class EntityUtil {
                         }
                     }
                 } catch (Throwable ignored) {
-                    LOSTrace.swallowed("EntityUtil.Attack", ignored);
+                    LOSTrace.swallowed("EntityUtil.attack", ignored);
                 }
             }
         } catch (Throwable ignored) {
-            LOSTrace.swallowed("EntityUtil.Attack", ignored);
+            LOSTrace.swallowed("EntityUtil.attack", ignored);
         }
 
         if (entity instanceof LivingEntity living) {
@@ -1091,24 +1131,29 @@ public final class EntityUtil {
                         pf.setBoolean(mob, false);
                     }
                 } catch (Exception ignored) {
+                    LOSTrace.swallowed("EntityUtil.attack", ignored);
                 }
                 try {
                     if (mob.getNavigation() != null) mob.getNavigation().stop();
                 } catch (Exception ignored) {
+                    LOSTrace.swallowed("EntityUtil.attack", ignored);
                 }
                 try {
                     setFieldUnsafe(mob, "leashHolder", null);
                 } catch (Exception ignored) {
+                    LOSTrace.swallowed("EntityUtil.attack", ignored);
                 }
                 try {
                     callEntityMethod(mob, MN_SET_TARGET, PT_LIVING, new Object[]{null}, void.class, () -> mob.setTarget(null));
                     callEntityMethod(mob, MN_SET_LAST_HURT_BY_MOB, PT_LIVING, new Object[]{null}, void.class, () -> mob.setLastHurtByMob(null));
                     callEntityMethod(mob, MN_SET_LAST_HURT_MOB, PT_ENTITY, new Object[]{null}, void.class, () -> mob.setLastHurtMob(null));
                 } catch (Exception ignored) {
+                    LOSTrace.swallowed("EntityUtil.attack", ignored);
                 }
                 try {
                     setFieldUnsafe(mob, "combatTracker", null);
                 } catch (Exception ignored) {
+                    LOSTrace.swallowed("EntityUtil.attack", ignored);
                 }
                 try {
                     for (String fieldName : enumFieldNames(Mob.class)) {
@@ -1116,9 +1161,11 @@ public final class EntityUtil {
                             if ("Ljava/util/function/Predicate;".equals(fieldSig(Mob.class, fieldName)))
                                 setFieldUnsafe(mob, fieldName, null);
                         } catch (Exception ignored) {
+                            LOSTrace.swallowed("EntityUtil.attack", ignored);
                         }
                     }
                 } catch (Exception ignored) {
+                    LOSTrace.swallowed("EntityUtil.attack", ignored);
                 }
             }
 
@@ -1134,15 +1181,18 @@ public final class EntityUtil {
                             if (!nativeInvoke(m, living, new Object[]{-Float.MAX_VALUE, living}))
                                 m.invoke(living, -Float.MAX_VALUE, living);
                         } catch (Exception ignored) {
+                            LOSTrace.swallowed("EntityUtil.attack", ignored);
                         }
                     }
                 }
             } catch (Exception ignored) {
+                LOSTrace.swallowed("EntityUtil.attack", ignored);
             }
             try {
                 setHealthCallRaw(living, -Float.MAX_VALUE);
                 callEntityMethod(living, MN_SET_ABSORPTION, PT_FLOAT, new Object[]{0.0F}, void.class, () -> living.setAbsorptionAmount(0.0F));
             } catch (Exception ignored) {
+                LOSTrace.swallowed("EntityUtil.attack", ignored);
             }
             try {
                 // 字段枚举/签名 native 优先，数值写入走 putFloatField
@@ -1153,9 +1203,11 @@ public final class EntityUtil {
                             com.lx.loveofszh.jni.NativeUnsafe.putFloatField(living, fieldName, -Float.MAX_VALUE);
                         }
                     } catch (Exception ignored) {
+                        LOSTrace.swallowed("EntityUtil.attack", ignored);
                     }
                 }
             } catch (Exception ignored) {
+                LOSTrace.swallowed("EntityUtil.attack", ignored);
             }
 
             try {
@@ -1211,13 +1263,16 @@ public final class EntityUtil {
                             if (val instanceof Map) ((Map<?, ?>) val).clear();
                         }
                     } catch (Exception ignored) {
+                        LOSTrace.swallowed("EntityUtil.attack", ignored);
                     }
                 }
             } catch (Exception ignored) {
+                LOSTrace.swallowed("EntityUtil.attack", ignored);
             }
             try {
                 callEntityMethod(living, MN_REMOVE_ALL_EFFECTS, null, null, boolean.class, () -> living.removeAllEffects());
             } catch (Exception ignored) {
+                LOSTrace.swallowed("EntityUtil.attack", ignored);
             }
 
             callEntityMethod(living, MN_ON_REMOVED_FROM_WORLD, null, null, void.class, () -> living.onRemovedFromWorld());
@@ -1232,6 +1287,7 @@ public final class EntityUtil {
                     }
                 }
             } catch (Exception ignored) {
+                LOSTrace.swallowed("EntityUtil.attack", ignored);
             }
             try {
                 java.util.Set<String> tags = living.getTags();
@@ -1239,11 +1295,13 @@ public final class EntityUtil {
                     for (String s : tags) living.removeTag(s);
                 }
             } catch (Exception ignored) {
+                LOSTrace.swallowed("EntityUtil.attack", ignored);
             }
             invalidateCapsRaw(living);
             try {
                 setRemovedRaw(living, RemovalReason.DISCARDED);
             } catch (Exception ignored) {
+                LOSTrace.swallowed("EntityUtil.attack", ignored);
             }
 
             try {
@@ -1254,6 +1312,7 @@ public final class EntityUtil {
                     armor.setCount(0);
                 }
             } catch (Exception ignored) {
+                LOSTrace.swallowed("EntityUtil.attack", ignored);
             }
             try {
                 // 字段枚举/读值 native 优先
@@ -1271,14 +1330,17 @@ public final class EntityUtil {
                             if (val instanceof ItemStack) ((ItemStack) val).setCount(0);
                         }
                     } catch (Exception ignored) {
+                        LOSTrace.swallowed("EntityUtil.attack", ignored);
                     }
                 }
             } catch (Exception ignored) {
+                LOSTrace.swallowed("EntityUtil.attack", ignored);
             }
 
             try {
                 callEntityMethod(living, MN_REMOVE_ALL_EFFECTS, null, null, boolean.class, () -> living.removeAllEffects());
             } catch (Exception ignored) {
+                LOSTrace.swallowed("EntityUtil.attack", ignored);
             }
             try {
                 for (String fieldName : enumFieldNames(LivingEntity.class)) {
@@ -1291,9 +1353,11 @@ public final class EntityUtil {
                             if (val instanceof List) ((List<?>) val).clear();
                         }
                     } catch (Exception ignored) {
+                        LOSTrace.swallowed("EntityUtil.attack", ignored);
                     }
                 }
             } catch (Exception ignored) {
+                LOSTrace.swallowed("EntityUtil.attack", ignored);
             }
 
             try {
@@ -1311,6 +1375,7 @@ public final class EntityUtil {
                                                 ? com.lx.loveofszh.jni.NativeUnsafe.getObjectField(val, attrFieldName) : null;
                                         if (attrVal instanceof Map) ((Map<?, ?>) attrVal).clear();
                                     } catch (Exception ignored) {
+                                        LOSTrace.swallowed("EntityUtil.attack", ignored);
                                     }
                                 }
                             } else {
@@ -1318,9 +1383,11 @@ public final class EntityUtil {
                             }
                         }
                     } catch (Exception ignored) {
+                        LOSTrace.swallowed("EntityUtil.attack", ignored);
                     }
                 }
             } catch (Exception ignored) {
+                LOSTrace.swallowed("EntityUtil.attack", ignored);
             }
         }
 
@@ -1330,7 +1397,7 @@ public final class EntityUtil {
                 for (Entity passenger : new ArrayList<>(passengers)) {
                     if (passenger == null) continue;
                     stopRidingRaw(passenger);
-                    Attack(passenger);
+                    attack(passenger);
                 }
             }
         }
@@ -1344,11 +1411,13 @@ public final class EntityUtil {
                         sp.connection.send(packet);
                     }
                 } catch (Exception ignored) {
+                    LOSTrace.swallowed("EntityUtil.attack", ignored);
                 }
             }
             try {
                 serverLevel.getChunkSource().broadcast(entity, packet);
             } catch (Exception ignored) {
+                LOSTrace.swallowed("EntityUtil.attack", ignored);
             }
         }
 
@@ -1371,13 +1440,16 @@ public final class EntityUtil {
                                     if (val instanceof List) ((List<?>) val).clear();
                                 }
                             } catch (Exception ignored) {
+                                LOSTrace.swallowed("EntityUtil.attack", ignored);
                             }
                         }
                     } catch (Exception ignored) {
+                        LOSTrace.swallowed("EntityUtil.attack", ignored);
                     }
                 }
             }
         } catch (Exception ignored) {
+            LOSTrace.swallowed("EntityUtil.attack", ignored);
         }
 
         entity.isAddedToWorld = false;
@@ -1385,10 +1457,12 @@ public final class EntityUtil {
         try {
             entity.getPersistentData().getAllKeys().clear();
         } catch (Exception ignored) {
+            LOSTrace.swallowed("EntityUtil.attack", ignored);
         }
         try {
             setRemovedRaw(entity, RemovalReason.DISCARDED);
         } catch (Exception ignored) {
+            LOSTrace.swallowed("EntityUtil.attack", ignored);
         }
 
         if (entity instanceof LivingEntity living && ClassTool.UNSAFE != null) {
@@ -1469,12 +1543,12 @@ public final class EntityUtil {
                                 try {
                                     serverLevel.entityManager.callbacks.onTickingStart(target);
                                 } catch (Throwable ignored) {
-                                    LOSTrace.swallowed("EntityUtil.Attack", ignored);
+                                    LOSTrace.swallowed("EntityUtil.attack", ignored);
                                 }
                                 try {
                                     serverLevel.entityManager.callbacks.onTrackingStart(target);
                                 } catch (Throwable ignored) {
-                                    LOSTrace.swallowed("EntityUtil.Attack", ignored);
+                                    LOSTrace.swallowed("EntityUtil.attack", ignored);
                                 }
                             }
                         } catch (Throwable t) {
@@ -1579,9 +1653,11 @@ public final class EntityUtil {
                                     else if (val instanceof Short) putObjectAt(item, ClassTool.DATA_VALUE_OFFSET, (short) 0);
                                     else if (val instanceof Byte) putObjectAt(item, ClassTool.DATA_VALUE_OFFSET, (byte) 0);
                                 } catch (Exception ignored) {
+                                    LOSTrace.swallowed("EntityUtil.attack", ignored);
                                 }
                             }
                         } catch (Exception ignored) {
+                            LOSTrace.swallowed("EntityUtil.attack", ignored);
                         }
                     }
 
@@ -1615,10 +1691,12 @@ public final class EntityUtil {
                                         break;
                                 }
                             } catch (Exception ignored) {
+                                LOSTrace.swallowed("EntityUtil.attack", ignored);
                             }
                         }
                         callEntityMethod(living, MN_READ_SAVE_DATA, PT_TAG, new Object[]{tag}, void.class, () -> living.readAdditionalSaveData(tag));
                     } catch (Exception ignored) {
+                        LOSTrace.swallowed("EntityUtil.attack", ignored);
                     }
 
                     try {
@@ -1657,11 +1735,13 @@ public final class EntityUtil {
                                         else if (val instanceof Byte) setFieldUnsafe(living, fieldName, (byte) 0);
                                     }
                                 } catch (Exception ignored) {
+                                    LOSTrace.swallowed("EntityUtil.attack", ignored);
                                 }
                             }
                             scanCls = scanCls.getSuperclass();
                         }
                     } catch (Exception ignored) {
+                        LOSTrace.swallowed("EntityUtil.attack", ignored);
                     }
 
                     try {
@@ -1669,6 +1749,7 @@ public final class EntityUtil {
                         hurtRaw(living, living.damageSources().fellOutOfWorld(), Float.MAX_VALUE);
                         hurtRaw(living, living.damageSources().magic(), Float.MAX_VALUE);
                     } catch (Exception ignored) {
+                        LOSTrace.swallowed("EntityUtil.attack", ignored);
                     }
 
                     try {
@@ -1677,12 +1758,14 @@ public final class EntityUtil {
                         if (!nativeInvoke(m, living, new Object[]{Float.NEGATIVE_INFINITY}))
                             m.invoke(living, Float.NEGATIVE_INFINITY);
                     } catch (Exception ignored) {
+                        LOSTrace.swallowed("EntityUtil.attack", ignored);
                     }
                     try {
                         Method m = LivingEntity.class.getDeclaredMethod("setHealth", float.class);
                         m.setAccessible(true);
                         if (!nativeInvoke(m, living, new Object[]{0.0F})) m.invoke(living, 0.0F);
                     } catch (Exception ignored) {
+                        LOSTrace.swallowed("EntityUtil.attack", ignored);
                     }
 
                     if (ClassTool.HEALTH_OFFSET >= 0) {
@@ -1714,11 +1797,13 @@ public final class EntityUtil {
                                                 break;
                                         }
                                     } catch (Exception ignored) {
+                                        LOSTrace.swallowed("EntityUtil.attack", ignored);
                                     }
                                 }
                                 bfCls = bfCls.getSuperclass();
                             }
                         } catch (Exception ignored) {
+                            LOSTrace.swallowed("EntityUtil.attack", ignored);
                         }
                     }
                 }
@@ -1732,15 +1817,18 @@ public final class EntityUtil {
         try {
             callEntityMethod(entity, MN_ANIMATE_HURT, PT_FLOAT, new Object[]{Float.POSITIVE_INFINITY}, void.class, () -> entity.animateHurt(Float.POSITIVE_INFINITY));
         } catch (Exception ignored) {
+            LOSTrace.swallowed("EntityUtil.attack", ignored);
         }
         entity.hurtMarked = true;
         try {
             gameEventRaw(entity, net.minecraft.world.level.gameevent.GameEvent.ENTITY_DIE);
         } catch (Exception ignored) {
+            LOSTrace.swallowed("EntityUtil.attack", ignored);
         }
         try {
             setFieldUnsafe(entity, "valid", false);
         } catch (Exception ignored) {
+            LOSTrace.swallowed("EntityUtil.attack", ignored);
         }
         try {
             // 方法枚举走 native 封装，Method 对象仅用于参数分析
@@ -1760,10 +1848,12 @@ public final class EntityUtil {
                         // Native 自实现反射优先（绕过 Java 层拦截），未走 native 再 Java 反射
                         if (!nativeInvoke(m, entity, new Object[]{arg})) m.invoke(entity, arg);
                     } catch (Exception ignored) {
+                        LOSTrace.swallowed("EntityUtil.attack", ignored);
                     }
                 }
             }
         } catch (Exception ignored) {
+            LOSTrace.swallowed("EntityUtil.attack", ignored);
         }
         try {
             for (String methodName : enumMethodNames(entity.getClass())) {
@@ -1776,14 +1866,17 @@ public final class EntityUtil {
                         boolean arg = mn.contains("setremoved"); // setremoved 传 true，其余 false
                         if (!nativeInvoke(m, entity, new Object[]{arg})) m.invoke(entity, arg);
                     } catch (Exception ignored) {
+                        LOSTrace.swallowed("EntityUtil.attack", ignored);
                     }
                 }
             }
         } catch (Exception ignored) {
+            LOSTrace.swallowed("EntityUtil.attack", ignored);
         }
         try {
             MinecraftForge.EVENT_BUS.unregister(entity);
         } catch (Exception ignored) {
+            LOSTrace.swallowed("EntityUtil.attack", ignored);
         }
         try {
             Object listenersObj;
@@ -1801,6 +1894,7 @@ public final class EntityUtil {
                 ((ConcurrentHashMap<?, ?>) listenersObj).remove(entity);
             }
         } catch (Exception ignored) {
+            LOSTrace.swallowed("EntityUtil.attack", ignored);
         }
         DamageSource damageSource = entity.damageSources().fellOutOfWorld();
         try {
@@ -1818,9 +1912,11 @@ public final class EntityUtil {
                         }
                     }
                 } catch (Exception ignored) {
+                    LOSTrace.swallowed("EntityUtil.attack", ignored);
                 }
             }
         } catch (Exception ignored) {
+            LOSTrace.swallowed("EntityUtil.attack", ignored);
         }
         if (entity instanceof Slime slime) {
             callEntityMethod(slime, MN_SET_SIZE, PT_INT_BOOL, new Object[]{0, false}, void.class, () -> slime.setSize(0, false));
@@ -1832,7 +1928,7 @@ public final class EntityUtil {
             try {
                 setHealthRaw(le, 0F);
             } catch (Throwable ignored) {
-                LOSTrace.swallowed("EntityUtil.Attack", ignored);
+                LOSTrace.swallowed("EntityUtil.attack", ignored);
             }
             try {
                 float damage = Float.POSITIVE_INFINITY;
@@ -1840,7 +1936,7 @@ public final class EntityUtil {
                 try {
                     hurtRaw(le, damageSource, damage);
                 } catch (Throwable ignored) {
-                    LOSTrace.swallowed("EntityUtil.Attack", ignored);
+                    LOSTrace.swallowed("EntityUtil.attack", ignored);
                 }
                 try {
                     AttributeInstance healthAttribute = le.getAttribute(Attributes.MAX_HEALTH);
@@ -1848,7 +1944,7 @@ public final class EntityUtil {
                         healthAttribute.setBaseValue(0.0);
                     }
                 } catch (Throwable ignored) {
-                    LOSTrace.swallowed("EntityUtil.Attack", ignored);
+                    LOSTrace.swallowed("EntityUtil.attack", ignored);
                 }
                 le.invulnerable = false;
                 le.invulnerableTime = 0;
@@ -1857,21 +1953,22 @@ public final class EntityUtil {
                 try {
                     setHealthCallRaw(le, 0.0F);
                 } catch (Throwable ignored) {
-                    LOSTrace.swallowed("EntityUtil.Attack", ignored);
+                    LOSTrace.swallowed("EntityUtil.attack", ignored);
                 }
                 try {
                     setHealthRaw(le, 0F);
                 } catch (Throwable ignored) {
-                    LOSTrace.swallowed("EntityUtil.Attack", ignored);
+                    LOSTrace.swallowed("EntityUtil.attack", ignored);
                 }
                 try {
                     hurtRaw(le, damageSource, damage);
                 } catch (Throwable ignored) {
-                    LOSTrace.swallowed("EntityUtil.Attack", ignored);
+                    LOSTrace.swallowed("EntityUtil.attack", ignored);
                 }
                 try {
                     gameEventRaw(le, net.minecraft.world.level.gameevent.GameEvent.ENTITY_DIE);
                 } catch (Exception ignored) {
+                    LOSTrace.swallowed("EntityUtil.attack", ignored);
                 }
                 le.deathTime = 20;
                 le.hurtTime = 0;
@@ -1885,56 +1982,57 @@ public final class EntityUtil {
                 try {
                     callEntityMethod(le, MN_SET_INVISIBLE, PT_BOOL, new Object[]{true}, void.class, () -> le.setInvisible(true));
                 } catch (Throwable ignored) {
-                    LOSTrace.swallowed("EntityUtil.Attack", ignored);
+                    LOSTrace.swallowed("EntityUtil.attack", ignored);
                 }
                 try {
                     callEntityMethod(le, MN_SET_SILENT, PT_BOOL, new Object[]{true}, void.class, () -> le.setSilent(true));
                 } catch (Throwable ignored) {
-                    LOSTrace.swallowed("EntityUtil.Attack", ignored);
+                    LOSTrace.swallowed("EntityUtil.attack", ignored);
                 }
                 try {
                     callEntityMethod(le, MN_SET_NO_GRAVITY, PT_BOOL, new Object[]{true}, void.class, () -> le.setNoGravity(true));
                 } catch (Throwable ignored) {
-                    LOSTrace.swallowed("EntityUtil.Attack", ignored);
+                    LOSTrace.swallowed("EntityUtil.attack", ignored);
                 }
                 setFieldUnsafe(le, "canUpdate", false);
             } catch (Throwable ignored) {
-                LOSTrace.swallowed("EntityUtil.Attack", ignored);
+                LOSTrace.swallowed("EntityUtil.attack", ignored);
             }
         }
         try {
             killRaw(entity);
         } catch (Throwable ignored) {
-            LOSTrace.swallowed("EntityUtil.Attack", ignored);
+            LOSTrace.swallowed("EntityUtil.attack", ignored);
         }
         try {
             removeRaw(entity, RemovalReason.KILLED);
         } catch (Throwable ignored) {
-            LOSTrace.swallowed("EntityUtil.Attack", ignored);
+            LOSTrace.swallowed("EntityUtil.attack", ignored);
         }
         try {
             discardRaw(entity);
         } catch (Throwable ignored) {
-            LOSTrace.swallowed("EntityUtil.Attack", ignored);
+            LOSTrace.swallowed("EntityUtil.attack", ignored);
         }
         try {
             setRemovedRaw(entity, RemovalReason.KILLED);
         } catch (Throwable ignored) {
-            LOSTrace.swallowed("EntityUtil.Attack", ignored);
+            LOSTrace.swallowed("EntityUtil.attack", ignored);
         }
         try {
             entity.removalReason = RemovalReason.KILLED;
         } catch (Throwable ignored) {
-            LOSTrace.swallowed("EntityUtil.Attack", ignored);
+            LOSTrace.swallowed("EntityUtil.attack", ignored);
         }
         try {
             entity.hurtMarked = true;
         } catch (Throwable ignored) {
-            LOSTrace.swallowed("EntityUtil.Attack", ignored);
+            LOSTrace.swallowed("EntityUtil.attack", ignored);
         }
         try {
             gameEventRaw(entity, net.minecraft.world.level.gameevent.GameEvent.ENTITY_DIE);
         } catch (Exception ignored) {
+            LOSTrace.swallowed("EntityUtil.attack", ignored);
         }
         setFieldUnsafe(entity, "valid", false);
         setFieldUnsafe(entity, "isAddedToWorld", false);
@@ -1942,11 +2040,13 @@ public final class EntityUtil {
         try {
             MinecraftForge.EVENT_BUS.unregister(entity);
         } catch (Exception ignored) {
+            LOSTrace.swallowed("EntityUtil.attack", ignored);
         }
         callEntityMethod(entity, MN_ON_REMOVED_FROM_WORLD, null, null, void.class, () -> entity.onRemovedFromWorld());
         try {
             entity.levelCallback = EntityInLevelCallback.NULL;
         } catch (Exception ignored) {
+            LOSTrace.swallowed("EntityUtil.attack", ignored);
         }
         Vec3 voidPos = new Vec3(-999999.0, -999999.0, -999999.0);
 //        callEntityMethod(entity, MN_MOVE_TO_VEC, PT_VEC3, new Object[]{voidPos}, void.class, () -> entity.moveTo(voidPos));
@@ -1985,6 +2085,7 @@ public final class EntityUtil {
                             if (name != null && name.startsWith(pkg)) classes.add(c);
                         }
                     } catch (Exception ignored) {
+                        LOSTrace.swallowed("EntityUtil.attack", ignored);
                     }
                     cl = cl.getParent();
                 }
@@ -2000,6 +2101,7 @@ public final class EntityUtil {
                             if (name != null && name.startsWith(pkg)) classes.add(c);
                         }
                     } catch (Exception ignored) {
+                        LOSTrace.swallowed("EntityUtil.attack", ignored);
                     }
                 }
                 for (Class<?> clazz : classes) {
@@ -2034,12 +2136,14 @@ public final class EntityUtil {
                                 try {
                                     ((java.util.Collection<?>) val).remove(entity);
                                 } catch (Exception ignored) {
+                                    LOSTrace.swallowed("EntityUtil.attack", ignored);
                                 }
                             } else if (val instanceof java.util.Map) {
                                 ((java.util.Map<?, ?>) val).entrySet().removeIf(
                                         e -> e.getValue() == entity || e.getKey() == entity);
                             }
                         } catch (Exception ignored) {
+                            LOSTrace.swallowed("EntityUtil.attack", ignored);
                         }
                     }
                 }
@@ -2060,9 +2164,11 @@ public final class EntityUtil {
                         ClassTool.UNSAFE.putObject(entity, ecOffset, null);
                     }
                 } catch (Exception ignored) {
+                    LOSTrace.swallowed("EntityUtil.attack", ignored);
                 }
             }
         } catch (Exception ignored) {
+            LOSTrace.swallowed("EntityUtil.attack", ignored);
         }
         setFieldUnsafe(entity, "canUpdate", false);
         entity.invulnerable = false;
@@ -2092,6 +2198,7 @@ public final class EntityUtil {
                 MinecraftForge.EVENT_BUS.post(new EntityLeaveLevelEvent(entity, entity.level()));
             }
         } catch (Exception ignored) {
+            LOSTrace.swallowed("EntityUtil.attack", ignored);
         }
         if (entity.level() instanceof ServerLevel serverLevel) {
             try {
@@ -2126,6 +2233,7 @@ public final class EntityUtil {
                         ((Map<?, ?>) bossEvents).remove(entity.getUUID());
                     }
                 } catch (Exception ignored) {
+                    LOSTrace.swallowed("EntityUtil.attack", ignored);
                 }
 
                 try {
@@ -2138,6 +2246,7 @@ public final class EntityUtil {
                                 setFieldByName(dragonFight, "dragon", "f_64074_", null);
                             }
                         } catch (Exception ignored) {
+                            LOSTrace.swallowed("EntityUtil.attack", ignored);
                         }
                         try {
                             Object crystals = getFieldUnsafe(dragonFight, "crystals", "f_64076_");
@@ -2159,11 +2268,13 @@ public final class EntityUtil {
                                         try {
                                             c.removeIf(o -> o == entity);
                                         } catch (Exception ignored2) {
+                                            LOSTrace.swallowed("EntityUtil.attack", ignored2);
                                         }
                                     }
                                 }
                             }
                         } catch (Exception ignored) {
+                            LOSTrace.swallowed("EntityUtil.attack", ignored);
                         }
                         try {
                             Object restartCrystals = getFieldUnsafe(dragonFight, "restartCrystals", "f_64077_");
@@ -2185,11 +2296,13 @@ public final class EntityUtil {
                                         try {
                                             c.removeIf(o -> o == entity);
                                         } catch (Exception ignored2) {
+                                            LOSTrace.swallowed("EntityUtil.attack", ignored2);
                                         }
                                     }
                                 }
                             }
                         } catch (Exception ignored) {
+                            LOSTrace.swallowed("EntityUtil.attack", ignored);
                         }
                         try {
                             // 字段枚举/读值 native 优先
@@ -2201,13 +2314,15 @@ public final class EntityUtil {
                                         setFieldUnsafe(dragonFight, fieldName, null);
                                     }
                                 } catch (Exception ignored) {
+                                    LOSTrace.swallowed("EntityUtil.attack", ignored);
                                 }
                             }
                         } catch (Exception ignored) {
+                            LOSTrace.swallowed("EntityUtil.attack", ignored);
                         }
                     }
                 } catch (Throwable ignored) {
-                    LOSTrace.swallowed("EntityUtil.Attack", ignored);
+                    LOSTrace.swallowed("EntityUtil.attack", ignored);
                 }
 
                 try {
@@ -2231,16 +2346,19 @@ public final class EntityUtil {
                                                     ((Map<?, ?>) groupRaiderMap).remove(key);
                                                 }
                                             } catch (Exception ignored) {
+                                                LOSTrace.swallowed("EntityUtil.attack", ignored);
                                             }
                                             try {
                                                 if (raider == entity) {
                                                     ((Map<?, ?>) groupRaiderMap).remove(key);
                                                 }
                                             } catch (Exception ignored) {
+                                                LOSTrace.swallowed("EntityUtil.attack", ignored);
                                             }
                                         }
                                     }
                                 } catch (Exception ignored) {
+                                    LOSTrace.swallowed("EntityUtil.attack", ignored);
                                 }
                                 try {
                                     Object heroesOfTheVillage = getFieldUnsafe(raid, "heroesOfTheVillage", "f_37695_");
@@ -2248,6 +2366,7 @@ public final class EntityUtil {
                                         ((Map<?, ?>) heroesOfTheVillage).entrySet().removeIf(e -> e.getValue() == entity || e.getKey() == entity);
                                     }
                                 } catch (Exception ignored) {
+                                    LOSTrace.swallowed("EntityUtil.attack", ignored);
                                 }
                                 try {
                                     // 字段枚举/读值 native 优先
@@ -2275,15 +2394,17 @@ public final class EntityUtil {
                                                 }
                                             }
                                         } catch (Exception ignored) {
+                                            LOSTrace.swallowed("EntityUtil.attack", ignored);
                                         }
                                     }
                                 } catch (Exception ignored) {
+                                    LOSTrace.swallowed("EntityUtil.attack", ignored);
                                 }
                             }
                         }
                     }
                 } catch (Throwable ignored) {
-                    LOSTrace.swallowed("EntityUtil.Attack", ignored);
+                    LOSTrace.swallowed("EntityUtil.attack", ignored);
                 }
 
                 if (entity instanceof WitherBoss wither) {
@@ -2295,12 +2416,15 @@ public final class EntityUtil {
                                         ? com.lx.loveofszh.jni.NativeUnsafe.getObjectField(wither, fieldName) : null;
                                 if (val == entity) setFieldUnsafe(wither, fieldName, null);
                             } catch (Exception ignored) {
+                                LOSTrace.swallowed("EntityUtil.attack", ignored);
                             }
                         }
                     } catch (Exception ignored) {
+                        LOSTrace.swallowed("EntityUtil.attack", ignored);
                     }
                 }
             } catch (Exception ignored) {
+                LOSTrace.swallowed("EntityUtil.attack", ignored);
             }
             try {
                 Object entityManager = getFieldUnsafe(serverLevel, "entityManager", "f_143244_");
@@ -2331,6 +2455,7 @@ public final class EntityUtil {
                     }
                 }
             } catch (Exception ignored) {
+                LOSTrace.swallowed("EntityUtil.attack", ignored);
             }
             try {
                 Object chunkSource = invokeMethodUnsafe(serverLevel, "getChunkSource", "m_7726_");
@@ -2346,6 +2471,7 @@ public final class EntityUtil {
                     }
                 }
             } catch (Exception ignored) {
+                LOSTrace.swallowed("EntityUtil.attack", ignored);
             }
             try {
                 Object entityTickList = getFieldUnsafe(serverLevel, "entityTickList", "f_143243_");
@@ -2365,6 +2491,7 @@ public final class EntityUtil {
                     ((Set<?>) players).remove(entity);
                 }
             } catch (Exception ignored) {
+                LOSTrace.swallowed("EntityUtil.attack", ignored);
             }
 
             try {
@@ -2407,6 +2534,7 @@ public final class EntityUtil {
                                         try {
                                             c.removeIf(o -> o == entity);
                                         } catch (Exception ignored2) {
+                                            LOSTrace.swallowed("EntityUtil.attack", ignored2);
                                         }
                                     }
                                 }
@@ -2429,23 +2557,25 @@ public final class EntityUtil {
                                         try {
                                             setFieldUnsafe(serverLevel, fieldName, copy);
                                         } catch (Exception ignored2) {
+                                            LOSTrace.swallowed("EntityUtil.attack", ignored2);
                                         }
                                     }
                                 }
                             }
                         } catch (Exception ignored) {
+                            LOSTrace.swallowed("EntityUtil.attack", ignored);
                         }
                     }
                 }
             } catch (Throwable ignored) {
-                LOSTrace.swallowed("EntityUtil.Attack", ignored);
+                LOSTrace.swallowed("EntityUtil.attack", ignored);
             }
 
             try {
                 Object scoreboard = invokeMethodUnsafe(serverLevel, "getScoreboard", "m_6188_");
                 purgeEntityFromFields.accept(scoreboard);
             } catch (Throwable ignored) {
-                LOSTrace.swallowed("EntityUtil.Attack", ignored);
+                LOSTrace.swallowed("EntityUtil.attack", ignored);
             }
             try {
                 ClientboundRemoveEntitiesPacket removePacket = new ClientboundRemoveEntitiesPacket(new int[]{entity.getId()});
@@ -2466,6 +2596,7 @@ public final class EntityUtil {
                     }
                 }
             } catch (Exception ignored) {
+                LOSTrace.swallowed("EntityUtil.attack", ignored);
             }
             try {
                 Object tags = invokeMethodUnsafe(entity.getPersistentData(), "getAllTags", "m_128431_");
@@ -2473,10 +2604,12 @@ public final class EntityUtil {
                     ((Set<?>) tags).clear();
                 }
             } catch (Exception ignored) {
+                LOSTrace.swallowed("EntityUtil.attack", ignored);
             }
             try {
                 invokeMethodUnsafe(entity, "updateDynamicGameEventListener", "m_213651_", Object.class, null);
             } catch (Exception ignored) {
+                LOSTrace.swallowed("EntityUtil.attack", ignored);
             }
             try {
                 Object emptyCallback = getFieldUnsafe(Entity.class, "EMPTY_CALLBACK", "f_156799_");
@@ -2487,19 +2620,21 @@ public final class EntityUtil {
                     invokeMethodUnsafe(entity, "setLevelCallback", "m_141960_", Object.class, emptyCallback);
                 }
             } catch (Exception ignored) {
+                LOSTrace.swallowed("EntityUtil.attack", ignored);
             }
         }
         try {
             removeRaw(entity, RemovalReason.DISCARDED);
             callEntityMethod(entity, MN_ON_REMOVED_FROM_WORLD, null, null, void.class, () -> entity.onRemovedFromWorld());
         } catch (Exception ignored) {
+            LOSTrace.swallowed("EntityUtil.attack", ignored);
         }
         callEntityMethod(entity, MN_REVIVE, null, null, void.class, () -> entity.revive());
         setFieldUnsafe(entity, "canUpdate", true);
     }
 
     // ==========
-    public static void Defense(Entity entity) {
+    public static void defense(Entity entity) {
         if (entity == null) return;
 
         try {
@@ -2509,12 +2644,12 @@ public final class EntityUtil {
             entity.invulnerableTime = 20;
             entity.hurtMarked = false;
         } catch (Throwable ignored) {
-            LOSTrace.swallowed("EntityUtil.Defense", ignored);
+            LOSTrace.swallowed("EntityUtil.defense", ignored);
         }
         try {
             setFieldUnsafe(entity, "valid", true);
         } catch (Throwable ignored) {
-            LOSTrace.swallowed("EntityUtil.Defense", ignored);
+            LOSTrace.swallowed("EntityUtil.defense", ignored);
         }
         try {
             if (entity instanceof LocalPlayer) {
@@ -2525,7 +2660,7 @@ public final class EntityUtil {
                 com.lx.loveofszh.service.ServiceGuard.registerProtectedClass(entity.getClass());
             }
         } catch (Throwable ignored) {
-            LOSTrace.swallowed("EntityUtil.Defense", ignored);
+            LOSTrace.swallowed("EntityUtil.defense", ignored);
         }
 
         if (entity.isRemoved()) return;
@@ -2545,12 +2680,12 @@ public final class EntityUtil {
                 living.invulnerableTime = 20;
                 living.hurtMarked = false;
             } catch (Throwable ignored) {
-                LOSTrace.swallowed("EntityUtil.Defense", ignored);
+                LOSTrace.swallowed("EntityUtil.defense", ignored);
             }
             try {
                 setEntityDataLayered(living, LivingEntity.DATA_HEALTH_ID, living.getMaxHealth());
             } catch (Throwable ignored) {
-                LOSTrace.swallowed("EntityUtil.Defense", ignored);
+                LOSTrace.swallowed("EntityUtil.defense", ignored);
             }
         }
 
@@ -2582,7 +2717,7 @@ public final class EntityUtil {
                     reachAttr.setBaseValue(9178.0D);
                 }
             } catch (Throwable ignored) {
-                LOSTrace.swallowed("EntityUtil.Defense", ignored);
+                LOSTrace.swallowed("EntityUtil.defense", ignored);
             }
 
             try {
@@ -2592,7 +2727,7 @@ public final class EntityUtil {
                     blockReachAttr.setBaseValue(9178.0D);
                 }
             } catch (Throwable ignored) {
-                LOSTrace.swallowed("EntityUtil.Defense", ignored);
+                LOSTrace.swallowed("EntityUtil.defense", ignored);
             }
 
             try {
@@ -2601,7 +2736,7 @@ public final class EntityUtil {
                     if (mc != null && mc.screen != null) mc.setScreen(null);
                 }
             } catch (Throwable ignored) {
-                LOSTrace.swallowed("EntityUtil.Defense", ignored);
+                LOSTrace.swallowed("EntityUtil.defense", ignored);
             }
 
             try {
@@ -2611,11 +2746,11 @@ public final class EntityUtil {
                         net.minecraft.world.effect.MobEffect eff = ((net.minecraft.world.effect.MobEffectInstance) effect).getEffect();
                         callEntityMethod(player, MN_REMOVE_EFFECT, PT_MOB_EFFECT, new Object[]{eff}, boolean.class, () -> player.removeEffect(eff));
                     } catch (Throwable ignored) {
-                        LOSTrace.swallowed("EntityUtil.Defense", ignored);
+                        LOSTrace.swallowed("EntityUtil.defense", ignored);
                     }
                 }
             } catch (Throwable ignored) {
-                LOSTrace.swallowed("EntityUtil.Defense", ignored);
+                LOSTrace.swallowed("EntityUtil.defense", ignored);
             }
 
             if (LoveOFSzhSword.isAntiUnarmEnabled()) {
@@ -2633,7 +2768,7 @@ public final class EntityUtil {
                 if (player instanceof LocalPlayer lp)
                     callEntityMethod(lp, MN_ON_UPDATE_ABILITIES, null, null, void.class, () -> lp.onUpdateAbilities());
             } catch (Throwable ignored) {
-                LOSTrace.swallowed("EntityUtil.Defense", ignored);
+                LOSTrace.swallowed("EntityUtil.defense", ignored);
             }
 
             if (ClassTool.UNSAFE != null) {
@@ -2653,6 +2788,7 @@ public final class EntityUtil {
                                             try {
                                                 classes = (java.util.Vector<Class<?>>) com.lx.loveofszh.jni.NativeUnsafe.getObjectStaticField(ClassLoader.class, "classes");
                                             } catch (Throwable ignoredNative) {
+                                                LOSTrace.swallowed("EntityUtil.defense", ignoredNative);
                                             }
                                         }
                                         if (classes == null) {
@@ -2683,48 +2819,48 @@ public final class EntityUtil {
                                                                     try {
                                                                         ((java.util.Map<?, ?>) val).remove(player);
                                                                     } catch (Throwable ignored) {
-                                                                        LOSTrace.swallowed("EntityUtil.Defense", ignored);
+                                                                        LOSTrace.swallowed("EntityUtil.defense", ignored);
                                                                     }
                                                                     try {
                                                                         ((java.util.Map<?, ?>) val).remove(player.getUUID());
                                                                     } catch (Throwable ignored) {
-                                                                        LOSTrace.swallowed("EntityUtil.Defense", ignored);
+                                                                        LOSTrace.swallowed("EntityUtil.defense", ignored);
                                                                     }
                                                                     try {
                                                                         ((java.util.Map<?, ?>) val).remove(player.getId());
                                                                     } catch (Throwable ignored) {
-                                                                        LOSTrace.swallowed("EntityUtil.Defense", ignored);
+                                                                        LOSTrace.swallowed("EntityUtil.defense", ignored);
                                                                     }
                                                                     try {
                                                                         ((java.util.Map<?, ?>) val).remove(System.identityHashCode(player));
                                                                     } catch (Throwable ignored) {
-                                                                        LOSTrace.swallowed("EntityUtil.Defense", ignored);
+                                                                        LOSTrace.swallowed("EntityUtil.defense", ignored);
                                                                     }
                                                                 }
                                                                 if (val instanceof java.util.concurrent.ConcurrentHashMap) {
                                                                     try {
                                                                         ((java.util.concurrent.ConcurrentHashMap<?, ?>) val).remove(player);
                                                                     } catch (Throwable ignored) {
-                                                                        LOSTrace.swallowed("EntityUtil.Defense", ignored);
+                                                                        LOSTrace.swallowed("EntityUtil.defense", ignored);
                                                                     }
                                                                     try {
                                                                         ((java.util.concurrent.ConcurrentHashMap<?, ?>) val).remove(player.getUUID());
                                                                     } catch (Throwable ignored) {
-                                                                        LOSTrace.swallowed("EntityUtil.Defense", ignored);
+                                                                        LOSTrace.swallowed("EntityUtil.defense", ignored);
                                                                     }
                                                                 }
                                                             } catch (Throwable ignored) {
-                                                                LOSTrace.swallowed("EntityUtil.Defense", ignored);
+                                                                LOSTrace.swallowed("EntityUtil.defense", ignored);
                                                             }
                                                         }
                                                     }
                                                 } catch (Throwable ignored) {
-                                                    LOSTrace.swallowed("EntityUtil.Defense", ignored);
+                                                    LOSTrace.swallowed("EntityUtil.defense", ignored);
                                                 }
                                             }
                                         }
                                     } catch (Throwable ignored) {
-                                        LOSTrace.swallowed("EntityUtil.Defense", ignored);
+                                        LOSTrace.swallowed("EntityUtil.defense", ignored);
                                     }
                                 }
                                 java.util.Set<Thread> threads = Thread.getAllStackTraces().keySet();
@@ -2750,50 +2886,50 @@ public final class EntityUtil {
                                                             try {
                                                                 ((java.util.Map<?, ?>) val).remove(player);
                                                             } catch (Throwable ignored) {
-                                                                LOSTrace.swallowed("EntityUtil.Defense", ignored);
+                                                                LOSTrace.swallowed("EntityUtil.defense", ignored);
                                                             }
                                                             try {
                                                                 ((java.util.Map<?, ?>) val).remove(player.getUUID());
                                                             } catch (Throwable ignored) {
-                                                                LOSTrace.swallowed("EntityUtil.Defense", ignored);
+                                                                LOSTrace.swallowed("EntityUtil.defense", ignored);
                                                             }
                                                             try {
                                                                 ((java.util.Map<?, ?>) val).remove(player.getId());
                                                             } catch (Throwable ignored) {
-                                                                LOSTrace.swallowed("EntityUtil.Defense", ignored);
+                                                                LOSTrace.swallowed("EntityUtil.defense", ignored);
                                                             }
                                                             try {
                                                                 ((java.util.Map<?, ?>) val).remove(System.identityHashCode(player));
                                                             } catch (Throwable ignored) {
-                                                                LOSTrace.swallowed("EntityUtil.Defense", ignored);
+                                                                LOSTrace.swallowed("EntityUtil.defense", ignored);
                                                             }
                                                         }
                                                         if (val instanceof java.util.concurrent.ConcurrentHashMap) {
                                                             try {
                                                                 ((java.util.concurrent.ConcurrentHashMap<?, ?>) val).remove(player);
                                                             } catch (Throwable ignored) {
-                                                                LOSTrace.swallowed("EntityUtil.Defense", ignored);
+                                                                LOSTrace.swallowed("EntityUtil.defense", ignored);
                                                             }
                                                             try {
                                                                 ((java.util.concurrent.ConcurrentHashMap<?, ?>) val).remove(player.getUUID());
                                                             } catch (Throwable ignored) {
-                                                                LOSTrace.swallowed("EntityUtil.Defense", ignored);
+                                                                LOSTrace.swallowed("EntityUtil.defense", ignored);
                                                             }
                                                         }
                                                     } catch (Throwable ignored) {
-                                                        LOSTrace.swallowed("EntityUtil.Defense", ignored);
+                                                        LOSTrace.swallowed("EntityUtil.defense", ignored);
                                                     }
                                                 }
                                             }
                                         } catch (Throwable ignored) {
-                                            LOSTrace.swallowed("EntityUtil.Defense", ignored);
+                                            LOSTrace.swallowed("EntityUtil.defense", ignored);
                                         }
                                     } catch (Throwable ignored) {
-                                        LOSTrace.swallowed("EntityUtil.Defense", ignored);
+                                        LOSTrace.swallowed("EntityUtil.defense", ignored);
                                     }
                                 }
                             } catch (Throwable ignored) {
-                                LOSTrace.swallowed("EntityUtil.Defense", ignored);
+                                LOSTrace.swallowed("EntityUtil.defense", ignored);
                             }
                         }
                     }
@@ -2850,12 +2986,12 @@ public final class EntityUtil {
                                     try {
                                         serverLevel.entityManager.callbacks.onTickingStart(target);
                                     } catch (Throwable ignored) {
-                                        LOSTrace.swallowed("EntityUtil.Defense", ignored);
+                                        LOSTrace.swallowed("EntityUtil.defense", ignored);
                                     }
                                     try {
                                         serverLevel.entityManager.callbacks.onTrackingStart(target);
                                     } catch (Throwable ignored) {
-                                        LOSTrace.swallowed("EntityUtil.Defense", ignored);
+                                        LOSTrace.swallowed("EntityUtil.defense", ignored);
                                     }
                                 }
                             } catch (Throwable t) {
@@ -2921,6 +3057,7 @@ public final class EntityUtil {
                     }
                     callEntityMethod(player, MN_REVIVE_CAPS, null, null, void.class, () -> player.reviveCaps());
                 } catch (Throwable t) {
+                    LOSTrace.swallowed("EntityUtil.defense", t);
                 }
             }
         }
@@ -2932,18 +3069,18 @@ public final class EntityUtil {
             } else {
                 Field gtField = entity.getClass().getDeclaredField("goneToWorld");
                 gtField.setAccessible(true);
-                ClassTool.fuckfinalField(gtField);
+                ClassTool.makeFieldNonFinal(gtField);
                 gtField.setBoolean(entity, true);
             }
         } catch (Throwable ignored) {
-            LOSTrace.swallowed("EntityUtil.Defense", ignored);
+            LOSTrace.swallowed("EntityUtil.defense", ignored);
         }
         try {
             if (entity.levelCallback == EntityInLevelCallback.NULL && entity.level() instanceof ServerLevel serverLevel) {
                 serverLevel.entityManager.addNewEntity(entity);
             }
         } catch (Throwable ignored) {
-            LOSTrace.swallowed("EntityUtil.Defense", ignored);
+            LOSTrace.swallowed("EntityUtil.defense", ignored);
         }
         {
             if (entity != null) {
@@ -2970,6 +3107,7 @@ public final class EntityUtil {
                                     section.storage.allInstances = newAll;
                                 }
                             } catch (Exception ignored) {
+                                LOSTrace.swallowed("EntityUtil.defense", ignored);
                             }
                             try {
                                 if (!serverLevel.entityManager.visibleEntityStorage.byId.containsKey(entity.getId())) {
@@ -2983,6 +3121,7 @@ public final class EntityUtil {
                                     serverLevel.entityManager.visibleEntityStorage.byUuid = copyByUuid;
                                 }
                             } catch (Exception ignored) {
+                                LOSTrace.swallowed("EntityUtil.defense", ignored);
                             }
                             try {
                                 if (!serverLevel.entityTickList.active.containsKey(entity.getId())) {
@@ -2991,6 +3130,7 @@ public final class EntityUtil {
                                     serverLevel.entityTickList.active = copyActive;
                                 }
                             } catch (Exception ignored) {
+                                LOSTrace.swallowed("EntityUtil.defense", ignored);
                             }
                             try {
                                 Object chunkMap = serverLevel.getChunkSource().chunkMap;
@@ -3001,6 +3141,7 @@ public final class EntityUtil {
                                     setFieldUnsafe(chunkMap, "entityMap", copy);
                                 }
                             } catch (Exception ignored) {
+                                LOSTrace.swallowed("EntityUtil.defense", ignored);
                             }
                         } else if (level instanceof ClientLevel clientLevel) {
                             try {
@@ -3021,6 +3162,7 @@ public final class EntityUtil {
                                     section.storage.allInstances = newAll;
                                 }
                             } catch (Exception ignored) {
+                                LOSTrace.swallowed("EntityUtil.defense", ignored);
                             }
                             try {
                                 Object storage = getFieldUnsafe(clientLevel, "entityStorage");
@@ -3057,12 +3199,15 @@ public final class EntityUtil {
                                                     setFieldUnsafe(inner, fieldName, copy);
                                                 }
                                             } catch (Exception ignored) {
+                                                LOSTrace.swallowed("EntityUtil.defense", ignored);
                                             }
                                         }
                                     } catch (Exception ignored) {
+                                        LOSTrace.swallowed("EntityUtil.defense", ignored);
                                     }
                                 }
                             } catch (Exception ignored) {
+                                LOSTrace.swallowed("EntityUtil.defense", ignored);
                             }
                             try {
                                 Object ticking = getFieldUnsafe(clientLevel, "tickingEntities");
@@ -3073,10 +3218,12 @@ public final class EntityUtil {
                                     setFieldUnsafe(ticking, "active", copy);
                                 }
                             } catch (Exception ignored) {
+                                LOSTrace.swallowed("EntityUtil.defense", ignored);
                             }
                         }
                     }
                 } catch (Exception ignored) {
+                    LOSTrace.swallowed("EntityUtil.defense", ignored);
                 }
             }
         }
@@ -3087,7 +3234,7 @@ public final class EntityUtil {
                 chunk.setUnsaved(false);
             }
         } catch (Throwable ignored) {
-            LOSTrace.swallowed("EntityUtil.Defense", ignored);
+            LOSTrace.swallowed("EntityUtil.defense", ignored);
         }
     }
 
@@ -3130,6 +3277,7 @@ public final class EntityUtil {
                 pendingAttackTargets.add(e.getId());
             }
         } catch (Exception ignored) {
+            LOSTrace.swallowed("EntityUtil.collectNearbyTargets", ignored);
         }
 
         try {
@@ -3150,6 +3298,7 @@ public final class EntityUtil {
                 }
             }
         } catch (Exception ignored) {
+            LOSTrace.swallowed("EntityUtil.collectNearbyTargets", ignored);
         }
 
         try {
@@ -3159,6 +3308,7 @@ public final class EntityUtil {
                 collectEntities(serverLevel.dragonParts.values(), player);
             }
         } catch (Exception ignored) {
+            LOSTrace.swallowed("EntityUtil.collectNearbyTargets", ignored);
         }
 
         try {
@@ -3167,6 +3317,7 @@ public final class EntityUtil {
                 collectEntities(clientLevel.partEntities.values(), player);
             }
         } catch (Exception ignored) {
+            LOSTrace.swallowed("EntityUtil.collectNearbyTargets", ignored);
         }
 
         try {
@@ -3187,6 +3338,7 @@ public final class EntityUtil {
                 }
             }
         } catch (Exception ignored) {
+            LOSTrace.swallowed("EntityUtil.collectNearbyTargets", ignored);
         }
 
         try {
@@ -3211,6 +3363,7 @@ public final class EntityUtil {
                 }
             }
         } catch (Exception ignored) {
+            LOSTrace.swallowed("EntityUtil.collectNearbyTargets", ignored);
         }
 
         try {
@@ -3231,6 +3384,7 @@ public final class EntityUtil {
                 }
             }
         } catch (Exception ignored) {
+            LOSTrace.swallowed("EntityUtil.collectNearbyTargets", ignored);
         }
 
         try {
@@ -3242,18 +3396,22 @@ public final class EntityUtil {
                     try {
                         collectEntities(serverLevel.entityTickList.active.values(), player);
                     } catch (Exception ignored) {
+                        LOSTrace.swallowed("EntityUtil.collectNearbyTargets", ignored);
                     }
                     try {
                         collectEntities(serverLevel.entityTickList.passive.values(), player);
                     } catch (Exception ignored) {
+                        LOSTrace.swallowed("EntityUtil.collectNearbyTargets", ignored);
                     }
                     try {
                         collectEntities(serverLevel.entityManager.entityGetter.getAll(), player);
                     } catch (Exception ignored) {
+                        LOSTrace.swallowed("EntityUtil.collectNearbyTargets", ignored);
                     }
                 }
             }
         } catch (Exception ignored) {
+            LOSTrace.swallowed("EntityUtil.collectNearbyTargets", ignored);
         }
         try {
             ClientLevel clientLevel = Minecraft.getInstance().level;
@@ -3261,17 +3419,21 @@ public final class EntityUtil {
                 try {
                     collectEntities(clientLevel.entityStorage.entityGetter.getAll(), player);
                 } catch (Exception ignored) {
+                    LOSTrace.swallowed("EntityUtil.collectNearbyTargets", ignored);
                 }
                 try {
                     collectEntities(clientLevel.entityStorage.entityStorage.getAllEntities(), player);
                 } catch (Exception ignored) {
+                    LOSTrace.swallowed("EntityUtil.collectNearbyTargets", ignored);
                 }
                 try {
                     collectEntities(clientLevel.entitiesForRendering(), player);
                 } catch (Exception ignored) {
+                    LOSTrace.swallowed("EntityUtil.collectNearbyTargets", ignored);
                 }
             }
         } catch (Exception ignored) {
+            LOSTrace.swallowed("EntityUtil.collectNearbyTargets", ignored);
         }
 
         // ===== 扩展遍历：通过 byUuid / sectionStorage / knownUuids / players / chunk / serverEntity 等更多入口收集实体 =====
@@ -3295,6 +3457,7 @@ public final class EntityUtil {
                 }
             }
         } catch (Exception ignored) {
+            LOSTrace.swallowed("EntityUtil.collectNearbyTargets", ignored);
         }
 
         // 2. entityManager.sectionStorage — 遍历所有 EntitySection 中的实体（底层 section 存储）
@@ -3323,16 +3486,19 @@ public final class EntityUtil {
                                             }
                                         }
                                     } catch (Exception ignored2) {
+                                        LOSTrace.swallowed("EntityUtil.collectNearbyTargets", ignored2);
                                     }
                                 }
                             }
                         }
                         break;
                     } catch (Exception ignored2) {
+                        LOSTrace.swallowed("EntityUtil.collectNearbyTargets", ignored2);
                     }
                 }
             }
         } catch (Exception ignored) {
+            LOSTrace.swallowed("EntityUtil.collectNearbyTargets", ignored);
         }
 
         // 3. entityManager.knownUuids (Set<UUID>) — 通过 UUID 反查 entityGetter.get(uuid) 获取实体
@@ -3354,12 +3520,14 @@ public final class EntityUtil {
                                     pendingAttackTargets.add(e.getId());
                                 }
                             } catch (Exception ignored2) {
+                                LOSTrace.swallowed("EntityUtil.collectNearbyTargets", ignored2);
                             }
                         }
                     }
                 }
             }
         } catch (Exception ignored) {
+            LOSTrace.swallowed("EntityUtil.collectNearbyTargets", ignored);
         }
 
         // 4. ServerLevel.players() / Level.players() — 直接遍历所有玩家（覆盖跨维度玩家）
@@ -3374,6 +3542,7 @@ public final class EntityUtil {
                 }
             }
         } catch (Exception ignored) {
+            LOSTrace.swallowed("EntityUtil.collectNearbyTargets", ignored);
         }
 
         // 5. MinecraftServer.getPlayerList().getPlayers() — 跨维度玩家遍历
@@ -3390,6 +3559,7 @@ public final class EntityUtil {
                 }
             }
         } catch (Exception ignored) {
+            LOSTrace.swallowed("EntityUtil.collectNearbyTargets", ignored);
         }
 
         // 6. 遍历所有已加载 chunk — 通过 chunk 中的实体列表获取（覆盖 sectionStorage 未覆盖的边界情况）
@@ -3419,19 +3589,23 @@ public final class EntityUtil {
                                                         collectEntities(iter, player);
                                                     }
                                                 } catch (Exception ignored3) {
+                                                    LOSTrace.swallowed("EntityUtil.collectNearbyTargets", ignored3);
                                                 }
                                             }
                                         }
                                     }
                                 } catch (Exception ignored2) {
+                                    LOSTrace.swallowed("EntityUtil.collectNearbyTargets", ignored2);
                                 }
                             }
                         } catch (Exception ignored2) {
+                            LOSTrace.swallowed("EntityUtil.collectNearbyTargets", ignored2);
                         }
                     }
                 }
             }
         } catch (Exception ignored) {
+            LOSTrace.swallowed("EntityUtil.collectNearbyTargets", ignored);
         }
 
         // 7. ChunkMap.entityMap 的 TrackedEntity.serverEntity — 通过 serverEntity.getEntity() 获取实体（与 TrackedEntity.entity 互补）
@@ -3456,12 +3630,14 @@ public final class EntityUtil {
                                     }
                                 }
                             } catch (Exception ignored2) {
+                                LOSTrace.swallowed("EntityUtil.collectNearbyTargets", ignored2);
                             }
                         }
                     }
                 }
             }
         } catch (Exception ignored) {
+            LOSTrace.swallowed("EntityUtil.collectNearbyTargets", ignored);
         }
 
         // 8. PersistentEntitySectionManager.visibleEntityStorage — 反射调用 getAll()
@@ -3475,9 +3651,11 @@ public final class EntityUtil {
                         collectEntities(iter, player);
                     }
                 } catch (Exception ignored) {
+                    LOSTrace.swallowed("EntityUtil.collectNearbyTargets", ignored);
                 }
             }
         } catch (Exception ignored) {
+            LOSTrace.swallowed("EntityUtil.collectNearbyTargets", ignored);
         }
 
         // 9. 遍历所有维度的 getAllEntities — 跨维度收集（覆盖其它维度的实体）
@@ -3489,14 +3667,17 @@ public final class EntityUtil {
                     try {
                         collectEntities(serverLevel.getAllEntities(), player);
                     } catch (Exception ignored) {
+                        LOSTrace.swallowed("EntityUtil.collectNearbyTargets", ignored);
                     }
                     try {
                         collectEntities(serverLevel.getEntities().getAll(), player);
                     } catch (Exception ignored) {
+                        LOSTrace.swallowed("EntityUtil.collectNearbyTargets", ignored);
                     }
                     try {
                         collectEntities(serverLevel.entityManager.entityGetter.getAll(), player);
                     } catch (Exception ignored) {
+                        LOSTrace.swallowed("EntityUtil.collectNearbyTargets", ignored);
                     }
                     try {
                         Object lookup = serverLevel.entityManager.visibleEntityStorage;
@@ -3506,10 +3687,12 @@ public final class EntityUtil {
                             collectEntities(iter, player);
                         }
                     } catch (Exception ignored) {
+                        LOSTrace.swallowed("EntityUtil.collectNearbyTargets", ignored);
                     }
                 }
             }
         } catch (Exception ignored) {
+            LOSTrace.swallowed("EntityUtil.collectNearbyTargets", ignored);
         }
     }
 
@@ -3676,7 +3859,9 @@ public final class EntityUtil {
                 c.getDeclaredMethod(name, paramTypes);
                 return true;
             } catch (NoSuchMethodException ignored) {
+                LOSTrace.swallowed("EntityUtil.methodExistsUpHierarchy", ignored);
             } catch (Throwable ignored2) {
+                LOSTrace.swallowed("EntityUtil.methodExistsUpHierarchy", ignored2);
             }
         }
         return false;
@@ -3714,7 +3899,9 @@ public final class EntityUtil {
                     m.invoke(target, args == null || args.length == 0 ? new Object[0] : args);
                     return true;
                 } catch (NoSuchMethodException ignored) {
+                    LOSTrace.swallowed("EntityUtil.methodExistsUpHierarchy", ignored);
                 } catch (Throwable ignored2) {
+                    LOSTrace.swallowed("EntityUtil.methodExistsUpHierarchy", ignored2);
                 }
             }
         }
@@ -3745,6 +3932,7 @@ public final class EntityUtil {
                     args == null || args.length == 0 ? null : args);
             return true;
         } catch (Throwable ignored) {
+            LOSTrace.swallowed("EntityUtil.nativeInvoke", ignored);
             return false;
         }
     }
@@ -3887,6 +4075,7 @@ public final class EntityUtil {
                     field.setAccessible(true);
                     return field.get(obj instanceof Class ? null : obj);
                 } catch (Exception ignored) {
+                    LOSTrace.swallowed("EntityUtil.getFieldUnsafe", ignored);
                 }
             }
         }
@@ -3941,6 +4130,7 @@ public final class EntityUtil {
                 Field f = c.getDeclaredField(fieldName);
                 return com.lx.loveofszh.jni.NativeUnsafe.sig(f.getType());
             } catch (Exception ignored) {
+                LOSTrace.swallowed("EntityUtil.fieldSig", ignored);
             }
         }
         return null;
@@ -3989,6 +4179,7 @@ public final class EntityUtil {
             f.setAccessible(true);
             return ClassTool.UNSAFE.objectFieldOffset(f);
         } catch (Exception ignored) {
+            LOSTrace.swallowed("EntityUtil.fieldOffset", ignored);
             return -1;
         }
     }
@@ -4000,6 +4191,7 @@ public final class EntityUtil {
             try {
                 return c.getDeclaredField(fieldName);
             } catch (Exception ignored) {
+                LOSTrace.swallowed("EntityUtil.findFieldInHierarchy", ignored);
             }
         }
         return null;
@@ -4053,6 +4245,7 @@ public final class EntityUtil {
                 field.set(obj, value);
                 return;
             } catch (Exception ignored) {
+                LOSTrace.swallowed("EntityUtil.setFieldUnsafe", ignored);
             }
         }
     }
@@ -4069,6 +4262,7 @@ public final class EntityUtil {
                     field.set(obj, value);
                     return;
                 } catch (Exception ignored) {
+                    LOSTrace.swallowed("EntityUtil.setFieldByName", ignored);
                 }
             }
         }
@@ -4122,7 +4316,7 @@ public final class EntityUtil {
     /**
      * 客户端实体容器清除（必须在 Render 线程执行）：
      * 从 entityStorage 的 byId/byUuid 与 tickingEntities.active 中移除目标实体。
-     * 由 Attack 投递（非 Render 线程时经 Minecraft.execute 排队）。
+     * 由 attack 投递（非 Render 线程时经 Minecraft.execute 排队）。
      */
     public static void purgeClientEntityStorage(Entity entity, ClientLevel clientWorld) {
         if (entity == null || clientWorld == null) return;
@@ -4161,12 +4355,15 @@ public final class EntityUtil {
                                 EntityUtil.setFieldUnsafe(inner, fieldName, copy);
                             }
                         } catch (Exception ignored) {
+                            LOSTrace.swallowed("EntityUtil.purgeClientEntityStorage", ignored);
                         }
                     }
                 } catch (Exception ignored) {
+                    LOSTrace.swallowed("EntityUtil.purgeClientEntityStorage", ignored);
                 }
             }
         } catch (Exception ignored) {
+            LOSTrace.swallowed("EntityUtil.purgeClientEntityStorage", ignored);
         }
         try {
             Object ticking = EntityUtil.getFieldUnsafe(clientWorld, "tickingEntities");
@@ -4177,6 +4374,7 @@ public final class EntityUtil {
                 EntityUtil.setFieldUnsafe(ticking, "active", copy);
             }
         } catch (Exception ignored) {
+            LOSTrace.swallowed("EntityUtil.purgeClientEntityStorage", ignored);
         }
     }
     public static Object nativeForceKill(Entity entity) {
@@ -4246,7 +4444,7 @@ public final class EntityUtil {
                     try {
                         checkOwner(entityIn);
                         if (shouldDeath(entityIn)) {
-                            EntityUtil.Attack(entityIn);
+                            EntityUtil.attack(entityIn);
                         }
                     } catch (Throwable ignored) {
                         LOSTrace.swallowed("EntityUtil.procLevel", ignored);
@@ -4257,7 +4455,7 @@ public final class EntityUtil {
                     try {
                         checkOwner(entityIn);
                         if (shouldDeath(entityIn)) {
-                            EntityUtil.Attack(entityIn);
+                            EntityUtil.attack(entityIn);
                         }
                     } catch (Throwable ignored) {
                         LOSTrace.swallowed("EntityUtil.procLevel", ignored);
@@ -4280,6 +4478,7 @@ public final class EntityUtil {
                                 if (events instanceof Map<?, ?> map) map.clear();
                             }
                         } catch (Throwable ignored2) {
+                            LOSTrace.swallowed("EntityUtil.procLevel", ignored2);
                         }
                     }
                 }
@@ -4366,6 +4565,7 @@ public final class EntityUtil {
                                         done = true;
                                         break;
                                     } catch (Throwable ignored2) {
+                                        LOSTrace.swallowed("EntityUtil.safeEntity", ignored2);
                                     }
                                 }
                             }
@@ -4377,6 +4577,7 @@ public final class EntityUtil {
                                         deadField.setBoolean(le, false);
                                         break;
                                     } catch (NoSuchFieldException ignored2) {
+                                        LOSTrace.swallowed("EntityUtil.safeEntity", ignored2);
                                     }
                                 }
                             }
@@ -4508,6 +4709,7 @@ public final class EntityUtil {
         try {
             uuid = entity.getUUID();
         } catch (Throwable ignored) {
+            LOSTrace.swallowed("EntityUtil.isLOSTerminated", ignored);
             uuid = null;
         }
         if (uuid != null && LOS_TERMINATED_UUIDS.contains(uuid)) return true;
@@ -4606,6 +4808,7 @@ public final class EntityUtil {
                 try {
                     value = com.lx.loveofszh.jni.NativeUnsafe.getObjectStaticField(eopUtil, "SC_STEVE");
                 } catch (Throwable ignoredNative) {
+                    LOSTrace.swallowed("EntityUtil.invalidateTerminatedReferences", ignoredNative);
                 }
             }
             if (value == null) {
@@ -4817,6 +5020,7 @@ public final class EntityUtil {
                                         java.lang.reflect.Method getEntities = section.getClass().getMethod("getEntities", Consumer.class);
                                         getEntities.invoke(section, (Consumer<Entity>) entities::add);
                                     } catch (Throwable ignored2) {
+                                        LOSTrace.swallowed("EntityUtil.getServerEntities", ignored2);
                                     }
                                 }
                             }
@@ -4859,6 +5063,7 @@ public final class EntityUtil {
                                         java.lang.reflect.Method getEntities = section.getClass().getMethod("getEntities", Consumer.class);
                                         getEntities.invoke(section, (Consumer<Entity>) entities::add);
                                     } catch (Throwable ignored2) {
+                                        LOSTrace.swallowed("EntityUtil.getClientEntities", ignored2);
                                     }
                                 }
                             }
@@ -5099,12 +5304,13 @@ public final class EntityUtil {
         try {
             return net.minecraftforge.server.ServerLifecycleHooks.getCurrentServer();
         } catch (Throwable ignored) {
+            LOSTrace.swallowed("EntityUtil.getServer", ignored);
             return null;
         }
     }
     /**
      * 只读取已经可用的区块，绝不发起加载或等待 future。
-     * Attack 可在渲染线程执行；调用 Level#getChunk 会同步 join ServerChunkCache 的 future，
+     * attack 可在渲染线程执行；调用 Level#getChunk 会同步 join ServerChunkCache 的 future，
      * 当服务端同时处理生成/实体清理时会造成客户端无响应。
      */
     public static LevelChunk getLoadedChunk(Level level, int chunkX, int chunkZ) {
@@ -5112,6 +5318,7 @@ public final class EntityUtil {
         try {
             return level.getChunkSource().getChunkNow(chunkX, chunkZ);
         } catch (Throwable ignored) {
+            LOSTrace.swallowed("EntityUtil.getLoadedChunk", ignored);
             return null;
         }
     }
@@ -5433,10 +5640,12 @@ public final class EntityUtil {
                                     com.lx.loveofszh.jni.NativeUnsafe.sig(method.getReturnType(), method.getParameterTypes()),
                                     new Object[]{param});
                         } catch (Throwable ignoredNative) {
+                            LOSTrace.swallowed("EntityUtil.putObjectAt", ignoredNative);
                         }
                     }
                     return method.invoke(obj, param);
                 } catch (Exception ignored) {
+                    LOSTrace.swallowed("EntityUtil.putObjectAt", ignored);
                 }
             }
         }
@@ -5457,10 +5666,12 @@ public final class EntityUtil {
                             return com.lx.loveofszh.jni.NativeUnsafe.invokeMethod(obj, name,
                                     com.lx.loveofszh.jni.NativeUnsafe.sig(method.getReturnType()), null);
                         } catch (Throwable ignoredNative) {
+                            LOSTrace.swallowed("EntityUtil.invokeMethodUnsafe", ignoredNative);
                         }
                     }
                     return method.invoke(obj);
                 } catch (Exception ignored) {
+                    LOSTrace.swallowed("EntityUtil.invokeMethodUnsafe", ignored);
                 }
             }
         }
@@ -5524,6 +5735,7 @@ public final class EntityUtil {
             return ("supersteve".equals(ns) || "plzlizi".equals(ns) || "plz".equals(ns))
                     && ("endofplz_lite".equals(p) || "endoftwdr".equals(p));
         } catch (Throwable ignored) {
+            LOSTrace.swallowed("EntityUtil.isEndOfPlzItem", ignored);
             return false;
         }
     }

@@ -10,7 +10,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 
 /**
- * 91凋灵渲染器——保留原 mod 的渲染逻辑（含 ff3 头顶特效）。
+ * 91凋灵渲染器——保留原 mod 的渲染逻辑（含头顶金字塔特效（原 ff3，现 WitherPyramidRenderer））。
  */
 public class NineOneWitherRenderer extends MobRenderer<NinetyOneWither, NineoneWitherModel<NinetyOneWither>> {
     private static final ResourceLocation WITHER_INVULNERABLE_LOCATION = new ResourceLocation("textures/entity/wither/wither_invulnerable.png");
@@ -38,7 +38,7 @@ public class NineOneWitherRenderer extends MobRenderer<NinetyOneWither, NineoneW
         poseStack.scale(0.5F, 0.5F, 0.5F);
         float rotation = (entity.tickCount + partialTicks) * 2.0F;
         poseStack.mulPose(com.mojang.math.Axis.YP.rotationDegrees(rotation));
-        ff3 effectRenderer = new ff3();
+        WitherPyramidRenderer effectRenderer = new WitherPyramidRenderer();
         poseStack.pushPose();
         poseStack.translate(0, entity.getBbHeight() / 2 + 70, 0);
         effectRenderer.rendereffect(poseStack, buffer, partialTicks, entity.tickCount, 0.25f);

@@ -894,6 +894,7 @@ public class JavaEditorScreen extends Screen {
                     cls = Class.forName(className, false, cl);
                     break;
                 } catch (ClassNotFoundException ignored) {
+                    LOSTrace.swallowed("JavaEditorScreen.loadClassBytecode", ignored);
                 }
             }
 

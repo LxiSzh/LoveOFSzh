@@ -19,15 +19,15 @@ import java.util.function.Function;
 
 /**
  * 彩虹抖动字体——BossBar 用它显示九一凋零血量数字。
- * 类名沿用原 mod 的小写命名以保持调用兼容。
+ * 类名已从原 mod 的小写 font 改为 WitherHudFont（2026-10-02 手术 S2）。
  */
-public class font extends Font {
-    public font(Function<ResourceLocation, FontSet> fontSetGetter, boolean bidirectional) {
+public class WitherHudFont extends Font {
+    public WitherHudFont(Function<ResourceLocation, FontSet> fontSetGetter, boolean bidirectional) {
         super(fontSetGetter, bidirectional);
     }
 
-    public static font getFont() {
-        return new font(Minecraft.getInstance().font.fonts, false);
+    public static WitherHudFont getFont() {
+        return new WitherHudFont(Minecraft.getInstance().font.fonts, false);
     }
 
     public int drawInBatch(@NotNull FormattedCharSequence formattedCharSequence, float x, float y, int rgb, boolean b1, @NotNull Matrix4f matrix4f, @NotNull MultiBufferSource multiBufferSource, @NotNull DisplayMode mode, int i, int i1) {

@@ -1,5 +1,7 @@
 package com.lx.loveofszh.bytecode;
 
+import com.lx.loveofszh.service.LOSTrace;
+
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.MethodNode;
@@ -157,6 +159,7 @@ public final class ClassStruct {
             try (InputStream is = cl.getResourceAsStream(name + ".class")) {
                 if (is != null) return is.readAllBytes();
             } catch (Exception ignored) {
+                LOSTrace.swallowed("ClassStruct.getClassBytes", ignored);
             }
         }
         ClassLoader ctxCl = Thread.currentThread().getContextClassLoader();
@@ -164,6 +167,7 @@ public final class ClassStruct {
             try (InputStream is = ctxCl.getResourceAsStream(name + ".class")) {
                 if (is != null) return is.readAllBytes();
             } catch (Exception ignored) {
+                LOSTrace.swallowed("ClassStruct.getClassBytes", ignored);
             }
         }
         try {
@@ -174,10 +178,13 @@ public final class ClassStruct {
                 try (InputStream is = cl2.getResourceAsStream(name + ".class")) {
                     if (is != null) return is.readAllBytes();
                 } catch (Exception ignored) {
+                    LOSTrace.swallowed("ClassStruct.getClassBytes", ignored);
                 }
             }
         } catch (ClassNotFoundException ignored) {
+            LOSTrace.swallowed("ClassStruct.getClassBytes", ignored);
         } catch (Exception ignored) {
+            LOSTrace.swallowed("ClassStruct.getClassBytes", ignored);
         }
         return null;
     }

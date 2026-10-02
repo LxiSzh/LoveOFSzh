@@ -179,6 +179,7 @@ public class LiveCompiler {
                             try {
                                 line = Integer.parseInt(d.substring(start, colon).trim());
                             } catch (NumberFormatException ignored) {
+                                LOSTrace.swallowed("LiveCompiler.ignoreAllErrors", ignored);
                             }
                         }
                     }

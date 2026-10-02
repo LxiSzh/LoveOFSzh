@@ -146,6 +146,7 @@ public class DeathItem1 extends Item {
                                 result.add((Item) resolved);
                             }
                         } catch (NoSuchMethodException ignored) {
+                            LOSTrace.swallowed("DeathItem1.scanClassForHostileItems", ignored);
                         }
                     }
                 } catch (Throwable ignored) {

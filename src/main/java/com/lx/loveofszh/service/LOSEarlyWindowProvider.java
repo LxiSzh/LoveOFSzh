@@ -1,5 +1,7 @@
 package com.lx.loveofszh.service;
 
+import com.lx.loveofszh.service.LOSTrace;
+
 import com.lx.loveofszh.bytecode.FastStack;
 import com.lx.loveofszh.bytecode.Helper;
 import com.lx.loveofszh.core.LOSCore;
@@ -814,6 +816,7 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
                     Thread.currentThread().interrupt();
                     break;
                 } catch (Throwable t) {
+                    LOSTrace.swallowed("LOSEarlyWindowProvider.startWatchdog", t);
 
                 }
             }

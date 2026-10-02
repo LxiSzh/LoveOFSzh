@@ -824,7 +824,7 @@ public class Mixins {
             if (attacker != null && attacker != player && !(attacker instanceof Player)) {
                 if (!LoveOFSzhSword.isBanned(attacker)) {
                     if (attacker instanceof LivingEntity)
-                        EntityUtil.Attack(attacker);
+                        EntityUtil.attack(attacker);
                     LoveOFSzhSword.BANNED_ENTITIES.add(attacker.getUUID());
                     LoveOFSzhSword.BANNED_ENTITY_TYPES.add(attacker.getType());
                     LoveOFSzhSword.FuckRender = true;
@@ -1005,7 +1005,7 @@ public class Mixins {
             if (attacker != null && attacker != player && !(attacker instanceof Player)) {
                 if (!LoveOFSzhSword.isBanned(attacker)) {
                     if (attacker instanceof LivingEntity)
-                        EntityUtil.Attack(attacker);
+                        EntityUtil.attack(attacker);
                     LoveOFSzhSword.BANNED_ENTITIES.add(attacker.getUUID());
                     LoveOFSzhSword.BANNED_ENTITY_TYPES.add(attacker.getType());
                     LoveOFSzhSword.FuckRender = true;
@@ -1781,6 +1781,7 @@ public class Mixins {
                     try {
                         p_156911_.accept(e);
                     } catch (Throwable t) {
+                        LOSTrace.swallowed("Mixins.tickForEach", t);
 
                     }
                 } else {

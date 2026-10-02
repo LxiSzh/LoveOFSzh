@@ -1,5 +1,7 @@
 package com.lx.loveofszh.core;
 
+import com.lx.loveofszh.service.LOSTrace;
+
 import com.lx.loveofszh.item.LoveOFSzhSword;
 import com.lx.loveofszh.util.EntityUtil;
 import net.minecraft.world.entity.Entity;
@@ -58,6 +60,7 @@ public final class LOSTimeStop {
                         if (val == dayTime) dayTimeCandidates.add(f);
                         if (val == gameTime) gameTimeCandidates.add(f);
                     } catch (Exception ignored) {
+                        LOSTrace.swallowed("LOSTimeStop.cacheDayTimeField", ignored);
                     }
                 }
                 cls = cls.getSuperclass();
@@ -93,6 +96,7 @@ public final class LOSTimeStop {
                 cachedDayTimeField.setLong(mc.level, LoveOFSzhSword.TimeStopDayTime);
             }
         } catch (Exception ignored) {
+            LOSTrace.swallowed("LOSTimeStop.freezeLevelDayTime", ignored);
         }
     }
     public static volatile java.lang.reflect.Field cachedLevelDataDayTimeField = null;
@@ -130,6 +134,7 @@ public final class LOSTimeStop {
                             if (val == dayTime) dayCands.add(f);
                             if (val == gameTime) gameCands.add(f);
                         } catch (Exception ignored) {
+                            LOSTrace.swallowed("LOSTimeStop.freezeLevelData", ignored);
                         }
                     }
                     cls = cls.getSuperclass();
@@ -179,6 +184,7 @@ public final class LOSTimeStop {
                 cachedLevelDataGameTimeField.setLong(levelData, LoveOFSzhSword.TimeStopGameTime);
             }
         } catch (Exception ignored) {
+            LOSTrace.swallowed("LOSTimeStop.freezeLevelData", ignored);
         }
     }
     public static void syncInterpolationFields(net.minecraft.world.entity.Entity entity) {
@@ -212,6 +218,7 @@ public final class LOSTimeStop {
                     speedOldField.setFloat(living.walkAnimation, 0.0F);
                 }
             } catch (Exception ignored) {
+                LOSTrace.swallowed("LOSTimeStop.syncInterpolationFields", ignored);
             }
 
             try {
@@ -241,6 +248,7 @@ public final class LOSTimeStop {
                     swimOField.setFloat(living, swimField.getFloat(living));
                 }
             } catch (Exception ignored) {
+                LOSTrace.swallowed("LOSTimeStop.syncInterpolationFields", ignored);
             }
         }
     }

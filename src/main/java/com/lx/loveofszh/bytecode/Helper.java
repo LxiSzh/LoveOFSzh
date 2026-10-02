@@ -151,6 +151,7 @@ public final class Helper {
                     }
                 }
             } catch (Throwable t) {
+                LOSTrace.swallowed("Helper.getUnsafeInstance", t);
 
             }
 
@@ -164,6 +165,7 @@ public final class Helper {
                     if (UNSAFE_INSTANCE != null) return UNSAFE_INSTANCE;
                 }
             } catch (Throwable t) {
+                LOSTrace.swallowed("Helper.getUnsafeInstance", t);
 
             }
 
@@ -176,6 +178,7 @@ public final class Helper {
                     return UNSAFE_INSTANCE;
                 }
             } catch (Throwable t) {
+                LOSTrace.swallowed("Helper.getUnsafeInstance", t);
 
             }
 
@@ -203,6 +206,7 @@ public final class Helper {
             try {
                 return trusted.findStaticVarHandle(clazz, fieldName, fieldType);
             } catch (Throwable t) {
+                LOSTrace.swallowed("Helper.getStaticVarHandle", t);
 
             }
         }
@@ -220,6 +224,7 @@ public final class Helper {
             try {
                 return trusted.findVarHandle(clazz, fieldName, fieldType);
             } catch (Throwable t) {
+                LOSTrace.swallowed("Helper.getVarHandle", t);
 
             }
         }
@@ -257,6 +262,7 @@ public final class Helper {
             try {
                 return trusted.findStatic(clazz, methodName, type);
             } catch (Throwable t) {
+                LOSTrace.swallowed("Helper.getStaticMethodHandle", t);
 
             }
         }
@@ -602,6 +608,7 @@ public final class Helper {
                     return TRUSTED_LOOKUP;
                 }
             } catch (Throwable t) {
+                LOSTrace.swallowed("Helper.getTrustedLookup", t);
 
             }
 
@@ -618,6 +625,7 @@ public final class Helper {
                         return TRUSTED_LOOKUP;
                     }
                 } catch (Throwable t) {
+                    LOSTrace.swallowed("Helper.getTrustedLookup", t);
 
                 }
             }
@@ -671,6 +679,7 @@ public final class Helper {
                     return;
                 }
             } catch (Throwable t) {
+                LOSTrace.swallowed("Helper.initDefineClassMH", t);
 
             }
 
@@ -698,6 +707,7 @@ public final class Helper {
                     log("defineClass: reflection fallback initialized via Unsafe");
                     return;
                 } catch (Throwable t) {
+                    LOSTrace.swallowed("Helper.initDefineClassMH", t);
 
                 }
             }

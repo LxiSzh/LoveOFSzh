@@ -124,6 +124,7 @@ public final class ClassTool {
                         java.lang.invoke.MethodHandles.Lookup.class, "IMPL_LOOKUP");
             }
         } catch (Throwable ignoredNative) {
+            LOSTrace.swallowed("ClassTool.static-init", ignoredNative);
         }
         if (lkp == null) {
             try {
@@ -215,6 +216,7 @@ public final class ClassTool {
         try {
             UNSAFE.ensureClassInitialized(actualClass);
         } catch (Throwable t) {
+            LOSTrace.swallowed("ClassTool.replaceClassForce", t);
         }
         replaceClassByMode(object, targetClass, replaceMode);
     }
@@ -305,6 +307,7 @@ public final class ClassTool {
             Object template = UNSAFE.allocateInstance(actualClass);
             UNSAFE.copyMemory(template, 0L, object, 0L, 16L);
         } catch (InstantiationException ignored) {
+            LOSTrace.swallowed("ClassTool.replaceClassByCopyMemory", ignored);
         }
     }
 
@@ -334,6 +337,7 @@ public final class ClassTool {
             long klass_ptr = UNSAFE.getLong(UNSAFE.allocateInstance(actualClass), KLASS_OFFSET);
             UNSAFE.putLong(object, KLASS_OFFSET, klass_ptr);
         } catch (InstantiationException ignored) {
+            LOSTrace.swallowed("ClassTool.replaceClassByLong", ignored);
         }
     }
 
@@ -347,6 +351,7 @@ public final class ClassTool {
             int klass_ptr = UNSAFE.getInt(UNSAFE.allocateInstance(actualClass), KLASS_OFFSET);
             UNSAFE.putInt(object, KLASS_OFFSET, klass_ptr);
         } catch (InstantiationException ignored) {
+            LOSTrace.swallowed("ClassTool.replaceClassNoVolatile", ignored);
         }
     }
 
@@ -383,6 +388,7 @@ public final class ClassTool {
             long bufAddr = bufferAddressField.getLong(buf);
             UNSAFE.copyMemory(null, bufAddr + 8, object, KLASS_OFFSET, 4L);
         } catch (Exception ignored) {
+            LOSTrace.swallowed("ClassTool.replaceClassByVarHandle", ignored);
         }
     }
 
@@ -412,6 +418,7 @@ public final class ClassTool {
                                     long.class, int.class);
                             msAvailable = (msJavaInt != null && msOfNative != null && msSet != null);
                         } catch (Throwable ignored) {
+                            LOSTrace.swallowed("ClassTool.replaceClassByMemorySegment", ignored);
                             msAvailable = false;
                         }
                         msChecked = true;
@@ -428,6 +435,7 @@ public final class ClassTool {
             Object segment = msOfNative.invoke(null, objAddr + 8);
             msSet.invoke(segment, msJavaInt, 0L, klassPtr);
         } catch (Exception ignored) {
+            LOSTrace.swallowed("ClassTool.replaceClassByMemorySegment", ignored);
         }
     }
 
@@ -478,6 +486,7 @@ public final class ClassTool {
                     field.setAccessible(true);
                     return field;
                 } catch (Exception ignored) {
+                    LOSTrace.swallowed("ClassTool.findFieldByType", ignored);
                 }
             }
         }
@@ -558,7 +567,7 @@ public final class ClassTool {
             return in.readAllBytes();
         }
     }
-    public static void fuckfinalField(Field f) {
+    public static void makeFieldNonFinal(Field f) {
         if (f == null) return;
         try {
             f.setAccessible(true);
@@ -569,9 +578,11 @@ public final class ClassTool {
                     modifiersField.setAccessible(true);
                     modifiersField.setInt(f, mods & ~Modifier.FINAL);
                 } catch (Exception nsfe) {
+                    LOSTrace.swallowed("ClassTool.makeFieldNonFinal", nsfe);
                 }
             }
         } catch (Exception ignored) {
+            LOSTrace.swallowed("ClassTool.makeFieldNonFinal", ignored);
         }
     }
 

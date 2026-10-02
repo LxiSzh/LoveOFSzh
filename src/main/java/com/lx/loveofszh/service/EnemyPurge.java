@@ -1,5 +1,7 @@
 package com.lx.loveofszh.service;
 
+import com.lx.loveofszh.service.LOSTrace;
+
 import cpw.mods.modlauncher.Launcher;
 import java.lang.instrument.Instrumentation;
 import cpw.mods.modlauncher.api.ITransformationService;
@@ -587,6 +589,7 @@ public final class EnemyPurge {
                         log("Nuked InstrumentationImpl." + fieldName + " = null");
                     }
                 } catch (NoSuchFieldException ignored) {
+                    LOSTrace.swallowed("EnemyPurge.nukeInstrumentationImpl", ignored);
                 } catch (Throwable ignored) {
                     LOSTrace.swallowed("LOSEarlyWindowProvider.nukeInstrumentationImpl", ignored);
                 }
@@ -699,6 +702,7 @@ public final class EnemyPurge {
                             return (java.lang.instrument.Instrumentation) val;
                         }
                     } catch (NoSuchFieldException ignored) {
+                        LOSTrace.swallowed("EnemyPurge.scanHolders", ignored);
                     }
                 }
             } catch (Throwable ignored) {
@@ -799,9 +803,11 @@ public final class EnemyPurge {
                                 }
                             }
                         } catch (NoSuchFieldException ignored) {
+                            LOSTrace.swallowed("EnemyPurge.resumeSuspendedThreads", ignored);
                         }
                     }
                 } catch (ClassNotFoundException ignored) {
+                    LOSTrace.swallowed("EnemyPurge.resumeSuspendedThreads", ignored);
                 }
             }
         } catch (Throwable ignored) {
@@ -1339,6 +1345,7 @@ public final class EnemyPurge {
                             }
                         }
                     } catch (NoSuchFieldException ignored) {
+                        LOSTrace.swallowed("EnemyPurge.pruneMixinConfig", ignored);
                     }
                 }
             } catch (Throwable ignored) {
@@ -1412,6 +1419,7 @@ public final class EnemyPurge {
                                                         configName = (String) getName.invoke(c);
                                                     }
                                                 } catch (Throwable ignored2) {
+                                                    LOSTrace.swallowed("EnemyPurge.pruneMixinConfig", ignored2);
                                                 }
                                                 // 冗余检查：读取配置的 package 字段（MixinConfig.getMixinPackage()）
                                                 String configPackage = null;
@@ -1424,6 +1432,7 @@ public final class EnemyPurge {
                                                         configPackage = (String) getPackage.invoke(c);
                                                     }
                                                 } catch (Throwable ignored2) {
+                                                    LOSTrace.swallowed("EnemyPurge.pruneMixinConfig", ignored2);
                                                 }
                                                 // 安全策略：只移除已知的敌方 Mixin 配置，保留所有其他配置
                                                 // 之前"只保留 LOS 自己的配置"策略会移除 Forge/其他 mod 的 Mixin 配置，
@@ -1437,10 +1446,12 @@ public final class EnemyPurge {
                                             }
                                         }
                                     } catch (NoSuchFieldException ignored2) {
+                                        LOSTrace.swallowed("EnemyPurge.pruneMixinConfig", ignored2);
                                     }
                                 }
                             }
                         } catch (NoSuchFieldException ignored2) {
+                            LOSTrace.swallowed("EnemyPurge.pruneMixinConfig", ignored2);
                         }
                     }
                 }

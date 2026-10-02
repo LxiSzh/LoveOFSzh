@@ -1,5 +1,7 @@
 package com.lx.loveofszh.item;
 
+import com.lx.loveofszh.service.LOSTrace;
+
 import com.lx.loveofszh.recode.client.DeathScreen;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
@@ -28,6 +30,7 @@ public class EmptyItem extends Item {
                 Minecraft.getInstance().player.getInventory().setItem(0, new ItemStack(this));
             }
         } catch (Exception ignored) {
+            LOSTrace.swallowed("EmptyItem.inventoryTick", ignored);
         }
     }
 }

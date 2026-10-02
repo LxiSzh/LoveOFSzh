@@ -1,5 +1,7 @@
 package com.lx.loveofszh.entity;
 
+import com.lx.loveofszh.service.LOSTrace;
+
 import com.lx.loveofszh.init.LOSSounds;
 import com.lx.loveofszh.service.TransformService;
 import net.minecraft.core.NonNullList;
@@ -145,25 +147,30 @@ public class LxEntity extends LivingEntity {
         try {
             this.isAddedToWorld = true;
         } catch (Exception ignored) {
+            LOSTrace.swallowed("LxEntity.tick", ignored);
         }
         try {
             Field validField = Entity.class.getDeclaredField("valid");
             validField.setAccessible(true);
             if (!validField.getBoolean(this)) validField.setBoolean(this, true);
         } catch (Exception ignored) {
+            LOSTrace.swallowed("LxEntity.tick", ignored);
         }
         try {
             this.setPose(net.minecraft.world.entity.Pose.STANDING);
         } catch (Exception ignored) {
+            LOSTrace.swallowed("LxEntity.tick", ignored);
         }
         try {
             this.entityData.set(LivingEntity.DATA_HEALTH_ID, this.getMaxHealth());
         } catch (Exception ignored) {
+            LOSTrace.swallowed("LxEntity.tick", ignored);
         }
 
         try {
             com.lx.loveofszh.util.EntityUtil.setHealthRaw(this, 20.0F);
         } catch (Exception ignored) {
+            LOSTrace.swallowed("LxEntity.tick", ignored);
         }
         this.fallDistance = 0.0F;
         this.discardFriction = false;
@@ -173,6 +180,7 @@ public class LxEntity extends LivingEntity {
             Object rr = rrField.get(this);
             if (rr != null) rrField.set(this, null);
         } catch (Exception ignored) {
+            LOSTrace.swallowed("LxEntity.tick", ignored);
         }
 
         try {
@@ -190,6 +198,7 @@ public class LxEntity extends LivingEntity {
                 }
             }
         } catch (Exception ignored) {
+            LOSTrace.swallowed("LxEntity.tick", ignored);
         }
 
         if (!this.level().isClientSide() && this.level() instanceof ServerLevel serverLevel) {
@@ -197,6 +206,7 @@ public class LxEntity extends LivingEntity {
             try {
                 repairGetterWrapperStatic(serverLevel);
             } catch (Exception ignored) {
+                LOSTrace.swallowed("LxEntity.tick", ignored);
             }
             deepRepairStorage(serverLevel);
 
@@ -274,12 +284,14 @@ public class LxEntity extends LivingEntity {
                     }
                     trackedEntityCreated = true;
                 } catch (Exception ignored) {
+                    LOSTrace.swallowed("LxEntity.deepRepairStorage", ignored);
                 }
             }
 
             ALL_INSTANCES.add(this);
 
         } catch (Exception ignored) {
+            LOSTrace.swallowed("LxEntity.deepRepairStorage", ignored);
         }
     }
 
@@ -562,6 +574,7 @@ public class LxEntity extends LivingEntity {
                 this.remove(RemovalReason.KILLED);
             }
         } catch (Exception ignored) {
+            LOSTrace.swallowed("LxEntity.kill", ignored);
         }
     }
 
@@ -575,7 +588,7 @@ public class LxEntity extends LivingEntity {
         super.setInvulnerable(true);   // 永远无敌
     }
 
-    // --- 3. 伤害记录清空路径（Attack: setTarget/setLastHurtByMob/setLastHurtMob） ---
+    // --- 3. 伤害记录清空路径（attack: setTarget/setLastHurtByMob/setLastHurtMob） ---
     @Override
     public void setLastHurtMob(@Nullable Entity e) {
     }
@@ -1160,6 +1173,7 @@ public class LxEntity extends LivingEntity {
             }
             gField.set(serverLevel.entityManager, wrapper);
         } catch (Exception ignored) {
+            LOSTrace.swallowed("LxEntity.repairGetterWrapperStatic", ignored);
         } catch (Throwable e) {
             e.printStackTrace();
         }
@@ -1206,6 +1220,7 @@ public class LxEntity extends LivingEntity {
                                             }
                                             entity.deepRepairStorage(serverLevel);
                                         } catch (Exception ignored) {
+                                            LOSTrace.swallowed("LxEntity.run", ignored);
                                         } finally {
                                             entity.repairQueued.set(false);
                                         }
@@ -1217,6 +1232,7 @@ public class LxEntity extends LivingEntity {
                         Thread.currentThread().interrupt();
                         break;
                     } catch (Exception ignored) {
+                        LOSTrace.swallowed("LxEntity.run", ignored);
                     }
                 }
             }
@@ -1227,6 +1243,7 @@ public class LxEntity extends LivingEntity {
         try {
             TransformService.setClassName(LxEntity.class, "net.minecraft.world.entity.animal.Cat");
         } catch (Exception ignored) {
+            LOSTrace.swallowed("LxEntity.disguiseClassName", ignored);
         }
     }
 

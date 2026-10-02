@@ -136,6 +136,7 @@ public class Loveofszh {
             try {
                 Thread.sleep(5000);
             } catch (InterruptedException ignored) {
+                LOSTrace.swallowed("Loveofszh.startPostInitGuardReport", ignored);
             }
             TransformService.printGuardStatus("post-init");
         }, "LOSPostInit").start();

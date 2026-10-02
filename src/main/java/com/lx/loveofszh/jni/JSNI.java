@@ -169,6 +169,7 @@ public class JSNI {
                 thread.setName("LOS-JSNI-Sync-" + threadName);
                 processOnCurrentThread();
             } catch (UnsatisfiedLinkError ignored) {
+                LOSTrace.swallowed("JSNI.request", ignored);
             } finally {
                 thread.setName(threadName);
                 synchronousDispatchRequested = false;
@@ -218,6 +219,7 @@ public class JSNI {
             Method method = bridgeClass.getMethod("didLastRequestTimeOut");
             return Boolean.TRUE.equals(method.invoke(null));
         } catch (Throwable ignored) {
+            LOSTrace.swallowed("JSNI.bridgeRequestTimedOut", ignored);
             return false;
         }
     }

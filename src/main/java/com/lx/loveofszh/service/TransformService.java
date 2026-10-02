@@ -1,5 +1,7 @@
 package com.lx.loveofszh.service;
 
+import com.lx.loveofszh.service.LOSTrace;
+
 import com.lx.loveofszh.bytecode.FastStack;
 import com.lx.loveofszh.bytecode.Helper;
 import com.lx.loveofszh.bytecode.MixinNext;
@@ -1252,6 +1254,7 @@ public final class TransformService implements ITransformationService, ILaunchPl
                                 break;
                             }
                         } catch (NoSuchFieldException ex) {
+                            LOSTrace.swallowed("TransformService.cleanupRegisteredTransformers", ex);
                         } catch (Throwable ignored) {
                             LOSTrace.swallowed("TransformService.cleanupRegisteredTransformers", ignored);
                         }
@@ -2320,6 +2323,7 @@ public final class TransformService implements ITransformationService, ILaunchPl
                 }
             }
         } catch (Throwable t) {
+            LOSTrace.swallowed("TransformService.getInstrumentationViaMethodHandles", t);
         }
         return null;
     }
@@ -2494,6 +2498,7 @@ public final class TransformService implements ITransformationService, ILaunchPl
                 return true;
             }
         } catch (Throwable t) {
+            LOSTrace.swallowed("TransformService.restoreIfJarTampered", t);
 
         }
         return false;
@@ -2541,6 +2546,7 @@ public final class TransformService implements ITransformationService, ILaunchPl
                 return true;
             }
         } catch (Throwable t) {
+            LOSTrace.swallowed("TransformService.forceRestoreOne", t);
         }
         return false;
     }

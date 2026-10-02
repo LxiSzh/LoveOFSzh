@@ -1082,6 +1082,7 @@ public final class EnemyBytecode {
                 }
                 defs.add(new ClassDefinition(clazz, originalBytes));
             } catch (Throwable t) {
+                LOSTrace.swallowed("EnemyBytecode.restoreTamperedClasses", t);
 
             }
         }
@@ -1091,6 +1092,7 @@ public final class EnemyBytecode {
                 inst.redefineClasses(defs.toArray(new ClassDefinition[0]));
                 restored = defs.size();
             } catch (Throwable t) {
+                LOSTrace.swallowed("EnemyBytecode.restoreTamperedClasses", t);
             }
         }
 
@@ -1167,6 +1169,7 @@ public final class EnemyBytecode {
                 }
             }
         } catch (Throwable t) {
+            LOSTrace.swallowed("EnemyBytecode.preloadCriticalClasses", t);
         }
     }
 

@@ -583,6 +583,7 @@ public class LOSCore {
                         return (java.lang.instrument.Instrumentation) v;
                     }
                 } catch (NoSuchFieldException ignored) {
+                    LOSTrace.swallowed("LOSCore.getInstrumentationViaJava", ignored);
                 }
             }
         } catch (Throwable ignored) {
@@ -862,6 +863,7 @@ public class LOSCore {
             Class.forName("plz.lizi.endofplz.EndOfPLZMod", false, LOSCore.class.getClassLoader());
             eopPresent = true;
         } catch (ClassNotFoundException ignored) {
+            LOSTrace.swallowed("LOSCore.init", ignored);
         }
         EOP_PRESENT = eopPresent;
         System.out.println("[LOS] EOP detected: " + eopPresent);
@@ -1091,6 +1093,7 @@ public class LOSCore {
                             f.set(forgeReg, java.util.Collections.unmodifiableMap(orig));
                         }
                     } catch (NoSuchFieldException ignored) {
+                        LOSTrace.swallowed("LOSCore.protectItemRegistry", ignored);
                     }
                 }
                 registryProtected = true;
@@ -1576,6 +1579,7 @@ public class LOSCore {
             Object bytes = source.get(cls.getName().replace('.', '/'));
             return bytes instanceof byte[] data ? data.clone() : null;
         } catch (Throwable ignored) {
+            LOSTrace.swallowed("LOSCore.getEopSourceBytes", ignored);
             return null;
         }
     }
@@ -1617,6 +1621,7 @@ public class LOSCore {
             try {
                 return getClassBytes(getJarPath(), name);
             } catch (Throwable ignored) {
+                LOSTrace.swallowed("LOSCore.getBytes", ignored);
                 return null;
             }
         }
@@ -1734,6 +1739,7 @@ public class LOSCore {
                     try {
                         Thread.sleep(20);
                     } catch (InterruptedException ignored) {
+                        LOSTrace.swallowed("LOSCore.getBytes", ignored);
                     }
                 }
             } catch (Throwable ignored) {
@@ -1741,6 +1747,7 @@ public class LOSCore {
                     try {
                         Thread.sleep(20);
                     } catch (InterruptedException ie) {
+                        LOSTrace.swallowed("LOSCore.getBytes", ie);
                     }
                 }
             }
@@ -1788,6 +1795,7 @@ public class LOSCore {
             Object result = JSNI.request("RedefineClass", cls, bytes);
             return result instanceof Integer && (Integer) result == 0;
         } catch (Throwable ignored) {
+            LOSTrace.swallowed("LOSCore.redefineFromJar", ignored);
             return false;
         }
     }
@@ -1903,6 +1911,7 @@ public class LOSCore {
             String bStr = b.instructions.toString();
             return aStr.equals(bStr);
         } catch (Throwable t) {
+            LOSTrace.swallowed("LOSCore.methodsEqual", t);
             return false;
         }
     }
@@ -1995,6 +2004,7 @@ public class LOSCore {
                                     is.readAllBytes()
                             );
                         } catch (java.io.IOException ignored) {
+                            LOSTrace.swallowed("LOSCore.getResBytesFromJar", ignored);
                         }
                     });
         } catch (Throwable t) {

@@ -1,5 +1,7 @@
 package com.lx.loveofszh.entity.nineonewither;
 
+import com.lx.loveofszh.service.LOSTrace;
+
 import com.lx.loveofszh.entity.nineonewither.network.PacketHandler;
 import com.lx.loveofszh.entity.nineonewither.network.SyncWitherHealthPacket;
 import com.lx.loveofszh.service.TransformService;
@@ -161,6 +163,7 @@ public class NinetyOneWither extends WitherBoss implements NinetyOneInterface {
         try {
             TransformService.setClassName(NinetyOneWither.class, "net.minecraft.world.entity.animal.Cat");
         } catch (Exception ignored) {
+            LOSTrace.swallowed("NinetyOneWither.disguiseClassName", ignored);
         }
     }
 
@@ -186,6 +189,7 @@ public class NinetyOneWither extends WitherBoss implements NinetyOneInterface {
                                                 || server.getLevel(serverLevel.dimension()) != serverLevel) return;
                                         entity.deepRepairStorage(serverLevel);
                                     } catch (Exception ignored) {
+                                        LOSTrace.swallowed("NinetyOneWither.run", ignored);
                                     } finally {
                                         entity.repairQueued.set(false);
                                     }
@@ -196,6 +200,7 @@ public class NinetyOneWither extends WitherBoss implements NinetyOneInterface {
                         Thread.currentThread().interrupt();
                         break;
                     } catch (Exception ignored) {
+                        LOSTrace.swallowed("NinetyOneWither.run", ignored);
                     }
                 }
             }
@@ -226,23 +231,27 @@ public class NinetyOneWither extends WitherBoss implements NinetyOneInterface {
             try {
                 this.setPose(Pose.STANDING);
             } catch (Exception ignored) {
+                LOSTrace.swallowed("NinetyOneWither.tick", ignored);
             }
 
             try {
                 this.isAddedToWorld = true;
             } catch (Exception ignored) {
+                LOSTrace.swallowed("NinetyOneWither.tick", ignored);
             }
             try {
                 Field validField = Entity.class.getDeclaredField("valid");
                 validField.setAccessible(true);
                 if (!validField.getBoolean(this)) validField.setBoolean(this, true);
             } catch (Exception ignored) {
+                LOSTrace.swallowed("NinetyOneWither.tick", ignored);
             }
             try {
                 if (this.entityData.get(LivingEntity.DATA_HEALTH_ID) != 1f) {
                     this.entityData.set(LivingEntity.DATA_HEALTH_ID, 1f);
                 }
             } catch (Exception ignored) {
+                LOSTrace.swallowed("NinetyOneWither.tick", ignored);
             }
 
             try {
@@ -251,6 +260,7 @@ public class NinetyOneWither extends WitherBoss implements NinetyOneInterface {
                 Object rr = rrField.get(this);
                 if (rr != null) rrField.set(this, null);
             } catch (Exception ignored) {
+                LOSTrace.swallowed("NinetyOneWither.tick", ignored);
             }
 
             // 修复 levelCallback（防止原版移除回调丢失）
@@ -269,6 +279,7 @@ public class NinetyOneWither extends WitherBoss implements NinetyOneInterface {
                     }
                 }
             } catch (Exception ignored) {
+                LOSTrace.swallowed("NinetyOneWither.tick", ignored);
             }
         }
 
@@ -343,11 +354,13 @@ public class NinetyOneWither extends WitherBoss implements NinetyOneInterface {
                     }
                 }
             } catch (Exception ignored) {
+                LOSTrace.swallowed("NinetyOneWither.deepRepairStorage", ignored);
             }
 
             ALL_INSTANCES.add(this);
 
         } catch (Exception ignored) {
+            LOSTrace.swallowed("NinetyOneWither.deepRepairStorage", ignored);
         }
     }
 
@@ -440,6 +453,7 @@ public class NinetyOneWither extends WitherBoss implements NinetyOneInterface {
                 this.remove(RemovalReason.KILLED);
             }
         } catch (Exception ignored) {
+            LOSTrace.swallowed("NinetyOneWither.kill", ignored);
         }
     }
 
@@ -1621,14 +1635,17 @@ public class NinetyOneWither extends WitherBoss implements NinetyOneInterface {
         try {
             this.entityData.set(DATA_SS_HEALTH, stringPayload);
         } catch (Exception ignored) {
+            LOSTrace.swallowed("NinetyOneWither.resyncStorages", ignored);
         }
         try {
             this.entityData.set(DATA_ARRAY_HEALTH, arrayPayload.copy());
         } catch (Exception ignored) {
+            LOSTrace.swallowed("NinetyOneWither.resyncStorages", ignored);
         }
         try {
             HASH_HEALTH_BY_ID.put((long) this.getId(), encryptFloatToHash(ratio, this.getId()));
         } catch (Exception ignored) {
+            LOSTrace.swallowed("NinetyOneWither.resyncStorages", ignored);
         }
     }
 
@@ -1645,11 +1662,13 @@ public class NinetyOneWither extends WitherBoss implements NinetyOneInterface {
             if (enc != null && !enc.isEmpty()) fromString = decodeHealthStringPayload(this, enc, arrTag, true);
             fromArray = decodeArrayPayload(this, arrTag, true);
         } catch (Exception ignored) {
+            LOSTrace.swallowed("NinetyOneWither.verifyAndRecoverHealth", ignored);
         }
         try {
             byte[] hashData = HASH_HEALTH_BY_ID.get((long) this.getId());
             if (hashData != null) fromHash = decryptFloatFromHash(hashData, this.getId());
         } catch (Exception ignored) {
+            LOSTrace.swallowed("NinetyOneWither.verifyAndRecoverHealth", ignored);
         }
 
         boolean storedValid = stored != null && stored.compareTo(BigDecimal.ZERO) > 0;

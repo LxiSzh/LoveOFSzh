@@ -199,11 +199,11 @@ public class BossBar {
         Matrix4f pose = gui.pose().last().pose();
         MultiBufferSource buffer = gui.bufferSource();
         int light = 15728880;
-        font customFont = font.getFont();
+        WitherHudFont customFont = WitherHudFont.getFont();
 
         // 九一凋零使用自定义字体
-        customFont.drawInBatch(Component.literal(name), nameX, nameY, font.getColor(), false, pose, buffer, font.DisplayMode.NORMAL, 0, light);
-        customFont.drawInBatch(Component.literal(hpText), hpTextX, hpTextY, font.getColor(), false, pose, buffer, font.DisplayMode.NORMAL, 0, light);
+        customFont.drawInBatch(Component.literal(name), nameX, nameY, WitherHudFont.getColor(), false, pose, buffer, WitherHudFont.DisplayMode.NORMAL, 0, light);
+        customFont.drawInBatch(Component.literal(hpText), hpTextX, hpTextY, WitherHudFont.getColor(), false, pose, buffer, WitherHudFont.DisplayMode.NORMAL, 0, light);
     }
 
     /**

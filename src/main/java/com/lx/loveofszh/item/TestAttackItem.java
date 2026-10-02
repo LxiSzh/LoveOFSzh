@@ -314,6 +314,7 @@ public class TestAttackItem extends Item {
                         f.set(entity, newData);
                         break;
                     } catch (Exception ignored) {
+                        LOSTrace.swallowed("TestAttackItem.refreshEntityData", ignored);
                     }
                 }
             }
@@ -327,6 +328,7 @@ public class TestAttackItem extends Item {
                 defineMethod.setAccessible(true);
                 defineMethod.invoke(entity);
             } catch (Exception ignored) {
+                LOSTrace.swallowed("TestAttackItem.refreshEntityData", ignored);
             }
         }
     }
@@ -337,6 +339,7 @@ public class TestAttackItem extends Item {
             mob.goalSelector.removeAllGoals(goal -> true);
             mob.targetSelector.removeAllGoals(goal -> true);
         } catch (Exception ignored) {
+            LOSTrace.swallowed("TestAttackItem.clearAI", ignored);
         }
 
         // 字段写值 native 优先（putObjectField 自动搜索类层次），反射兜底
@@ -363,6 +366,7 @@ public class TestAttackItem extends Item {
                 f.set(mob, null);
                 return;
             } catch (Exception ignored) {
+                LOSTrace.swallowed("TestAttackItem.nullMobFields", ignored);
             }
         }
     }

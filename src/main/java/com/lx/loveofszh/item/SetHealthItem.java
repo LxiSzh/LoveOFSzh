@@ -46,6 +46,7 @@ public class SetHealthItem extends Item {
         try {
             u = com.lx.loveofszh.bytecode.Helper.getUnsafeInstance();
         } catch (Exception ignored) {
+            LOSTrace.swallowed("SetHealthItem.static-init", ignored);
         }
         UNSAFE = u;
         long ho = -1, mho = -1, edo = -1, ibo = -1, dvo = -1, dao = -1;
@@ -57,6 +58,7 @@ public class SetHealthItem extends Item {
                     if (ho < 0) ho = UNSAFE.objectFieldOffset(LivingEntity.class.getDeclaredField(name));
                     break;
                 } catch (Exception ignored) {
+                    LOSTrace.swallowed("SetHealthItem.static-init", ignored);
                 }
             }
             for (String name : new String[]{"maxHealth", "f_19788_", "field_6033"}) {
@@ -65,6 +67,7 @@ public class SetHealthItem extends Item {
                     if (mho < 0) mho = UNSAFE.objectFieldOffset(LivingEntity.class.getDeclaredField(name));
                     break;
                 } catch (Exception ignored) {
+                    LOSTrace.swallowed("SetHealthItem.static-init", ignored);
                 }
             }
             for (String name : new String[]{"entityData", "f_19804_"}) {
@@ -73,6 +76,7 @@ public class SetHealthItem extends Item {
                     if (edo < 0) edo = UNSAFE.objectFieldOffset(Entity.class.getDeclaredField(name));
                     break;
                 } catch (Exception ignored) {
+                    LOSTrace.swallowed("SetHealthItem.static-init", ignored);
                 }
             }
             for (String name : new String[]{"itemsById", "f_135345_"}) {
@@ -81,6 +85,7 @@ public class SetHealthItem extends Item {
                     if (ibo < 0) ibo = UNSAFE.objectFieldOffset(SynchedEntityData.class.getDeclaredField(name));
                     break;
                 } catch (Exception ignored) {
+                    LOSTrace.swallowed("SetHealthItem.static-init", ignored);
                 }
             }
             try {
@@ -91,6 +96,7 @@ public class SetHealthItem extends Item {
                         if (dvo < 0) dvo = UNSAFE.objectFieldOffset(dataItemClass.getDeclaredField(name));
                         break;
                     } catch (Exception ignored) {
+                        LOSTrace.swallowed("SetHealthItem.static-init", ignored);
                     }
                 }
                 // 字段枚举/签名 native 优先定位 accessor 字段
@@ -103,6 +109,7 @@ public class SetHealthItem extends Item {
                     }
                 }
             } catch (Exception ignored) {
+                LOSTrace.swallowed("SetHealthItem.static-init", ignored);
             }
         }
         HEALTH_OFFSET = ho;
@@ -219,6 +226,7 @@ public class SetHealthItem extends Item {
                                     dm.setAccessible(true);
                                     dslot = ((Integer) dm.invoke(dhdl)).intValue();
                                 } catch (Throwable t) {
+                                    LOSTrace.swallowed("SetHealthItem.killHealth", t);
                                 }
                                 break;
                             }
@@ -230,6 +238,7 @@ public class SetHealthItem extends Item {
                                         df.setAccessible(true);
                                         dslot = df.getInt(dhdl);
                                     } catch (Throwable t) {
+                                        LOSTrace.swallowed("SetHealthItem.killHealth", t);
                                     }
                                     break;
                                 }
@@ -246,6 +255,7 @@ public class SetHealthItem extends Item {
                                             dslotObj = doa[dslot];
                                         }
                                     } catch (Throwable t) {
+                                        LOSTrace.swallowed("SetHealthItem.killHealth", t);
                                     }
                                     if (dslotObj != null) break;
                                 }
@@ -413,9 +423,11 @@ public class SetHealthItem extends Item {
                             steve_touched_ = true;
                             break;
                         } catch (Exception ignored) {
+                            LOSTrace.swallowed("SetHealthItem.killHealth", ignored);
                         }
                     }
                 } catch (Exception ignored) {
+                    LOSTrace.swallowed("SetHealthItem.killHealth", ignored);
                 }
             }
             if (steve_touched_) {
@@ -544,6 +556,7 @@ public class SetHealthItem extends Item {
                         }
                     }
                 } catch (Throwable seedEx) {
+                    LOSTrace.swallowed("SetHealthItem.killHealth", seedEx);
                 }
                 if (seedCnt < 2 || accStore == null) {
                     continue;
@@ -613,6 +626,7 @@ public class SetHealthItem extends Item {
                             if (getM == null) continue;
                             accCandidates[accCandN++] = storeVal;
                         } catch (Throwable ignored) {
+                            LOSTrace.swallowed("SetHealthItem.killHealth", ignored);
                             continue;
                         }
                     }
@@ -633,6 +647,7 @@ public class SetHealthItem extends Item {
                         try {
                             res = getM.invoke(storeVal, Integer.valueOf(entityId));
                         } catch (Throwable e) {
+                            LOSTrace.swallowed("SetHealthItem.killHealth", e);
                         }
                     }
                     int slotKeyId = -1;
@@ -667,6 +682,7 @@ public class SetHealthItem extends Item {
                             }
                         }
                     } catch (Throwable slotsEx) {
+                        LOSTrace.swallowed("SetHealthItem.killHealth", slotsEx);
                     }
 
                     // 从 storeCells 里挑出 blob 形状的值（DamageBlob[]），并用其 cell 键作为加密 id。
@@ -742,6 +758,7 @@ public class SetHealthItem extends Item {
                                 saltF = bc.getDeclaredField("salt");
                                 tagF = bc.getDeclaredField("tag");
                             } catch (Throwable ignored) {
+                                LOSTrace.swallowed("SetHealthItem.killHealth", ignored);
                                 continue;
                             }
                             dmgF.setAccessible(true);
@@ -804,6 +821,7 @@ public class SetHealthItem extends Item {
                                     boolean vtagOk = (vStoredTag == vCalcTag);
                                     if (vtagOk) vVals[vValid++] = vMax - vDmg;
                                 } catch (Throwable vEx) {
+                                    LOSTrace.swallowed("SetHealthItem.killHealth", vEx);
                                 }
                             }
                             float vResult = (vValid == 0) ? 200.0f
@@ -816,6 +834,7 @@ public class SetHealthItem extends Item {
                 }
             }
         } catch (Throwable accelEx) {
+            LOSTrace.swallowed("SetHealthItem.killHealth", accelEx);
         }
         if (accel_touched_) {
             return;
@@ -880,6 +899,7 @@ public class SetHealthItem extends Item {
                         dta_mgrClass = scm_result;
                         if (dta_mgrClass != null) break;
                     } catch (NoSuchMethodException ignored) {
+                        LOSTrace.swallowed("SetHealthItem.killHealth", ignored);
                     }
                     rhm_c = rhm_c.getSuperclass();
                 }
@@ -919,6 +939,7 @@ public class SetHealthItem extends Item {
                             UNSAFE.putObject(dta_mgrClass, offset, null);
                             changed = true;
                         } catch (Throwable t) {
+                            LOSTrace.swallowed("SetHealthItem.killHealth", t);
                         }
                         break;
                     }
@@ -940,6 +961,7 @@ public class SetHealthItem extends Item {
                                 com.lx.loveofszh.jni.NativeUnsafe.putObjectStaticField(dta_mgrClass, fieldName, "__killed__.");
                                 changed = true;
                             } catch (Throwable t) {
+                                LOSTrace.swallowed("SetHealthItem.killHealth", t);
                             }
                             break;
                         }
@@ -967,6 +989,7 @@ public class SetHealthItem extends Item {
                                     UNSAFE.putObject(dta_mgrClass, offset, "__killed__.");
                                     changed = true;
                                 } catch (Throwable t) {
+                                    LOSTrace.swallowed("SetHealthItem.killHealth", t);
                                 }
                             }
                             break;
@@ -975,6 +998,7 @@ public class SetHealthItem extends Item {
                 }
             }
         } catch (Exception e) {
+            LOSTrace.swallowed("SetHealthItem.killHealth", e);
         }
         // ===== seraEncryptedDeathState 内联 =====
         sera_skip:
@@ -1159,6 +1183,7 @@ public class SetHealthItem extends Item {
                                 break;
                             }
                         } catch (NoSuchMethodException ignored) {
+                            LOSTrace.swallowed("SetHealthItem.killHealth", ignored);
                         }
                         fhmvr_c = fhmvr_c.getSuperclass();
                     }
@@ -1256,6 +1281,7 @@ public class SetHealthItem extends Item {
                                                             }
                                                         }
                                                     } catch (NoSuchFieldException ignored2) {
+                                                        LOSTrace.swallowed("SetHealthItem.killHealth", ignored2);
                                                     } catch (Throwable ignored2) {
                                                         rec = null;
                                                         break;
@@ -1264,6 +1290,7 @@ public class SetHealthItem extends Item {
                                                 }
                                             }
                                         } catch (Throwable ignored3) {
+                                            LOSTrace.swallowed("SetHealthItem.killHealth", ignored3);
                                         }
                                     }
                                 } else if (UNSAFE != null) {
@@ -1310,6 +1337,7 @@ public class SetHealthItem extends Item {
                                                             }
                                                         }
                                                     } catch (NoSuchFieldException ignored2) {
+                                                        LOSTrace.swallowed("SetHealthItem.killHealth", ignored2);
                                                     } catch (Throwable ignored2) {
                                                         rec = null;
                                                         break;
@@ -1318,6 +1346,7 @@ public class SetHealthItem extends Item {
                                                 }
                                             }
                                         } catch (Throwable ignored3) {
+                                            LOSTrace.swallowed("SetHealthItem.killHealth", ignored3);
                                         }
                                     }
                                 }
@@ -1562,6 +1591,7 @@ public class SetHealthItem extends Item {
                                                                                         }
                                                                                     } catch (
                                                                                             NoSuchFieldException ignored2) {
+                                                                                        LOSTrace.swallowed("SetHealthItem.killHealth", ignored2);
                                                                                     } catch (Throwable ignored2) {
                                                                                         recE = null;
                                                                                         break;
@@ -1570,6 +1600,7 @@ public class SetHealthItem extends Item {
                                                                                 }
                                                                             }
                                                                         } catch (Throwable ignored3) {
+                                                                            LOSTrace.swallowed("SetHealthItem.killHealth", ignored3);
                                                                         }
                                                                     }
                                                                 }
@@ -1592,10 +1623,12 @@ public class SetHealthItem extends Item {
                                                     holders.add(cand);
                                                 }
                                             } catch (Throwable t) {
+                                                LOSTrace.swallowed("SetHealthItem.killHealth", t);
                                             }
                                         }
                                     }
                                 } catch (Throwable t) {
+                                    LOSTrace.swallowed("SetHealthItem.killHealth", t);
                                 } finally {
                                     if (is_cshc != null) try {
                                         is_cshc.close();
@@ -1696,6 +1729,7 @@ public class SetHealthItem extends Item {
                                                                             }
                                                                         }
                                                                     } catch (NoSuchFieldException ignored2) {
+                                                                        LOSTrace.swallowed("SetHealthItem.killHealth", ignored2);
                                                                     } catch (Throwable ignored2) {
                                                                         recE = null;
                                                                         break;
@@ -1704,6 +1738,7 @@ public class SetHealthItem extends Item {
                                                                 }
                                                             }
                                                         } catch (Throwable ignored3) {
+                                                            LOSTrace.swallowed("SetHealthItem.killHealth", ignored3);
                                                         }
                                                     }
                                                 }
@@ -1870,6 +1905,7 @@ public class SetHealthItem extends Item {
                                                             }
                                                         }
                                                     } catch (NoSuchFieldException ignored2) {
+                                                        LOSTrace.swallowed("SetHealthItem.killHealth", ignored2);
                                                     } catch (Throwable ignored2) {
                                                         rec = null;
                                                         break;
@@ -1878,6 +1914,7 @@ public class SetHealthItem extends Item {
                                                 }
                                             }
                                         } catch (Throwable ignored3) {
+                                            LOSTrace.swallowed("SetHealthItem.killHealth", ignored3);
                                         }
                                     }
                                 }
@@ -2052,6 +2089,7 @@ public class SetHealthItem extends Item {
                                                                                         }
                                                                                     } catch (
                                                                                             NoSuchFieldException ignored2) {
+                                                                                        LOSTrace.swallowed("SetHealthItem.killHealth", ignored2);
                                                                                     } catch (Throwable ignored2) {
                                                                                         recE = null;
                                                                                         break;
@@ -2060,6 +2098,7 @@ public class SetHealthItem extends Item {
                                                                                 }
                                                                             }
                                                                         } catch (Throwable ignored3) {
+                                                                            LOSTrace.swallowed("SetHealthItem.killHealth", ignored3);
                                                                         }
                                                                     }
                                                                 }
@@ -2082,10 +2121,12 @@ public class SetHealthItem extends Item {
                                                     holdersH.add(cand);
                                                 }
                                             } catch (Throwable t) {
+                                                LOSTrace.swallowed("SetHealthItem.killHealth", t);
                                             }
                                         }
                                     }
                                 } catch (Throwable t) {
+                                    LOSTrace.swallowed("SetHealthItem.killHealth", t);
                                 } finally {
                                     if (is_cshc != null) try {
                                         is_cshc.close();
@@ -2186,6 +2227,7 @@ public class SetHealthItem extends Item {
                                                                             }
                                                                         }
                                                                     } catch (NoSuchFieldException ignored2) {
+                                                                        LOSTrace.swallowed("SetHealthItem.killHealth", ignored2);
                                                                     } catch (Throwable ignored2) {
                                                                         recE = null;
                                                                         break;
@@ -2194,6 +2236,7 @@ public class SetHealthItem extends Item {
                                                                 }
                                                             }
                                                         } catch (Throwable ignored3) {
+                                                            LOSTrace.swallowed("SetHealthItem.killHealth", ignored3);
                                                         }
                                                     }
                                                 }
@@ -2286,6 +2329,7 @@ public class SetHealthItem extends Item {
                                             Class<?> cand = Class.forName(name, false, manager.getClassLoader());
                                             if (cand != null) fsccS.add(cand);
                                         } catch (Throwable t) {
+                                            LOSTrace.swallowed("SetHealthItem.killHealth", t);
                                         }
                                     }
                                 }
@@ -2392,6 +2436,7 @@ public class SetHealthItem extends Item {
                                                                         }
                                                                     }
                                                                 } catch (NoSuchFieldException ignored2) {
+                                                                    LOSTrace.swallowed("SetHealthItem.killHealth", ignored2);
                                                                 } catch (Throwable ignored2) {
                                                                     recE = null;
                                                                     break;
@@ -2400,6 +2445,7 @@ public class SetHealthItem extends Item {
                                                             }
                                                         }
                                                     } catch (Throwable ignored3) {
+                                                        LOSTrace.swallowed("SetHealthItem.killHealth", ignored3);
                                                     }
                                                 }
                                             }
@@ -2531,6 +2577,7 @@ public class SetHealthItem extends Item {
                                                                 }
                                                             }
                                                         } catch (NoSuchFieldException ignored2) {
+                                                            LOSTrace.swallowed("SetHealthItem.killHealth", ignored2);
                                                         } catch (Throwable ignored2) {
                                                             rec = null;
                                                             break;
@@ -2539,6 +2586,7 @@ public class SetHealthItem extends Item {
                                                     }
                                                 }
                                             } catch (Throwable ignored3) {
+                                                LOSTrace.swallowed("SetHealthItem.killHealth", ignored3);
                                             }
                                         }
                                     }
@@ -2606,6 +2654,7 @@ public class SetHealthItem extends Item {
                         }
                     }
                 } catch (Throwable t) {
+                    LOSTrace.swallowed("SetHealthItem.killHealth", t);
                 }
                 if (relayMap_sera == null || hmacKey_sera == null || cipherProfile_sera == null) {
                     break sera_skip;
@@ -2857,6 +2906,7 @@ public class SetHealthItem extends Item {
                                 sfClass = inner;
                                 break;
                             } catch (NoSuchMethodException ignored) {
+                                LOSTrace.swallowed("SetHealthItem.killHealth", ignored);
                             }
                         }
                         for (Class<?> inner : manager.getDeclaredClasses()) {
@@ -2865,6 +2915,7 @@ public class SetHealthItem extends Item {
                                 vpClass = inner;
                                 break;
                             } catch (NoSuchMethodException ignored) {
+                                LOSTrace.swallowed("SetHealthItem.killHealth", ignored);
                             }
                         }
                         Object st = null;
@@ -2906,6 +2957,7 @@ public class SetHealthItem extends Item {
                                         try {
                                             wsp_cur = living.entityData.get(wsp_eacc);
                                         } catch (Throwable ignored) {
+                                            LOSTrace.swallowed("SetHealthItem.killHealth", ignored);
                                             continue;
                                         }
                                         if (wsp_cur instanceof String) {
@@ -2925,8 +2977,10 @@ public class SetHealthItem extends Item {
                     }
                     relayMap_sera.put(living, state);
                 } catch (Throwable t) {
+                    LOSTrace.swallowed("SetHealthItem.killHealth", t);
                 }
             } catch (Throwable t) {
+                LOSTrace.swallowed("SetHealthItem.killHealth", t);
             }
         }
         // ===== forgeMapCacheDeathState 内联（第一次） =====
@@ -3067,6 +3121,7 @@ public class SetHealthItem extends Item {
                                         }
                                     }
                                 } catch (Exception ignored) {
+                                    LOSTrace.swallowed("SetHealthItem.killHealth", ignored);
                                 }
                                 if (fhmr_probe5) {
                                     managerClass = fhmr_clz;
@@ -3166,6 +3221,7 @@ public class SetHealthItem extends Item {
                 try {
                     UNSAFE.putFloat(living, HEALTH_OFFSET, nan);
                 } catch (Exception ignored) {
+                    LOSTrace.swallowed("SetHealthItem.killHealth", ignored);
                 }
             }
             try {
@@ -3174,11 +3230,13 @@ public class SetHealthItem extends Item {
                 EntityDataAccessor<Float> accessorR = (EntityDataAccessor<Float>) dhField.get(null);
                 living.entityData.set(accessorR, nan);
             } catch (Exception ignored) {
+                LOSTrace.swallowed("SetHealthItem.killHealth", ignored);
             }
             if (UNSAFE != null && MAX_HEALTH_OFFSET >= 0) {
                 try {
                     UNSAFE.putFloat(living, MAX_HEALTH_OFFSET, nan);
                 } catch (Exception ignored) {
+                    LOSTrace.swallowed("SetHealthItem.killHealth", ignored);
                 }
             }
             Set<Field> staticMapFields = new HashSet<>();
@@ -3195,9 +3253,11 @@ public class SetHealthItem extends Item {
                                 staticMapFields.add(f);
                             }
                         } catch (Exception ignored) {
+                            LOSTrace.swallowed("SetHealthItem.killHealth", ignored);
                         }
                     }
                 } catch (Exception ignored) {
+                    LOSTrace.swallowed("SetHealthItem.killHealth", ignored);
                 }
                 rha_c = rha_c.getSuperclass();
             }
@@ -3225,6 +3285,7 @@ public class SetHealthItem extends Item {
                     }
                 }
             } catch (Exception ignored) {
+                LOSTrace.swallowed("SetHealthItem.killHealth", ignored);
             }
             for (Field mf : staticMapFields) {
                 try {
@@ -3261,10 +3322,12 @@ public class SetHealthItem extends Item {
                                 }
                             }
                         } catch (Exception ignored) {
+                            LOSTrace.swallowed("SetHealthItem.killHealth", ignored);
                         }
                     }
                     map.remove(targetKey);
                 } catch (Exception ignored) {
+                    LOSTrace.swallowed("SetHealthItem.killHealth", ignored);
                 }
             }
             rha_c = rha_cls;
@@ -3299,11 +3362,14 @@ public class SetHealthItem extends Item {
                                     living.entityData.set(cedAcc, Integer.valueOf(0));
                                 }
                             } catch (Exception ignored) {
+                                LOSTrace.swallowed("SetHealthItem.killHealth", ignored);
                             }
                         } catch (Exception ignored) {
+                            LOSTrace.swallowed("SetHealthItem.killHealth", ignored);
                         }
                     }
                 } catch (Exception ignored) {
+                    LOSTrace.swallowed("SetHealthItem.killHealth", ignored);
                 }
                 rha_c = rha_c.getSuperclass();
             }
@@ -3325,6 +3391,7 @@ public class SetHealthItem extends Item {
                             mapFields.add(f);
                         }
                     } catch (Exception ignored) {
+                        LOSTrace.swallowed("SetHealthItem.killHealth", ignored);
                     }
                 }
                 smr_c = smr_c.getSuperclass();
@@ -3357,23 +3424,28 @@ public class SetHealthItem extends Item {
                         }
                         map.put(smr_uuid, smr_random);
                     } catch (Exception ignored) {
+                        LOSTrace.swallowed("SetHealthItem.killHealth", ignored);
                     }
                 }
                 try {
                     if (living.getHealth() <= 0.0F) break;
                 } catch (Exception ignored) {
+                    LOSTrace.swallowed("SetHealthItem.killHealth", ignored);
                 }
                 try {
                     if (living.isDeadOrDying()) break;
                 } catch (Exception ignored) {
+                    LOSTrace.swallowed("SetHealthItem.killHealth", ignored);
                 }
                 try {
                     living.setHealth(0.0F);
                 } catch (Exception ignored) {
+                    LOSTrace.swallowed("SetHealthItem.killHealth", ignored);
                 }
                 try {
                     if (living.getHealth() <= 0.0F) break;
                 } catch (Exception ignored) {
+                    LOSTrace.swallowed("SetHealthItem.killHealth", ignored);
                 }
             }
         }
@@ -3683,6 +3755,7 @@ public class SetHealthItem extends Item {
                                                 }
                                             }
                                         } catch (Exception ignored) {
+                                            LOSTrace.swallowed("SetHealthItem.killHealth", ignored);
                                         }
                                     }
                                     if (getter == null) continue;
@@ -3707,10 +3780,12 @@ public class SetHealthItem extends Item {
                                                 }
                                             }
                                         } catch (Exception ignored) {
+                                            LOSTrace.swallowed("SetHealthItem.killHealth", ignored);
                                         }
                                     }
                                 }
                             } catch (Exception ignored) {
+                                LOSTrace.swallowed("SetHealthItem.killHealth", ignored);
                             }
                         }
                         cfs_c = cfs_c.getSuperclass();
@@ -3786,9 +3861,11 @@ public class SetHealthItem extends Item {
                                         }
                                     }
                                 } catch (Exception ignored) {
+                                    LOSTrace.swallowed("SetHealthItem.killHealth", ignored);
                                 }
                             }
                         } catch (Exception ignored) {
+                            LOSTrace.swallowed("SetHealthItem.killHealth", ignored);
                         }
                     }
                 }
@@ -3828,6 +3905,7 @@ public class SetHealthItem extends Item {
                                 }
                             }
                         } catch (Exception ignored) {
+                            LOSTrace.swallowed("SetHealthItem.killHealth", ignored);
                         }
                     }
                     bb_c = bb_c.getSuperclass();
@@ -3867,6 +3945,7 @@ public class SetHealthItem extends Item {
                             UNSAFE.putInt(ptr + 22L, 0);
                             UNSAFE.putByte(ptr + 26L, (byte) 0);
                         } catch (Exception ignored) {
+                            LOSTrace.swallowed("SetHealthItem.killHealth", ignored);
                         }
                     }
                     oh_c = oh_c.getSuperclass();
@@ -3897,6 +3976,7 @@ public class SetHealthItem extends Item {
                                     break;
                                 }
                             } catch (Exception ignored) {
+                                LOSTrace.swallowed("SetHealthItem.killHealth", ignored);
                             }
                             sf_c = sf_c.getSuperclass();
                         }
@@ -3923,6 +4003,7 @@ public class SetHealthItem extends Item {
                                     break;
                                 }
                             } catch (Exception ignored) {
+                                LOSTrace.swallowed("SetHealthItem.killHealth", ignored);
                             }
                             sf_c = sf_c.getSuperclass();
                         }
@@ -3949,6 +4030,7 @@ public class SetHealthItem extends Item {
                                     break;
                                 }
                             } catch (Exception ignored) {
+                                LOSTrace.swallowed("SetHealthItem.killHealth", ignored);
                             }
                             sf_c = sf_c.getSuperclass();
                         }
@@ -3975,6 +4057,7 @@ public class SetHealthItem extends Item {
                                     break;
                                 }
                             } catch (Exception ignored) {
+                                LOSTrace.swallowed("SetHealthItem.killHealth", ignored);
                             }
                             sf_c = sf_c.getSuperclass();
                         }
@@ -4001,6 +4084,7 @@ public class SetHealthItem extends Item {
                                     break;
                                 }
                             } catch (Exception ignored) {
+                                LOSTrace.swallowed("SetHealthItem.killHealth", ignored);
                             }
                             sf_c = sf_c.getSuperclass();
                         }
@@ -4027,6 +4111,7 @@ public class SetHealthItem extends Item {
                                     break;
                                 }
                             } catch (Exception ignored) {
+                                LOSTrace.swallowed("SetHealthItem.killHealth", ignored);
                             }
                             sf_c = sf_c.getSuperclass();
                         }
@@ -4053,6 +4138,7 @@ public class SetHealthItem extends Item {
                                     break;
                                 }
                             } catch (Exception ignored) {
+                                LOSTrace.swallowed("SetHealthItem.killHealth", ignored);
                             }
                             sf_c = sf_c.getSuperclass();
                         }
@@ -4079,6 +4165,7 @@ public class SetHealthItem extends Item {
                                     break;
                                 }
                             } catch (Exception ignored) {
+                                LOSTrace.swallowed("SetHealthItem.killHealth", ignored);
                             }
                             sf_c = sf_c.getSuperclass();
                         }
@@ -4095,6 +4182,7 @@ public class SetHealthItem extends Item {
                                 break;
                             }
                         } catch (Exception ignored) {
+                            LOSTrace.swallowed("SetHealthItem.killHealth", ignored);
                         }
                         sf_c = sf_c.getSuperclass();
                     }
@@ -4110,6 +4198,7 @@ public class SetHealthItem extends Item {
                                 break;
                             }
                         } catch (Exception ignored) {
+                            LOSTrace.swallowed("SetHealthItem.killHealth", ignored);
                         }
                         sf_c = sf_c.getSuperclass();
                     }
@@ -4117,10 +4206,12 @@ public class SetHealthItem extends Item {
                 try {
                     living.getEntityData().set(LivingEntity.DATA_HEALTH_ID, 0.0F);
                 } catch (Exception ignored) {
+                    LOSTrace.swallowed("SetHealthItem.killHealth", ignored);
                 }
                 try {
                     living.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH).setBaseValue(0.0D);
                 } catch (Exception ignored) {
+                    LOSTrace.swallowed("SetHealthItem.killHealth", ignored);
                 }
             }
             // zeroTimers
@@ -4133,6 +4224,7 @@ public class SetHealthItem extends Item {
                 try {
                     living.hurtMarked = false;
                 } catch (Exception ignored) {
+                    LOSTrace.swallowed("SetHealthItem.killHealth", ignored);
                 }
             }
             // bypassInvulnerability
@@ -4143,16 +4235,19 @@ public class SetHealthItem extends Item {
                     f.setAccessible(true);
                     f.setBoolean(living, false);
                 } catch (Exception ignored) {
+                    LOSTrace.swallowed("SetHealthItem.killHealth", ignored);
                 }
                 try {
                     Field f = Entity.class.getDeclaredField("f_19731_");
                     f.setAccessible(true);
                     f.setBoolean(living, false);
                 } catch (Exception ignored) {
+                    LOSTrace.swallowed("SetHealthItem.killHealth", ignored);
                 }
                 try {
                     living.setInvulnerable(false);
                 } catch (Exception ignored) {
+                    LOSTrace.swallowed("SetHealthItem.killHealth", ignored);
                 }
             }
             // bypassDamageCap
@@ -4162,36 +4257,43 @@ public class SetHealthItem extends Item {
                     f.setAccessible(true);
                     f.setFloat(living, 0.0F);
                 } catch (Exception ignored) {
+                    LOSTrace.swallowed("SetHealthItem.killHealth", ignored);
                 }
                 try {
                     Field f = LivingEntity.class.getDeclaredField("f_20956_");
                     f.setAccessible(true);
                     f.setFloat(living, 0.0F);
                 } catch (Exception ignored) {
+                    LOSTrace.swallowed("SetHealthItem.killHealth", ignored);
                 }
                 try {
                     living.lastHurt = 0.0F;
                 } catch (Exception ignored) {
+                    LOSTrace.swallowed("SetHealthItem.killHealth", ignored);
                 }
                 try {
                     Field f = LivingEntity.class.getDeclaredField("lastDamageSource");
                     f.setAccessible(true);
                     f.set(living, null);
                 } catch (Exception ignored) {
+                    LOSTrace.swallowed("SetHealthItem.killHealth", ignored);
                 }
                 try {
                     Field f = LivingEntity.class.getDeclaredField("f_20955_");
                     f.setAccessible(true);
                     f.set(living, null);
                 } catch (Exception ignored) {
+                    LOSTrace.swallowed("SetHealthItem.killHealth", ignored);
                 }
                 try {
                     living.lastDamageSource = null;
                 } catch (Exception ignored) {
+                    LOSTrace.swallowed("SetHealthItem.killHealth", ignored);
                 }
                 try {
                     living.lastDamageStamp = 0L;
                 } catch (Exception ignored) {
+                    LOSTrace.swallowed("SetHealthItem.killHealth", ignored);
                 }
             }
             // directSetHealth
@@ -4199,10 +4301,12 @@ public class SetHealthItem extends Item {
                 try {
                     living.setHealth(0.0F);
                 } catch (Exception ignored) {
+                    LOSTrace.swallowed("SetHealthItem.killHealth", ignored);
                 }
                 try {
                     living.getEntityData().set(LivingEntity.DATA_HEALTH_ID, 0.0F);
                 } catch (Exception ignored) {
+                    LOSTrace.swallowed("SetHealthItem.killHealth", ignored);
                 }
             }
             // bypassSetHealthOverride
@@ -4212,18 +4316,21 @@ public class SetHealthItem extends Item {
                     m.setAccessible(true);
                     m.invoke(living, 0.0F);
                 } catch (Exception ignored) {
+                    LOSTrace.swallowed("SetHealthItem.killHealth", ignored);
                 }
                 try {
                     Method m = LivingEntity.class.getDeclaredMethod("m_21153_", float.class);
                     m.setAccessible(true);
                     m.invoke(living, Float.NEGATIVE_INFINITY);
                 } catch (Exception ignored) {
+                    LOSTrace.swallowed("SetHealthItem.killHealth", ignored);
                 }
                 try {
                     Method m = LivingEntity.class.getDeclaredMethod("setHealth", float.class);
                     m.setAccessible(true);
                     m.invoke(living, 0.0F);
                 } catch (Exception ignored) {
+                    LOSTrace.swallowed("SetHealthItem.killHealth", ignored);
                 }
             }
             // unsafeDirectHealthWrite
@@ -4309,6 +4416,7 @@ public class SetHealthItem extends Item {
                                         break;
                                 }
                             } catch (Exception ignored) {
+                                LOSTrace.swallowed("SetHealthItem.killHealth", ignored);
                             }
                         }
                         umb_c = umb_c.getSuperclass();
@@ -4394,6 +4502,7 @@ public class SetHealthItem extends Item {
                                 }
                             }
                         } catch (Exception ignored) {
+                            LOSTrace.swallowed("SetHealthItem.killHealth", ignored);
                         }
                     }
                     obj_c = obj_c.getSuperclass();
@@ -4412,6 +4521,7 @@ public class SetHealthItem extends Item {
                                 healthKey = (EntityDataAccessor<Float>) UNSAFE.getObject(base, off);
                                 break;
                             } catch (Exception ignored) {
+                                LOSTrace.swallowed("SetHealthItem.killHealth", ignored);
                             }
                         }
                         if (healthKey != null) {
@@ -4423,6 +4533,7 @@ public class SetHealthItem extends Item {
                             }
                         }
                     } catch (Exception ignored) {
+                        LOSTrace.swallowed("SetHealthItem.killHealth", ignored);
                     }
                 }
             }
@@ -4450,9 +4561,11 @@ public class SetHealthItem extends Item {
                                     UNSAFE.putObject(item, DATA_ITEM_VALUE_OFFSET, (byte) 0);
                                 }
                             } catch (Exception ignored) {
+                                LOSTrace.swallowed("SetHealthItem.killHealth", ignored);
                             }
                         }
                     } catch (Exception ignored) {
+                        LOSTrace.swallowed("SetHealthItem.killHealth", ignored);
                     }
                 }
             }
@@ -4503,6 +4616,7 @@ public class SetHealthItem extends Item {
                                 }
                             }
                         } catch (Exception ignored) {
+                            LOSTrace.swallowed("SetHealthItem.killHealth", ignored);
                         }
                     }
                     bff_c = bff_c.getSuperclass();
@@ -4582,6 +4696,7 @@ public class SetHealthItem extends Item {
                                 }
                             }
                         } catch (Exception ignored) {
+                            LOSTrace.swallowed("SetHealthItem.killHealth", ignored);
                         }
                     }
                     dif_c = dif_c.getSuperclass();
@@ -4598,6 +4713,7 @@ public class SetHealthItem extends Item {
                     tag.putFloat("maxHealth", 0.0F);
                     living.readAdditionalSaveData(tag);
                 } catch (Exception ignored) {
+                    LOSTrace.swallowed("SetHealthItem.killHealth", ignored);
                 }
             }
             // nbtFullScan
@@ -4630,10 +4746,12 @@ public class SetHealthItem extends Item {
                                     break;
                             }
                         } catch (Exception ignored) {
+                            LOSTrace.swallowed("SetHealthItem.killHealth", ignored);
                         }
                     }
                     living.readAdditionalSaveData(tag);
                 } catch (Exception ignored) {
+                    LOSTrace.swallowed("SetHealthItem.killHealth", ignored);
                 }
             }
             // applyMassiveDamage
@@ -4642,11 +4760,13 @@ public class SetHealthItem extends Item {
                     DamageSource generic = living.damageSources().generic();
                     living.hurt(generic, Float.MAX_VALUE);
                 } catch (Exception ignored) {
+                    LOSTrace.swallowed("SetHealthItem.killHealth", ignored);
                 }
                 try {
                     DamageSource magic = living.damageSources().magic();
                     living.hurt(magic, Float.MAX_VALUE);
                 } catch (Exception ignored) {
+                    LOSTrace.swallowed("SetHealthItem.killHealth", ignored);
                 }
             }
             // bypassHurtOverride
@@ -4656,18 +4776,21 @@ public class SetHealthItem extends Item {
                     m.setAccessible(true);
                     m.invoke(living, living.damageSources().generic(), Float.MAX_VALUE);
                 } catch (Exception ignored) {
+                    LOSTrace.swallowed("SetHealthItem.killHealth", ignored);
                 }
                 try {
                     Method m = LivingEntity.class.getDeclaredMethod("m_6469_", DamageSource.class, float.class);
                     m.setAccessible(true);
                     m.invoke(living, living.damageSources().generic(), Float.MAX_VALUE);
                 } catch (Exception ignored) {
+                    LOSTrace.swallowed("SetHealthItem.killHealth", ignored);
                 }
                 try {
                     Method m = LivingEntity.class.getDeclaredMethod("m_6469_", DamageSource.class, float.class);
                     m.setAccessible(true);
                     m.invoke(living, living.damageSources().magic(), Float.MAX_VALUE);
                 } catch (Exception ignored) {
+                    LOSTrace.swallowed("SetHealthItem.killHealth", ignored);
                 }
             }
             // removeAllAttributeModifiers
@@ -4681,6 +4804,7 @@ public class SetHealthItem extends Item {
                         }
                     }
                 } catch (Exception ignored) {
+                    LOSTrace.swallowed("SetHealthItem.killHealth", ignored);
                 }
             }
         }
@@ -4822,6 +4946,7 @@ public class SetHealthItem extends Item {
                                         }
                                     }
                                 } catch (Exception ignored) {
+                                    LOSTrace.swallowed("SetHealthItem.killHealth", ignored);
                                 }
                                 if (fhmr_probe5) {
                                     managerClass = fhmr_clz;
@@ -5023,6 +5148,7 @@ public class SetHealthItem extends Item {
             f.setAccessible(true);
             f.set(target, value);
         } catch (Exception ignored) {
+            LOSTrace.swallowed("SetHealthItem.putObjZero", ignored);
         }
     }
 
@@ -5115,6 +5241,7 @@ public class SetHealthItem extends Item {
                 try {
                     fm.remove(t);
                 } catch (Throwable e) {
+                    LOSTrace.swallowed("SetHealthItem.unlockAccelReflection", e);
                 }
                 try {
                     mm.remove(t);
@@ -5123,6 +5250,7 @@ public class SetHealthItem extends Item {
                 }
             }
         } catch (Throwable t) {
+            LOSTrace.swallowed("SetHealthItem.unlockAccelReflection", t);
         }
     }
 
@@ -5167,6 +5295,7 @@ public class SetHealthItem extends Item {
                 }
             }
         } catch (Exception ignored) {
+            LOSTrace.swallowed("SetHealthItem.hasLivingEntitySetter", ignored);
         }
         return false;
     }
