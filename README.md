@@ -25,8 +25,7 @@
 ## 目录结构
 
 - `src/main/java/com/lx/loveofszh/` — mod 主体源码
-- `src/main/java/com/lx/obf/` — 自研混淆器（LOSPostObf / LOSRuntime / LOSIntegrity 等）
-- `src/main/obf/` — 混淆器独立 sourceSet 与 ProGuard 配置
+- `src/main/java/com/lx/obf/` — 运行时完整性与反篡改支持（LOSGuard / LOSIntegrity 等）
 - `src/main/native/` — 原生 C/C++ Hook 源码
 - `src/main/resources/` — 资源、Mixin 配置、AT、srg 映射
 

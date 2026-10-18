@@ -72,9 +72,6 @@ public final class LOSConfig {
         CONFIG_META.put("hook-page-watch", new String[]{"false", "关键入口 PAGE_GUARD 页监视（实验性）"});
         // ==== 诊断 ====
         CONFIG_META.put("verbose-log", new String[]{"false", "输出完整诊断日志"});
-        // ==== 云端更新 ====
-        CONFIG_META.put("update-check", new String[]{"true", "启动时（IWP 最早阶段）向云更新平台 wy.llua.cn 检查新版本"});
-
     }
 
     private static final Map<String, String> VALUES = new LinkedHashMap<>();

@@ -12,8 +12,15 @@ out/
 # ===== IDE / 编辑器 =====
 .idea/
 *.iml
+.classpath
+.project
+.settings/
 .vscode/
 .trae/
+
+# ===== 本地分析与会话资料 =====
+/_analysis/
+/.workbuddy/
 
 # ===== Python 缓存 =====
 __pycache__/
@@ -83,10 +90,6 @@ Thumbs.db
 /eop_extract/
 /.sera_work/
 /.zcode/
-
-# ForgeGradle / Eclipse 生成的工程元数据
-/.settings/
-/.project
 
 # 本地二进制工具：无构建任务产出、代码里也无引用，属早期注入方案的遗留件。
 # 保留在磁盘上，但不入历史；阶段 1 会同时把它们从 jar 打包路径里摘出去。

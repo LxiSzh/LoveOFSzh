@@ -38,6 +38,9 @@ public class LOSEarlyWindowProvider implements ImmediateWindowProvider {
     // 其内部已吞一切异常，这层 try 仍是最后的保险：<clinit> 绝不能因更新检查进入
     // errored 状态（类会永久不可用）。
     static {
+        // 模块层按 ServiceCatalog 的提供者顺序枚举 IWP。尽可能先把 LOS 的条目推到前面，
+        // 使本类的初始化/早期准备先于其他 IWP；这不改变 name() 或 Forge 的配置匹配结果。
+        ImmediateWindowServicePriority.promote();
         try {
             LOSUpdateChecker.checkOnStartup();
             if (LOSUpdateChecker.updateAvailable) {

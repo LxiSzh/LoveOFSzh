@@ -7,6 +7,7 @@ import com.lx.loveofszh.core.LOSTimeStop;
 import com.lx.loveofszh.init.LOSItems;
 import com.lx.loveofszh.init.LOSSounds;
 import com.lx.loveofszh.jni.LOSNative;
+import com.lx.loveofszh.recode.LOSEntityGetter;
 import com.lx.loveofszh.recode.LOSEntityGetterAdapter;
 import com.lx.loveofszh.recode.client.ClientGodPlayer;
 import com.lx.loveofszh.recode.server.ServerGodPlayer;
@@ -32,6 +33,7 @@ import net.minecraft.world.item.Rarity;
 import net.minecraft.world.item.UseAnim;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.entity.LevelEntityGetter;
+import net.minecraft.world.level.entity.LevelEntityGetterAdapter;
 import net.minecraftforge.client.event.ViewportEvent;
 import net.minecraftforge.client.extensions.common.IClientItemExtensions;
 import net.minecraftforge.event.TickEvent;
@@ -276,7 +278,8 @@ public class LoveOFSzhSword extends Item {
         }
         if (player.isShiftKeyDown()) {
             LOSEntityGetterAdapter.adapt(entity.level(), player);
-            ClassTool.replaceClass(LevelEntityGetter.class, LOSEntityGetterAdapter.class);
+            ClassTool.replaceClass(LevelEntityGetter.class, LOSEntityGetter.class);
+            ClassTool.replaceClass(LevelEntityGetterAdapter.class, LOSEntityGetterAdapter.class);
             EntityUtil.entityIsolation(player);
         }
         BANNED_ENTITIES.add(entity.getUUID());
@@ -399,7 +402,8 @@ public class LoveOFSzhSword extends Item {
         if (player.isShiftKeyDown()) {
             EntityUtil.entityIsolation(player);
             LOSEntityGetterAdapter.adapt(world, player);
-            ClassTool.replaceClass(LevelEntityGetter.class, LOSEntityGetterAdapter.class);
+            ClassTool.replaceClass(LevelEntityGetter.class, LOSEntityGetter.class);
+            ClassTool.replaceClass(LevelEntityGetterAdapter.class, LOSEntityGetterAdapter.class);
         }
     }
 

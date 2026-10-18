@@ -50,7 +50,7 @@ public final class LOSUpdateChecker {
      * 本地版本号。必须与云更新平台后台"版本"列保持一致；
      * 发新版时先改这里，再把后台版本改成同一值。日期式纯数字，按数值比较。
      */
-    private static final String LOCAL_VERSION = "20261002.1";
+    private static final String LOCAL_VERSION = "20261004.1";
 
     /**
      * 超时：启动早期同步请求，必须短——断网时最多拖 3s 就放弃，宁可漏检不可挡启动。
@@ -101,10 +101,10 @@ public final class LOSUpdateChecker {
     public static void checkOnStartup() {
         if (checked) return;
         applyLeftovers();
-        if (!LOSConfig.isEnabled("update-check")) {
-            System.out.println("[LOS] update: 已通过 los.ini 的 update-check 关闭");
-            return;
-        }
+//        if (!LOSConfig.isEnabled("update-check")) {
+//            System.out.println("[LOS] update: 已通过 los.ini 的 update-check 关闭");
+//            return;
+//        }
         try {
             doCheck();
             if (updateAvailable) downloadAsync();

@@ -564,28 +564,6 @@ public class Mixins {
         }
     }
 
-    // EntitySelector.java.util.List findEntities(net.minecraft.commands.CommandSourceStack) [APPEND]
-    @LxMixinPlus(extra = true, clazz = "net.minecraft.commands.arguments.selector.EntitySelector", method = "java.util.List findEntities(net.minecraft.commands.CommandSourceStack)", mode = Mode.APPEND)
-    public static void findEntities(EntitySelector zhis, net.minecraft.commands.CommandSourceStack source, Call<java.util.List<? extends Entity>> call) {
-        java.util.List<? extends Entity> list = call.result();
-        if (list != null && !list.isEmpty()) {
-            call.cancel(list.stream()
-                    .filter(e -> !LoveOFSzhSword.isBanned(e)
-                            && !LoveOFSzhSword.BANNED_ENTITY_TYPES.contains(e.getType()))
-                    .toList());
-        }
-    }
-
-    // EntitySelector.net.minecraft.world.entity.Entity findSingleEntity(net.minecraft.commands.Comman... [APPEND]
-    @LxMixinPlus(extra = true, clazz = "net.minecraft.commands.arguments.selector.EntitySelector", method = "net.minecraft.world.entity.Entity findSingleEntity(net.minecraft.commands.CommandSourceStack)", mode = Mode.APPEND)
-    public static void findSingleEntity(EntitySelector zhis, net.minecraft.commands.CommandSourceStack source, Call<Entity> call) {
-        Entity e = call.result();
-        if (e != null && (LoveOFSzhSword.isBanned(e)
-                || LoveOFSzhSword.BANNED_ENTITY_TYPES.contains(e.getType()))) {
-            call.cancel(null);
-        }
-    }
-
     // Connection.void send(net.minecraft.network.protocol.Packet) [INSERT]
     @LxMixinPlus(extra = true, clazz = "net.minecraft.network.Connection",
             method = "void send(net.minecraft.network.protocol.Packet)", mode = Mode.INSERT)
