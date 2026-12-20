@@ -8,15 +8,12 @@ import java.lang.reflect.Field;
 import java.util.List;
 import java.util.Map;
 
-/**
- * Move this module's IWP service record to the front of the current module layer's
- * ServicesCatalog. Forge has no numeric IWP priority; its ServiceLoader order is
- * the only ordering point before it invokes provider names.
- */
+
 final class ImmediateWindowServicePriority {
     private static final String SERVICE_NAME = ImmediateWindowProvider.class.getName();
 
-    private ImmediateWindowServicePriority() {}
+    private ImmediateWindowServicePriority() {
+    }
 
     static void promote() {
         try {
@@ -51,7 +48,7 @@ final class ImmediateWindowServicePriority {
             System.arraycopy(reordered, 0, reordered, 1, ownIndex);
             reordered[0] = ownProvider;
 
-            // JDK 17 ListN stores an array; its two-element List12 uses e0/e1.
+
             Field arrayField = findField(providers.getClass(), "array");
             if (arrayField != null) {
                 put(unsafe, providers, arrayField, reordered);
@@ -64,7 +61,7 @@ final class ImmediateWindowServicePriority {
             System.out.println("[LOS] IWP service order: promoted module " + module.getName()
                     + " from index " + ownIndex + " to index 0");
         } catch (Throwable t) {
-            // Priority promotion is best-effort; never prevent Forge from loading the provider.
+
             System.out.println("[LOS] IWP service order: promotion unavailable: " + t);
         }
     }

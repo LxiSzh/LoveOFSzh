@@ -31,7 +31,6 @@ public class LOSEntities {
                     .noSave()
                     .build(ResourceLocation.fromNamespaceAndPath(Loveofszh.MODID, "rainbow_lightning").toString()));
 
-    // ===== 91凋灵壳子（从 jzbds.nineonewither 搬入，去掉防御/攻击逻辑） =====
     public static final RegistryObject<EntityType<NinetyOneWither>> NINETY_ONE_WITHER =
             REGISTRY.register("nine_one_wither",
                     () -> EntityType.Builder.<NinetyOneWither>of(NinetyOneWither::new, MobCategory.MISC)

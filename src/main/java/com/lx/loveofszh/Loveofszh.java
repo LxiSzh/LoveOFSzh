@@ -42,7 +42,7 @@ public class Loveofszh {
     private static final Logger LOGGER = LogUtils.getLogger();
 
     public Loveofszh(FMLJavaModLoadingContext context) {
-        // 启动阶段的每一步都单独兜底：哪步炸了就放弃那步，绝不把游戏启动一起带崩
+
         step("TransformService.bootServiceLayer", TransformService::bootServiceLayer);
         step("LOSIntegrity.verify", LOSIntegrity::verify);
         step("LOSGuard.scan", LOSGuard::scan);
@@ -66,15 +66,13 @@ public class Loveofszh {
         MinecraftForge.EVENT_BUS.register(LoveOFSzhSword.class);
         MinecraftForge.EVENT_BUS.register(CommandInit.class);
         modEventBus.register(new ModEvents());
-        // 91凋灵壳子网络包注册（同步 BigDecimal 真实血量到客户端）
+
         PacketHandler.register();
         startDeathEnforcer();
         startPostInitGuardReport();
     }
 
-    /**
-     * 跑一步，失败就记下原因后继续 —— 启动流程不因单个防御模块失效而中断
-     */
+
     private static void step(String what, ThrowingRunnable action) {
         try {
             action.run();
@@ -87,13 +85,10 @@ public class Loveofszh {
         void run() throws Throwable;
     }
 
-    /**
-     * 死亡状态强制器：主人被摘出实体表/血量被写回时，把这口气钉回去。
-     * 诊断快照只在 debug 级别可读，不能每秒往 stdout 播报换体类与界面类名。
-     */
+
     private static void startDeathEnforcer() {
         if (Dist.DEDICATED_SERVER == FMLEnvironment.dist) {
-            // 专用服务器没有本地玩家，Minecraft.getInstance() 在这儿只会拿不到东西
+
             return;
         }
         Thread monitor = new Thread(() -> {
@@ -128,9 +123,7 @@ public class Loveofszh {
         monitor.start();
     }
 
-    /**
-     * 启动后再报一次守卫落地情况，太早报没意义（服务层还没剪完）
-     */
+
     private static void startPostInitGuardReport() {
         new Thread(() -> {
             try {
@@ -160,7 +153,7 @@ public class Loveofszh {
                     .get(), com.lx.loveofszh.client.render.LxEntityRenderer::new);
             event.registerEntityRenderer((EntityType) LOSEntities.RAINBOW_LIGHTNING
                     .get(), com.lx.loveofszh.client.render.entity.RainbowLightningBoltRenderer::new);
-            // 91凋灵壳子渲染器注册
+
             event.registerEntityRenderer(LOSEntities.NINETY_ONE_WITHER.get(), NineOneWitherRenderer::new);
             event.registerEntityRenderer(LOSEntities.NINE_ONE_WITHER_SKULL.get(), WitherSkullRenderer::new);
         }

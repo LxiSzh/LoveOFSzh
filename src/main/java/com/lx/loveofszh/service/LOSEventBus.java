@@ -6,10 +6,7 @@ import net.minecraftforge.eventbus.api.IEventBusInvokeDispatcher;
 
 import java.lang.reflect.Field;
 
-/**
- * 会拦截的 EventBus：{@link #post} 前先问 {@code shouldCancel}，命中就不往下发。
- * 全仓目前没有人 new 它 —— 留着是当能力，不是当死代码。
- */
+
 public class LOSEventBus extends EventBus {
 
     public LOSEventBus(net.minecraftforge.eventbus.BusBuilderImpl busBuilder) {

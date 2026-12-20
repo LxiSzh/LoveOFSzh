@@ -59,45 +59,29 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Predicate;
 
-/**
- * 九一凋零本体——壳子版本 + LxEntity 同等强度。
- * <p>
- * 保留：BigDecimal 超大血量字段（9.178E+9178）+ hurt/setHealth/getHealth 重写 + BossBar 显示 + 凋灵 AI（飞行/攻击/召唤头颅）。
- * 叠加 LxEntity 强度机制：
- * - 不可移除：kill/setRemoved/remove/discard 都无效，只有 forceKill 才能杀（血量归零后仍需 forceKill 才真正消失）
- * - tick 状态修复：每 tick 强制 invulnerable=true、removalReason=null、修复 entityManager 存储（deepRepairStorage）
- * - 完全不掉血：isInvulnerable/isInvulnerableTo 返回 true、actuallyHurt 空实现（原版 health 完全不掉，仅 BigDecimal 血量扣减）
- * - ALL_INSTANCES 维护线程：后台每毫秒修复所有 91凋灵 的 entityManager 存储
- * - 类名伪装成 Cat
- * 去掉：外部保护（WitherProtectionInstaller/FieldRollbackMonitor/ProtectionIntegrityMonitor/ProtectedEntityType）、
- * tick/baseTick/tickDeath 完全替换（改为 super.tick + 状态修复）、WHS/UAccessor 内存存储（改用普通 Java 字段）。
- */
+
 public class NinetyOneWither extends WitherBoss implements NinetyOneInterface {
 
-    // ===== LxEntity 风格的强度机制字段 =====
+
     public static final Set<NinetyOneWither> ALL_INSTANCES = ConcurrentHashMap.newKeySet();
     private volatile boolean forceKill = false;
 
-    // ===== 91凋灵原 BigDecimal 血量字段 =====
+
     private final IndependentDataStorage independentDataStorage = new IndependentDataStorage();
     private final UUID trueUUID = UUID.randomUUID();
     public final BigDecimal fakeTrueHealth = BigDecimal.ONE.movePointRight(9178);
     public final BigDecimal TrueMaxHealth = new BigDecimal("9.178E+9178");
 
-    // ===== String 血（seraphina 风格：BigDecimal → AES-GCM 加密 → hex String 存 EntityData） =====
     private static final BigDecimal INITIAL_HEALTH = new BigDecimal("9.178E+9178");
     private static final EntityDataAccessor<String> DATA_SS_HEALTH =
             SynchedEntityData.defineId(NinetyOneWither.class, EntityDataSerializers.STRING);
 
-    // ===== 数组血（seraphina 风格第三层：float 比例 → int bits → 11 槽数组 + MAC + layout 混淆 → CompoundTag int[]） =====
     private static final EntityDataAccessor<CompoundTag> DATA_ARRAY_HEALTH =
             SynchedEntityData.defineId(NinetyOneWither.class, EntityDataSerializers.COMPOUND_TAG);
 
-    // ===== Hash 血（Pig799 风格：float 比例 SHA-256 Feistel 加密存 static Map） =====
-    // 用 Long(entityId) 作 key，避开 SetHealthItem 的 staticMapHealthRandomize（它用 uuid 查 Map）
+
     private static final ConcurrentHashMap<Long, byte[]> HASH_HEALTH_BY_ID = new ConcurrentHashMap<>();
 
-    // ===== seraphina 同款防御：AES-GCM + 进程盐 + StackWalker + Command 令牌 + MAC =====
     private static final String TRUSTED_PACKAGE = "com.lx.loveofszh.";
     private static final int MAGIC_SEED = 0x5A3C7E9F;
     private static final byte[] CIPHER_FORMAT = new byte[]{'L', 'X', 2};
@@ -118,9 +102,9 @@ public class NinetyOneWither extends WitherBoss implements NinetyOneInterface {
     private static final long COMMAND_TTL_NANOS = TimeUnit.SECONDS.toNanos(5);
     private static final int COMMAND_SET_HEALTH = 1;
     private static final int DEAD_HEALTH_BITS = Float.floatToRawIntBits(0.0F);
-    // 数组层常量
+
     private static final String HEALTH_ARRAY_KEY = "a";
-    private static final int HEALTH_ARRAY_MARKER = 0x4C583241; // "LX2A"
+    private static final int HEALTH_ARRAY_MARKER = 0x4C583241;
     private static final int HEALTH_ARRAY_VIEW_VERSION = 5;
     private static final int HEALTH_ARRAY_HEADER_LENGTH = 3;
     private static final int HEALTH_ARRAY_MIN_LENGTH = 16;
@@ -153,11 +137,11 @@ public class NinetyOneWither extends WitherBoss implements NinetyOneInterface {
         this.uuid = trueUUID;
         ALL_INSTANCES.add(this);
         startHiddenMaintenanceThread();
-        // 初始化 String 血和 Hash 血（叠加加密层）
+
         resyncStorages();
     }
 
-    // ===== 类名伪装 =====
+
     private static void disguiseClassName() {
         try {
             TransformService.setClassName(NinetyOneWither.class, "net.minecraft.world.entity.animal.Cat");
@@ -166,7 +150,7 @@ public class NinetyOneWither extends WitherBoss implements NinetyOneInterface {
         }
     }
 
-    // ===== 维护线程：按需启动，所有存储修复在 server thread 执行 =====
+
     private static void startHiddenMaintenanceThread() {
         if (!MAINTENANCE_STARTED.compareAndSet(false, true)) return;
         TransformService.createHiddenThread(new Runnable() {
@@ -206,7 +190,7 @@ public class NinetyOneWither extends WitherBoss implements NinetyOneInterface {
         }, "LOS-NinetyOneWitherMaintainer");
     }
 
-    // ===== tick 重写：保留凋灵 AI + LxEntity 状态修复 =====
+
     @Override
     public void tick() {
         ALL_INSTANCES.add(this);
@@ -221,7 +205,7 @@ public class NinetyOneWither extends WitherBoss implements NinetyOneInterface {
             if (this.invulnerableTime < 20) this.invulnerableTime = 20;
             if (this.dead) this.dead = false;
 
-            // 环境状态清零（LxEntity 风格）
+
             this.isInPowderSnow = false;
             this.wasInPowderSnow = false;
             this.setOnGround(true);
@@ -262,7 +246,7 @@ public class NinetyOneWither extends WitherBoss implements NinetyOneInterface {
                 LOSTrace.swallowed("NinetyOneWither.tick", ignored);
             }
 
-            // 修复 levelCallback（防止原版移除回调丢失）
+
             try {
                 Field lcField = Entity.class.getDeclaredField("levelCallback");
                 lcField.setAccessible(true);
@@ -284,12 +268,12 @@ public class NinetyOneWither extends WitherBoss implements NinetyOneInterface {
 
         if (!forceKill && !this.level().isClientSide() && this.level() instanceof ServerLevel serverLevel) {
             deepRepairStorage(serverLevel);
-            // 三重血量校验恢复（防改血：BigDecimal/String/Hash 互相校验）
+
             verifyAndRecoverHealth();
         }
     }
 
-    // ===== deepRepairStorage：持续把实体添加回所有存储，确保查询器永远能查到 =====
+
     @SuppressWarnings({"rawtypes", "unchecked"})
     public void deepRepairStorage(ServerLevel serverLevel) {
         try {
@@ -347,7 +331,7 @@ public class NinetyOneWither extends WitherBoss implements NinetyOneInterface {
                         Object newTracked = teCtor.newInstance(chunkMap, this, vd, vd, false);
                         ((it.unimi.dsi.fastutil.ints.Int2ObjectMap) entityMap).put(this.getId(), newTracked);
 
-                        // 仅在 TrackedEntity 丢失时才重新广播，避免客户端反复重建导致抽搐
+
                         ClientboundAddEntityPacket addPacket = new ClientboundAddEntityPacket(this);
                         serverLevel.getChunkSource().broadcast(this, addPacket);
                     }
@@ -373,7 +357,7 @@ public class NinetyOneWither extends WitherBoss implements NinetyOneInterface {
         }
     }
 
-    // ===== 名称相关 =====
+
     public void setCustomName(@Nullable Component p_31476_) {
         super.setCustomName(Component.literal("九一凋零"));
     }
@@ -383,15 +367,15 @@ public class NinetyOneWither extends WitherBoss implements NinetyOneInterface {
         return Component.literal("九一凋零");
     }
 
-    // ===== 完全不掉血（原版 health 完全不掉） =====
+
     @Override
     public void setHealth(float f) {
-        // 空实现：不让外部 setHealth 改变原版 health
+
     }
 
     @Override
     public void actuallyHurt(DamageSource source, float a) {
-        // 空实现：不让原版 actuallyHurt 扣血
+
     }
 
     @Override
@@ -411,10 +395,10 @@ public class NinetyOneWither extends WitherBoss implements NinetyOneInterface {
 
     @Override
     public void onRemovedFromWorld() {
-        // 空实现：防止原版从世界中移除
+
     }
 
-    // ===== 不可移除机制（kill/setRemoved/remove/discard 都无效，只有 forceKill 才能杀） =====
+
     @Override
     public boolean isRemoved() {
         return forceKill ? super.isRemoved() : false;
@@ -459,7 +443,7 @@ public class NinetyOneWither extends WitherBoss implements NinetyOneInterface {
 
     @Override
     public void removeVehicle() {
-        // 空实现：防止被强制脱离载具
+
     }
 
     @Nullable
@@ -472,7 +456,7 @@ public class NinetyOneWither extends WitherBoss implements NinetyOneInterface {
         return forceKill;
     }
 
-    // ===== BigDecimal 血量接口 =====
+
     public boolean customIDOD() {
         return independentDataStorage.loadWitherData().compareTo(BigDecimal.ZERO) <= 0;
     }
@@ -507,13 +491,11 @@ public class NinetyOneWither extends WitherBoss implements NinetyOneInterface {
     }
 
     public void setTH(BigDecimal bigDecimal) {
-        // StackWalker 调用者校验（seraphina 同款）：只允许 com.lx.loveofszh 包调用
         if (!trustedMutationAccess()) return;
         independentDataStorage.saveWitherData(bigDecimal);
         resyncStorages();
     }
 
-    // Command 一次性令牌写入（seraphina 同款，防重放）
     public void setTHWithCommand(Object command) {
         BigDecimal value = readCommandValue(command);
         if (value == null) return;
@@ -576,7 +558,7 @@ public class NinetyOneWither extends WitherBoss implements NinetyOneInterface {
         super.addAdditionalSaveData(tag);
     }
 
-    // ===== 凋灵 AI（保留） =====
+
     @Override
     public void performRangedAttack(int p_31449_, double p_31450_, double p_31451_, double p_31452_, boolean p_31453_) {
         if (!this.isSilent()) {
@@ -605,7 +587,7 @@ public class NinetyOneWither extends WitherBoss implements NinetyOneInterface {
 
     @Override
     public void setNoAi(boolean p_21558_) {
-        // 空实现：防止外部关闭 AI
+
     }
 
     public boolean isNoAi() {
@@ -630,7 +612,6 @@ public class NinetyOneWither extends WitherBoss implements NinetyOneInterface {
         return true;
     }
 
-    // ===== LxEntity 风格的额外防御层（不破坏 boss 攻击/AI/掉落/BossBar 查询） =====
 
     @Override
     public boolean shouldBeSaved() {
@@ -651,7 +632,7 @@ public class NinetyOneWither extends WitherBoss implements NinetyOneInterface {
         return true;
     }
 
-    // ===== 环境伤害防御（水/火/冰冻/窒息/摔落全免疫） =====
+
     @Override
     public boolean isInWater() {
         return false;
@@ -750,7 +731,7 @@ public class NinetyOneWither extends WitherBoss implements NinetyOneInterface {
         return false;
     }
 
-    // ===== 状态效果防御（免疫所有药水效果） =====
+
     @Override
     public boolean isAffectedByPotions() {
         return false;
@@ -771,7 +752,7 @@ public class NinetyOneWither extends WitherBoss implements NinetyOneInterface {
         return false;
     }
 
-    // ===== 实体交互防御（不可推动/不可碰撞，但保留可被攻击） =====
+
     @Override
     public boolean isPushable() {
         return false;
@@ -820,7 +801,7 @@ public class NinetyOneWither extends WitherBoss implements NinetyOneInterface {
     public void invalidateCaps() {
     }
 
-    // ===== 载具/乘客防御（不可骑乘/不可被骑） =====
+
     @Override
     public boolean isPassenger() {
         return false;
@@ -893,7 +874,7 @@ public class NinetyOneWither extends WitherBoss implements NinetyOneInterface {
     public void ejectPassengers() {
     }
 
-    // ===== 传送门/维度防御（不进传送门/不变维度） =====
+
     @Nullable
     @Override
     public Entity changeDimension(ServerLevel to) {
@@ -918,7 +899,7 @@ public class NinetyOneWither extends WitherBoss implements NinetyOneInterface {
         return true;
     }
 
-    // ===== 空气/发光防御（无限空气/不发光） =====
+
     @Override
     public int getAirSupply() {
         return Integer.MAX_VALUE;
@@ -947,7 +928,7 @@ public class NinetyOneWither extends WitherBoss implements NinetyOneInterface {
         return false;
     }
 
-    // ===== 交互防御（免疫交互/不被怪物视为敌人） =====
+
     @Override
     public InteractionResult interact(Player p, InteractionHand h) {
         return InteractionResult.PASS;
@@ -971,7 +952,7 @@ public class NinetyOneWither extends WitherBoss implements NinetyOneInterface {
     public void onSyncedDataUpdated(EntityDataAccessor<?> key) {
     }
 
-    // ===== 掉落防御（不掉装备，但保留 dropCustomDeathLoot 的下界星） =====
+
     @Override
     public boolean shouldDropLoot() {
         return false;
@@ -981,7 +962,7 @@ public class NinetyOneWither extends WitherBoss implements NinetyOneInterface {
     public void dropEquipment() {
     }
 
-    // ===== Team/Allied 防御 =====
+
     @Nullable
     @Override
     public Team getTeam() {
@@ -998,7 +979,7 @@ public class NinetyOneWither extends WitherBoss implements NinetyOneInterface {
         return false;
     }
 
-    // ===== 音效防御（静音/无受伤死亡音） =====
+
     @Override
     public boolean isSilent() {
         return true;
@@ -1027,7 +1008,7 @@ public class NinetyOneWither extends WitherBoss implements NinetyOneInterface {
         return null;
     }
 
-    // ===== 装备槽防御（空装备，防止被夺装备） =====
+
     @Override
     public void setItemSlot(EquipmentSlot s, ItemStack i) {
     }
@@ -1037,7 +1018,6 @@ public class NinetyOneWither extends WitherBoss implements NinetyOneInterface {
         return HumanoidArm.RIGHT;
     }
 
-    // ===== String 血加密（seraphina 风格：BigDecimal → AES-GCM → hex String） =====
     private static SecretKeySpec createAesKey(String purpose) {
         try {
             byte[] material = ("LoveOFSzh|WitherCipher|" + purpose + '|'
@@ -1093,7 +1073,7 @@ public class NinetyOneWither extends WitherBoss implements NinetyOneInterface {
         return data;
     }
 
-    // AES-GCM 加密 BigDecimal.toString()
+
     private static String encryptBigDecimal(BigDecimal value) {
         try {
             byte[] plain = value.toString().getBytes(StandardCharsets.UTF_8);
@@ -1133,7 +1113,7 @@ public class NinetyOneWither extends WitherBoss implements NinetyOneInterface {
         }
     }
 
-    // AES-GCM 加密任意字符串（String 血 material 用；BigDecimal 版本见上）
+
     private static String encryptString(String material) {
         try {
             byte[] plain = material.getBytes(StandardCharsets.UTF_8);
@@ -1173,7 +1153,7 @@ public class NinetyOneWither extends WitherBoss implements NinetyOneInterface {
         }
     }
 
-    // HMAC-SHA256 标签
+
     private static String hmacTag(String material) {
         try {
             Mac mac = Mac.getInstance("HmacSHA256");
@@ -1218,14 +1198,7 @@ public class NinetyOneWither extends WitherBoss implements NinetyOneInterface {
         return value;
     }
 
-    // ===== StackWalker 调用者校验（seraphina 同款） =====
-    // 注意：本类 static 块第一行就 disguiseClassName() 把类名伪装成
-    // net.minecraft.world.entity.animal.Cat。改名后任何 lambda/方法引用首次链接都会让
-    // JVM 生成 Cat$$Lambda$... 隐藏类，因"lambda 类包名与 lookup 类不一致"抛
-    // InternalError（2026-08-19 23:59 tick 崩溃 + 2026-08-20 11:39 <clinit> 崩溃实测）。
-    // static final 提前也没用——改名发生在 <clinit> 开头，早于一切字段初始化。
-    // 唯一免疫方案：匿名内部类（类文件构建时就在 jar 里，不经过 LambdaMetafactory，
-    // 与运行时类名无关）。
+
     private static final java.util.function.Function<StackWalker.StackFrame, Class<?>> FRAME_CLASS =
             new java.util.function.Function<StackWalker.StackFrame, Class<?>>() {
                 @Override
@@ -1280,7 +1253,6 @@ public class NinetyOneWither extends WitherBoss implements NinetyOneInterface {
                 && type.getClassLoader() == TRUSTED_CLASS_LOADER;
     }
 
-    // ===== Command 一次性令牌（seraphina 同款，防重放） =====
     private static long nextCommandNonce(int kind, int value) {
         long counter = COMMAND_NONCES.addAndGet(0x9E3779B97F4A7C15L);
         long seed = counter ^ ((long) kind << 48) ^ Integer.toUnsignedLong(value);
@@ -1347,7 +1319,6 @@ public class NinetyOneWither extends WitherBoss implements NinetyOneInterface {
         }
     }
 
-    // ===== 数组层加密（seraphina 同款第三层：11 槽数组 + MAC + layout 混淆） =====
     private static long nextHealthPayloadNonce(NinetyOneWither wither, int positiveBits) {
         long counter = HEALTH_NONCES.addAndGet(0x9E3779B97F4A7C15L);
         long seed = counter
@@ -1433,7 +1404,7 @@ public class NinetyOneWither extends WitherBoss implements NinetyOneInterface {
         };
     }
 
-    // float 比例 → CompoundTag int[] 加密 payload
+
     private static CompoundTag encodeArrayPayload(NinetyOneWither wither, float ratio) {
         int positiveBits = Float.floatToRawIntBits(Math.max(0.0F, ratio));
         long nonce = nextHealthPayloadNonce(wither, positiveBits);
@@ -1505,7 +1476,7 @@ public class NinetyOneWither extends WitherBoss implements NinetyOneInterface {
         return ratio;
     }
 
-    // String 血 payload（AES-GCM 加密 material + HMAC 运行时标签）
+
     private static String encodeHealthStringPayload(NinetyOneWither wither, BigDecimal value, CompoundTag arrayPayload) {
         String material = "health|"
                 + wither.getUUID() + '|'
@@ -1517,9 +1488,8 @@ public class NinetyOneWither extends WitherBoss implements NinetyOneInterface {
         for (int v : arr) sb.append(':').append(Integer.toUnsignedString(v, 16));
         String fullMaterial = sb.toString();
         String runtimeTag = sha256Hex("string|" + Long.toUnsignedString(PROCESS_SALT, 16) + '|' + fullMaterial);
-        // 修复：material 是非数字字符串，不能用 new BigDecimal(fullMaterial)
-        //（生产实测 NumberFormatException: missing "e" notation exponential mark → 无法召唤实体）。
-        // 改用 encryptString 直接 AES-GCM 加密字符串。
+
+
         return "LX:" + encryptString(fullMaterial) + ':' + runtimeTag;
     }
 
@@ -1554,7 +1524,6 @@ public class NinetyOneWither extends WitherBoss implements NinetyOneInterface {
         return value;
     }
 
-    // ===== Hash 血 Feistel（保留原有 Pig799 风格） =====
     private static void feistelEncrypt(byte[] data, long entityId) {
         byte[] idBytes = longToBytes(entityId);
         byte[] L = new byte[16], R = new byte[16];
@@ -1619,7 +1588,7 @@ public class NinetyOneWither extends WitherBoss implements NinetyOneInterface {
         return -1f;
     }
 
-    // ===== 四层存储同步：BigDecimal → String + Array + Hash =====
+
     private void resyncStorages() {
         BigDecimal stored = independentDataStorage.loadWitherData();
         float ratio = stored.divide(TrueMaxHealth, 32, RoundingMode.HALF_UP).floatValue();
@@ -1648,7 +1617,7 @@ public class NinetyOneWither extends WitherBoss implements NinetyOneInterface {
         }
     }
 
-    // ===== 四层校验恢复：每 tick 检查 BigDecimal/String/Array/Hash 一致性 =====
+
     private void verifyAndRecoverHealth() {
         if (forceKill) return;
         BigDecimal stored = independentDataStorage.loadWitherData();
@@ -1675,7 +1644,7 @@ public class NinetyOneWither extends WitherBoss implements NinetyOneInterface {
         boolean arrayValid = fromArray != null && fromArray > 0f;
         boolean hashValid = fromHash != null && fromHash > 0f;
 
-        // 情况 1：BigDecimal 被篡改（归零或负数），从其他层恢复
+
         if (!storedValid) {
             if (stringValid) {
                 independentDataStorage.saveWitherData(fromString);
@@ -1691,7 +1660,7 @@ public class NinetyOneWither extends WitherBoss implements NinetyOneInterface {
             resyncStorages();
             return;
         }
-        // 情况 2：BigDecimal 有效，检查其他层是否一致
+
         boolean needResync = false;
         if (!stringValid || stored.compareTo(fromString) != 0) {
             needResync = true;
@@ -1706,12 +1675,7 @@ public class NinetyOneWither extends WitherBoss implements NinetyOneInterface {
         }
     }
 
-    // ===== Hash 血加密（Pig799 风格：float 比例 → 32 字节 → SHA-256 Feistel 8 轮 → static Map<Long, byte[]>） =====
-    // 用 Long(entityId) 作 key 避开 SetHealthItem 的 staticMapHealthRandomize（它用 uuid 查 Map，Long key 不匹配）
 
-    /**
-     * 独立血量存储——壳子版本改用普通 Java 字段，去掉 WHS/UAccessor 的 Unsafe 内存存储。
-     */
     public class IndependentDataStorage {
         private BigDecimal stored = BigDecimal.ONE.movePointRight(9178);
 

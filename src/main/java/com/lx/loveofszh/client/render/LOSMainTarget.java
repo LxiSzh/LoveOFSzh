@@ -14,9 +14,7 @@ import org.joml.Matrix4f;
 
 import java.nio.IntBuffer;
 
-/**
- * LOS 自定义主渲染目标 — 替换 MC 默认的 MainTarget。
- */
+
 public class LOSMainTarget extends MainTarget {
 
     public LOSMainTarget(RenderTarget old) {

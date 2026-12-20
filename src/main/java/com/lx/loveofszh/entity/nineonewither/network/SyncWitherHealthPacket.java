@@ -9,9 +9,7 @@ import net.minecraftforge.network.NetworkEvent;
 import java.math.BigDecimal;
 import java.util.function.Supplier;
 
-/**
- * 同步 91凋灵 BigDecimal 真实血量到客户端——壳子版本，去掉 BigHealthEntity 分支。
- */
+
 public class SyncWitherHealthPacket {
     private final int entityId;
     private final BigDecimal trueHealth;

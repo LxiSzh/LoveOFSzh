@@ -1,102 +1,72 @@
-# ===== Gradle =====
-.gradle/
-build/
-# 注意：gradle/wrapper、gradlew、gradlew.bat 要保留，不要忽略！
+/*
+!/.gitignore
+!/build.gradle
+!/gradle.properties
+!/gradlew
+!/gradlew.bat
+!/settings.gradle
+!/gradle/
+!/src/
 
-# ===== 运行 / 输出目录 =====
-run/
-.run/
-run-data/
-out/
+/src/generated/
+/src/obf/
+/src/test/
+/src/main/obf/
+/src/main/native/.idea/
+/src/main/native/build_*.txt
+/src/main/native/build_dll.bat
+/src/main/native/patched_unsafe.h
+/src/main/native/taichi_hook.c
+/src/main/native/BypassUACWithTrustedInstaller.cpp
 
-# ===== IDE / 编辑器 =====
-.idea/
+*.class
+*.jar
+*.war
+*.zip
+*.gz
+*.tar
+*.7z
+*.rar
+*.log
+*.tmp
+*.temp
+*.bak
+*.orig
+*.rej
+*.old
+*.swp
+*.swo
+*~
+*.pdb
+*.ilk
+*.obj
+*.o
+*.exp
+*.lib
+*.tlog
+*.dll
+*.exe
+*.sys
+*.so
+*.dylib
+*.pyc
+*.pyo
 *.iml
+*.ipr
+*.iws
+*.idea/
+__pycache__/
+.gradle/
+.idea/
 .classpath
 .project
 .settings/
 .vscode/
-.trae/
-
-# ===== 本地分析与会话资料 =====
-/_analysis/
-/.workbuddy/
-
-# ===== Python 缓存 =====
-__pycache__/
-*.pyc
-*.pyo
-# *.py   ← 仅当你确实不需要保留任何 .py 源码时才打开
-
-# ===== 日志 / 调试 / 压缩包 =====
-*.log
-*.pdb
-*.map
-*.gz
-
-# ===== 系统垃圾文件 =====
 .DS_Store
 Thumbs.db
+desktop.ini
 
-# ============================================================
-# 下方为提交 GitHub 前排除的第三方 / 参考 / 构建产物 / 临时内容
-# 仅保留 src/main 本源 + Gradle 配置
-# ============================================================
-
-# 根目录编译产物 / 打包产物（src/main 内部的不受影响，均用 / 锚定根目录）
-/bin/
-/com/
-/META-INF/
-
-# 第三方 mod 资源与数据（astralrail_cube 等，仅参考）
-/assets/
-/data/
-
-# 第三方 Eclipse JDT 编译器源码（运行期由构建打进 jar）
-/ecjsrc/
-
-# 反编译 / 注入分析工具（仅本地参考）
-/crk-tools/
-
-# 调试 / 反编译临时输出
-/.dbg/
-/_vfout/
-/_orig_SetHealthItem.java
-/._amh-test/
-/.amh-test/
-/list_jar.ps1
-
-# native 构建产物与参考代码（保留 cpp/c 本源源文件）
-/src/main/native/taichi_hook.c
-/src/main/native/los_klass_guard_x64.dll
-/src/main/native/patched_unsafe.h
-/src/main/native/build_*.txt
-/src/main/native/build_dll.bat
-
-# resources 下由构建任务自动复制的 DLL 产物
-/src/main/resources/los_klass_guard_x64.dll
-
-# ============================================================
-# 2026-09-26 结构整治补充：以下条目当前在工作树中存在但从不入库
-# ============================================================
-
-# 逆向 / 破解样本与被破解的发布件（攻防素材，仅本地保留）
-/silent_love_sword-2.1FIX-cracked.jar
-
-# 手工留下的源码快照（正确做法是走 git，见阶段 0）
-/UtilOrig
-
-# 他 mod 反编译 / 分析产物与会话目录
-/eop_extract/
-/.sera_work/
-/.zcode/
-
-# 本地二进制工具：无构建任务产出、代码里也无引用，属早期注入方案的遗留件。
-# 保留在磁盘上，但不入历史；阶段 1 会同时把它们从 jar 打包路径里摘出去。
-/src/main/native/LOSDllInjector.exe
-/src/main/native/stub_dump.exe
-/src/main/resources/LOSDllInjector.exe
-# 源码树里的整份替代版本：2545 行，比在用的 mixin/Mixins.java(2253) 多 292 行，
-# 且与 HEAD 版本行尾不同（LF vs CRLF）。来历不明（可能是另一会话的在制品），
-# 不入库也不删，等你定夺。已随 39b55c4 进入历史，误删也能取回。
-*.java.new
+!/gradle/wrapper/gradle-wrapper.jar
+!/gradle/wrapper/gradle-wrapper.properties
+!/src/main/native/minhook/include/MinHook.h
+!/src/main/native/minhook/lib/libMinHook.x64.lib

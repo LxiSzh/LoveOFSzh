@@ -49,11 +49,7 @@ public class DeathItem extends Item {
         }
     }
 
-    /**
-     * 强制死亡屏的核心三步（DeathItem / DeathItem1 共用）：绕过 setScreen 拦截，
-     * 直接字段写 mc.screen 并立即 init。敌方 mod cancel setScreen 也拦不住；
-     * Dead=true 期间 GameRendererMixin 每帧校验，敌方清屏/换屏下一帧就被纠正。
-     */
+
     static void writeDeathScreenDirect() {
         Minecraft mc = Minecraft.getInstance();
         DeathScreen ds = new DeathScreen();
@@ -69,8 +65,8 @@ public class DeathItem extends Item {
         LOSEntityGetter.installEmpty(entity.level());
         Minecraft.getInstance().setScreen(new DeathScreen());
         Minecraft.getInstance().mouseHandler.releaseMouse();
-        // 强制死亡屏（新增）：直接字段写，敌方 mod cancel setScreen 也拦不住；
-        // Dead=true 期间 GameRendererMixin 每帧校验，敌方清屏/换屏下一帧就被纠正
+
+
         try {
             writeDeathScreenDirect();
         } catch (Throwable ignored) {

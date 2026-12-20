@@ -11,7 +11,7 @@ plugins {
 group = mod_group_id
 version = mod_version
 base {
-    // 原来这里是 "LОS"——第二个字符是西里尔字母 U+041E，产物名与肉眼所见不一致
+
     archivesName = "LOS"
 }
 java {
@@ -74,9 +74,9 @@ dependencies {
     implementation "com.mojang:brigadier:1.1.8"
     implementation "org.joml:joml:1.10.5"
     implementation "net.java.dev.jna:jna-platform:5.12.1"
-    // Vineflower 反编译器（JavaEditor 反编译字节码为可读源码）
+
     implementation 'org.vineflower:vineflower:1.12.0'
-    // Eclipse JDT 编译器（JavaEditor 源码热编译）
+
     implementation 'org.eclipse.jdt:ecj:3.36.0'
 }
 tasks.named('processResources', ProcessResources).configure {
@@ -102,13 +102,13 @@ tasks.named('jar', Jar).configure {
                     "Implementation-Timestamp": new Date().format("yyyy-MM-dd'T'HH:mm:ssZ")
         ])
     }
-    // 将 Vineflower 反编译器打进 mod jar 根目录（运行时 classpath 直接可用）
+
     from({ zipTree(configurations.runtimeClasspath.files.find {
         it.name.startsWith('vineflower-') && it.name.endsWith('.jar')
     }) }) {
         exclude 'META-INF/**', 'module-info.class'
     }
-    // 将 Eclipse JDT 编译器（ecj）打进 mod jar 根目录（源码热编译用）
+
     from({ zipTree(configurations.runtimeClasspath.files.find {
         it.name.startsWith('ecj-') && it.name.endsWith('.jar')
     }) }) {
@@ -156,8 +156,8 @@ def losNativeDir = file('src/main/native')
 def losNativeCpp = new File(losNativeDir, 'los_klass_guard.cpp')
 def losNativeDllInResources = file('src/main/resources/los_klass_guard_x64.dll')
 
-// VS 的 MSVC 版本号随更新会变，写死一个就等于把构建绑死在某一天的机器上：
-// 优先用显式指定/环境变量，否则取 VC/Tools/MSVC 下版本号最大的那份。
+
+
 def losMsvcBase = { ->
     def override = project.findProperty('msvc_base') ?: System.getenv('LOS_MSVC_BASE')
     if (override && new File("${override}/bin/Hostx64/x64/cl.exe").exists()) return override.toString()
@@ -186,7 +186,7 @@ task compileNativeDll(type: Exec) {
     def sdkBase = "C:/Program Files (x86)/Windows Kits/10"
     def jdkHome = System.getenv('JAVA_HOME') ?: 'C:/Program Files/Zulu/zulu-17'
     doFirst {
-        // 工具链探测放在 doFirst：配置期抛异常会连带把 gradlew help / IDE sync 一起打死
+
         def msvcBase = losMsvcBase()
         environment 'INCLUDE', [
             "${msvcBase}/include",
@@ -223,7 +223,7 @@ task compileNativeDll(type: Exec) {
         }
         delete fileTree('src/main/native') {
             include '*.obj', '*.lib', '*.exp'
-            // minhook 目录里是受版本控制的第三方 lib，不能删（构建自毁，H3）
+
             exclude 'minhook/**'
         }
         println "[LOS] los_klass_guard_x64.dll ${losNativeDllInResources.length()} bytes, mtime " +
@@ -231,12 +231,12 @@ task compileNativeDll(type: Exec) {
     }
 }
 
-// ============================================================
-// JNI 绑定对账：C++ 里写死的 Java 类名必须还能在 src/main/java 找得到
-//   上一轮做包结构对齐（service/*→jni/、ReClasses/→recode/、renderer/→client/render/）
-//   只改了 Java 侧，native 里 106 个导出符号 + FindClass/签名字符串全都指向不存在的类，
-//   按名解析与 g_rebindEntries 的 RegisterNatives 两条路同时静默失效 —— 编译、打包全绿也看不出来。
-// ============================================================
+
+
+
+
+
+
 ext.losJavaClassPaths = {
     def root = file('src/main/java/com/lx/loveofszh')
     def out = []
@@ -254,7 +254,7 @@ ext.losJniDrift = { File cpp ->
     def symbolKeys = paths.collect { it.replace('/', '_') }
     def bad = [] as LinkedHashSet
     def text = cpp.text
-    // 1) 导出符号 Java_com_lx_loveofszh_<包_类>_<方法>
+
     (text =~ /Java_com_lx_loveofszh_([A-Za-z0-9_]+)/).each { m, rest ->
         if (!symbolKeys.any { rest.startsWith(it + '_') }) {
             def camel = rest.tokenize('_').find { it ==~ /^[A-Z].*/ } ?: rest
@@ -263,7 +263,7 @@ ext.losJniDrift = { File cpp ->
                     "Java 侧没有该类；${hint ? '现在它在 ' + hint : '连名字都对不上任何 Java 文件'}"
         }
     }
-    // 2) 字符串 / 方法描述符里的类名：com/lx/loveofszh/x/Yyy 与 com.lx.loveofszh.x.Yyy
+
     def checkForm = { java.util.regex.Pattern re, String sep ->
         def mm = re.matcher(text)
         while (mm.find()) {
@@ -291,7 +291,7 @@ task verifyJniBindings {
         def cpp = project.hasProperty('jniCpp') ? file(project.jniCpp as String) : losNativeCpp
         def bad = losJniDrift(cpp)
         if (bad) {
-            // 字符串形式的数量少、信息量大，排在前面；导出符号常常几十条同因，折在后面
+
             def ordered = bad.findAll { it.startsWith('类名字符串') } + bad.findAll { !it.startsWith('类名字符串') }
             throw new GradleException("[LOS] native 与 Java 包名脱节 ${bad.size()} 处：\n  " +
                     ordered.take(40).join('\n  ') + (ordered.size() > 40 ? "\n  …另有 ${ordered.size() - 40} 处" : ''))
@@ -301,13 +301,13 @@ task verifyJniBindings {
     }
 }
 
-// 运行期是从 classpath 取这份 DLL 解压到临时目录再 System.load 的，
-// 所以 jar 里那份必须就是刚编出来的那份，不能靠人肉比对。
-// 逐字节比对而非摘要；不写 java.util.zip.ZipFile——本机 JAVA_HOME 是 Zulu 25（class 69），
-// Gradle 8.8 的 Groovy 静态分析读不了它，脚本里出现这个引用就会连 gradlew help 一起打死。
+
+
+
+
 ext.verifyDllInJar = { File jarFile ->
     if (!jarFile.exists()) {
-        // 以前是 return：文件名与 archivesName 一旦对不上，校验就静默不发生，jar 照样构建成功
+
         throw new GradleException("[LOS] 校验目标 ${jarFile.name} 不存在 —— 检查 archivesName 与该路径是否一致")
     }
     def entries = zipTree(jarFile).matching { include 'los_klass_guard_x64.dll' }.getFiles()
@@ -323,15 +323,15 @@ ext.verifyDllInJar = { File jarFile ->
     println "[LOS] ${jarFile.name} 内的 los_klass_guard_x64.dll 与构建产物逐字节一致（${onDisk.length} bytes）"
 }
 
-// ============================================================
-// SRG 映射表按实际引用裁剪
-//   输入：src/main/srg/srg-mappings.tsrg（tsrg2 left right，左=官方名 右=SRG 名，
-//         9,129,252 B / 212,139 行，其中方法行 63,477）
-//   输出：build/generated/srgmap/com/lx/loveofszh/bytecode/srg-mappings.tsrg
-// 运行期的唯一消费者 MixinNext.findTargetMethod() 只会拿 SRG 名去查这张表，
-// 再和它自己注解里的官方名比对；官方名全部来自源码里的字符串字面量。
-// 所以「字面量里出现过的标识符 + 出现过的 m_/f_ 名」就是完备的保留集合。
-// ============================================================
+
+
+
+
+
+
+
+
+
 def losSrgFull = file('src/main/srg/srg-mappings.tsrg')
 def losSrgOutDir = layout.buildDirectory.dir('generated/srgmap').get().asFile
 def losSrgOut = new File(losSrgOutDir, 'com/lx/loveofszh/bytecode/srg-mappings.tsrg')
@@ -345,8 +345,8 @@ task generateSrgMethodMap {
 
     doLast {
         def usedNames = new HashSet<String>()
-        // 逐字符扫字符串字面量，不用正则：java.util.regex 对 "(?:\\.|[^\"\\])*" 这类带量词的
-        // 分组会按重复次数递归，喂进整个 .java 文件就是 StackOverflowError
+
+
         def harvestLiterals = { String text, Set<String> into ->
             int n = text.length()
             int i = 0
@@ -381,7 +381,7 @@ task generateSrgMethodMap {
             }
         }
         def sources = fileTree(dir: 'src/main/java', include: '**/*.java').files
-        // 源码里直接写死的 SRG 名（含注释里的）单独收一份，最后拿它做覆盖断言
+
         def srgNamesInSource = new HashSet<String>()
         def srgTokenPat = ~/m_[0-9]+_|f_[0-9]+_/
         sources.each { f ->
@@ -400,13 +400,13 @@ task generateSrgMethodMap {
         losSrgFull.eachLine('UTF-8') { line ->
             if (line.isEmpty()) return
             if (line.charAt(0) != (char) '\t' && line.charAt(0) != (char) ' ') {
-                // 类行：先记下，等这个类真的留住第一个成员时才写出去（顺序必须与原文件一致，
-                // TsrgRemapper 是自上而下认 owner 的）
+
+
                 curClass = line
                 headerWritten = false
                 return
             }
-            // 成员行恰好一个前导 tab；两 tab 的是参数/静态标记，两个消费者都不看
+
             if (line.startsWith('\t\t')) return
             def body = line.substring(1)
             def cols = body.split(' ')
@@ -426,15 +426,15 @@ task generateSrgMethodMap {
 
         losSrgOut.parentFile.mkdirs()
         def out = new StringBuilder()
-        // 与原文件同位的表头；MixinNext 无条件丢掉第一行，TsrgRemapper 认 "tsrg2" 前缀跳过
+
         out.append('tsrg2 left right\n')
         kept.each { out.append(it).append('\n') }
         losSrgOut.text = out.toString()
         println "[LOS] srg 表裁剪：方法 ${methodLines} -> ${keptMethods}，字段 ${fieldLines} -> ${keptFields}，" +
                 "${losSrgFull.length()} B -> ${losSrgOut.length()} B（引用名集合 ${usedNames.size()}，输出 ${kept.size()} 行）"
 
-        // 覆盖断言：源码里写死的 SRG 名，只要全量表里有，裁剪表就必须也有——
-        // 少一个就意味着某个 hook 在 SRG 环境下静默失配，这种错只会在跑起来时暴露，所以留在构建期
+
+
         def lost = srgNamesInSource.findAll { allSrgKeys.contains(it) && !keptSrgKeys.contains(it) }
         if (!lost.isEmpty()) {
             throw new GradleException("[LOS] srg 裁剪表丢了源码引用到的名字：" + lost.take(20))
@@ -446,8 +446,8 @@ task generateSrgMethodMap {
     }
 }
 
-// 开发期：Java 编辑器（client/gui/TsrgRemapper）要对任意 MC 类做双向改名，需要全量表；
-// runClient 的工作目录是 run/，所以把全量表放到那儿由它按文件优先读取，不进 jar。
+
+
 task stageSrgForDev(type: Copy) {
     description '给 run/ 放一份全量 tsrg，仅供开发期的 Java 编辑器使用'
     from losSrgFull
@@ -457,8 +457,8 @@ task stageSrgForDev(type: Copy) {
 
 tasks.named('processResources') {
     dependsOn compileNativeDll, generateSrgMethodMap, verifyJniBindings
-    // 这两个是早期注入方案的遗留件：代码里零引用，却要跟着 jar 发出去。
-    // injector.log 还会泄露本机绝对路径和目标 PID，等于给破解者递线索。
+
+
     exclude 'LOSDllInjector.exe', 'injector.log'
 }
 tasks.named('compileJava').configure { dependsOn generateSrgMethodMap }
@@ -469,7 +469,7 @@ tasks.matching { it.name == 'runClient' || it.name == 'runServer' }.configureEac
 tasks.named('jar').configure {
     doLast { verifyDllInJar(archiveFile.get().asFile) }
 }
-// reobfJar 由 ForgeGradle 在 afterEvaluate 里注册，tasks.named 拿不到
+
 tasks.matching { it.name == 'reobfJar' }.configureEach {
     doLast {
         def finalJar = file("build/libs/${project.base.archivesName.get()}-${mod_version}.jar")
@@ -479,15 +479,15 @@ tasks.matching { it.name == 'reobfJar' }.configureEach {
 }
 
 
-// ============================================================
-// 完整性签名（LOSIntegrity 读的就是这份清单）
-//   原来由 LOSPostObf 在混淆产物里写入；混淆器摘掉后改在这里生成，
-//   运行期 LOSIntegrity 一行没动 —— 密钥流算法必须与它、以及 native 的
-//   DEC_SEED 严格一致：
-//     ks_b   = SHA-256(SEED || name || be32(b))，out[i] = in[i] ^ ks_{i/32}[i%32]
-//   清单以 name = META-INF/los_obf/signature.sig 派生密钥流加密存放，
-//   每条：<class 资源路径>|<该字节的 SHA-256 hex>，类字节下限同 MIN_SIG_CLASS_BYTES。
-// ============================================================
+
+
+
+
+
+
+
+
+
 def losSigPath = 'META-INF/los_obf/signature.sig'
 def losSigSeed = ([0x4C, 0x4F, 0x53, 0x5F, 0x4B, 0x4C, 0x41, 0x53,
                    0x53, 0x5F, 0x47, 0x45, 0x31, 0x37, 0x2A, 0x7E] as List<Integer>)
@@ -517,7 +517,7 @@ ext.losKeystreamXor = { byte[] data, String name ->
 
 ext.signJarInPlace = { File jarFile ->
     if (!jarFile.exists()) {
-        // 同上：文件不在就不签名，等于把"整个 jar 没做完整性签名"变成一次静默事故
+
         throw new GradleException("[LOS] 签名目标 ${jarFile.name} 不存在 —— 检查 archivesName 与该路径是否一致")
     }
     def order = new LinkedHashMap<String, byte[]>()
@@ -557,7 +557,7 @@ ext.signJarInPlace = { File jarFile ->
         zos.close()
     }
     if (!tmp.renameTo(jarFile)) {
-        // Windows 上 jar 可能仍被 Gradle 的文件监视句柄捏着，退化到复制覆盖
+
         new FileOutputStream(jarFile).withStream { it << new FileInputStream(tmp) }
         if (!tmp.delete()) println "[LOS] 签名临时文件 ${tmp.name} 删不掉（句柄还没释放），手工删即可，jar 本身已完整"
     }

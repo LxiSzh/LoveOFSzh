@@ -17,10 +17,7 @@ import java.awt.*;
 import java.util.Random;
 import java.util.function.Function;
 
-/**
- * 彩虹抖动字体——BossBar 用它显示九一凋零血量数字。
- * 类名已从原 mod 的小写 font 改为 WitherHudFont（2026-10-02 手术 S2）。
- */
+
 public class WitherHudFont extends Font {
     public WitherHudFont(Function<ResourceLocation, FontSet> fontSetGetter, boolean bidirectional) {
         super(fontSetGetter, bidirectional);

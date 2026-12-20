@@ -11,35 +11,18 @@ import org.joml.Matrix4f;
 
 import java.nio.IntBuffer;
 
-/**
- * LOS 后处理 FBO — 通用 RenderTarget 实现（参考 LOSMainTarget 的 createBuffers）。
- * <p>
- * 用途：
- * 1. mask pass：LOSMaskRenderer.flushToMask 把剑渲染到单例 maskTarget，供边缘检测
- * 2. bloom pass：LOSBloomPipeline 用独立实例做 bright/blurH/blurV（new LOSMaskTarget(w,h,false)）
- * <p>
- * 与 SimpleFramebuffer 不同（该类在本 MC 版本不存在），本类直接继承 RenderTarget
- * 并实现 createBuffers，逻辑参考 LOSMainTarget。
- */
+
 public class LOSMaskTarget extends RenderTarget {
 
     private static LOSMaskTarget instance;
 
-    /**
-     * 创建后处理 FBO。
-     *
-     * @param width    宽
-     * @param height   高
-     * @param useDepth 是否需要深度缓冲（mask 需要 true，bloom 用 false）
-     */
+
     public LOSMaskTarget(int width, int height, boolean useDepth) {
         super(useDepth);
         this.resize(width, height, Minecraft.ON_OSX);
     }
 
-    /**
-     * 单例获取（mask pass 用，useDepth=true，尺寸为当前窗口）
-     */
+
     public static LOSMaskTarget getInstance() {
         RenderSystem.assertOnRenderThreadOrInit();
         Minecraft mc = Minecraft.getInstance();
@@ -54,9 +37,7 @@ public class LOSMaskTarget extends RenderTarget {
         return instance;
     }
 
-    /**
-     * 尺寸适配：尺寸变化时 resize
-     */
+
     public void ensureSize(int targetWidth, int targetHeight) {
         if (this.viewWidth != targetWidth || this.viewHeight != targetHeight) {
             this.resize(targetWidth, targetHeight, Minecraft.ON_OSX);
@@ -74,7 +55,7 @@ public class LOSMaskTarget extends RenderTarget {
     }
 
     private void doResize(int w, int h, boolean onMac) {
-        // 辅助方法（避免与 RenderTarget 内部方法名冲突）
+
         GlStateManager._enableDepthTest();
         if (this.frameBufferId >= 0) {
             this.destroyBuffers();
@@ -187,7 +168,7 @@ public class LOSMaskTarget extends RenderTarget {
     }
 
     private void doBindWrite(boolean updateViewport) {
-        // 辅助方法（避免与 RenderTarget 内部方法名冲突）
+
         RenderSystem.assertOnRenderThreadOrInit();
         GlStateManager._glBindFramebuffer(36160, this.frameBufferId);
         if (updateViewport) {
@@ -218,10 +199,7 @@ public class LOSMaskTarget extends RenderTarget {
         this.unbindWrite();
     }
 
-    /**
-     * 调试可视化：把 mask 颜色纹理 blit 到屏幕指定区域。
-     * 用于验证 mask 形状是否正确（剑应为白色形状，背景透明）。
-     */
+
     public void debugBlitToScreen(int x, int y, int drawW, int drawH) {
         RenderSystem.assertOnRenderThread();
         RenderSystem.disableBlend();

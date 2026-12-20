@@ -42,23 +42,15 @@ import java.util.zip.CRC32;
 public final class TransformService implements ITransformationService, ILaunchPluginService {
 
     private static volatile boolean kgDllLoaded = false;
-    /**
-     * Instrumentation 是否可用（由 nativeInitInstrumentationGuard 返回值决定）。
-     * 不可用时 RetransformClass/RetransformClassLOS/RedefineClass/GetClassInstances 等命令会失败。
-     */
+
+
     private static volatile boolean instrumentationAvailable = false;
 
-    /**
-     * Bridge 机制：当 TransformService 被 TRANSFORMER ClassLoader 重新加载时，
-     * native 方法无法注册（DLL 已被 LAYER SERVICE 加载）。
-     * 通过 bridgeClass 反射调用 LAYER SERVICE 中的 TransformService 的 native 方法。
-     */
+
     private static volatile Class<?> bridgeClass = null;
     private static volatile java.lang.reflect.Method bridgeIsConfigHandled = null;
-    /**
-     * 标记当前 TransformService 是否为 LAYER SERVICE 中的（native 方法可用）。
-     * 用于防止 bridge 死循环。
-     */
+
+
     private static volatile boolean nativeMethodsBound = false;
 
     private static volatile MixinNext losMixin;
@@ -67,8 +59,6 @@ public final class TransformService implements ITransformationService, ILaunchPl
 
     private static final ThreadLocal<Boolean> PROCESSING_ACCEPT = ThreadLocal.withInitial(() -> Boolean.FALSE);
 
-    // KLASS_WRITE_ALLOWED 已移除（NativeKlassPtrProtect 完整移除）
-    // replaceClass 现在直接用 Unsafe 写 klass 指针，无 VEH 拦截
 
     private static final Set<String> mixinedClassNames = new HashSet<>();
 
@@ -78,9 +68,7 @@ public final class TransformService implements ITransformationService, ILaunchPl
 
     private static volatile boolean pluginRegistered = false;
 
-    /**
-     * 权威 TransformService 实例（ModLauncher 传入 initialize/onLoad 的 this），供 reassert 复用
-     */
+
     private static volatile TransformService SELF;
 
     private static volatile boolean finalCleanupDone = false;
@@ -107,9 +95,7 @@ public final class TransformService implements ITransformationService, ILaunchPl
 
     private static volatile Instrumentation cfInstrumentation;
 
-    /**
-     * LOS 自还原 ClassFileTransformer 实例缓存（createTransformer 单例），供 reassert 复用
-     */
+
     private static volatile java.lang.instrument.ClassFileTransformer cfTransformer;
 
     private static volatile boolean cfInstrumentationAttempted;
@@ -138,19 +124,11 @@ public final class TransformService implements ITransformationService, ILaunchPl
     private static final Object JAR_PATH_LOCK_HCH = new Object();
     private static volatile boolean hiddenSupportInitialized;
 
-    /**
-     * 已发现的 TransformerManager 对象缓存：敌方把 InstrumentationImpl 的 manager
-     * 字段置空后，JVM 的 CFLH 回调仍持有这些对象，轮询清除必须按对象身份继续清。
-     * 注意：必须在 static 块（loadAndInitInstrumentationGuard → cleanupRegisteredTransformers）
-     * 之前声明，否则 cleanupRegisteredTransformers 访问时该字段尚未初始化（NPE）。
-     */
+
     private static final java.util.Set<Object> PURGE_MANAGERS =
             java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
 
     static {
-        if (LOSEarlyWindowProvider.cleanServiceEnabled) {
-            EnemyPurge.neutralizeForeignSystemProperties();
-        }
         loadAndInitInstrumentationGuard();
     }
 
@@ -163,27 +141,15 @@ public final class TransformService implements ITransformationService, ILaunchPl
     @Override
     public void initialize(IEnvironment environment) {
         earlyVerbose("TransformService.initialize() start");
-        // ===== 敌方防御（2026-08-15 生产实测：downSteve_ReCode / net.rain.*）=====
-        // 其 JVMTI agent 在启动早期注册 11 个 CFLH transformer，把我们的
-        // TransformService.read() / readClassBytes()（读取实现今分属 TransformService
-        // 与 EnemyBytecode）清空为 return new Byte[0] → VerifyError: Bad return type。
-        // 必须在任何 com.lx 类被链接之前完成清除——此处处于 ModLauncher service
-        // 初始化阶段，远早于游戏类加载。
-        // 顺序：先清 transformer 列表（保留 manager 对象缓存），再剪除敌方 ModLauncher
-        // service。注意：启动期绝不调用 EnemyPurge.fullGuardCleanup(true)——其中的
-        // EnemyBytecode.nukeTransformingClassLoaderCache / EnemyBytecode.retransformAlreadyLoadedHostileClasses /
-        // installServiceClassLoadGuard / nukeEnemyThreads 会破坏正在进行的类加载
-        // （生产实测：启动期调用 → ModelBakery 阶段随机卡死）。这些重型清理仍由
-        // EnemyPurge.fullGuardCleanup 执行（IWP 的 watchdog 在 60s 后触发，原有行为不变）。
+
+
         try {
             cleanupRegisteredTransformers();
         } catch (Throwable t) {
             System.out.println("[LOS] early transformer purge failed: " + t);
         }
-        // 【必须过 clean-service 门控】"清除其他 Service"类操作统一受该开关约束
-        // （fullGuardCleanup 的注释就是这条约定）。这里以前是无条件调用，
-        // 于是 ini 里 clean-service=false 时照样把敌对 transformation service 摘掉
-        // —— 用户看到的就是"功能不听 ini 使唤"（实测 2026-09-30 17:40）。
+
+
         if (com.lx.loveofszh.service.LOSConfig.isEnabled("clean-service")) {
             try {
                 EnemyPurge.pruneAuthoritativeServiceLookup();
@@ -194,17 +160,12 @@ public final class TransformService implements ITransformationService, ILaunchPl
         } else {
             System.out.println("[LOS] early service prune skipped (clean-service=false)");
         }
-        // ASM 守卫：这是能装上的最早时刻。
-        // 不能更早（IWP 的 ensureLosInit）：那时 TransformingClassLoader 还没建出来，
-        // RedefineClass 触发的 ClassFileLoadHook 会级联解析到 MC 注册表类而失败。
-        // 也不能更晚（只留 LOSCore.init）：mod 构造期之前敌方的 ASM 使用就没人管了。
-        // 黑名单由 IWP 的 scanBlacklist 填好（比这里早），守卫 Function 读的是
-        // EnemyList.ENEMY_PREFIXES 实时字段，所以顺序安全。
+
+
         if (com.lx.loveofszh.service.LOSConfig.isEnabled("asm-guard")) {
             try {
-                // 首选安装点。安装器已搬出 LOSCore（bytecode/EnemyCheckInjector），
-                // 不再触发 LOSCore 链接 → 不再被 RenderTarget 卡住，
-                // 因此这里能在任何 MC 类加载之前完成注入。
+
+
                 if (com.lx.loveofszh.bytecode.EnemyCheckInjector.installAsmGuard()) {
                     System.out.println("[LOS] asm-guard: installed at launch-plugin init");
                 }
@@ -217,10 +178,8 @@ public final class TransformService implements ITransformationService, ILaunchPl
             }
         }
         startReArmorDaemon();
-        // 预注册 Mixin ClassInfo：LxEntity / NinetyOneWither 会在实体注册后被 setClassName
-        // 伪装成 net.minecraft.world.entity.animal.Cat；改名后 Sponge 预处理器在应用 mixin 时
-        // 按原名 forName 会 ClassNotFound（2026-08-19 22:55 生产实测崩溃）。
-        // 此处远早于任何改名，提前 forName 把 ClassInfo 塞进 Mixin 全局缓存即可。
+
+
         try {
             org.spongepowered.asm.mixin.transformer.ClassInfo.forName("com.lx.loveofszh.entity.LxEntity");
             org.spongepowered.asm.mixin.transformer.ClassInfo.forName("com.lx.loveofszh.entity.nineonewither.NinetyOneWither");
@@ -233,18 +192,16 @@ public final class TransformService implements ITransformationService, ILaunchPl
         } catch (Throwable ignored) {
             LOSTrace.swallowed("TransformService.initialize", ignored);
         }
-        // 混淆包：Cat C 类（Util 等）在随机伪目录里，标准类路径不存在，必须由 Service 层
-        // 提前读+解密+定义，否则下方 getMixin() 的 Util.class 引用直接 NoClassDefFoundError
-        // （2026-08-15 生产实测：mixin init failed）。HiddenService 仍延后到 bootServiceLayer 启动。
+
+
         try {
             bootServiceLayerEarlyDefine();
         } catch (Throwable t) {
             System.out.println("[LOS] early Cat C define failed");
             t.printStackTrace(System.out);
         }
-        // 资源解密层：重定义 ClassLoader.getResourceAsStream 对 com/lx/*.class 现场解密。
-        // Sponge Mixin 字节码提供器与 MixinNext 都经此直读类字节——必须在 getMixin() 之前装好，
-        // 否则 MixinNext 解析 Util 拿到密文（mixin parse failed 实测）。
+
+
         try {
             installResourceDecryptLayer();
         } catch (Throwable t) {
@@ -303,9 +260,6 @@ public final class TransformService implements ITransformationService, ILaunchPl
         String className = classType.getClassName();
         if (className.startsWith("com.lx.loveofszh."))
             return ILaunchPluginService.ComputeFlags.NO_REWRITE;
-        if (className.startsWith("plz.lizi.endofplz.") && !getConfig("retransform-mods"))
-            return ILaunchPluginService.ComputeFlags.NO_REWRITE;
-
         try {
             MixinNext mixin = getMixin();
             if (mixin != null) {
@@ -328,10 +282,7 @@ public final class TransformService implements ITransformationService, ILaunchPl
         return ILaunchPluginService.ComputeFlags.NO_REWRITE;
     }
 
-    /**
-     * 统一的配置检查入口：根据当前 ClassLoader 选择直接调 native 或走 bridge。
-     * 供所有 Java 代码调用（避免直接调用 native 方法导致 UnsatisfiedLinkError）。
-     */
+
     public static boolean isConfigHandled(String key) {
         if (nativeMethodsBound) {
             try {
@@ -349,25 +300,17 @@ public final class TransformService implements ITransformationService, ILaunchPl
         return false;
     }
 
-    /**
-     * 统一的配置读取入口：根据当前 ClassLoader 选择直接调 native 或走 bridge。
-     * 供所有 Java 代码调用（避免直接调用 native 方法导致 UnsatisfiedLinkError）。
-     */
+
     public static boolean getConfig(String key) {
-        // 唯一读取点是 LOSConfig（IWP 阶段解析一次 los.ini 的快照）。
-        // 旧实现走 nativeGetConfig，而 DLL 里只有 disable-gdi / disable-window /
-        // bind-swap-buffers 三段 strcmp —— 其余键一律 false，导致 asm-guard、
-        // retransform-mods 在 ini 里写了也从不生效。现在不再经过 native。
+
+
         return com.lx.loveofszh.service.LOSConfig.isEnabled(key);
     }
 
-    /**
-     * Bridge 设置：查找 LAYER SERVICE 中的 TransformService Class，并缓存其方法。
-     * 当 TransformService 被 TRANSFORMER ClassLoader 重新加载时调用。
-     */
+
     private static void setupBridgeToLayerService() {
-        if (nativeMethodsBound) return; // 当前 ClassLoader 的 native 方法可用，不需要 bridge
-        if (bridgeClass != null) return; // bridge 已设置
+        if (nativeMethodsBound) return;
+        if (bridgeClass != null) return;
 
         try {
             Class<?> found = findLayerServiceTransformServiceClass();
@@ -376,7 +319,7 @@ public final class TransformService implements ITransformationService, ILaunchPl
                 return;
             }
             if (found == TransformService.class) {
-                // 找到的是自己，不是 LAYER SERVICE 中的
+
                 return;
             }
 
@@ -384,11 +327,11 @@ public final class TransformService implements ITransformationService, ILaunchPl
             bridgeIsConfigHandled = found.getDeclaredMethod("isConfigHandledBridge", String.class);
             bridgeIsConfigHandled.setAccessible(true);
 
-            // 标记 kgDllLoaded = true，表示可以通过 bridge 调用 native 方法
+
             kgDllLoaded = true;
             System.out.println("[LOS] bridge established to LAYER SERVICE TransformService: " + found.getClassLoader());
 
-            // 同时建立 JSNI bridge（JSNI 也有 ClassLoader 双重加载问题）
+
             JSNI.setupBridgeToLayerService();
         } catch (Throwable t) {
             System.out.println("[LOS] bridge setup failed");
@@ -396,18 +339,13 @@ public final class TransformService implements ITransformationService, ILaunchPl
         }
     }
 
-    /**
-     * 查找 LAYER SERVICE 中的 TransformService Class。
-     * LAYER SERVICE 和 TRANSFORMER 是两个平行的 ModuleLayer（不是父子 ClassLoader 关系），
-     * 所以必须通过 ModuleLayerHandler 遍历所有 layer 才能找到。
-     */
+
     private static Class<?> findLayerServiceTransformServiceClass() {
         String targetClassName = "com.lx.loveofszh.service.TransformService";
         Class<?> currentClass = TransformService.class;
         ClassLoader currentCL = currentClass.getClassLoader();
 
-        // 方法1：通过 ModuleLayerHandler 遍历所有 ModuleLayer（LAYER SERVICE 在这里）
-        // 参考 pig2mod MyXformService.makeMyModLoadable() 的反射逻辑
+
         try {
             Class<?> launcherClass = Class.forName("cpw.mods.modlauncher.Launcher");
             java.lang.reflect.Field instanceField = launcherClass.getDeclaredField("INSTANCE");
@@ -433,7 +371,7 @@ public final class TransformService implements ITransformationService, ILaunchPl
                         try {
                             ModuleLayer layer = (ModuleLayer) layerField.get(layerInfo);
                             if (layer == null) continue;
-                            // 遍历该 layer 中所有 module 的 ClassLoader
+
                             for (Module module : layer.modules()) {
                                 ClassLoader moduleCL = module.getClassLoader();
                                 if (moduleCL == null || moduleCL == currentCL) continue;
@@ -457,7 +395,7 @@ public final class TransformService implements ITransformationService, ILaunchPl
             System.out.println("[LOS] bridge: ModuleLayerHandler traversal failed: " + t);
         }
 
-        // 方法2：遍历 ClassLoader parent 链（fallback）
+
         ClassLoader cl = currentCL;
         while (cl != null) {
             if (cl != currentCL) {
@@ -471,7 +409,7 @@ public final class TransformService implements ITransformationService, ILaunchPl
             cl = cl.getParent();
         }
 
-        // 方法3：遍历所有线程的 ContextClassLoader（fallback）
+
         for (Thread t : new ArrayList<>(Thread.getAllStackTraces().keySet())) {
             ClassLoader tcl = t.getContextClassLoader();
             if (tcl == null || tcl == currentCL) continue;
@@ -483,7 +421,7 @@ public final class TransformService implements ITransformationService, ILaunchPl
             }
         }
 
-        // 方法4：通过 Launcher.class.getClassLoader() 查找（fallback）
+
         try {
             ClassLoader launcherCL = cpw.mods.modlauncher.Launcher.class.getClassLoader();
             if (launcherCL != null && launcherCL != currentCL) {
@@ -510,8 +448,8 @@ public final class TransformService implements ITransformationService, ILaunchPl
                 instrumentationAvailable = instHooked;
                 earlyVerbose("early guard init: instHooked=" + instHooked);
             } catch (Throwable t) {
-                // native 方法不可用（TRANSFORMER ClassLoader 重新加载）
-                // 尝试设置 bridge 到 LAYER SERVICE 中的 TransformService
+
+
                 System.out.println("[LOS] early guard init failed (native methods not bound), trying bridge");
                 setupBridgeToLayerService();
                 if (bridgeClass == null) {
@@ -521,12 +459,7 @@ public final class TransformService implements ITransformationService, ILaunchPl
         }
     }
 
-    /**
-     * Bridge 入口：检查配置项是否已被 native 端处理。
-     * 供 TRANSFORMER ClassLoader 中的 TransformService 通过 bridge 反射调用。
-     * 当 nativeMethodsBound=true（LAYER SERVICE 中）时直接调 native；
-     * 否则返回 false 表示"未处理"（让 Java 端 fallback 逻辑生效）。
-     */
+
     public static boolean isConfigHandledBridge(String key) {
         if (nativeMethodsBound) {
             try {
@@ -538,35 +471,21 @@ public final class TransformService implements ITransformationService, ILaunchPl
         return false;
     }
 
-    /**
-     * Bridge 入口：读取 native 配置开关。
-     * 供 TRANSFORMER ClassLoader 中的 TransformService 通过 bridge 反射调用。
-     * 当 nativeMethodsBound=true（LAYER SERVICE 中）时直接调 native；
-     * 否则返回 false（关闭所有 native 配置开关，让 Java 端 fallback 生效）。
-     */
+
     public static boolean getConfigBridge(String key) {
-        // 与 getConfig 同语义：配置唯一来源是 LOSConfig，不再经过 native
+
         return getConfig(key);
     }
 
-    // ==================== 资源解密层 ====================
 
     private static volatile boolean resDecryptLayerInstalled = false;
 
-    /**
-     * 资源解密层：重定义 java.lang.ClassLoader.getResourceAsStream，对 com/lx/*.class
-     * 资源读取现场解密（辅助类 LosResDec 由 native 定义进引导类加载器）。
-     * <p>
-     * 字节加密的框架兼容层——Sponge Mixin 字节码提供器、MixinNext、LOSIntegrity
-     * 等全部经 ClassLoader.getResourceAsStream 直读类字节；无此层则加密与框架
-     * 不可调和（ClassMetadataNotFound / mixin parse failed 实测）。类加载本身仍走
-     * native CFLH 解密，本层只服务"资源流直读"路径。
-     */
+
     static synchronized void installResourceDecryptLayer() {
         if (resDecryptLayerInstalled) return;
         resDecryptLayerInstalled = true;
         try {
-            // 1) 引导类加载器定义 LosResDec（自包含，仅 java.base 引用）
+
             byte[] helperBytes;
             try (InputStream in = TransformService.class.getClassLoader()
                     .getResourceAsStream("com/lx/loveofszh/jni/LosResDec.class")) {
@@ -580,7 +499,7 @@ public final class TransformService implements ITransformationService, ILaunchPl
             System.out.println("[LOS] res-decrypt: LosResDec boot define = " + defined);
             if (!defined) return;
 
-            // 2) 重定义 ClassLoader.getResourceAsStream
+
             byte[] orig = readClassLoaderBytes();
             if (orig == null) {
                 System.out.println("[LOS] res-decrypt: ClassLoader bytes unavailable, skip");
@@ -621,14 +540,7 @@ public final class TransformService implements ITransformationService, ILaunchPl
         }
     }
 
-    /**
-     * 向 ClassLoader.getResourceAsStream 入口注入资源解密分派（schema-preserving）：
-     * if (name 以 "com/lx/" 开头且以 ".class" 结尾) {
-     * InputStream s = LosResDec.openDecrypted(this, name);
-     * if (s != null) return s;
-     * }
-     * // 原方法体…
-     */
+
     private static byte[] transformClassLoaderGetResourceAsStream(byte[] orig) {
         try {
             ClassNode cn = new ClassNode();
@@ -636,8 +548,8 @@ public final class TransformService implements ITransformationService, ILaunchPl
             for (MethodNode mn : cn.methods) {
                 if (!"getResourceAsStream".equals(mn.name)) continue;
                 if (!"(Ljava/lang/String;)Ljava/io/InputStream;".equals(mn.desc)) continue;
-                // 调用方白名单：只允许框架/己方调用者获得解密资源；敌方调用者
-                // 落入原始逻辑 → 拿到的是密文（且无密钥可解）。
+
+
                 String[] ALLOW = {"org.spongepowered.asm.", "com.lx.", "cpw.mods.",
                         "net.minecraftforge.", "net.minecraft.", "com.mojang.",
                         "java.", "sun.", "jdk."};
@@ -646,24 +558,23 @@ public final class TransformService implements ITransformationService, ILaunchPl
                 LabelNode L_orig = new LabelNode();
                 LabelNode L_do = new LabelNode();
                 InsnList ins = new InsnList();
-                // if (name == null) goto orig
+
                 ins.add(new VarInsnNode(Opcodes.ALOAD, 1));
                 ins.add(new JumpInsnNode(Opcodes.IFNULL, L_orig));
-                // if (!name.startsWith("com/lx/")) goto orig
+
                 ins.add(new VarInsnNode(Opcodes.ALOAD, 1));
                 ins.add(new LdcInsnNode("com/lx/"));
                 ins.add(new MethodInsnNode(Opcodes.INVOKEVIRTUAL, "java/lang/String",
                         "startsWith", "(Ljava/lang/String;)Z", false));
                 ins.add(new JumpInsnNode(Opcodes.IFEQ, L_orig));
-                // if (!name.endsWith(".class")) goto orig
+
                 ins.add(new VarInsnNode(Opcodes.ALOAD, 1));
                 ins.add(new LdcInsnNode(".class"));
                 ins.add(new MethodInsnNode(Opcodes.INVOKEVIRTUAL, "java/lang/String",
                         "endsWith", "(Ljava/lang/String;)Z", false));
                 ins.add(new JumpInsnNode(Opcodes.IFEQ, L_orig));
-                // r = ((Function)System.getProperties().get("los.anti.fn.resdec")).apply(null)
-                // 直接调用方白名单判定在 FastStack.newAllowGuard 的 lambda 里
-                // （StackWalker 惰性遍历）；仅 java.base 引用、schema 零变化。
+
+
                 ins.add(new MethodInsnNode(Opcodes.INVOKESTATIC, "java/lang/System",
                         "getProperties", "()Ljava/util/Properties;", false));
                 ins.add(new LdcInsnNode(FastStack.GUARD_KEY_PREFIX + "resdec"));
@@ -678,12 +589,12 @@ public final class TransformService implements ITransformationService, ILaunchPl
                 ins.add(new MethodInsnNode(Opcodes.INVOKEINTERFACE, "java/util/function/Function",
                         "apply", "(Ljava/lang/Object;)Ljava/lang/Object;", true));
                 ins.add(new VarInsnNode(Opcodes.ASTORE, rSlot));
-                // if (r != Boolean.TRUE) goto orig（非白名单调用者 → 原逻辑 → 拿到密文）
+
                 ins.add(new VarInsnNode(Opcodes.ALOAD, rSlot));
                 ins.add(new FieldInsnNode(Opcodes.GETSTATIC, "java/lang/Boolean",
                         "TRUE", "Ljava/lang/Boolean;"));
                 ins.add(new JumpInsnNode(Opcodes.IF_ACMPNE, L_orig));
-                // L_do: 解密分派
+
                 ins.add(L_do);
                 ins.add(new VarInsnNode(Opcodes.ALOAD, 0));
                 ins.add(new VarInsnNode(Opcodes.ALOAD, 1));
@@ -716,27 +627,15 @@ public final class TransformService implements ITransformationService, ILaunchPl
         }
     }
 
-    /**
-     * 用 ASM 转换 InstrumentationImpl 字节码：在 addTransformer 两个重载的入口【内联】
-     * 调用栈黑名单检查——纯 Java 字节码，不添加任何新方法、不改变任何修饰符
-     * （schema 完全不变，RetransformClasses 才能成功）。
-     * <p>
-     * 旧实现向类里添加 $$los_check native 方法再 RegisterNatives，被 JVMTI 以
-     * "禁止改类结构"（err=63）拒绝，导致 retransform/redefine 全失败、
-     * RegisterNatives 抛 NoSuchMethodError、整个守卫失效。内联方案自包含，
-     * 不依赖 native 注册，且带 LDC 幂等标记防止 retransform 重复膨胀。
-     *
-     * @param originalBytes InstrumentationImpl 的字节码（可能已注入过 → 原样返回）
-     * @return 转换后的字节码；无目标方法时返回 null（native 端回退硬编码路径）
-     */
+
     public static byte[] transformInstrumentationImplASM(byte[] originalBytes) {
         try {
             ClassNode cn = new ClassNode();
             new ClassReader(originalBytes).accept(cn, 0);
 
-            // 内联守卫的幂等标记（LDC 常量，注入到 addTransformer 入口）
+
             String marker = "$$los_instr_guard";
-            // 黑名单统一走 FastStack 守卫（LosBlacklist 统一扫描结果），不再硬编码
+
             FastStack.registerGuard("instr", 1, FastStack.newDenyReturnGuard(1));
 
             boolean[] any = {false};
@@ -747,7 +646,7 @@ public final class TransformService implements ITransformationService, ILaunchPl
                         && !"(Ljava/lang/instrument/ClassFileTransformer;Z)V".equals(d)) {
                     continue;
                 }
-                // 幂等：已注入过（含标记 LDC）则跳过，防止 retransform 反复膨胀
+
                 boolean marked = false;
                 for (org.objectweb.asm.tree.AbstractInsnNode in = mn.instructions.getFirst();
                      in != null; in = in.getNext()) {
@@ -781,14 +680,7 @@ public final class TransformService implements ITransformationService, ILaunchPl
         }
     }
 
-    /**
-     * 向 addTransformer 入口注入守卫（Function 通道，仅 java.base 引用、schema 零变化）：
-     * f = (Function) System.getProperties().get("los.anti.fn.instr");
-     * if (f != null && f.apply(null) == Boolean.TRUE) return;  // 静默拒绝注册
-     * 首业务帧黑名单判定在 FastStack.newDenyReturnGuard 的 lambda 里
-     * （StackWalker 惰性遍历，跳过 JDK 关机/.instrument 帧）。
-     * marker LDC 同时是幂等标记。
-     */
+
     private static void insertInstrGuard(org.objectweb.asm.tree.MethodNode mn, String marker) {
         int fSlot = mn.maxLocals;
         int rSlot = mn.maxLocals + 1;
@@ -796,10 +688,10 @@ public final class TransformService implements ITransformationService, ILaunchPl
 
         org.objectweb.asm.tree.LabelNode L_allow = new org.objectweb.asm.tree.LabelNode();
         org.objectweb.asm.tree.InsnList insns = new org.objectweb.asm.tree.InsnList();
-        // 幂等标记
+
         insns.add(new org.objectweb.asm.tree.LdcInsnNode(marker));
         insns.add(new org.objectweb.asm.tree.InsnNode(Opcodes.POP));
-        // f = (Function) System.getProperties().get(KEY)
+
         insns.add(new org.objectweb.asm.tree.MethodInsnNode(Opcodes.INVOKESTATIC,
                 "java/lang/System", "getProperties", "()Ljava/util/Properties;", false));
         insns.add(new org.objectweb.asm.tree.LdcInsnNode(FastStack.GUARD_KEY_PREFIX + "instr"));
@@ -807,16 +699,16 @@ public final class TransformService implements ITransformationService, ILaunchPl
                 "java/util/Properties", "get", "(Ljava/lang/Object;)Ljava/lang/Object;", false));
         insns.add(new org.objectweb.asm.tree.TypeInsnNode(Opcodes.CHECKCAST, "java/util/function/Function"));
         insns.add(new org.objectweb.asm.tree.VarInsnNode(Opcodes.ASTORE, fSlot));
-        // if (f == null) goto allow（守卫未注册 → 放行）
+
         insns.add(new org.objectweb.asm.tree.VarInsnNode(Opcodes.ALOAD, fSlot));
         insns.add(new org.objectweb.asm.tree.JumpInsnNode(Opcodes.IFNULL, L_allow));
-        // r = f.apply(null)
+
         insns.add(new org.objectweb.asm.tree.VarInsnNode(Opcodes.ALOAD, fSlot));
         insns.add(new org.objectweb.asm.tree.InsnNode(Opcodes.ACONST_NULL));
         insns.add(new org.objectweb.asm.tree.MethodInsnNode(Opcodes.INVOKEINTERFACE,
                 "java/util/function/Function", "apply", "(Ljava/lang/Object;)Ljava/lang/Object;", true));
         insns.add(new org.objectweb.asm.tree.VarInsnNode(Opcodes.ASTORE, rSlot));
-        // if (r != Boolean.TRUE) goto allow；否则静默 return（拒绝注册，不抛异常）
+
         insns.add(new org.objectweb.asm.tree.VarInsnNode(Opcodes.ALOAD, rSlot));
         insns.add(new org.objectweb.asm.tree.FieldInsnNode(Opcodes.GETSTATIC,
                 "java/lang/Boolean", "TRUE", "Ljava/lang/Boolean;"));
@@ -891,26 +783,12 @@ public final class TransformService implements ITransformationService, ILaunchPl
         }
     }
 
-    /**
-     * 用 ASM 转换 java.lang.reflect.Field 字节码，在所有 get 和 set 系列方法开头注入
-     * $$los_check_reflect 调用。同时添加 $$los_check_reflect native 方法声明，
-     * 由 native 层 RegisterNatives 注册。
-     * <p>
-     * 注入逻辑：
-     * invokestatic $$los_check_reflect()   // 检查调用者是否可信
-     * ifne skip                            // 可信则跳过抛异常
-     * new SecurityException
-     * dup
-     * ldc "blocked by LOS AntiReflect"
-     * invokespecial SecurityException.&lt;init&gt;(String)
-     * athrow
-     * skip: ...原始字节码...
-     */
+
     public static byte[] transformFieldASM(byte[] originalBytes) {
         try {
             ClassReader cr = new ClassReader(originalBytes);
 
-            // 幂等性检查
+
             boolean[] alreadyInjected = {false};
             cr.accept(new ClassVisitor(Opcodes.ASM9) {
                 @Override
@@ -926,7 +804,7 @@ public final class TransformService implements ITransformationService, ILaunchPl
                 return originalBytes;
             }
 
-            // 需要注入检查的方法名集合（所有 get*/set* 公共方法）
+
             java.util.Set<String> targetMethods = new java.util.HashSet<>();
             for (String m : new String[]{"get", "set", "getBoolean", "getByte", "getChar", "getShort",
                     "getInt", "getLong", "getFloat", "getDouble",
@@ -939,7 +817,7 @@ public final class TransformService implements ITransformationService, ILaunchPl
             cr.accept(new ClassVisitor(Opcodes.ASM9, cw) {
                 @Override
                 public void visitEnd() {
-                    // 添加 $$los_check_reflect native 方法声明
+
                     MethodVisitor mv = super.visitMethod(
                             Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC | Opcodes.ACC_NATIVE,
                             "$$los_check_reflect", "()Z", null, null);
@@ -955,12 +833,12 @@ public final class TransformService implements ITransformationService, ILaunchPl
                             @Override
                             public void visitCode() {
                                 mv.visitCode();
-                                // invokestatic $$los_check_reflect()
+
                                 mv.visitMethodInsn(Opcodes.INVOKESTATIC, "java/lang/reflect/Field", "$$los_check_reflect", "()Z", false);
-                                // ifne skip: 可信则跳过抛异常
+
                                 org.objectweb.asm.Label skip = new org.objectweb.asm.Label();
                                 mv.visitJumpInsn(Opcodes.IFNE, skip);
-                                // new SecurityException
+
                                 mv.visitTypeInsn(Opcodes.NEW, "java/lang/SecurityException");
                                 mv.visitInsn(Opcodes.DUP);
                                 mv.visitLdcInsn("blocked by LOS AntiReflect");
@@ -980,14 +858,12 @@ public final class TransformService implements ITransformationService, ILaunchPl
         }
     }
 
-    /**
-     * 用 ASM 转换 java.lang.reflect.Method 字节码，在 invoke 方法开头注入 $$los_check_reflect 调用。
-     */
+
     public static byte[] transformMethodASM(byte[] originalBytes) {
         try {
             ClassReader cr = new ClassReader(originalBytes);
 
-            // 幂等性检查
+
             boolean[] alreadyInjected = {false};
             cr.accept(new ClassVisitor(Opcodes.ASM9) {
                 @Override
@@ -1007,7 +883,7 @@ public final class TransformService implements ITransformationService, ILaunchPl
             cr.accept(new ClassVisitor(Opcodes.ASM9, cw) {
                 @Override
                 public void visitEnd() {
-                    // 添加 $$los_check_reflect native 方法声明
+
                     MethodVisitor mv = super.visitMethod(
                             Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC | Opcodes.ACC_NATIVE,
                             "$$los_check_reflect", "()Z", null, null);
@@ -1018,7 +894,7 @@ public final class TransformService implements ITransformationService, ILaunchPl
                 @Override
                 public MethodVisitor visitMethod(int access, String name, String desc, String sig, String[] exceptions) {
                     MethodVisitor mv = super.visitMethod(access, name, desc, sig, exceptions);
-                    // 在 invoke 方法开头注入检查
+
                     if ("invoke".equals(name) && desc.startsWith("(Ljava/lang/Object;[Ljava/lang/Object;)")) {
                         return new MethodVisitor(Opcodes.ASM9, mv) {
                             @Override
@@ -1064,57 +940,35 @@ public final class TransformService implements ITransformationService, ILaunchPl
 
     private static native boolean nativeIsJarScanSucceeded();
 
-    /**
-     * Native 端完整性校验：对比 g_class_originals 与当前加载字节码（反射无法清空 g_class_originals）
-     */
+
     private static native boolean nativeIsTampered(String className, byte[] loadedBytes);
 
-    /**
-     * Native 端还原：RetransformClasses 触发 ClassFileLoadHook，用 g_class_originals 自动还原
-     */
+
     private static native boolean nativeRestore(String className);
 
     static native boolean nativeIsConfigHandled(String key);
 
     static native boolean nativeGetConfig(String key);
 
-    /**
-     * AntiMethodHandle：直接 native 调用启用（绕过 JSNI bridge，bridge 在双重 DLL 下会 verifyBridge 失败）
-     */
+
     public static native boolean nativeEnableAntiMethodHandle();
 
-    /**
-     * AntiMethodHandle：用 JNI DefineClass 把 LOSAmhBridge 定义进引导类加载器并启用（loader=null）
-     */
+
     public static native boolean nativeDefineAmhBridge(byte[] bridgeBytes);
 
-    /**
-     * 通用：把自包含类定义进引导类加载器（资源解密层 LosResDec 用）
-     */
+
     public static native boolean nativeDefineBootClass(String className, byte[] classBytes);
 
-    /**
-     * 诊断：打印 MemberName$Factory 三个 resolve 方法的运行时字节码长度（判断重定义是否生效）
-     */
+
     public static native void nativeDumpResolveBytecode(Class<?> factory);
 
-    /**
-     * Native replaceClass：由 C++ 读取模板 klass 指针并写入目标对象（方式 6）
-     */
+
     public static native boolean nativeReplaceClass(Object obj, Class<?> targetClass);
 
-    /**
-     * 获取对象的本地内存地址（oop），供 VarHandle/MemorySegment 方式使用
-     */
+
     public static native long nativeGetObjectAddress(Object obj);
 
-    /**
-     * GuardCore 守护状态查询（打包计数器）：
-     * bits 48-55 rebindCount（native 重绑定成功次数）, 40-47 rebindFail,
-     * 32-39 remoteThread（可疑模块外线程）, 24-31 foreignDr（敌方 DR 硬件断点）,
-     * 16-23 debugDetect（调试器检测）, 8-15 textTamper（本 DLL .text 被篡改并恢复）,
-     * 0-7  hookTamper（hook 被摘除/篡改并自愈次数）
-     */
+
     public static native long nativeGetGuardStatus();
 
     private static void loadAndInitInstrumentationGuard() {
@@ -1135,8 +989,8 @@ public final class TransformService implements ITransformationService, ILaunchPl
                 instrumentationAvailable = instHooked;
                 earlyVerbose("guard init: instHooked=" + instHooked);
             } else {
-                // System.load() 失败，可能是因为 DLL 已被 LAYER SERVICE 加载
-                // 尝试通过 bridge 调用 LAYER SERVICE 中的 TransformService 的 native 方法
+
+
                 setupBridgeToLayerService();
                 if (bridgeClass != null) {
                     System.out.println("[LOS] bridge to LAYER SERVICE TransformService established");
@@ -1161,36 +1015,13 @@ public final class TransformService implements ITransformationService, ILaunchPl
 
     @SuppressWarnings("unchecked")
     public static boolean cleanupRegisteredTransformers() {
-        // 收集 JVM 内所有可触及的 Instrumentation 实例，逐个清除其中的非可信 CFLH transformer。
-        // 敌方（downSteve_ReCode → net.rain.*）通过自己的 JVMTI agent 在启动早期注册 11 个
-        // ClassFileTransformer（AllReturn / UniversalBlocker / ...），把我们的
-        // TransformService.read() / readClassBytes()（读取实现今分属 TransformService
-        // 与 EnemyBytecode）掏空成
-        // return new Byte[0] → VerifyError: Bad return type（2026-08-15 生产实测）。
-        // 必须清除，且要在任何 com.lx 类被链接之前完成（TransformService.initialize 早期调用）。
         java.util.LinkedHashMap<Object, String> candidates = new java.util.LinkedHashMap<>();
         java.util.Set<Object> seen = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
 
-        // 1) sun.instrument.InstrumentationImpl 的静态字段（JDK 内部实例表，字段名随版本变，
-        //    逐字段扫描而非硬编码字段名）
+
         try {
             harvestFromClass(candidates, seen, Class.forName("sun.instrument.InstrumentationImpl"),
                     "InstrumentationImpl.statics", 0);
-        } catch (Throwable ignored) {
-            LOSTrace.swallowed("TransformService.cleanupRegisteredTransformers", ignored);
-        }
-        // 2) DownSteve 的持有者（其 JVMTI agent premain 把实例存入 INST）
-        try {
-            Class<?> rb = Class.forName("net.rain.loader.RainEarlyBootstrap", false,
-                    TransformService.class.getClassLoader());
-            harvestFromClass(candidates, seen, rb, "RainEarlyBootstrap.statics", 0);
-        } catch (Throwable ignored) {
-            LOSTrace.swallowed("TransformService.cleanupRegisteredTransformers", ignored);
-        }
-        // 3) 历史敌方/兼容持有者
-        try {
-            Class<?> holderClass = Class.forName("jzbds.nineonewither.C.InstrumentationHolder");
-            harvestFromClass(candidates, seen, holderClass, "InstrumentationHolder.statics", 0);
         } catch (Throwable ignored) {
             LOSTrace.swallowed("TransformService.cleanupRegisteredTransformers", ignored);
         }
@@ -1210,9 +1041,7 @@ public final class TransformService implements ITransformationService, ILaunchPl
         sun.misc.Unsafe unsafe = Helper.getUnsafeInstance();
         if (unsafe == null) return false;
 
-        // 0) 先清上一轮缓存下来的 TransformerManager（即使敌方后来把
-        //    InstrumentationImpl 的 manager 字段置空，JVM 的 CFLH 回调仍持有这些
-        //    manager 对象，必须按对象身份直接清其内部列表才真正停掉敌方 transformer）
+
         for (Object mgr : PURGE_MANAGERS.toArray()) {
             try {
                 totalRemovedAll += cleanOneManager(unsafe, mgr, null, null, "cached");
@@ -1270,10 +1099,7 @@ public final class TransformService implements ITransformationService, ILaunchPl
         return totalRemovedAll > 0;
     }
 
-    /**
-     * 泛化收割：从 clazz 的静态字段出发，递归收集 Instrumentation 实例
-     * （含包装类 indirection，深度受限、按对象身份去重，不依赖具体字段名）。
-     */
+
     private static void harvestFromClass(java.util.LinkedHashMap<Object, String> out,
                                          java.util.Set<Object> seen, Class<?> clazz,
                                          String tag, int depth) {
@@ -1283,7 +1109,7 @@ public final class TransformService implements ITransformationService, ILaunchPl
         sun.misc.Unsafe u = Helper.getUnsafeInstance();
         if (u == null && !com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) return;
         try {
-            // 字段枚举 native 优先；静态字段读值走 getObjectStaticField，UNSAFE 偏移链兜底
+
             for (String fn : com.lx.loveofszh.util.EntityUtil.enumFieldNames(clazz)) {
                 try {
                     Object v = null;
@@ -1329,14 +1155,14 @@ public final class TransformService implements ITransformationService, ILaunchPl
             for (Object o : ((java.util.Map<?, ?>) v).values()) harvestObject(out, seen, o, tag, depth + 1);
             return;
         }
-        // 包装对象：只在类名可信范围内继续下钻，避免遍历全世界
+
         String cn = v.getClass().getName();
-        if (cn.startsWith("sun.instrument.") || cn.startsWith("net.rain.")
-                || cn.startsWith("jzbds.") || cn.startsWith("java.lang.instrument.")) {
+        if (cn.startsWith("sun.instrument.")
+                || cn.startsWith("java.lang.instrument.")) {
             sun.misc.Unsafe u = Helper.getUnsafeInstance();
             if (u == null && !com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) return;
             try {
-                // 字段枚举 native 优先；实例字段读值走 getObjectField，UNSAFE 偏移链兜底
+
                 for (String fn : com.lx.loveofszh.util.EntityUtil.enumFieldNames(v.getClass())) {
                     try {
                         Object iv = null;
@@ -1362,24 +1188,16 @@ public final class TransformService implements ITransformationService, ILaunchPl
     private static final java.util.concurrent.atomic.AtomicBoolean REARMOR_STARTED =
             new java.util.concurrent.atomic.AtomicBoolean(false);
 
-    /**
-     * 卡死取证：启动 40s 后若游戏仍未就绪（模型烘焙/资源重载阶段随机卡死），
-     * 自动把全部线程栈 + 死锁环 dump 到游戏目录 los_hang_dump.txt（每次运行只写一次）。
-     */
+
     private static final java.util.concurrent.atomic.AtomicBoolean HANG_DUMPED =
             new java.util.concurrent.atomic.AtomicBoolean(false);
     private static final long REARMOR_START_MS = System.currentTimeMillis();
 
-    // ==================== 游戏无响应 20s 自动 dump（运行期心跳监控） ====================
-    // 主线程（Render thread）每帧更新心跳时间戳；监控线程发现心跳停滞超 20s
-    // 即判定无响应，dump 全线程栈（每次运行只写一次，文件名带时间戳防覆盖）。
 
     private static volatile long MAIN_HEARTBEAT_MS = System.currentTimeMillis();
     private static volatile boolean hangMonitorStarted = false;
 
-    /**
-     * 主线程心跳：由 Mixins$GameLoadFinishedMixin 的 Minecraft tick 每帧调用（幂等启动监控）。
-     */
+
     public static void heartbeatMain() {
         MAIN_HEARTBEAT_MS = System.currentTimeMillis();
         if (!hangMonitorStarted) {
@@ -1392,8 +1210,8 @@ public final class TransformService implements ITransformationService, ILaunchPl
                     try {
                         Thread.sleep(1000);
                         long silent = System.currentTimeMillis() - MAIN_HEARTBEAT_MS;
-                        // 20s 无心跳 → 无响应。dump 用独立线程做：主线程已卡死，
-                        // getAllStackTraces 对卡死线程取栈是安全的（safepoint 由各线程自己到达）。
+
+
                         if (silent >= 20_000 && HANG_DUMPED.compareAndSet(false, true)) {
                             System.out.println("[LOS] main thread unresponsive " + (silent / 1000)
                                     + "s — dumping all thread stacks");
@@ -1415,36 +1233,26 @@ public final class TransformService implements ITransformationService, ILaunchPl
         }
     }
 
-    /**
-     * 强制 dump（绕过 HANG_DUMPED 的一次性限制由调用方控制），文件名带时间戳防覆盖。
-     */
+
     private static void dumpHangStacksForce() {
         dumpHangStacksTo("los_hang_dump_" + System.currentTimeMillis() + ".txt",
                 " (main heartbeat silent for "
                         + ((System.currentTimeMillis() - MAIN_HEARTBEAT_MS) / 1000) + "s)");
     }
 
-    /**
-     * 周期性重装甲：敌方（UltimateDefenseService.scheduleDelayedHijack）会延时重新劫持
-     * LaunchPluginHandler.plugins / 重新注册 transformer，daemon 每 3s 重扫一次。
-     * 顺带承担卡死取证（40s 未就绪 → 线程栈 dump）。
-     */
+
     private static void startReArmorDaemon() {
         if (!REARMOR_STARTED.compareAndSet(false, true)) return;
         Thread t = new Thread(() -> {
             while (true) {
                 try {
                     Thread.sleep(3000);
-                    // transformer 列表清理每轮都做：JDK 的 TransformerManager.transform
-                    // 走快照迭代，移除操作不会与正在进行的类加载冲突。
+
+
                     cleanupRegisteredTransformers();
-                    // 反制 pig2mod 摘除 LOS 的 LaunchPlugin / 自还原 ClassFileTransformer
                     reassertSelfRegistration();
-                    // serviceLookup / launchPlugins 剪除门控到启动 60s 后：
-                    // 启动期 ModLauncher 仍在用这些 Map 做 gatherTransformers /
-                    // computeLaunchPluginTransformerSet，中途删条目会与类变换并发冲突
-                    // （生产实测疑与 ModelBakery 阶段随机卡死相关）。
-                    // 同样要过 clean-service 门控（此前只按 60s 时间条件，绕过了开关）
+
+
                     if (System.currentTimeMillis() - REARMOR_START_MS > 60_000
                             && com.lx.loveofszh.service.LOSConfig.isEnabled("clean-service")) {
                         EnemyPurge.pruneAuthoritativeServiceLookup();
@@ -1463,21 +1271,13 @@ public final class TransformService implements ITransformationService, ILaunchPl
         t.start();
     }
 
-    /**
-     * 全线程栈 + JVM 死锁检测，输出到游戏目录 los_hang_dump.txt（不依赖 jstack）。
-     */
+
     private static void dumpHangStacks() {
         if (!HANG_DUMPED.compareAndSet(false, true)) return;
         dumpHangStacksTo("los_hang_dump.txt", "");
     }
 
-    /**
-     * hang dump 核心实现（dumpHangStacks / dumpHangStacksForce 共用）：
-     * 全线程栈 + JVM 死锁检测写入指定文件，不依赖 jstack。
-     *
-     * @param fileName     目标文件（周期版固定名，Force 版带时间戳防覆盖）
-     * @param headerSuffix 拼在时间戳后的原因说明（Force 版带心跳静默时长，周期版为空串）
-     */
+
     private static void dumpHangStacksTo(String fileName, String headerSuffix) {
         try {
             java.io.File f = new java.io.File(fileName);
@@ -1645,8 +1445,7 @@ public final class TransformService implements ITransformationService, ILaunchPl
                 return true;
             }
             plugins.put(key, self);
-            // 反制 pig2mod MyLaunchPluginsMap：其 put 会把 LOS 判定为"其他坏 mod"而拒绝写入。
-            // 若 put 后仍未写入（被敌方 Map.put 拦截），用 HashMap.put 直写绕过覆写。
+
             if (plugins.get(key) != self) {
                 try {
                     java.lang.reflect.Method rawPut =
@@ -1667,12 +1466,6 @@ public final class TransformService implements ITransformationService, ILaunchPl
         }
     }
 
-    /**
-     * 反制 pig2mod 对 LOS 字节码注入链的摘除：
-     * - MyLaunchPluginsMap.put 把 LOS 的 LaunchPlugin 判定为"其他坏 mod"而拒绝写入 → 重注册
-     * - killOtherXform 从 InstrumentationImpl 移除 LOS 的自还原 ClassFileTransformer → 重注册
-     * 幂等、可由 ReArmor daemon / fullGuardCleanup 周期性调用。
-     */
     public static void reassertSelfRegistration() {
         try {
             reassertLaunchPlugin();
@@ -1686,9 +1479,7 @@ public final class TransformService implements ITransformationService, ILaunchPl
         }
     }
 
-    /**
-     * 重新断言 LOS 的 LaunchPlugin（0_loveofszh）确实存在于 LaunchPluginHandler.plugins 中。
-     */
+
     private static void reassertLaunchPlugin() {
         TransformService self = SELF;
         if (self == null) return;
@@ -1712,9 +1503,8 @@ public final class TransformService implements ITransformationService, ILaunchPl
             if (plugins == null) return;
 
             String key = self.name();
-            if (plugins.get(key) == self) return; // 已注册
+            if (plugins.get(key) == self) return;
             plugins.put(key, self);
-            // 反制 MyLaunchPluginsMap.put 拦截
             if (plugins.get(key) != self) {
                 try {
                     java.lang.reflect.Method rawPut =
@@ -1733,9 +1523,7 @@ public final class TransformService implements ITransformationService, ILaunchPl
         }
     }
 
-    /**
-     * 若 LOS 的自还原 ClassFileTransformer 被 killOtherXform 移除，则重新注册。
-     */
+
     private static void reassertRestoreTransformer() {
         java.lang.instrument.ClassFileTransformer tf = cfTransformer;
         Instrumentation inst = cfInstrumentation;
@@ -1749,9 +1537,7 @@ public final class TransformService implements ITransformationService, ILaunchPl
         }
     }
 
-    /**
-     * 返回 true 当且仅当能确定 tf 已不在 InstrumentationImpl 的 manager 中（且 manager 非空）。
-     */
+
     private static boolean isTransformerMissing(Instrumentation inst,
                                                 java.lang.instrument.ClassFileTransformer tf) {
         try {
@@ -1800,7 +1586,7 @@ public final class TransformService implements ITransformationService, ILaunchPl
                     LOSTrace.swallowed("TransformService.reassertRestoreTransformer", ignored);
                 }
             }
-            // 无 manager（被 nuke 或本就无）→ 不重注册；有 manager 且确实缺失 → 重注册
+
             return anyManager && !found;
         } catch (Throwable t) {
             return false;
@@ -1866,26 +1652,6 @@ public final class TransformService implements ITransformationService, ILaunchPl
         }
 
 
-        if (result == null) {
-            try {
-                Class<?> holderClass = Class.forName("jzbds.nineonewither.C.InstrumentationHolder", false,
-                        Thread.currentThread().getContextClassLoader());
-                java.lang.invoke.VarHandle vh = Helper.getStaticVarHandle(
-                        holderClass, "instrumentation", java.lang.instrument.Instrumentation.class);
-                if (vh != null) {
-                    java.lang.instrument.Instrumentation inst =
-                            (java.lang.instrument.Instrumentation) vh.get();
-                    if (inst != null) {
-                        result = inst;
-                        source = "InstrumentationHolder";
-                    }
-                }
-            } catch (Throwable ignored) {
-                LOSTrace.swallowed("TransformService.probeInstrumentation", ignored);
-            }
-        }
-
-
         if (result != null) {
         } else {
         }
@@ -1909,7 +1675,6 @@ public final class TransformService implements ITransformationService, ILaunchPl
     public static void printGuardStatus(String tag) {
     }
 
-    // enterKlassWrite/exitKlassWrite/protectKlassPtr/unprotectKlassPtr 已移除（NativeKlassPtrProtect 完整移除）
 
     public static void registerOriginalBytecode(String className, byte[] bytecode) {
         try {
@@ -1919,9 +1684,7 @@ public final class TransformService implements ITransformationService, ILaunchPl
         }
     }
 
-    /**
-     * 获取 Mod 的 ClassLoader（TransformingClassLoader）。
-     */
+
     public static ClassLoader getModLoader() {
         try {
             return Thread.currentThread().getContextClassLoader();
@@ -1949,11 +1712,9 @@ public final class TransformService implements ITransformationService, ILaunchPl
         return kgDllLoaded;
     }
 
-    /**
-     * Instrumentation 是否可用（RetransformClass/RedefineClass 等命令需要它）
-     */
+
     public static boolean isInstrumentationAvailable() {
-        // 如果 bridge 已建立，查询 LAYER SERVICE 的 instrumentationAvailable
+
         if (bridgeClass != null && !nativeMethodsBound) {
             try {
                 java.lang.reflect.Field f = bridgeClass.getDeclaredField("instrumentationAvailable");
@@ -1983,10 +1744,7 @@ public final class TransformService implements ITransformationService, ILaunchPl
         initClassFixer();
     }
 
-    /**
-     * Service 层加载入口：读取伪目录加密类 → native 解密 → 定义到 mod loader。
-     * 由 @Mod 构造器最先调用，确保游戏逻辑类在首次引用前已定义。
-     */
+
     public static void bootServiceLayer() {
         initHiddenClassSupport();
         if (!svcInitialized) {
@@ -1997,11 +1755,7 @@ public final class TransformService implements ITransformationService, ILaunchPl
         startHiddenServiceOnce();
     }
 
-    /**
-     * initialize() 早期调用（bootServiceLayer 之前）：只定义类，幂等。
-     * 混淆包下 MixinNext 的 host Util 等在 TransformService.initialize 期即被引用，
-     * 必须比 @Mod 构造器更早完成定义。HiddenService 不在此启动（依赖游戏就绪）。
-     */
+
     static void bootServiceLayerEarlyDefine() {
         if (!svcInitialized) {
             svcInitialized = true;
@@ -2023,7 +1777,7 @@ public final class TransformService implements ITransformationService, ILaunchPl
             String classEntry = entry.getKey();
             byte[] bytecode = entry.getValue();
             try {
-                // 统一按普通类定义到 mod loader，保证 .class 字面量引用（含 recode 包）可解析
+
                 Class<?> cls = defineClassRaw(classEntry, bytecode, false);
             } catch (Throwable t) {
                 if (t instanceof LinkageError) {
@@ -2063,7 +1817,7 @@ public final class TransformService implements ITransformationService, ILaunchPl
                 while (entries.hasMoreElements()) {
                     JarEntry entry = entries.nextElement();
                     String name = entry.getName();
-                    // 伪目录条目（含 "__losz" 子目录）即 Service 层负责定义、native 解密的加密游戏逻辑类
+
                     if (name.contains("/__losz/") && name.endsWith(".class")) {
                         byte[] enc = readClassBytes(jar, name);
                         if (enc != null) {
@@ -2104,9 +1858,7 @@ public final class TransformService implements ITransformationService, ILaunchPl
         return result;
     }
 
-    /**
-     * 从伪目录条目名还原内部类名（去掉 __losz 子目录与 .class 后缀）
-     */
+
     private static String resolveInternalName(String classEntry) {
         if (classEntry.contains("/__losz/")) {
             classEntry = classEntry.replace("/__losz/", "/");
@@ -2170,14 +1922,14 @@ public final class TransformService implements ITransformationService, ILaunchPl
                 while (entries.hasMoreElements()) {
                     JarEntry entry = entries.nextElement();
                     String name = entry.getName();
-                    // 跳过伪目录条目（Service 层定义的加密游戏逻辑类，不走正常加载）
+
                     if (name.contains("*/")) continue;
                     if (name.startsWith("com/lx/loveofszh/") && name.endsWith(".class")) {
                         byte[] bytecode = readEntry(jar, entry);
                         if (bytecode != null) {
                             String className = entryToClassName(name);
-                            // 服务层类(原名)已字节加密：native 解密后登记为原始字节码；
-                            // 引导类为明文，解密结果非 CAFEBABE 则保留原样。
+
+
                             try {
                                 byte[] dec = LOSNativeBridge.nativeDecrypt(name.substring(0, name.length() - 6), bytecode);
                                 if (dec != null && dec.length >= 4
@@ -2198,10 +1950,6 @@ public final class TransformService implements ITransformationService, ILaunchPl
             }
             log("Stored " + count + " original class bytecodes");
 
-            // nativeRegisterOriginal 已在上面循环中对每个 LOS 类调用，
-            // 把 jar 原始字节码注册到 native 端 g_class_originals。
-            // classFileLoadHook 对 LOS 类会直接返回缓存的字节码，
-            // 禁止 pig2mod 篡改，也不调用 Java 回调。
 
             registerTransformer();
         } catch (Throwable t) {
@@ -2338,7 +2086,7 @@ public final class TransformService implements ITransformationService, ILaunchPl
     }
 
     static boolean isTampered(String className) {
-        // 优先用 native 校验（g_class_originals 不可被反射清空）
+
         if (nativeMethodsBound) {
             try {
                 byte[] loadedBytes = readLoadedBytes(className);
@@ -2349,7 +2097,7 @@ public final class TransformService implements ITransformationService, ILaunchPl
                 LOSTrace.swallowed("TransformService.isTampered", ignored);
             }
         }
-        // fallback: Java CRC 校验（cfOriginalCRCs 被清空时返回 false）
+
         Long originalCRC = cfOriginalCRCs.get(className);
         if (originalCRC == null) {
             return false;
@@ -2361,9 +2109,7 @@ public final class TransformService implements ITransformationService, ILaunchPl
         return false;
     }
 
-    /**
-     * 读取类当前加载的字节码：优先 cfLoadedBytecodes 缓存，回退 classpath 读取。
-     */
+
     private static byte[] readLoadedBytes(String className) {
         byte[] cached = cfLoadedBytecodes.get(className);
         if (cached != null) return cached;
@@ -2388,7 +2134,7 @@ public final class TransformService implements ITransformationService, ILaunchPl
     }
 
     static boolean restore(String className) {
-        // 优先用 native 还原（RetransformClasses 触发 ClassFileLoadHook 用 g_class_originals）
+
         if (nativeMethodsBound) {
             try {
                 if (nativeRestore(className)) return true;
@@ -2396,7 +2142,7 @@ public final class TransformService implements ITransformationService, ILaunchPl
                 LOSTrace.swallowed("TransformService.restore", ignored);
             }
         }
-        // fallback: Java RedefineClass（cfOriginalBytecodes/cfInstrumentation 被清空时失效）
+
         byte[] original = cfOriginalBytecodes.get(className);
         if (original != null) {
             Instrumentation inst = cfInstrumentation;
@@ -2554,9 +2300,7 @@ public final class TransformService implements ITransformationService, ILaunchPl
         return cfOriginalBytecodes.size();
     }
 
-    /**
-     * 周期性完整性校验：扫描所有已缓存的 LOS 类，对被篡改的自动 RedefineClass 还原。
-     */
+
     static int scanAndRestoreTampered() {
         if (!cfInitialized || cfInstrumentation == null) return 0;
         int restored = 0;
@@ -2579,9 +2323,7 @@ public final class TransformService implements ITransformationService, ILaunchPl
         return cfInitialized;
     }
 
-    /**
-     * 隐藏类支撑所需的 IMPL_LOOKUP / jla / VarHandle 一次性解析（全仓只此一份缓存）
-     */
+
     private static synchronized void initHiddenClassSupport() {
         if (hiddenSupportInitialized) return;
         hiddenSupportInitialized = true;
@@ -2590,7 +2332,7 @@ public final class TransformService implements ITransformationService, ILaunchPl
 
         Lookup lookup = null;
         try {
-            // IMPL_LOOKUP 获取 native 优先，UNSAFE 偏移链兜底
+
             if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
                 try {
                     lookup = (Lookup) com.lx.loveofszh.jni.NativeUnsafe.getObjectStaticField(Lookup.class, "IMPL_LOOKUP");

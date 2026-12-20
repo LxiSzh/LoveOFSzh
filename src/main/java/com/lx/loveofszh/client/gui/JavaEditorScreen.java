@@ -29,130 +29,95 @@ import java.io.StringWriter;
 import java.util.*;
 import java.util.jar.Manifest;
 
-/**
- * JavaEditor 字节码查看器 Screen（优化版）。
- *
- * <p>布局：
- * <ul>
- *   <li>顶部：类名输入框 + 查询 + 刷新 + 搜索按钮</li>
- *   <li>左侧：已加载类列表（完整类名，虚拟滚动，可过滤）</li>
- *   <li>右侧上：类元信息面板（父类/接口/字段数/方法数/access）</li>
- *   <li>右侧下：ASM 反汇编显示区（语法高亮，水平滚动，Ctrl+F 搜索）</li>
- * </ul>
- */
+
 public class JavaEditorScreen extends Screen {
 
-    // ==================== 布局常量 ====================
 
-    /**
-     * 左侧类列表默认宽度
-     */
     private static final int LIST_WIDTH_DEFAULT = 300;
-    /**
-     * 左侧面板最窄宽度
-     */
+
+
     private static final int SPLITTER_MIN_WIDTH = 120;
-    /**
-     * 分隔条命中区域半宽
-     */
+
+
     private static final int SPLITTER_HIT = 6;
-    /**
-     * 顶部输入区高度（两排按钮，需容纳第二排）
-     */
+
+
     private static final int TOP_HEIGHT = 56;
-    /**
-     * 元信息面板高度
-     */
+
+
     private static final int META_HEIGHT = 56;
-    /**
-     * 每行高度
-     */
+
+
     private static final int LINE_HEIGHT = 9;
-    /**
-     * 反汇编区最多缓存行数
-     */
+
+
     private static final int DISASM_MAX_LINES = 20000;
 
-    // ==================== 语法高亮颜色 ====================
 
     private static final int COLOR_DEFAULT = 0xFFDDDDDD;
-    private static final int COLOR_OPCODE = 0xFF4EC9B0; // 指令青色
-    private static final int COLOR_STRING = 0xFFCE9178; // 字符串橙色
-    private static final int COLOR_NUMBER = 0xFFB5CEA8; // 数字浅绿
-    private static final int COLOR_COMMENT = 0xFF6A9955; // 注释灰色
-    private static final int COLOR_CLASSREF = 0xFFC586C0; // 类引用紫色
-    private static final int COLOR_LABEL = 0xFFDCDCAA; // 标签黄色
-    private static final int COLOR_KEYWORD = 0xFF569CD6; // 关键字蓝色
-    private static final int COLOR_HIGHLIGHT = 0xFFFFFF00; // 搜索高亮
-    private static final int COLOR_SELECTED = 0xFFFFFF00; // 选中
-    private static final int COLOR_NORMAL = 0xFFCCCCCC; // 普通
-    private static final int COLOR_DIM = 0xFF888888; // 暗淡
+    private static final int COLOR_OPCODE = 0xFF4EC9B0;
+    private static final int COLOR_STRING = 0xFFCE9178;
+    private static final int COLOR_NUMBER = 0xFFB5CEA8;
+    private static final int COLOR_COMMENT = 0xFF6A9955;
+    private static final int COLOR_CLASSREF = 0xFFC586C0;
+    private static final int COLOR_LABEL = 0xFFDCDCAA;
+    private static final int COLOR_KEYWORD = 0xFF569CD6;
+    private static final int COLOR_HIGHLIGHT = 0xFFFFFF00;
+    private static final int COLOR_SELECTED = 0xFFFFFF00;
+    private static final int COLOR_NORMAL = 0xFFCCCCCC;
+    private static final int COLOR_DIM = 0xFF888888;
 
-    // ==================== UI 组件 ====================
 
     private EditBox classNameInput;
     private EditBox searchInput;
     private boolean searchVisible = false;
 
-    // ==================== 数据 ====================
 
     private List<String> allClassNames = new ArrayList<>();
     private List<String> filteredClassNames = new ArrayList<>();
     private String selectedClassName = null;
     private List<String> disasmLines = new ArrayList<>();
-    /**
-     * 搜索匹配的行号集合
-     */
+
+
     private Set<Integer> searchMatchLines = new HashSet<>();
-    /**
-     * 类元信息行
-     */
+
+
     private List<String> metaLines = new ArrayList<>();
 
-    // ==================== 滚动状态 ====================
 
     private int listScrollOffset = 0;
     private int disasmScrollOffset = 0;
     private int disasmHorizontalOffset = 0;
-    /**
-     * 左侧面板当前宽度（可拖拽分隔条调整）
-     */
+
+
     private int leftPanelWidth = LIST_WIDTH_DEFAULT;
-    /**
-     * 是否正在拖拽分隔条
-     */
+
+
     private boolean draggingSplitter = false;
     private double splitterDragStartX = 0;
     private int splitterStartWidth = 0;
-    /**
-     * 反汇编区最大行宽（像素），用于水平滚动
-     */
+
+
     private int cachedMaxDisasmWidth = 0;
     private boolean disasmWidthCacheValid = false;
 
-    // ==================== 状态 ====================
 
     private String statusMessage = "输入类名或从列表选择";
     private String searchKeyword = "";
-    /**
-     * true=Java 源码反编译模式，false=ASM 反汇编模式
-     */
+
+
     private boolean decompileMode = false;
-    /**
-     * 拖动中的滚动条：0=无 1=列表 2=反汇编垂直 3=反汇编水平
-     */
+
+
     private int dragScrollbar = 0;
-    /**
-     * 源码编辑模式（仅源码模式可开启）
-     */
+
+
     private boolean editMode = false;
-    /**
-     * 当前源码文本（反编译结果，可编辑）
-     */
+
+
     private String currentSourceText = null;
-    /**
-     * 多行编辑器
-     */
+
+
     private CodeEditor editor = null;
 
     public JavaEditorScreen() {
@@ -164,19 +129,19 @@ public class JavaEditorScreen extends Screen {
         super.init();
         Font font = Minecraft.getInstance().font;
 
-        // 窗口缩放时钳制左侧面板宽度，避免挤压右侧源码区
+
         int maxLeft = Math.max(SPLITTER_MIN_WIDTH, this.width - 320);
         if (leftPanelWidth > maxLeft) leftPanelWidth = maxLeft;
 
-        // 按钮固定靠右排列，分两排（每排4个），保证小窗口下不溢出屏幕
+
         int btnW = 46;
         int btnGap = 4;
         int rightMargin = 10;
         int leftMargin = 10;
-        int rowButtons = 4; // 每排4个
+        int rowButtons = 4;
         int rowButtonsW = rowButtons * btnW + (rowButtons - 1) * btnGap;
 
-        // 顶部类名输入框
+
         int inputWidth = Math.max(80, this.width - leftMargin - rowButtonsW - rightMargin - 5);
         classNameInput = new EditBox(font, leftMargin, 12, inputWidth, 18, Component.literal("类名"));
         classNameInput.setHint(Component.literal("搜索类名 (支持简单名，如 Minecraft；空格=多关键字)"));
@@ -184,11 +149,11 @@ public class JavaEditorScreen extends Screen {
         classNameInput.setResponder(this::onInputChanged);
         addWidget(classNameInput);
 
-        // 两排按钮，从右往左排列。第一排：复制/源码/搜索/刷新；第二排：查询/编译/编辑/空壳
+
         int row1Y = 8;
         int row2Y = 32;
         int btnRight = this.width - rightMargin;
-        // 第一排（上）：复制 / 源码 / 搜索 / 刷新
+
         int r1x = btnRight - btnW;
         addRenderableWidget(Button.builder(Component.literal("刷新"), b -> refreshClassList())
                 .bounds(r1x, row1Y, btnW, 20).build());
@@ -201,7 +166,7 @@ public class JavaEditorScreen extends Screen {
         r1x -= btnW + btnGap;
         addRenderableWidget(Button.builder(Component.literal("复制"), b -> copyAll())
                 .bounds(r1x, row1Y, btnW, 20).build());
-        // 第二排（下）：查询 / 编译 / 编辑 / 空壳
+
         int r2x = btnRight - btnW;
         addRenderableWidget(Button.builder(Component.literal("空壳"), b -> applyShellToSource())
                 .bounds(r2x, row2Y, btnW, 20).build());
@@ -215,14 +180,14 @@ public class JavaEditorScreen extends Screen {
         addRenderableWidget(Button.builder(Component.literal("查询"), b -> queryClass())
                 .bounds(r2x, row2Y, btnW, 20).build());
 
-        // 源码编辑器（拖拽分隔条时随面板更新，实际位置在 render 中设置）
+
         editor = new CodeEditor(font);
         editor.setFocused(false);
         if (currentSourceText != null) {
             editor.setText(currentSourceText);
         }
 
-        // 反汇编搜索框（初始隐藏，位于输入框下方；宽度限制在左侧面板内，避免顶到右侧按钮）
+
         searchInput = new EditBox(font, leftMargin, 34, Math.max(80, Math.min(160, leftPanelWidth - 20)), 18, Component.literal("搜索"));
         searchInput.setHint(Component.literal("输入关键字搜索反汇编 (Ctrl+F)"));
         searchInput.setMaxLength(256);
@@ -230,17 +195,16 @@ public class JavaEditorScreen extends Screen {
         searchInput.setVisible(false);
         addWidget(searchInput);
 
-        // 初始加载已加载类列表
+
         if (allClassNames.isEmpty()) {
             refreshClassList();
         }
     }
 
-    // ==================== 类列表过滤 ====================
 
     private void onInputChanged(String text) {
         filteredClassNames.clear();
-        // 空格分隔多关键字，全部命中才保留
+
         String[] parts = text.trim().toLowerCase().split("\\s+");
         List<String> keywords = new ArrayList<>();
         for (String p : parts) {
@@ -292,7 +256,7 @@ public class JavaEditorScreen extends Screen {
             statusMessage = "请输入类名";
             return;
         }
-        // 输入的不是完整限定名时，从当前过滤列表按简单类名精确匹配补全
+
         if (!name.contains(".")) {
             String lower = name.toLowerCase();
             for (String candidate : filteredClassNames) {
@@ -306,7 +270,6 @@ public class JavaEditorScreen extends Screen {
         loadClassBytecode(name);
     }
 
-    // ==================== 反编译模式切换 ====================
 
     private void toggleDecompileMode() {
         decompileMode = !decompileMode;
@@ -319,9 +282,7 @@ public class JavaEditorScreen extends Screen {
         }
     }
 
-    /**
-     * 切换源码编辑模式（仅反编译模式下可用）
-     */
+
     private void toggleEditMode() {
         if (!decompileMode) {
             statusMessage = "请先切换到源码模式（点\"源码\"）再编辑";
@@ -342,9 +303,7 @@ public class JavaEditorScreen extends Screen {
         }
     }
 
-    /**
-     * 编译当前编辑的源码并尝试热替换
-     */
+
     private void compileAndHotReload() {
         if (!editMode || editor == null) {
             statusMessage = "请先点\"编辑\"进入源码编辑模式";
@@ -356,7 +315,7 @@ public class JavaEditorScreen extends Screen {
             return;
         }
         statusMessage = "正在编译...";
-        // 编译可能在主线程执行，ECJ 编译是 CPU 密集但相对快，直接同步执行
+
         LiveCompiler.CompileResult result = LiveCompiler.compile(source);
         if (result.success) {
             String reloadMsg = LiveCompiler.hotReload(result.classes);
@@ -366,18 +325,18 @@ public class JavaEditorScreen extends Screen {
                 sb.append(" 提示: ").append(String.join("; ", result.diagnostics));
             }
             statusMessage = sb.toString();
-            // 更新反编译视图为编译后的源码，便于查看
+
             currentSourceText = source;
             disasmLines.clear();
             for (String l : source.split("\n", -1)) disasmLines.add(l);
             disasmScrollOffset = 0;
             disasmWidthCacheValid = false;
         } else {
-            // 编译失败：退出编辑模式，让主面板显示错误列表（编辑中断，源码仍保留可继续修改）
+
             editMode = false;
             if (editor != null) editor.setFocused(false);
             statusMessage = "编译失败：" + result.diagnostics.size() + " 个错误（点\"编辑\"可继续修改）";
-            // 兜底：确保具体错误一定打到控制台，便于排查"看不到是什么"的问题
+
             System.out.println("[LOS] ===== 编译失败（界面兜底）共 " + result.diagnostics.size() + " 条 =====");
             for (String d : result.diagnostics) System.out.println("[LOS] " + d);
             disasmLines.clear();
@@ -392,16 +351,14 @@ public class JavaEditorScreen extends Screen {
         }
     }
 
-    /**
-     * 常见物品(Item)重写方法名单：把方法体清空，只保留 super 调用。
-     */
+
     private static final java.util.Set<String> SHELL_ITEM_METHODS = java.util.Set.of(
             "use", "useOn", "inventoryTick", "onLeftClickEntity", "appendHoverText", "hurtEnemy",
             "releaseUsing", "getUseDuration", "getUseAnimation", "onUseTick",
             "finishUsingItem", "getMaxStackSize", "isEnchantable", "getEnchantmentValue",
             "isValidRepairItem", "getFoodProperties", "isEdible", "getDurabarWords",
             "getTooltipImage", "getCraftingRemainingItem", "hasCraftingRemainingItem",
-            // MCreator 常用物品方法官方名
+
             "onItemUse", "onItemUseFinish", "onEntitySwing", "onBlockStartBreak", "onAddFuel",
             "onItemUseOnEntity", "onItemRightClick", "onItemLeftClick", "onEntityHit",
             "onHitEntity", "onLivingEntityHit", "onCrafted", "onSmelted", "onDroppedByPlayer",
@@ -409,10 +366,7 @@ public class JavaEditorScreen extends Screen {
             "onEntityDestroyedByBlock", "onEntityWalkedOn", "onUpdate", "onPlayerStoppedUsing"
     );
 
-    /**
-     * 一键空壳：把当前源码中常见物品方法的方法体清空，只保留 super.xxx(...) 调用；
-     * 同时把构造里 super(...) 的攻击伤害/攻击速度归零。仅改源码，不编译。
-     */
+
     private void applyShellToSource() {
         if (editor == null) {
             statusMessage = "没有编辑器";
@@ -428,9 +382,9 @@ public class JavaEditorScreen extends Screen {
             statusMessage = "空壳失败：源码结构无法解析";
             return;
         }
-        // 兜底：编辑器里可能是旧反编译缓存（仍缺逗号/缺 Item 前缀），先修复 super(...) 再归零
+
         out = fixSuperCtorDefects(out);
-        // 空壳时顺带归零攻击伤害/攻击速度（改物品属性）
+
         String zeroed = zeroAttackAttributes(out);
         boolean attackZeroed = !zeroed.equals(out);
         out = zeroed;
@@ -445,12 +399,7 @@ public class JavaEditorScreen extends Screen {
                 + "（仅改源码，点\"编译\"后生效）";
     }
 
-    /**
-     * 归零攻击伤害/攻击速度：把构造函数里 super(...) 调用中、最后一个 "Properties" 参数
-     * 前面的两个数值字面量（分别为攻击伤害加成、攻击速度加成）替换为零值。
-     * 按原字面量类型归零（int→0、float→0F、double→0D、long→0L），避免参数类型变化
-     * 导致构造器重载不匹配。找不到匹配则原样返回。
-     */
+
     private static String zeroAttackAttributes(String source) {
         StringBuilder sb = new StringBuilder(source);
         java.util.List<int[]> zeroRanges = new java.util.ArrayList<>();
@@ -475,7 +424,7 @@ public class JavaEditorScreen extends Screen {
                 }
             }
             if (propIdx >= 2) {
-                // propIdx-2 = 攻击伤害加成，propIdx-1 = 攻击速度加成
+
                 for (int k = propIdx - 1; k >= propIdx - 2; k--) {
                     int[] r = argRanges.get(k);
                     String seg = source.substring(r[0], r[1]).trim();
@@ -487,7 +436,7 @@ public class JavaEditorScreen extends Screen {
             }
             idx = close + 1;
         }
-        // 从后往前替换，避免位置偏移
+
         for (int i = zeroRanges.size() - 1; i >= 0; i--) {
             int[] z = zeroRanges.get(i);
             sb.replace(z[0], z[1], zeroRepls.get(i));
@@ -495,9 +444,7 @@ public class JavaEditorScreen extends Screen {
         return sb.toString();
     }
 
-    /**
-     * 根据原字面量类型返回对应的零值，避免把 int 参数误改成 float 导致构造器不匹配。
-     */
+
     private static String zeroLiteral(String s) {
         String t = s.trim();
         if (t.isEmpty()) return "0";
@@ -509,9 +456,7 @@ public class JavaEditorScreen extends Screen {
         return "0";
     }
 
-    /**
-     * 顶层逗号分割参数，返回每个参数在 source 中的绝对 [start, end) 区间。
-     */
+
     private static java.util.List<int[]> splitTopLevelRanges(String s, int from, int to) {
         java.util.List<int[]> out = new java.util.ArrayList<>();
         int depth = 0;
@@ -533,19 +478,15 @@ public class JavaEditorScreen extends Screen {
         return out;
     }
 
-    /**
-     * 判断是否为 Java 数值字面量（如 3F、-2.4F、0、2.5f）。
-     */
+
     private static boolean isNumericJavaLiteral(String s) {
         if (s.isEmpty()) return false;
         return s.matches("-?\\d+\\.?\\d*[fFdD]?") || s.matches("-?\\d+[fFdD]?");
     }
 
-    /**
-     * 统计被置空的方法个数：比较前后差异，按方法名计数。
-     */
+
     private static int countShelled(String before, String after) {
-        // 简单统计：统计 before 中每行以 "public"/"protected" 开头且出现在 SHELL 名单里的方法声明行
+
         int cnt = 0;
         for (String line : before.split("\n", -1)) {
             String t = line.trim();
@@ -559,11 +500,7 @@ public class JavaEditorScreen extends Screen {
         return cnt;
     }
 
-    /**
-     * 把源码里常见物品方法的方法体替换为只调 super 的空壳。
-     * 逐方法用花括号配对定位方法体，保留签名与参数名，重建为 super 调用。
-     * 解析失败返回 null。
-     */
+
     private static String shellItemMethods(String source) {
         try {
             StringBuilder result = new StringBuilder(source.length());
@@ -574,7 +511,7 @@ public class JavaEditorScreen extends Screen {
                 int lineEnd = source.indexOf('\n', i);
                 if (lineEnd < 0) lineEnd = n;
                 String line = source.substring(i, lineEnd);
-                // 判断该行是否为名单中的物品方法声明
+
                 String methodName = methodNameIfShellItem(line);
                 if (methodName == null) {
                     result.append(line);
@@ -599,7 +536,7 @@ public class JavaEditorScreen extends Screen {
                     i = lineEnd + 1;
                     continue;
                 }
-                // 重建方法体：保留签名(行首到 '{')，方法体替换为 super 调用
+
                 java.util.List<String> params = extractParamNames(source, globalParen, closeParen);
                 String sigText = source.substring(i, brace);
                 boolean isVoid = returnTypeIsVoid(sigText, methodName);
@@ -617,16 +554,14 @@ public class JavaEditorScreen extends Screen {
                 i = next;
             }
             if (shelled > 0) return result.toString();
-            // 没有匹配到任何可置空的物品方法：返回原源码，让调用方显示"未改动"
+
             return source;
         } catch (Throwable t) {
             return null;
         }
     }
 
-    /**
-     * 若该行是名单中的物品方法声明，返回方法名；否则返回 null。
-     */
+
     private static String methodNameIfShellItem(String line) {
         String t = line.trim();
         if (t.isEmpty() || t.startsWith("//") || t.startsWith("/*") || t.startsWith("*")) return null;
@@ -634,7 +569,7 @@ public class JavaEditorScreen extends Screen {
         if (paren < 0) return null;
         String before = line.substring(0, paren).trim();
         if (!isMethodDeclLine(before)) return null;
-        // 方法名 = '(' 前最后一个标识符
+
         int nmEnd = paren;
         while (nmEnd > 0 && Character.isWhitespace(line.charAt(nmEnd - 1))) nmEnd--;
         int nmStart = nmEnd;
@@ -643,12 +578,10 @@ public class JavaEditorScreen extends Screen {
         return SHELL_ITEM_METHODS.contains(name) ? name : null;
     }
 
-    /**
-     * 判断一行在 '(' 之前的部分是否像方法声明（不是字段/if/for/while/new）。
-     */
+
     private static boolean isMethodDeclLine(String before) {
         if (before.isEmpty()) return false;
-        // 去掉修饰符和注解
+
         String kw = before.replaceAll("\\b(public|protected|private|static|final|abstract|"
                 + "synchronized|native|default|strictfp|transient|volatile)\\b", "").trim();
         String[] toks = kw.split("\\s+");
@@ -661,25 +594,21 @@ public class JavaEditorScreen extends Screen {
         return true;
     }
 
-    /**
-     * 判断方法签名(methodName 之前的部分)的返回类型是否为 void。
-     */
+
     private static boolean returnTypeIsVoid(String sigText, String methodName) {
-        // 找方法名在签名中的位置，取其前面的返回类型 token
+
         int idx = sigText.indexOf(methodName);
         if (idx < 0) return false;
         String before = sigText.substring(0, idx).trim();
         if (before.isEmpty()) return false;
         String[] toks = before.split("\\s+");
         String ret = toks[toks.length - 1];
-        // 泛型返回类型(如 InteractionResultHolder<ItemStack>)不会是 void；
-        // 只有紧邻方法名的那一个 token 恰好是 "void" 才算 void
+
+
         return "void".equals(ret);
     }
 
-    /**
-     * 找到 '(' 之后匹配的 ')' 位置。
-     */
+
     private static int findMatchingParen(String source, int openParen) {
         int depth = 0;
         for (int i = openParen; i < source.length(); i++) {
@@ -697,21 +626,19 @@ public class JavaEditorScreen extends Screen {
         return -1;
     }
 
-    /**
-     * 提取参数名列表：从参数列表文本中提取每个参数最后一个 token。
-     */
+
     private static java.util.List<String> extractParamNames(String source, int openParen, int closeParen) {
         java.util.List<String> names = new java.util.ArrayList<>();
         String params = source.substring(openParen + 1, closeParen);
         if (params.trim().isEmpty()) return names;
-        // 按逗号分割（忽略泛型内的逗号——简单处理：按顶层的逗号分）
+
         java.util.List<String> parts = splitTopLevel(args(params));
         for (String p : parts) {
             String t = p.trim();
             if (t.isEmpty()) continue;
-            // 去掉 final、注解
+
             String s = t.replaceAll("\\bfinal\\b", "").replaceAll("@\\w+(\\s*\\([^)]*\\))?", "").trim();
-            // 最后一个 token 是参数名（去掉 ... 、[]）
+
             String[] toks = s.split("\\s+");
             String last = toks[toks.length - 1];
             last = last.replaceAll("\\[\\]$", "").replaceAll("\\.\\.\\.$", "");
@@ -741,27 +668,23 @@ public class JavaEditorScreen extends Screen {
         return out;
     }
 
-    /**
-     * 找到 '(' 之后的方法体 '{' 位置（跳过可能的 throws/注解）。
-     */
+
     private static int findMethodBodyBrace(String source, int parenPos) {
         int closeParen = findMatchingParen(source, parenPos);
         if (closeParen < 0) return -1;
-        // 从 ')' 之后找 '{'
+
         for (int i = closeParen + 1; i < source.length(); i++) {
             char c = source.charAt(i);
             if (c == '{') return i;
-            if (c == ';') return -1; // 抽象/接口方法没有方法体
+            if (c == ';') return -1;
             if (c == '\n' && i > closeParen + 1) {
-                // 允许跨行（throws 等），但跳过注释
+
             }
         }
         return -1;
     }
 
-    /**
-     * 找到与方法体 '{' 配对的 '}' 位置。
-     */
+
     private static int findMatchingBrace(String source, int openBrace) {
         int depth = 0;
         for (int i = openBrace; i < source.length(); i++) {
@@ -783,9 +706,7 @@ public class JavaEditorScreen extends Screen {
         return -1;
     }
 
-    /**
-     * 跳过字符串/字符字面量，返回结束位置（含结束引号）。
-     */
+
     private static int skipString(String source, int i) {
         char quote = source.charAt(i);
         i++;
@@ -816,14 +737,13 @@ public class JavaEditorScreen extends Screen {
         statusMessage = "已复制全部 " + disasmLines.size() + " 行到剪贴板";
     }
 
-    // ==================== 反汇编搜索 ====================
 
     private void toggleSearch() {
         searchVisible = !searchVisible;
         searchInput.setVisible(searchVisible);
         if (searchVisible) {
             searchInput.setFocused(true);
-            // 搜索框固定在输入框下方，避免遮挡右侧按钮
+
             searchInput.setX(10);
             searchInput.setY(34);
         } else {
@@ -843,7 +763,7 @@ public class JavaEditorScreen extends Screen {
                 searchMatchLines.add(i);
             }
         }
-        // 跳转到第一个匹配
+
         if (!searchMatchLines.isEmpty()) {
             disasmScrollOffset = searchMatchLines.iterator().next();
             clampDisasmScroll();
@@ -861,13 +781,12 @@ public class JavaEditorScreen extends Screen {
             }
         }
         if (next == Integer.MAX_VALUE) {
-            next = searchMatchLines.iterator().next(); // 循环
+            next = searchMatchLines.iterator().next();
         }
         disasmScrollOffset = next;
         clampDisasmScroll();
     }
 
-    // ==================== 字节码加载与反汇编 ====================
 
     private void loadClassBytecode(String className) {
         selectedClassName = className;
@@ -900,8 +819,8 @@ public class JavaEditorScreen extends Screen {
             }
 
             byte[] bytes;
-            // 优先显示热替换后的新字节码：否则 ClassFileLoadHook 会从 jar 读回原始字节码，
-            // 导致热替换"看起来没生效"。
+
+
             byte[] hot = LiveCompiler.getHotReloadedBytes(className);
             if (hot != null && hot.length > 0) {
                 bytes = hot;
@@ -912,7 +831,7 @@ public class JavaEditorScreen extends Screen {
                 if (cl == null) cl = LOSCore.class.getClassLoader();
                 bytes = LOSCore.getClassBytes(className, cl);
             }
-            // 缓存原类字节（用于热替换时的方法级合并，避免热替换阶段 retransform 干扰 JSNI）
+
             if (cls != null && hot == null) {
                 try {
                     LiveCompiler.cacheOriginalBytes(className, bytes);
@@ -927,7 +846,7 @@ public class JavaEditorScreen extends Screen {
                 return;
             }
 
-            // 解析类元信息
+
             parseClassMeta(bytes, className);
 
             if (decompileMode) {
@@ -945,9 +864,7 @@ public class JavaEditorScreen extends Screen {
         }
     }
 
-    /**
-     * ASM 反汇编：将类字节码转换为可读的指令文本。
-     */
+
     private void disassembleAsm(String className, byte[] bytes) {
         statusMessage = "正在反汇编 " + className + " (" + bytes.length + " bytes)...";
         try {
@@ -975,9 +892,7 @@ public class JavaEditorScreen extends Screen {
         }
     }
 
-    /**
-     * Vineflower 反编译：将字节码转换为可读的 Java 源码。
-     */
+
     private void decompileClass(String className, byte[] bytes, Class<?> mainCls) {
         statusMessage = "正在反编译 " + className + " (" + bytes.length + " bytes)...";
         String classPath = className;
@@ -985,27 +900,26 @@ public class JavaEditorScreen extends Screen {
         try {
             MemoryResultSaver saver = new MemoryResultSaver();
 
-            // 收集该类及其内部类（$1/$2/...）的字节码，喂给 Vineflower 以便内联匿名类，
-            // 否则匿名类会被反编译成非法的 "new 1()"（如 FbItem$1 → new 1()）
+
             java.util.Map<String, byte[]> allBytes = new java.util.LinkedHashMap<>();
             java.util.List<String> allPaths = new java.util.ArrayList<>();
             allPaths.add(classPath);
             allBytes.put(classPath, bytes);
-            // 用真正加载了主类的类加载器来找内部类；Forge 环境上下文加载器可能加载不到 mod 类
+
             ClassLoader cl = mainCls != null ? mainCls.getClassLoader() : null;
             if (cl == null) cl = Thread.currentThread().getContextClassLoader();
             if (cl == null) cl = LOSCore.class.getClassLoader();
             for (int i = 1; i <= 64; i++) {
                 String innerPath = className + "$" + i;
                 byte[] ib = null;
-                // 1) 优先用主类加载器加载内部类并取字节
+
                 try {
                     Class<?> ic = Class.forName(innerPath, false, cl);
                     ib = ClassBytes.getBytes(ic);
                 } catch (Throwable ignored) {
                     LOSTrace.swallowed("JavaEditorScreen.decompileClass", ignored);
                 }
-                // 2) 兜底：从主类加载器资源读取原始字节（jar 里的原始字节才可能与主类字节一致）
+
                 if (ib == null || ib.length == 0) {
                     try (InputStream ris = cl.getResourceAsStream(innerPath.replace('.', '/') + ".class")) {
                         if (ris != null) ib = ris.readAllBytes();
@@ -1018,7 +932,7 @@ public class JavaEditorScreen extends Screen {
                 allBytes.put(innerPath, ib);
             }
 
-            // 单个类的内存输入源
+
             IContextSource source = new IContextSource() {
                 @Override
                 public String getName() {
@@ -1046,7 +960,7 @@ public class JavaEditorScreen extends Screen {
                             break;
                         }
                     }
-                    // 兜底返回主类字节，避免 Vineflower getInputStream 返回 null 导致 NPE
+
                     return b == null ? new ByteArrayInputStream(bytes) : new ByteArrayInputStream(b);
                 }
 
@@ -1098,16 +1012,16 @@ public class JavaEditorScreen extends Screen {
                 return;
             }
 
-            // 修复 Vineflower 把匿名类反编译成 "new 1()" 的非法产物
+
             content = fixNumericAnonymous(content, allBytes);
-            // 修复反编译出的裸集合调用（如 "new ArrayList(xxx)"）缺泛型，导致增强 for 报类型不匹配
+
             content = fixRawCollections(content);
-            // 修复 Vineflower 偶发对 super(...) 构造参数丢逗号/丢内部类前缀的畸形产物
+
             content = fixSuperCtorDefects(content);
-            // 反混淆：把 SRG 方法/字段名映射回官方名，便于阅读和编辑
+
             content = TsrgRemapper.get().deobfuscateSource(content);
 
-            // 记录可编辑源码
+
             currentSourceText = content;
             if (editor != null) editor.setText(content);
             editMode = false;
@@ -1131,16 +1045,13 @@ public class JavaEditorScreen extends Screen {
         }
     }
 
-    /**
-     * 修复 Vineflower 把匿名类反编译成 "new 1()" / "import X.1;" 的非法产物。
-     * 用内部类字节码单独反编译后内联成合法的匿名类。
-     */
+
     private String fixNumericAnonymous(String content, java.util.Map<String, byte[]> allBytes) {
         try {
-            // 1) 去掉形如 "import <pkg>.<Class>.N;" 的非法 import
+
             content = content.replaceAll("(?m)^import [^;]+\\.\\d+;\\s*\\n", "");
 
-            // 2) 替换 "new N()" / "new N<...>()" 为内联匿名类，并合并匿名类所需的 import
+
             java.util.Set<String> extraImports = new java.util.LinkedHashSet<>();
             java.util.regex.Pattern p = java.util.regex.Pattern.compile("new\\s+(\\d+)(<[^>]*>)?\\s*\\(\\s*\\)");
             java.util.regex.Matcher m = p.matcher(content);
@@ -1157,7 +1068,7 @@ public class JavaEditorScreen extends Screen {
             m.appendTail(sb);
             content = sb.toString();
 
-            // 3) 把匿名类用到的 import 合并进主源码（去重，且不重复已有 import）
+
             if (!extraImports.isEmpty()) {
                 StringBuilder merged = new StringBuilder();
                 StringBuilder imports = new StringBuilder();
@@ -1166,7 +1077,7 @@ public class JavaEditorScreen extends Screen {
                     imports.append("import ").append(imp).append(";\n");
                 }
                 if (imports.length() > 0) {
-                    // 在第一个 import 之后、import 块末尾之前插入
+
                     int lastImportIdx = content.lastIndexOf("import ");
                     if (lastImportIdx >= 0) {
                         int lineEnd = content.indexOf('\n', lastImportIdx);
@@ -1185,16 +1096,11 @@ public class JavaEditorScreen extends Screen {
         }
     }
 
-    /**
-     * 修复反编译出的裸集合构造调用（如 "new ArrayList(xxx)"）缺泛型参数的问题。
-     * Vineflower 常把 MCreator 代码里的集合构造反编译成 raw type，导致后续
-     * "for (Entity e : new ArrayList(...))" 报 "cannot convert from Object to Entity"。
-     * 给常见集合在 new 调用处补上 diamond operator "<>"（不改变语义）。
-     */
+
     private static String fixRawCollections(String content) {
         if (content == null || content.isEmpty()) return content;
         try {
-            // 匹配 new ArrayList( / new HashMap( / new HashSet( ... 等（后面紧跟 (，说明是裸构造）
+
             final String[] names = {
                     "ArrayList", "LinkedList", "HashMap", "LinkedHashMap", "HashSet",
                     "LinkedHashSet", "TreeMap", "TreeSet", "Vector", "Stack", "ArrayDeque"
@@ -1221,12 +1127,7 @@ public class JavaEditorScreen extends Screen {
         }
     }
 
-    /**
-     * 修复 Vineflower 偶发对 super(...) 构造调用产生的畸形源码：
-     * 1) 数字参数与后面的 new 之间丢逗号（如 "0F new Properties()"）
-     * 2) 内部类前缀丢失（如 "new Properties()" 应为 "new Item.Properties()"）
-     * 只作用于 super( 参数区间内，补逗号 + 补齐 Item 前缀，避免整段因数错误。
-     */
+
     private static String fixSuperCtorDefects(String content) {
         if (content == null || content.isEmpty()) return content;
         try {
@@ -1245,14 +1146,14 @@ public class JavaEditorScreen extends Screen {
                 ranges.add(new int[]{open + 1, close});
                 idx = close + 1;
             }
-            // 从后往前替换，避免位置偏移
+
             for (int i = ranges.size() - 1; i >= 0; i--) {
                 int[] r = ranges.get(i);
                 String params = content.substring(r[0], r[1]);
                 String fixed = params
-                        // 数字(含负数) 与 new/类型 之间缺逗号
+
                         .replaceAll("(-?\\d+(?:\\.\\d+)?[fFdDlL]?)\\s+(new\\s+[A-Za-z_$])", "$1, $2")
-                        // super 构造里的 new Properties( 补齐 Item 前缀
+
                         .replaceAll("\\bnew\\s+Properties\\s*\\(", "new Item.Properties(");
                 if (!fixed.equals(params)) {
                     sb.replace(r[0], r[1], fixed);
@@ -1264,9 +1165,7 @@ public class JavaEditorScreen extends Screen {
         }
     }
 
-    /**
-     * 从内部类字节码反编译出可内联的匿名类表达式，失败返回 null。同时收集其 import。
-     */
+
     private String extractAnonymousFromBytes(int idx, java.util.Map<String, byte[]> allBytes,
                                              java.util.Set<String> extraImports) {
         String key = null;
@@ -1282,13 +1181,13 @@ public class JavaEditorScreen extends Screen {
         try {
             String src = decompileSingleClass(bytes, key);
             if (src == null) return null;
-            // 收集该匿名类的 import（去掉已 import 的 java.lang 和数字类）
+
             java.util.regex.Matcher im = java.util.regex.Pattern.compile("(?m)^import\\s+([^;]+);\\s*$").matcher(src);
             while (im.find()) {
                 String imp = im.group(1).trim();
                 if (!imp.startsWith("java.lang.") && !imp.matches(".*\\.\\d+$")) extraImports.add(imp);
             }
-            // 找到类声明行 "class 1 implements X {" / "class FbItem$1 implements X {" 等
+
             java.util.regex.Matcher cm = java.util.regex.Pattern
                     .compile("(?:class|interface)\\s+[A-Za-z0-9_$]+\\s+(?:extends|implements)\\s+([A-Za-z0-9_.]+)\\s*\\{")
                     .matcher(src);
@@ -1304,9 +1203,7 @@ public class JavaEditorScreen extends Screen {
         }
     }
 
-    /**
-     * 用 Vineflower 反编译单个字节码类，返回源码。
-     */
+
     private String decompileSingleClass(byte[] bytes, String qname) {
         try {
             MemoryResultSaver saver = new MemoryResultSaver();
@@ -1367,9 +1264,7 @@ public class JavaEditorScreen extends Screen {
         }
     }
 
-    /**
-     * 将 Vineflower 输出保存到内存的简化 IResultSaver 实现。
-     */
+
     private static class MemoryResultSaver implements IResultSaver {
         final Map<String, String> sources = new HashMap<>();
 
@@ -1408,9 +1303,7 @@ public class JavaEditorScreen extends Screen {
         }
     }
 
-    /**
-     * 解析类元信息：父类、接口、字段数、方法数、access flags、版本。
-     */
+
     private void parseClassMeta(byte[] bytes, String className) {
         try {
             ClassReader cr = new ClassReader(bytes);
@@ -1437,28 +1330,27 @@ public class JavaEditorScreen extends Screen {
         }
     }
 
-    // ==================== 渲染 ====================
 
     @Override
     public void render(@NotNull GuiGraphics gg, int mouseX, int mouseY, float partialTick) {
-        // 半透明背景
+
         gg.fill(0, 0, this.width, this.height, 0xC0000000);
         Font font = Minecraft.getInstance().font;
 
-        // 顶部输入区背景
+
         gg.fill(0, 0, this.width, TOP_HEIGHT, 0x80000000);
 
-        // 绘制输入框和按钮
+
         classNameInput.render(gg, mouseX, mouseY, partialTick);
         if (searchVisible) {
             searchInput.render(gg, mouseX, mouseY, partialTick);
         }
         super.render(gg, mouseX, mouseY, partialTick);
 
-        // 状态消息（显示在底部，避免与搜索框/列表重叠）
+
         gg.drawString(font, statusMessage, 10, this.height - 12, COLOR_DIM);
 
-        // ==================== 左侧类列表 ====================
+
         int listX = 10;
         int listY = TOP_HEIGHT + 16;
         int listHeight = this.height - listY - 10;
@@ -1467,7 +1359,7 @@ public class JavaEditorScreen extends Screen {
         drawPanelBackground(gg, listX - 2, listY - 2, leftPanelWidth, listHeight);
         gg.drawString(font, "已加载类 (" + filteredClassNames.size() + ")", listX, listY - 11, COLOR_LABEL);
 
-        // 虚拟滚动：只渲染可见行
+
         gg.enableScissor(listX, listY, listX + leftPanelWidth, listY + listHeight);
         int drawY = listY;
         int endIndex = Math.min(filteredClassNames.size(), listScrollOffset + listVisibleLines + 2);
@@ -1476,13 +1368,13 @@ public class JavaEditorScreen extends Screen {
             boolean selected = name.equals(selectedClassName);
             boolean hovered = mouseX >= listX && mouseX < listX + leftPanelWidth
                     && mouseY >= drawY && mouseY < drawY + LINE_HEIGHT;
-            // 选中/悬停背景
+
             if (selected) {
                 gg.fill(listX, drawY, listX + leftPanelWidth - 2, drawY + LINE_HEIGHT, 0x40FFFF00);
             } else if (hovered) {
                 gg.fill(listX, drawY, listX + leftPanelWidth - 2, drawY + LINE_HEIGHT, 0x30FFFFFF);
             }
-            // 完整类名显示，截断到列表宽度
+
             String displayName = name;
             int maxW = leftPanelWidth - 6;
             if (font.width(name) > maxW) {
@@ -1494,23 +1386,23 @@ public class JavaEditorScreen extends Screen {
         }
         gg.disableScissor();
 
-        // 左侧滚动条
+
         drawScrollBar(gg, listX + leftPanelWidth - 4, listY, 2, listHeight,
                 filteredClassNames.size(), listVisibleLines, listScrollOffset);
 
-        // 可拖拽分隔条
+
         int splitterX = listX + leftPanelWidth;
         boolean splitterHovered = mouseX >= splitterX - SPLITTER_HIT && mouseX <= splitterX + SPLITTER_HIT
                 && mouseY >= listY && mouseY <= listY + listHeight;
         gg.fill(splitterX - 1, listY, splitterX + 1, listY + listHeight,
                 splitterHovered || draggingSplitter ? 0xFFFFFF00 : 0x33FFFFFF);
 
-        // ==================== 右侧：反汇编区 ====================
+
         int rightX = listX + leftPanelWidth + 10;
         int rightY = listY;
         int rightWidth = this.width - rightX - 10;
 
-        // ==================== 反汇编/源码区 ====================
+
         int disasmHeight = this.height - rightY - 10;
         int disasmVisibleLines = disasmHeight / LINE_HEIGHT;
 
@@ -1523,14 +1415,14 @@ public class JavaEditorScreen extends Screen {
         }
         gg.drawString(font, title, rightX, rightY - 11, COLOR_LABEL);
 
-        // 编辑模式：渲染可编辑源码编辑器
+
         if (editMode && editor != null) {
             editor.setBounds(rightX, rightY, rightWidth, disasmHeight);
             editor.render(gg);
-            return; // 编辑模式下不绘制只读反汇编
+            return;
         }
 
-        // 缓存最大行宽
+
         if (!disasmWidthCacheValid) {
             cachedMaxDisasmWidth = 0;
             for (String line : disasmLines) {
@@ -1540,28 +1432,28 @@ public class JavaEditorScreen extends Screen {
             disasmWidthCacheValid = true;
         }
 
-        // 反汇编文本（语法高亮 + 水平滚动）
+
         gg.enableScissor(rightX, rightY, rightX + rightWidth, rightY + disasmHeight);
         int dY = rightY;
         int endDisasm = Math.min(disasmLines.size(), disasmScrollOffset + disasmVisibleLines + 2);
         for (int i = disasmScrollOffset; i < endDisasm && dY < rightY + disasmHeight; i++) {
             String line = disasmLines.get(i);
             boolean isMatch = searchMatchLines.contains(i);
-            // 搜索匹配行背景
+
             if (isMatch) {
                 gg.fill(rightX, dY, rightX + rightWidth - 2, dY + LINE_HEIGHT, 0x50FFFF00);
             }
-            // 语法高亮绘制（支持水平偏移）
+
             drawHighlightedLine(gg, font, line, rightX + 2 - disasmHorizontalOffset, dY, rightWidth - 6 + disasmHorizontalOffset);
             dY += LINE_HEIGHT;
         }
         gg.disableScissor();
 
-        // 右侧滚动条（垂直）
+
         drawScrollBar(gg, rightX + rightWidth - 4, rightY, 2, disasmHeight,
                 disasmLines.size(), disasmVisibleLines, disasmScrollOffset);
 
-        // 水平滚动指示器
+
         int maxHScroll = Math.max(0, cachedMaxDisasmWidth - (rightWidth - 6));
         if (maxHScroll > 0) {
             int hBarWidth = Math.max(30, rightWidth * rightWidth / (rightWidth + maxHScroll));
@@ -1570,30 +1462,25 @@ public class JavaEditorScreen extends Screen {
         }
     }
 
-    // ==================== 语法高亮绘制 ====================
 
-    /**
-     * 分词高亮绘制单行反汇编文本。
-     * 按规则着色：指令关键字、字符串、数字、类引用、标签、注释。
-     */
     private void drawHighlightedLine(GuiGraphics gg, Font font, String line, int x, int y, int maxWidth) {
         if (line.isEmpty()) return;
-        // 行首缩进
+
         int leading = 0;
         while (leading < line.length() && line.charAt(leading) == ' ') leading++;
         int curX = x;
 
-        // 行号前缀（如 "  10: "）
+
         int colonIdx = line.indexOf(':', leading);
         if (colonIdx > 0 && colonIdx < leading + 10) {
             String prefix = line.substring(0, colonIdx + 1);
-            // 检查是否是行号（数字）
+
             String numPart = line.substring(leading, colonIdx).trim();
             if (numPart.matches("\\d+")) {
                 gg.drawString(font, prefix, curX, y, COLOR_NUMBER);
                 curX += font.width(prefix);
                 leading = colonIdx + 1;
-                // 跳过冒号后的空格
+
                 while (leading < line.length() && line.charAt(leading) == ' ') {
                     gg.drawString(font, " ", curX, y, COLOR_DEFAULT);
                     curX += font.width(" ");
@@ -1602,10 +1489,10 @@ public class JavaEditorScreen extends Screen {
             }
         }
 
-        // 按空格分割剩余部分，逐 token 着色
+
         int pos = leading;
         while (pos < line.length()) {
-            // 跳过空格
+
             if (line.charAt(pos) == ' ') {
                 gg.drawString(font, " ", curX, y, COLOR_DEFAULT);
                 curX += font.width(" ");
@@ -1613,7 +1500,7 @@ public class JavaEditorScreen extends Screen {
                 continue;
             }
 
-            // 提取下一个 token
+
             int tokenStart = pos;
             while (pos < line.length() && line.charAt(pos) != ' ') pos++;
             String token = line.substring(tokenStart, pos);
@@ -1624,25 +1511,23 @@ public class JavaEditorScreen extends Screen {
         }
     }
 
-    /**
-     * 判断 token 的颜色。
-     */
+
     private int getTokenColor(String line, String token, int pos) {
-        // 注释
+
         if (token.startsWith("//")) return COLOR_COMMENT;
-        // 字符串
+
         if (token.startsWith("\"") || token.startsWith("'")) return COLOR_STRING;
-        // 类引用 Lcom/...;
+
         if (token.startsWith("L") && token.endsWith(";") && token.contains("/")) return COLOR_CLASSREF;
-        // 标签定义（行首 LABEL:）
+
         if (token.endsWith(":") && pos < 20 && token.matches("[A-Za-z0-9_]+:")) return COLOR_LABEL;
-        // 数字
+
         if (token.matches("-?\\d+(\\.\\d+)?[fFdDlL]?")) return COLOR_NUMBER;
-        // 0x 开头的十六进制
+
         if (token.matches("0x[0-9a-fA-F]+")) return COLOR_NUMBER;
-        // ASM 指令（全大写，可能带 _）
+
         if (token.matches("[A-Z][A-Z0-9_]+") && isOpcode(token)) return COLOR_OPCODE;
-        // 关键字
+
         if (isKeyword(token)) return COLOR_KEYWORD;
         return COLOR_DEFAULT;
     }
@@ -1650,7 +1535,7 @@ public class JavaEditorScreen extends Screen {
     private static final Set<String> KNOWN_OPCODES = new HashSet<>();
 
     static {
-        // 常见 ASM 指令
+
         String[] ops = {
                 "ALOAD", "ASTORE", "ILOAD", "ISTORE", "LLOAD", "LSTORE", "FLOAD", "FSTORE", "DLOAD", "DSTORE",
                 "IADD", "LADD", "FADD", "DADD", "ISUB", "LSUB", "FSUB", "DSUB",
@@ -1704,11 +1589,10 @@ public class JavaEditorScreen extends Screen {
         }
     }
 
-    // ==================== 辅助绘制方法 ====================
 
     private void drawPanelBackground(GuiGraphics gg, int x, int y, int w, int h) {
         gg.fill(x, y, x + w, y + h, 0x60000000);
-        // 边框
+
         gg.fill(x, y, x + w, y + 1, 0xFF404040);
         gg.fill(x, y + h - 1, x + w, y + h, 0xFF404040);
         gg.fill(x, y, x + 1, y + h, 0xFF404040);
@@ -1734,7 +1618,6 @@ public class JavaEditorScreen extends Screen {
         return sb.toString() + ellipsis;
     }
 
-    // ==================== 鼠标交互 ====================
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
@@ -1748,7 +1631,7 @@ public class JavaEditorScreen extends Screen {
             return true;
         }
 
-        // 编辑模式：优先把点击交给编辑器
+
         if (editMode && editor != null) {
             if (editor.isMouseOver(mouseX, mouseY)) {
                 editor.setFocused(true);
@@ -1770,7 +1653,7 @@ public class JavaEditorScreen extends Screen {
         int disasmHeight = this.height - rightY - 10;
         int disasmVisibleLines = disasmHeight / LINE_HEIGHT;
 
-        // 分隔条点击：开始拖拽面板宽度（只命中边界右侧，避免与左侧滚动条重叠冲突）
+
         int splitterX = listX + leftPanelWidth;
         if (button == 0 && mouseX >= splitterX && mouseX <= splitterX + SPLITTER_HIT
                 && mouseY >= listY && mouseY <= listY + listHeight) {
@@ -1780,7 +1663,7 @@ public class JavaEditorScreen extends Screen {
             return true;
         }
 
-        // 左侧类列表滚动条：点击即开始拖拽
+
         if (button == 0 && filteredClassNames.size() > listVisibleLines
                 && mouseX >= listX + leftPanelWidth - 6 && mouseX <= listX + leftPanelWidth
                 && mouseY >= listY && mouseY <= listY + listHeight) {
@@ -1789,7 +1672,7 @@ public class JavaEditorScreen extends Screen {
             return true;
         }
 
-        // 右侧反汇编垂直滚动条
+
         if (button == 0 && disasmLines.size() > disasmVisibleLines
                 && mouseX >= rightX + rightWidth - 6 && mouseX <= rightX + rightWidth
                 && mouseY >= rightY && mouseY <= rightY + disasmHeight) {
@@ -1798,7 +1681,7 @@ public class JavaEditorScreen extends Screen {
             return true;
         }
 
-        // 右侧反汇编水平滚动条
+
         int maxHScroll = Math.max(0, cachedMaxDisasmWidth - (rightWidth - 6));
         if (button == 0 && maxHScroll > 0
                 && mouseY >= rightY + disasmHeight - 6 && mouseY <= rightY + disasmHeight
@@ -1808,17 +1691,17 @@ public class JavaEditorScreen extends Screen {
             return true;
         }
 
-        // 左侧类列表点击/右键
+
         if (mouseX >= listX && mouseX < listX + leftPanelWidth && mouseY >= listY && mouseY < listY + listHeight) {
             int clickedLine = (int) ((mouseY - listY) / LINE_HEIGHT) + listScrollOffset;
             if (clickedLine >= 0 && clickedLine < filteredClassNames.size()) {
                 String name = filteredClassNames.get(clickedLine);
                 if (button == 0) {
-                    // 左键：加载字节码
+
                     classNameInput.setValue(name);
                     loadClassBytecode(name);
                 } else if (button == 1) {
-                    // 右键：复制类名
+
                     Minecraft.getInstance().keyboardHandler.setClipboard(name);
                     statusMessage = "已复制: " + name;
                 }
@@ -1826,7 +1709,7 @@ public class JavaEditorScreen extends Screen {
             return true;
         }
 
-        // 右侧反汇编区右键复制整行
+
         if (button == 1 && mouseX >= rightX && mouseX < rightX + rightWidth
                 && mouseY >= rightY && mouseY < rightY + disasmHeight) {
             int clickedLine = (int) ((mouseY - rightY) / LINE_HEIGHT) + disasmScrollOffset;
@@ -1842,7 +1725,7 @@ public class JavaEditorScreen extends Screen {
 
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
-        // 编辑模式：把拖拽交给编辑器（框选）
+
         if (editMode && editor != null && editor.isDragging()) {
             return editor.mouseDragged(mouseX, mouseY);
         }
@@ -1863,14 +1746,12 @@ public class JavaEditorScreen extends Screen {
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
         if (editor != null) editor.mouseReleased(mouseX, mouseY);
-        dragScrollbar = 0; // 释放鼠标时结束拖拽
+        dragScrollbar = 0;
         draggingSplitter = false;
         return super.mouseReleased(mouseX, mouseY, button);
     }
 
-    /**
-     * 根据鼠标位置更新当前拖拽的滚动条偏移
-     */
+
     private void updateDragScrollbar(double mouseY, double mouseX) {
         int listX = 10;
         int listY = TOP_HEIGHT + 16;
@@ -1884,21 +1765,21 @@ public class JavaEditorScreen extends Screen {
         int disasmVisibleLines = disasmHeight / LINE_HEIGHT;
 
         if (dragScrollbar == 1) {
-            // 左侧类列表
+
             int maxScroll = Math.max(0, filteredClassNames.size() - listVisibleLines);
             int barH = Math.max(20, listHeight * listVisibleLines / filteredClassNames.size());
             double ratio = (mouseY - listY - barH / 2.0) / Math.max(1, listHeight - barH);
             listScrollOffset = (int) Math.round(ratio * maxScroll);
             listScrollOffset = Math.max(0, Math.min(maxScroll, listScrollOffset));
         } else if (dragScrollbar == 2) {
-            // 右侧反汇编垂直
+
             int maxScroll = Math.max(0, disasmLines.size() - disasmVisibleLines);
             int barH = Math.max(20, disasmHeight * disasmVisibleLines / disasmLines.size());
             double ratio = (mouseY - rightY - barH / 2.0) / Math.max(1, disasmHeight - barH);
             disasmScrollOffset = (int) Math.round(ratio * maxScroll);
             disasmScrollOffset = Math.max(0, Math.min(maxScroll, disasmScrollOffset));
         } else if (dragScrollbar == 3) {
-            // 右侧反汇编水平
+
             int maxHScroll = Math.max(0, cachedMaxDisasmWidth - (rightWidth - 6));
             int hBarWidth = Math.max(30, rightWidth * rightWidth / (rightWidth + maxHScroll));
             double ratio = (mouseX - rightX - hBarWidth / 2.0) / Math.max(1, rightWidth - hBarWidth);
@@ -1909,7 +1790,7 @@ public class JavaEditorScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double delta) {
-        // 编辑模式：滚轮交给编辑器
+
         if (editMode && editor != null && editor.isMouseOver(mouseX, mouseY)) {
             return editor.mouseScrolled(mouseX, mouseY, delta);
         }
@@ -1918,14 +1799,14 @@ public class JavaEditorScreen extends Screen {
         int listHeight = this.height - listY - 10;
         int listVisibleLines = listHeight / LINE_HEIGHT;
 
-        // 左侧类列表滚动
+
         if (mouseX >= listX && mouseX < listX + leftPanelWidth && mouseY >= listY && mouseY < listY + listHeight) {
             int maxScroll = Math.max(0, filteredClassNames.size() - listVisibleLines);
             listScrollOffset = Math.max(0, Math.min(maxScroll, listScrollOffset - (int) delta * 5));
             return true;
         }
 
-        // 右侧反汇编滚动
+
         int rightX = listX + leftPanelWidth + 10;
         int rightY = listY;
         int rightWidth = this.width - rightX - 10;
@@ -1933,7 +1814,7 @@ public class JavaEditorScreen extends Screen {
         int disasmVisibleLines = disasmHeight / LINE_HEIGHT;
 
         if (mouseX >= rightX && mouseX < rightX + rightWidth && mouseY >= rightY && mouseY < rightY + disasmHeight) {
-            // Shift + 滚轮 = 水平滚动
+
             if (hasShiftDown()) {
                 int maxHScroll = Math.max(0, cachedMaxDisasmWidth - (rightWidth - 6));
                 disasmHorizontalOffset = Math.max(0, Math.min(maxHScroll, disasmHorizontalOffset + (int) delta * 20));
@@ -1957,40 +1838,39 @@ public class JavaEditorScreen extends Screen {
                 Math.max(0, disasmLines.size() - disasmVisibleLines), disasmScrollOffset));
     }
 
-    // ==================== 键盘交互 ====================
 
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        // 编辑模式：优先交给编辑器（Ctrl+F 在编辑模式下不应触发搜索，而是全选/其他）
+
         if (editMode && editor != null && editor.isFocused()) {
             if (editor.keyPressed(keyCode, scanCode, modifiers)) return true;
-            // ESC 退出编辑
+
             if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
                 toggleEditMode();
                 return true;
             }
             return true;
         }
-        // Ctrl+F 打开搜索
+
         if (hasControlDown() && keyCode == GLFW.GLFW_KEY_F) {
             if (!searchVisible) toggleSearch();
             return true;
         }
-        // F3 / Enter 跳转下一个搜索匹配
+
         if (keyCode == GLFW.GLFW_KEY_F3 || (searchVisible && keyCode == GLFW.GLFW_KEY_ENTER && searchInput.isFocused())) {
             jumpToNextSearchMatch();
             return true;
         }
-        // 搜索框激活时，ESC 关闭搜索
+
         if (searchVisible && keyCode == GLFW.GLFW_KEY_ESCAPE && searchInput.isFocused()) {
             toggleSearch();
             return true;
         }
-        // 搜索框处理输入
+
         if (searchVisible && searchInput.keyPressed(keyCode, scanCode, modifiers)) return true;
-        // 类名输入框处理输入
+
         if (classNameInput.keyPressed(keyCode, scanCode, modifiers)) return true;
-        // Enter 查询
+
         if (keyCode == GLFW.GLFW_KEY_ENTER && classNameInput.isFocused()) {
             queryClass();
             return true;

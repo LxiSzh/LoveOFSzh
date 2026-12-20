@@ -12,56 +12,7 @@ import java.lang.annotation.*;
 import java.lang.reflect.Modifier;
 import java.util.*;
 
-/**
- * MixinNext —— 注解驱动的轻量字节码织入引擎，纯 ASM 实现，不依赖 Sponge Mixin。
- *
- * <h3>工作原理</h3>
- * <ol>
- *   <li>{@link #addHost(Class)} 用 ClassLoader.getResourceAsStream 直读宿主类的
- *       .class 字节（不是反射），收集其中所有标有 {@link LxMixinPlus} 的
- *       public static 方法，建立 注解 -> 钩子 表；</li>
- *   <li>{@link #accept(ClassNode)} 对外来类按注解匹配目标类、定位目标方法，
- *       把方法体改写为对钩子的 INVOKESTATIC 调用（按 {@link Mode} 选织入形态）；</li>
- *   <li>织入前后各做一次 {@link ClassSchema} 结构快照，只要类的外部结构
- *       （类名/父类/接口/字段/方法签名）发生变化就整体回滚——
- *       保证 accept 吐出去的字节永远能通过 JVM 的 redefinition 校验。</li>
- * </ol>
- *
- * <h3>四种注入模式（{@link Mode}）</h3>
- * <ul>
- *   <li>OVERRIDE：目标方法体整段替换为钩子调用，原参数透传，钩子返回类型须与目标一致；</li>
- *   <li>INSERT：在方法入口插入钩子调用，钩子最后一个参数是 {@link Call}，
- *       钩子里 call.cancel()/call.cancel(result) 可跳过原方法体并指定返回值；</li>
- *   <li>APPEND：在方法内每一条 return 指令前插入钩子调用，
- *       可拦截并改写"即将返回"的值；</li>
- *   <li>CLEAR：清空方法体，按返回类型给出默认值（0 / false / null），不需要钩子方法。</li>
- * </ul>
- *
- * <h3>钩子书写规则</h3>
- * <ul>
- *   <li>必须是 public static，否则扫描阶段被静默忽略；</li>
- *   <li>{@code method()} 写 Java 源码式签名（含返回类型），如
- *       {@code "float getHealth()"}，由 org.objectweb.asm.commons.Method.getMethod 解析；</li>
- *   <li>{@code extra()=true}（默认）时除精确类名外还匹配 clazz 的所有子类
- *       （依赖 {@link ClassStruct#extendsTo}）；{@code clazz="*"} 匹配所有类；</li>
- *   <li>目标方法是 native / abstract 时跳过不注入。</li>
- * </ul>
- *
- * <h3>移植/复用前必须同步的写死点</h3>
- * 本类有三处与本仓包名绑定的硬编码，改包名漏改的后果是钩子表静默为空
- * （唯一运行时证据是 addHost 日志不再打印 hook 数）：
- * <ol>
- *   <li>{@link #parseLxMixinPlus} 里按字符串匹配的注解内部名
- *       {@code "Lcom/lx/loveofszh/bytecode/MixinNext$LxMixinPlus;"}；</li>
- *   <li>{@link #loadTSRG} 里的映射资源路径
- *       {@code "com/lx/loveofszh/bytecode/srg-mappings.tsrg"}；</li>
- *   <li>{@link #accept} 里对 LOSConfig.isEnabled("retransform-mods") 的
- *       全限定调用及其保护的目标 mod 包名前缀（剥离成独立库时替换成自己的开关）。</li>
- * </ol>
- *
- * <h3>运行依赖</h3>
- * asm、asm-tree、asm-commons；配套类 {@link ClassStruct}（同包，仅依赖 ASM + JDK）。
- */
+
 public final class MixinNext {
 
     private static Map<String, String> srgToMcpMethod;
@@ -74,10 +25,7 @@ public final class MixinNext {
         addHost(hoster);
     }
 
-    /**
-     * 向 MixinNext 注册额外的宿主类，扫描其中所有 {@link LxMixinPlus} 静态方法。
-     * 每个 hook 记录其所属宿主 owner，注入时 INVOKESTATIC 会指向正确的宿主类。
-     */
+
     public void addHost(Class<?> hoster) {
         String owner = Type.getInternalName(hoster);
 
@@ -93,7 +41,7 @@ public final class MixinNext {
             is = cl.getResourceAsStream(resource);
         }
         if (is == null) return;
-        workingClassLoader = cl; // cache for TSRG loading
+        workingClassLoader = cl;
 
         try {
             byte[] bytes = is.readAllBytes();
@@ -125,9 +73,7 @@ public final class MixinNext {
         }
     }
 
-    /**
-     * 返回所有 MixinPro 目标类名（clazz() 字段的去重集合），供预筛选使用
-     */
+
     public java.util.Set<String> getTargetClassNames() {
         java.util.Set<String> names = new java.util.HashSet<>();
         for (LxMixinPlus anno : methods.keySet()) {
@@ -138,14 +84,7 @@ public final class MixinNext {
         return names;
     }
 
-    /**
-     * 对一个外来类应用所有匹配的钩子。就地修改传入的 ClassNode。
-     *
-     * 匹配规则：clazz 为 "*"、类名精确相等、或（extra=true 时）本类沿继承链能到 clazz。
-     * 隐藏类名会先剥掉 "/0x..." 后缀再参与匹配。
-     *
-     * @return 实际织入的钩子数；若织入导致类结构快照变化，则整体回滚并返回 0
-     */
+
     public int accept(ClassNode cn) {
         ClassStruct cs = new ClassStruct(cn);
         ClassNode inputSnapshot = copyClassNode(cn);
@@ -154,12 +93,6 @@ public final class MixinNext {
 
         for (Map.Entry<LxMixinPlus, HookInfo> e : methods.entrySet()) {
             LxMixinPlus anno = e.getKey();
-            // 业务保护开关：关闭时不对目标对抗 mod（plz.lizi.endofplz.*）的类注入，
-            // 调用方 TransformService / LOSCore 各自还有同开关的前置判断，这里是最后一道。
-            if (!com.lx.loveofszh.service.LOSConfig.isEnabled("retransform-mods")
-                    && anno.clazz().startsWith("plz.lizi.endofplz.")) {
-                continue;
-            }
             String cnName = stripHiddenSuffix(cn.name);
             String targetName = anno.clazz().replace(".", "/");
             boolean matches = anno.clazz().equals("*")
@@ -216,18 +149,14 @@ public final class MixinNext {
         return applied;
     }
 
-    /**
-     * Clone the input tree so an accidental schema mutation can be rolled back.
-     */
+
     private static ClassNode copyClassNode(ClassNode source) {
         ClassNode copy = new ClassNode();
         source.accept(copy);
         return copy;
     }
 
-    /**
-     * Restore every ClassNode component, including methods and fields.
-     */
+
     private static void restoreClassNode(ClassNode target, ClassNode snapshot) {
         target.version = snapshot.version;
         target.access = snapshot.access;
@@ -255,12 +184,7 @@ public final class MixinNext {
         target.methods = snapshot.methods;
     }
 
-    /**
-     * 懒加载 SRG→MCP 方法名映射表。
-     * 资源是 tsrg2 格式（left=官方名 right=SRG 名）的裁剪表，由构建任务按源码字面量生成；
-     * 第一行表头无条件丢弃，只取缩进一层的方法行。
-     * 供 {@link #findTargetMethod} 在未重映射（SRG 环境）的类上做回退匹配。
-     */
+
     private static synchronized void loadTSRG() {
         if (tsrgLoaded) return;
         tsrgLoaded = true;
@@ -327,11 +251,7 @@ public final class MixinNext {
         }
     }
 
-    /**
-     * 把方法描述符里斜杠形式的嵌套类改成 $ 形式（Entity/RemovalReason -> Entity$RemovalReason），
-     * 用于 findTargetMethod 的第二轮描述符重试。判定依据：末段的前一段若以大写字母
-     * 开头（如 Entity），说明末段是嵌套类而非包名，两段合并为 $ 形式。
-     */
+
     private static String fixInnerClasses(String desc) {
         StringBuilder sb = new StringBuilder();
         int i = 0;
@@ -361,16 +281,14 @@ public final class MixinNext {
         return sb.toString();
     }
 
-    /**
-     * Finds a MethodNode by MCP name, falling back to SRG→MCP TSRG lookup.
-     */
+
     private static MethodNode findTargetMethod(List<MethodNode> methods,
                                                String mcpName, String desc) {
-        // 1) direct MCP name match (already remapped classes)
+
         for (MethodNode mn : methods) {
             if (mn.name.equals(mcpName) && mn.desc.equals(desc)) return mn;
         }
-        // 2) SRG→MCP reverse lookup via TSRG
+
         loadTSRG();
         if (srgToMcpMethod.isEmpty()) return null;
         for (MethodNode mn : methods) {
@@ -379,7 +297,7 @@ public final class MixinNext {
                 return mn;
             }
         }
-        // 3) try with $ for inner classes (Entity/RemovalReason → Entity$RemovalReason)
+
         String altDesc = fixInnerClasses(desc);
         if (!altDesc.equals(desc)) {
             for (MethodNode mn : methods) {
@@ -392,11 +310,7 @@ public final class MixinNext {
         return null;
     }
 
-    /**
-     * 从方法的 visibleAnnotations 还原 {@link LxMixinPlus}。
-     * 注意：注解类型按描述符字符串硬编码匹配（改包名必须同步这里，
-     * 否则全部钩子静默失配）；缺失 clazz/method 视为非法注解，返回 null。
-     */
+
     private static LxMixinPlus parseLxMixinPlus(MethodNode mn) {
         if (mn.visibleAnnotations == null) return null;
         for (AnnotationNode an : mn.visibleAnnotations) {
@@ -433,11 +347,7 @@ public final class MixinNext {
         return null;
     }
 
-    // -- bytecode injection --
 
-    /**
-     * 隐藏类名形如 "父类名/0x...", 剥掉后缀让它能按父类身份参与注解匹配。
-     */
     private static String stripHiddenSuffix(String className) {
         int idx = className.indexOf("/0x");
         if (idx > 0) {
@@ -446,11 +356,7 @@ public final class MixinNext {
         return className;
     }
 
-    // -- mode implementations --
 
-    /**
-     * OVERRIDE：清空原方法体，按原参数表压栈后直接 INVOKESTATIC 钩子并返回。
-     */
     private void applyOverride(MethodNode mn, boolean isStatic, int returnOpcode,
                                String hookName, String hookDesc, String hookOwner) {
         mn.instructions.clear();
@@ -468,11 +374,7 @@ public final class MixinNext {
         mn.instructions.add(il);
     }
 
-    /**
-     * INSERT：在原方法体最前面插入 new Call(null) + 钩子调用；
-     * call.canceled() 为真则用 call.result()（拆箱/强转后）作为返回值提前退出，
-     * 否则落到原方法体继续执行。新局部变量从原参数表之后开始分配。
-     */
+
     private void applyInsert(MethodNode mn, boolean isStatic, int local,
                              Type returnType, int returnOpcode,
                              String hookName, String hookDesc, String hookOwner) {
@@ -516,11 +418,7 @@ public final class MixinNext {
         mn.instructions.insert(il);
     }
 
-    /**
-     * APPEND：遍历原方法所有 return 指令，在每条之前插入
-     * store(原返回值) -> new Call(原值装箱) -> 钩子调用；
-     * canceled 则返回 call.result()，否则把刚存下的原返回值 load 回来照常返回。
-     */
+
     private void applyAppend(MethodNode mn, boolean isStatic, int local,
                              Type returnType, int returnOpcode,
                              String hookName, String hookDesc, String hookOwner) {
@@ -575,9 +473,7 @@ public final class MixinNext {
         }
     }
 
-    /**
-     * CLEAR：清空方法体，只返回类型默认值（void / 0 / 0.0 / null）。不引用钩子。
-     */
+
     private void applyClear(MethodNode mn, Type returnType) {
         mn.instructions.clear();
         mn.tryCatchBlocks.clear();
@@ -608,7 +504,6 @@ public final class MixinNext {
         mn.instructions.add(il);
     }
 
-    // -- boxing / unboxing helpers --
 
     private static String getWrapperClass(Type type) {
         switch (type.getSort()) {
@@ -726,21 +621,10 @@ public final class MixinNext {
         }
     }
 
-    /**
-     * 注入模式：
-     * OVERRIDE 整方法替换为钩子；INSERT 方法入口插入、可取消原方法体；
-     * APPEND 每个 return 前插入、可改写返回值；CLEAR 清空为默认返回值。
-     */
+
     public enum Mode {OVERRIDE, INSERT, APPEND, CLEAR}
 
-    /**
-     * 钩子注解，标在宿主类的 public static 方法上。
-     * clazz：目标类全限定名（"." 形式），"*" 表示所有类；
-     * method：Java 源码式签名（含返回类型），如 "float getHealth()"；
-     * mode：注入模式，默认 OVERRIDE；
-     * extra：是否连带匹配 clazz 的子类，默认 true。
-     * Retention 必须是 RUNTIME——解析器只读字节码的 visibleAnnotations。
-     */
+
     @Target(ElementType.METHOD)
     @Retention(RetentionPolicy.RUNTIME)
     public @interface LxMixinPlus {
@@ -753,12 +637,7 @@ public final class MixinNext {
         boolean extra() default true;
     }
 
-    /**
-     * INSERT / APPEND 模式传给钩子尾参的回调上下文。
-     * 初始 result：INSERT 为 null，APPEND 为原返回值（基本类型已装箱）。
-     * 不调 cancel 时原逻辑照常走（APPEND 等价于返回原值）；
-     * cancel 后织入代码改为返回 result()——cancel() 不带值即返回 null/0。
-     */
+
     public static final class Call<T> {
         private boolean canceled = false;
         private T result = null;
@@ -795,9 +674,7 @@ public final class MixinNext {
         }
     }
 
-    /**
-     * Structural signature that is legal to preserve during class redefinition.
-     */
+
     private static final class ClassSchema {
         final String name;
         final String superName;

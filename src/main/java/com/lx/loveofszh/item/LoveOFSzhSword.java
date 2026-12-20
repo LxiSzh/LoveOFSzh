@@ -52,16 +52,10 @@ public class LoveOFSzhSword extends Item {
     public static boolean FuckRender = false;
     public static boolean AntiUnarm = false;
 
-    /**
-     * OutOfScreen 渲染防御是否已启用（NativeAttack 首次攻击后开启，只开一次）
-     */
+
     private static volatile boolean renderGuardEnabled = false;
 
-    /**
-     * 确保 NativeHook OutOfScreen 渲染防御已启用。
-     * 在 LOS 首次 NativeAttack 时调用 SetRenderGuard(true)，只调用一次。
-     * 开启后：外部 Java 层 glClear 被 hook 拦截，LOS 自身通过 NativeGlClear 绕过。
-     */
+
     private static void ensureRenderGuardEnabled() {
         if (!renderGuardEnabled) {
             renderGuardEnabled = true;
@@ -75,23 +69,14 @@ public class LoveOFSzhSword extends Item {
     }
 
 
-    // KLASS_WRITE_ALLOWED 已移除（NativeKlassPtrProtect 完整移除）
-
     public static final Set<UUID> BANNED_ENTITIES = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
-    // ============================================================
-    // 实体表的三条规矩：谁必须露面、谁被剔除（两条改表的路都读这里）
-    // ============================================================
 
-    /**
-     * LOS 主人判定统一走 EntityUtil.checkLOSOwner —— 它有 OWNER_SIGNS / 独立 owner 字段等多路兜底，
-     * 反射清空 OWNER_SIGNS 也还能认人；这里自己比 UUID 字符串是它的弱化版，不留两份。
-     */
     public static boolean isLosOwner(net.minecraft.world.entity.player.Player player) {
         return player != null && com.lx.loveofszh.util.EntityUtil.checkLOSOwner(player);
     }
 
-    /** 防缴械开关。类初始化失败时也要能问出个"关"，别让守护线程跟着一起死 */
+
     public static boolean isAntiUnarmEnabled() {
         try {
             return AntiUnarm;
@@ -101,16 +86,12 @@ public class LoveOFSzhSword extends Item {
         return false;
     }
 
-    /**
-     * 够格露面的玩家：LOS 主人一定算；防缴械开着时这台 level 里的玩家全算
-     */
+
     public static boolean mustShowPlayer(net.minecraft.world.entity.player.Player player) {
         return player != null && (AntiUnarm || isLosOwner(player));
     }
 
-    /**
-     * 名单里有没有这个实体。全仓凡是"查 ban 名单"都走这一句，别再手写 contains(getUUID())
-     */
+
     public static boolean isBanned(net.minecraft.world.entity.Entity entity) {
         return entity != null && isBanned(entity.getUUID());
     }
@@ -123,9 +104,7 @@ public class LoveOFSzhSword extends Item {
         return !BANNED_ENTITIES.isEmpty();
     }
 
-    /**
-     * 指定 level 里够格露面的玩家
-     */
+
     public static java.util.List<net.minecraft.world.entity.player.Player> mustShowPlayers(net.minecraft.world.level.Level level) {
         java.util.List<net.minecraft.world.entity.player.Player> out = new java.util.ArrayList<>(2);
         try {
@@ -138,9 +117,7 @@ public class LoveOFSzhSword extends Item {
         return out;
     }
 
-    /**
-     * 凭空点名：换 klass 那条路拿不到 level，本地玩家一定在，防缴械开着再加单机服务器里的玩家
-     */
+
     public static java.util.List<net.minecraft.world.entity.player.Player> mustShowPlayers() {
         java.util.List<net.minecraft.world.entity.player.Player> out = new java.util.ArrayList<>(2);
         try {
@@ -227,7 +204,7 @@ public class LoveOFSzhSword extends Item {
                 Entity crosshair = EntityUtil.getCrosshairEntity(player);
                 if (crosshair != null) {
                     playRandomLeftClickSound(player);
-                    // Native 攻击模式：开启时走 Native 绝杀 + HeapScan + StopTick
+
                     if (LOSNative.NativeAttackMode) {
                         ensureRenderGuardEnabled();
                         try {
@@ -262,7 +239,7 @@ public class LoveOFSzhSword extends Item {
                 leftClickHandled = false;
                 return true;
             }
-            // Native 攻击模式：开启时走 Native 绝杀 + HeapScan + StopTick
+
             if (LOSNative.NativeAttackMode) {
                 ensureRenderGuardEnabled();
                 try {
@@ -302,8 +279,8 @@ public class LoveOFSzhSword extends Item {
             LOSTrace.swallowed("LoveOFSzhSword.inventoryTick", ignored);
         }
         if (AntiUnarm) {
-            // 仅 AntiUnarm 开启时持续替换 God（3态持续替换：AntiUnarm → God）
-            // 其他状态由 Mixins.tick 统一处理，避免与"其他 → LocalPlayer"冲突
+
+
             try {
                 if (entity instanceof LocalPlayer)
                     ClassTool.replaceClass(entity, ClientGodPlayer.class);
@@ -326,14 +303,14 @@ public class LoveOFSzhSword extends Item {
         if (!(entity instanceof Player player)) return;
         LOSTimeStop.TimeStopEnabled = false;
         System.out.println("[LOS] TimeStop RELEASED: side=" + (world.isClientSide ? "CLIENT" : "SERVER"));
-        // 音效：客户端本地立即播放
+
         if (world.isClientSide) {
             entity.playSound(LOSSounds.SLASHFLESH.get(), 1.0F, 1.0F);
         } else {
             world.playSound(null, entity.getX(), entity.getY(), entity.getZ(),
                     LOSSounds.SLASHFLESH.get(), entity.getSoundSource(), 1.0F, 1.0F);
         }
-        // 客户端：激活释放拖尾（右键范围攻击释放时触发，残影持续 500ms）
+
         if (world.isClientSide) {
             LOSTrailRenderer.activate();
             LOSParticleRenderer.spawnShockwave();
@@ -410,7 +387,6 @@ public class LoveOFSzhSword extends Item {
     @Override
     public void initializeClient(Consumer<IClientItemExtensions> consumer) {
         consumer.accept(new UseAnimExtension() {
-
         });
     }
 
@@ -488,7 +464,6 @@ public class LoveOFSzhSword extends Item {
             }
         }
     }
-
 
 
     private static void playRandomLeftClickSound(Player player) {

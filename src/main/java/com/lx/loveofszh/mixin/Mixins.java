@@ -15,7 +15,6 @@ import com.lx.loveofszh.entity.nineonewither.NinetyOneWither;
 import com.lx.loveofszh.init.LOSItems;
 import com.lx.loveofszh.item.DeathItem;
 import com.lx.loveofszh.item.LoveOFSzhSword;
-import com.lx.loveofszh.item.SetHealthItem;
 import com.lx.loveofszh.recode.LOSEntityGetter;
 import com.lx.loveofszh.service.LOSConfig;
 import com.lx.loveofszh.service.LOSTrace;
@@ -52,7 +51,10 @@ import net.minecraft.util.AbortableIterationConsumer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.damagesource.DamageSource;
-import net.minecraft.world.entity.*;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.HumanoidArm;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
@@ -71,35 +73,22 @@ import java.util.function.Predicate;
 
 import static com.lx.loveofszh.util.EntityUtil.*;
 
-/**
- * LxMixinPlus 宿主类，MixinNext 注入时 parser 直接扫描此类的所有
- * {@link LxMixinPlus} 泛型方法。包含：
- * - 原 Mixins.java 55 个 SMixin 内类全部转为 LxMixinPlus;
- * - Util.java 原有 146 个 LxMixinPlus 钩子全部移入此文件;
- * - renderForcedDeathScreen 统合后的渲染入口;
- * - LOSVisibleEntityGetter（recode 包）负责"只数主人"那张表。
- */
+
 public class Mixins {
 
     private static com.lx.loveofszh.recode.client.DeathScreen forcedDeathScreen;
     private static long forcedDeathLastNano = -1L;
 
 
-    // MadnessEntities.void crashGame(int, String[]) [CLEAR]
-    @LxMixinPlus(extra = true, clazz = "net.madness.MadnessEntities", method = "void crashGame(int, String[])", mode = Mode.CLEAR)
-    public static void madnessCrashGame() {
-    }
-
-    // Minecraft.void setScreen(net.minecraft.client.gui.screens.Screen) [INSERT]
     @LxMixinPlus(extra = true, clazz = "net.minecraft.client.Minecraft", method = "void setScreen(net.minecraft.client.gui.screens.Screen)", mode = Mode.INSERT)
     public static void setScreen(Minecraft zhis, Screen p_91153_, Call<Void> call) {
         if (!LoveOFSzhSword.FuckRender || p_91153_ == null) return;
-        // LOS 死亡 Screen 白名单放行（与 Mixins.java SetScreenFuckRenderMixin 对称）
+
         if (p_91153_ instanceof com.lx.loveofszh.recode.client.DeathScreen) return;
         call.cancel();
     }
 
-    // Minecraft.void tick() [APPEND]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.client.Minecraft",
             method = "void tick()", mode = Mode.APPEND)
     public static void mcTickDeathScreenGuard(Minecraft mc, Call<Void> call) {
@@ -125,11 +114,11 @@ public class Mixins {
         }
     }
 
-    // Minecraft.void tick() [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.client.Minecraft", method = "void tick()", mode = Mode.INSERT)
     public static void mcTick(Minecraft zhis, Call<Void> call) {
-        // 强制死亡 Screen 恢复 — 第二套 Mixin 注入点，
-        // 与 Mixins.java SetScreenFuckRenderMixin.onTick 互为冗余（幂等：先查后恢复）
+
+
         if (com.lx.loveofszh.item.DeathItem.Dead) {
             Screen cur = Minecraft.getInstance().screen;
             if (!(cur instanceof com.lx.loveofszh.recode.client.DeathScreen)) {
@@ -152,7 +141,7 @@ public class Mixins {
         }
     }
 
-    // Minecraft.void updateTitle() [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.client.Minecraft", method = "void updateTitle()", mode = Mode.INSERT)
     public static void updateTitle(Minecraft zhis, Call<Void> call) {
         if (checkLOSOwner(Minecraft.getInstance().player) && zhis.getWindow() != null) {
@@ -161,7 +150,7 @@ public class Mixins {
         }
     }
 
-    // MouseHandler.void releaseMouse() [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.client.MouseHandler", method = "void releaseMouse()", mode = Mode.INSERT)
     public static void releaseMouse(MouseHandler zhis, Call<Void> call) {
         try {
@@ -174,7 +163,7 @@ public class Mixins {
         }
     }
 
-    // Gui.void render(net.minecraft.client.gui.GuiGraphics, float) [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.client.gui.Gui", method = "void render(net.minecraft.client.gui.GuiGraphics, float)", mode = Mode.INSERT)
     public static void guiRender(Gui zhis, GuiGraphics p_283488_, float p_282559_, Call<Void> call) {
         if (LoveOFSzhSword.FuckRender) {
@@ -182,19 +171,19 @@ public class Mixins {
         }
     }
 
-    // GuiGraphics.void fillGradient(net.minecraft.client.renderer.RenderType, int, int, int, int, ... [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.client.gui.GuiGraphics", method = "void fillGradient(net.minecraft.client.renderer.RenderType, int, int, int, int, int, int, int)", mode = Mode.INSERT)
     public static void guiFillGradient(GuiGraphics zhis, net.minecraft.client.renderer.RenderType p_285448_, int p_285035_, int p_284963_, int p_284982_, int p_285256_, int p_285335_, int p_285350_, int p_285408_, Call<Void> call) {
         if (LoveOFSzhSword.FuckRender) call.cancel();
     }
 
-    // GuiGraphics.void renderFakeItem(net.minecraft.world.item.ItemStack, int, int) [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.client.gui.GuiGraphics", method = "void renderFakeItem(net.minecraft.world.item.ItemStack, int, int)", mode = Mode.INSERT)
     public static void guiRenderFakeItem(GuiGraphics zhis, ItemStack p_281412_, int p_281868_, int p_283605_, Call<Void> call) {
         if (LoveOFSzhSword.FuckRender) call.cancel();
     }
 
-    // GuiGraphics.void renderTooltipInternal(net.minecraft.client.gui.Font, java.util.List, int, i... [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.client.gui.GuiGraphics",
             method = "void renderTooltipInternal(net.minecraft.client.gui.Font, java.util.List, int, int, net.minecraft.client.gui.screens.inventory.tooltip.ClientTooltipPositioner)", mode = Mode.INSERT)
     public static void renderLOSSwordTooltip(GuiGraphics gfx, net.minecraft.client.gui.Font font,
@@ -209,7 +198,7 @@ public class Mixins {
         }
     }
 
-    // BossHealthOverlay.void render(net.minecraft.client.gui.GuiGraphics) [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.client.gui.components.BossHealthOverlay", method = "void render(net.minecraft.client.gui.GuiGraphics)", mode = Mode.INSERT)
     public static void bossBarRender(BossHealthOverlay zhis, GuiGraphics p_283175_, Call<Void> call) {
         if (LoveOFSzhSword.FuckRender) {
@@ -217,7 +206,7 @@ public class Mixins {
         }
     }
 
-    // DeathScreen.void render(net.minecraft.client.gui.GuiGraphics, int, int, float) [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.client.gui.screens.DeathScreen",
             method = "void render(net.minecraft.client.gui.GuiGraphics, int, int, float)", mode = Mode.INSERT)
     public static void deathScreenGuard(net.minecraft.client.gui.screens.DeathScreen screen, GuiGraphics g,
@@ -226,7 +215,7 @@ public class Mixins {
         call.cancel();
     }
 
-    // Screen.void render(net.minecraft.client.gui.GuiGraphics, int, int, float) [APPEND]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.client.gui.screens.Screen", method = "void render(net.minecraft.client.gui.GuiGraphics, int, int, float)", mode = Mode.APPEND)
     public static void renderScreenEffect(Screen screen, net.minecraft.client.gui.GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick, Call<Void> call) {
         if (screen instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen) {
@@ -248,7 +237,7 @@ public class Mixins {
         com.lx.loveofszh.client.render.cosmic.LOSScreenEffect.setActive(false);
     }
 
-    // Screen.void render(net.minecraft.client.gui.GuiGraphics, int, int, float) [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.client.gui.screens.Screen", method = "void render(net.minecraft.client.gui.GuiGraphics, int, int, float)", mode = Mode.INSERT)
     public static void render(Screen screen, net.minecraft.client.gui.GuiGraphics p_281549_, int p_281550_, int p_282878_, float p_282465_, Call<Void> call) {
         try {
@@ -265,7 +254,7 @@ public class Mixins {
         }
     }
 
-    // Screen.void renderBackground(net.minecraft.client.gui.GuiGraphics) [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.client.gui.screens.Screen", method = "void renderBackground(net.minecraft.client.gui.GuiGraphics)", mode = Mode.INSERT)
     public static void renderBackground(Screen zhis, GuiGraphics p_283688_, Call<Void> call) {
         if (LoveOFSzhSword.FuckRender) {
@@ -273,7 +262,7 @@ public class Mixins {
         }
     }
 
-    // ClientLevel.java.lang.Iterable entitiesForRendering() [OVERRIDE]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.client.multiplayer.ClientLevel", method = "java.lang.Iterable entitiesForRendering()")
     public static Iterable<Entity> clEntitiesForRendering(ClientLevel zhis) {
 
@@ -284,15 +273,15 @@ public class Mixins {
         return zhis.getEntities().getAll();
     }
 
-    // ClientLevel.net.minecraft.world.level.entity.LevelEntityGetter getEntities() [APPEND]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.client.multiplayer.ClientLevel", method = "net.minecraft.world.level.entity.LevelEntityGetter getEntities()", mode = Mode.APPEND)
     public static void clGetEntities(ClientLevel zhis, Call<LevelEntityGetter<Entity>> call) {
-        // 客户端这张表也走同一个壳：@e 候选表（getAll）与 Forge 遍历（get(type, action)）
-        // 都在 LOSEntityGetter 里按"够格玩家 / BanList / 在册 LxEntity"三条现算
+
+
         call.cancel(LOSEntityGetter.of(zhis, call.result()));
     }
 
-    // ClientLevel.void addEntity(int, net.minecraft.world.entity.Entity) [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.client.multiplayer.ClientLevel",
             method = "void addEntity(int, net.minecraft.world.entity.Entity)", mode = Mode.INSERT)
     public static void clientAddEntity(ClientLevel level, int entityId, Entity entity, Call<Void> call) {
@@ -305,7 +294,7 @@ public class Mixins {
         }
     }
 
-    // ClientLevel.void removeEntity(int, net.minecraft.world.entity.Entity$RemovalReason) [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.client.multiplayer.ClientLevel",
             method = "void removeEntity(int, net.minecraft.world.entity.Entity$RemovalReason)", mode = Mode.INSERT)
     public static void clientRemoveEntity(ClientLevel level, int entityId, Entity.RemovalReason reason, Call<Void> call) {
@@ -317,7 +306,7 @@ public class Mixins {
         }
     }
 
-    // ClientLevel.void tickNonPassenger(net.minecraft.world.entity.Entity) [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.client.multiplayer.ClientLevel", method = "void tickNonPassenger(net.minecraft.world.entity.Entity)", mode = Mode.INSERT)
     public static void losTimeStopClientNonPassenger(ClientLevel level, net.minecraft.world.entity.Entity entity, Call<Void> call) {
         if (LOSTimeStop.shouldFreeze(entity)) {
@@ -326,7 +315,7 @@ public class Mixins {
         }
     }
 
-    // ClientLevel.void tickPassenger(net.minecraft.world.entity.Entity, net.minecraft.world.entity... [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.client.multiplayer.ClientLevel", method = "void tickPassenger(net.minecraft.world.entity.Entity, net.minecraft.world.entity.Entity)", mode = Mode.INSERT)
     public static void losTimeStopClientPassenger(ClientLevel level, net.minecraft.world.entity.Entity riding, net.minecraft.world.entity.Entity passenger, Call<Void> call) {
         if (LOSTimeStop.shouldFreeze(passenger)) {
@@ -335,7 +324,7 @@ public class Mixins {
         }
     }
 
-    // ClientPacketListener.void handleContainerSetSlot(net.minecraft.network.protocol.game.ClientboundConta... [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.client.multiplayer.ClientPacketListener", method = "void handleContainerSetSlot(net.minecraft.network.protocol.game.ClientboundContainerSetSlotPacket)", mode = Mode.INSERT)
     public static void clientPacketListenerHandleContainerSetSlot(ClientPacketListener zhis, net.minecraft.network.protocol.game.ClientboundContainerSetSlotPacket pkt, Call<Void> call) {
         if (!LoveOFSzhSword.AntiUnarm) return;
@@ -344,10 +333,10 @@ public class Mixins {
             if (mc != null && mc.player != null && checkLOSOwner(mc.player)) {
                 ItemStack stack = pkt.getItem();
                 if (stack == null || stack.isEmpty()) {
-                    // 检查是否针对玩家背包主手槽
+
                     int containerId = pkt.getContainerId();
                     int slot = pkt.getSlot();
-                    // containerId == 0 表示玩家背包
+
                     if (containerId == 0 && slot == 0) {
                         call.cancel();
                     }
@@ -358,7 +347,7 @@ public class Mixins {
         }
     }
 
-    // ParticleEngine.void tick() [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.client.particle.ParticleEngine", method = "void tick()", mode = Mode.INSERT)
     public static void losTimeStopParticleEngine(net.minecraft.client.particle.ParticleEngine engine, Call<Void> call) {
         if (LOSTimeStop.TimeStopEnabled) {
@@ -366,13 +355,13 @@ public class Mixins {
         }
     }
 
-    // LocalPlayer.boolean shouldShowDeathScreen() [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.client.player.LocalPlayer", method = "boolean shouldShowDeathScreen()", mode = Mode.INSERT)
     public static void localShouldShowDeathScreen(LocalPlayer zhis, Call<Boolean> call) {
         if (checkLOSOwner(zhis)) call.cancel(false);
     }
 
-    // LocalPlayer.void aiStep() [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.client.player.LocalPlayer", method = "void aiStep()", mode = Mode.INSERT)
     public static void localPlayerAiStepFreeze(LocalPlayer zhis, Call<Void> call) {
         if (com.lx.loveofszh.item.DeathItem2.active) {
@@ -380,13 +369,13 @@ public class Mixins {
         }
     }
 
-    // LocalPlayer.void setShowDeathScreen(boolean) [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.client.player.LocalPlayer", method = "void setShowDeathScreen(boolean)", mode = Mode.INSERT)
     public static void localSetShowDeathScreen(LocalPlayer zhis, boolean show, Call<Void> call) {
         if (checkLOSOwner(zhis)) call.cancel();
     }
 
-    // GameRenderer.void render(float, long, boolean) [APPEND]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.client.renderer.GameRenderer", method = "void render(float, long, boolean)", mode = Mode.APPEND)
     public static void gameRendererOutOfScreenRender(GameRenderer gameRenderer, float partialTick, long nanoTime, boolean renderLevel, Call<Void> call) {
         boolean submitted = false;
@@ -398,13 +387,12 @@ public class Mixins {
                 }
             }
         }
-        // Overlay 开关由 Native 配置控制；没有本帧实体时也不关闭，保留最后一帧。
-        // 强制死亡 Screen 手动渲染 — 第二套 Mixin（MixinNext）注入点，
-        // 与 Mixins.java GameRendererOutOfScreenRenderMixin.render RETURN 互为冗余
+
+
         renderForcedDeathScreen(partialTick, nanoTime);
     }
 
-    // GameRenderer.void render(float, long, boolean) [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.client.renderer.GameRenderer",
             method = "void render(float, long, boolean)", mode = Mode.INSERT)
     public static void gameRendererRenderEnter(GameRenderer gr, float partialTick, long nanoTime,
@@ -413,13 +401,13 @@ public class Mixins {
         enforceDeathScreen();
     }
 
-    // LevelRenderer.void renderClouds(com.mojang.blaze3d.vertex.PoseStack, org.joml.Matrix4f, org.jo... [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.client.renderer.LevelRenderer", method = "void renderClouds(com.mojang.blaze3d.vertex.PoseStack, org.joml.Matrix4f, org.joml.Matrix4f, float, double, double, double)", mode = Mode.INSERT)
     public static void renderClouds(LevelRenderer zhis, com.mojang.blaze3d.vertex.PoseStack p_256684_, org.joml.Matrix4f p_254252_, org.joml.Matrix4f p_254034_, float p_254416_, double p_254492_, double p_253799_, double p_254495_, Call<Void> call) {
         if (LoveOFSzhSword.FuckRender) call.cancel();
     }
 
-    // LevelRenderer.void renderEntity(net.minecraft.world.entity.Entity, double, double, double, flo... [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.client.renderer.LevelRenderer", method = "void renderEntity(net.minecraft.world.entity.Entity, double, double, double, float, com.mojang.blaze3d.vertex.PoseStack, net.minecraft.client.renderer.MultiBufferSource)", mode = Mode.INSERT)
     public static void renderEntity(LevelRenderer zhis, Entity p_109518_, double p_109519_, double p_109520_, double p_109521_, float p_109522_, com.mojang.blaze3d.vertex.PoseStack p_109523_, MultiBufferSource p_109524_, Call<Void> call) {
         if (LoveOFSzhSword.FuckRender && !checkLOSOwner(p_109518_)) {
@@ -427,7 +415,7 @@ public class Mixins {
         }
     }
 
-    // LevelRenderer.void renderSky(com.mojang.blaze3d.vertex.PoseStack, org.joml.Matrix4f, float, ne... [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.client.renderer.LevelRenderer", method = "void renderSky(com.mojang.blaze3d.vertex.PoseStack, org.joml.Matrix4f, float, net.minecraft.client.Camera, boolean, java.lang.Runnable)", mode = Mode.INSERT)
     public static void renderSky(LevelRenderer zhis, com.mojang.blaze3d.vertex.PoseStack p_202424_, org.joml.Matrix4f p_254034_, float p_254255_, net.minecraft.client.Camera p_253935_, boolean p_254059_, Runnable p_253747_, Call<Void> call) {
         if (LoveOFSzhSword.FuckRender) {
@@ -437,21 +425,19 @@ public class Mixins {
         if (LOSTimeStop.TimeStopEnabled) LOSTimeStop.freezeLevelDayTime();
     }
 
-    // LevelRenderer.void renderSnowAndRain(net.minecraft.client.renderer.LightTexture, float, double... [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.client.renderer.LevelRenderer", method = "void renderSnowAndRain(net.minecraft.client.renderer.LightTexture, float, double, double, double)", mode = Mode.INSERT)
     public static void renderSnowAndRain(LevelRenderer zhis, net.minecraft.client.renderer.LightTexture p_109704_, float p_109705_, double p_109706_, double p_109707_, double p_109708_, Call<Void> call) {
         if (LoveOFSzhSword.FuckRender) call.cancel();
     }
 
-    // MultiBufferSource$BufferSource.void endBatch() [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.client.renderer.MultiBufferSource$BufferSource",
             method = "void endBatch()", mode = Mode.INSERT)
     public static void endBatchGuard(MultiBufferSource.BufferSource zhis, Call<Void> call) {
         if (!LOSConfig.isEnabled("render-guard")) return;
 
-        // FastStack 惰性遍历（渲染热路径禁止 Thread.getStackTrace 全量物化）：
-        // skip=2 跳过 firstCaller 自身 + 本守卫帧，前 20 帧内找合法渲染调用方。
-        // 旧实现扫描含自身帧（com.lx 恒命中白名单），实际永不拦截——本次一并修正。
+
         boolean fromWhitelist = com.lx.loveofszh.bytecode.FastStack.firstCaller(2, 20, c -> {
             String cn = c.getName();
             return cn.contains("LevelRenderer") || cn.contains("GameRenderer")
@@ -462,7 +448,7 @@ public class Mixins {
         }
     }
 
-    // BeaconRenderer.void render(net.minecraft.world.level.block.entity.BeaconBlockEntity, float, com... [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.client.renderer.blockentity.BeaconRenderer",
             method = "void render(net.minecraft.world.level.block.entity.BeaconBlockEntity, float, com.mojang.blaze3d.vertex.PoseStack, net.minecraft.client.renderer.MultiBufferSource, int, int)", mode = Mode.INSERT)
     public static void timeStopBeacon(net.minecraft.client.renderer.blockentity.BeaconRenderer renderer,
@@ -472,7 +458,7 @@ public class Mixins {
         if (LOSTimeStop.TimeStopEnabled) call.cancel();
     }
 
-    // EntityRenderDispatcher.void render(net.minecraft.world.entity.Entity, double, double, double, float, fl... [OVERRIDE]
+
     @LxMixinPlus(
             clazz = "net.minecraft.client.renderer.entity.EntityRenderDispatcher",
             method = "void render(net.minecraft.world.entity.Entity, double, double, double, float, float, com.mojang.blaze3d.vertex.PoseStack, net.minecraft.client.renderer.MultiBufferSource, int)",
@@ -505,7 +491,7 @@ public class Mixins {
         poseStack.popPose();
     }
 
-    // EntityRenderer.void render(net.minecraft.world.entity.Entity, float, float, com.mojang.blaze3d.... [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.client.renderer.entity.EntityRenderer",
             method = "void render(net.minecraft.world.entity.Entity, float, float, com.mojang.blaze3d.vertex.PoseStack, net.minecraft.client.renderer.MultiBufferSource, int)",
             mode = Mode.INSERT)
@@ -528,7 +514,7 @@ public class Mixins {
         }
     }
 
-    // ItemRenderer.void render(net.minecraft.world.item.ItemStack, net.minecraft.world.item.ItemDis... [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.client.renderer.entity.ItemRenderer", method = "void render(net.minecraft.world.item.ItemStack, net.minecraft.world.item.ItemDisplayContext, boolean, com.mojang.blaze3d.vertex.PoseStack, net.minecraft.client.renderer.MultiBufferSource, int, int, net.minecraft.client.resources.model.BakedModel)", mode = Mode.INSERT)
     public static void onRenderItemMixinNext(ItemRenderer zhis, ItemStack stack, ItemDisplayContext context, boolean leftHand, PoseStack poseStack, MultiBufferSource multiBufferSource, int packedLight, int packedOverlay, BakedModel model, Call<Void> call) {
         if (!(model instanceof LOSBakedModelRenderer)) {
@@ -548,7 +534,7 @@ public class Mixins {
         }
     }
 
-    // CompassItemPropertyFunction.float unclampedCall(net.minecraft.world.item.ItemStack, net.minecraft.client.mul... [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.client.renderer.item.CompassItemPropertyFunction", method = "float unclampedCall(net.minecraft.world.item.ItemStack, net.minecraft.client.multiplayer.ClientLevel, net.minecraft.world.entity.LivingEntity, int)", mode = Mode.INSERT)
     public static void losTimeStopCompass(net.minecraft.client.renderer.item.CompassItemPropertyFunction self, net.minecraft.world.item.ItemStack stack, net.minecraft.client.multiplayer.ClientLevel level, net.minecraft.world.entity.LivingEntity entity, int seed, Call<Float> call) {
         if (LOSTimeStop.TimeStopEnabled) {
@@ -556,7 +542,7 @@ public class Mixins {
         }
     }
 
-    // TextureManager.void tick() [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.client.renderer.texture.TextureManager", method = "void tick()", mode = Mode.INSERT)
     public static void losTimeStopTextureManager(net.minecraft.client.renderer.texture.TextureManager manager, Call<Void> call) {
         if (LOSTimeStop.TimeStopEnabled) {
@@ -564,7 +550,7 @@ public class Mixins {
         }
     }
 
-    // Connection.void send(net.minecraft.network.protocol.Packet) [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.network.Connection",
             method = "void send(net.minecraft.network.protocol.Packet)", mode = Mode.INSERT)
     public static void connectionSend(net.minecraft.network.Connection zhis,
@@ -592,7 +578,7 @@ public class Mixins {
         }
     }
 
-    // SynchedEntityData.java.lang.Object get(net.minecraft.network.syncher.EntityDataAccessor) [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.network.syncher.SynchedEntityData", method = "java.lang.Object get(net.minecraft.network.syncher.EntityDataAccessor)", mode = Mode.INSERT)
     public static void get(SynchedEntityData data, EntityDataAccessor<?> accessor, Call<Object> call) {
         if (accessor == LivingEntity.DATA_HEALTH_ID) {
@@ -604,7 +590,7 @@ public class Mixins {
         }
     }
 
-    // SynchedEntityData.void set(net.minecraft.network.syncher.EntityDataAccessor, java.lang.Object) [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.network.syncher.SynchedEntityData",
             method = "void set(net.minecraft.network.syncher.EntityDataAccessor, java.lang.Object)", mode = Mode.INSERT)
     public static void synchedDataSet(SynchedEntityData data, EntityDataAccessor<?> accessor, Object value, Call<Void> call) {
@@ -617,20 +603,20 @@ public class Mixins {
         }
     }
 
-    // KillCommand.int kill(net.minecraft.commands.CommandSourceStack, java.util.Collection) [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.server.commands.KillCommand",
             method = "int kill(net.minecraft.commands.CommandSourceStack, java.util.Collection)", mode = Mode.INSERT)
     public static void onKillCommand(CommandSourceStack src, Collection<? extends Entity> targets, Call<Integer> call) {
         EntityUtil.shouldDeath(true);
     }
 
-    // ChunkMap.void addEntity(net.minecraft.world.entity.Entity) [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.server.level.ChunkMap", method = "void addEntity(net.minecraft.world.entity.Entity)", mode = Mode.INSERT)
     public static void losChunkMapAddEntity(net.minecraft.server.level.ChunkMap zhis, Entity entity, Call<Void> call) {
         if (isSpawnBlocked(entity) || isBannedEntity(entity)) call.cancel();
     }
 
-    // ServerLevel.boolean addEntity(net.minecraft.world.entity.Entity) [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.server.level.ServerLevel", method = "boolean addEntity(net.minecraft.world.entity.Entity)", mode = Mode.INSERT)
     public static void addEntity(ServerLevel zhis, Entity p_8858_, Call<Boolean> call) {
         if (isProtectedEntity(p_8858_)) return;
@@ -643,7 +629,7 @@ public class Mixins {
         }
     }
 
-    // ServerLevel.boolean addFreshEntity(net.minecraft.world.entity.Entity) [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.server.level.ServerLevel", method = "boolean addFreshEntity(net.minecraft.world.entity.Entity)", mode = Mode.INSERT)
     public static void addFreshEntity(ServerLevel zhis, Entity p_8846_, Call<Boolean> call) {
         if (isProtectedEntity(p_8846_)) return;
@@ -656,7 +642,7 @@ public class Mixins {
         }
     }
 
-    // ServerLevel.boolean addWithUUID(net.minecraft.world.entity.Entity) [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.server.level.ServerLevel", method = "boolean addWithUUID(net.minecraft.world.entity.Entity)", mode = Mode.INSERT)
     public static void addWithUUID(ServerLevel zhis, Entity p_8848_, Call<Boolean> call) {
         if (isProtectedEntity(p_8848_)) return;
@@ -669,7 +655,7 @@ public class Mixins {
         }
     }
 
-    // ServerLevel.java.lang.Iterable getAllEntities() [OVERRIDE]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.server.level.ServerLevel", method = "java.lang.Iterable getAllEntities()")
     public static Iterable<Entity> slGetAllEntities(ServerLevel zhis) {
 
@@ -680,7 +666,7 @@ public class Mixins {
         return zhis.getEntities().getAll();
     }
 
-    // ServerLevel.java.util.List getEntities(net.minecraft.world.level.entity.EntityTypeTest, java... [OVERRIDE]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.server.level.ServerLevel", method = "java.util.List getEntities(net.minecraft.world.level.entity.EntityTypeTest, java.util.function.Predicate)")
     public static <T extends Entity> List<? extends T> slGetEntities(
             ServerLevel zhis, EntityTypeTest<Entity, T> p_143281_, Predicate<? super T> p_143282_
@@ -690,7 +676,7 @@ public class Mixins {
         return list;
     }
 
-    // ServerLevel.void addNewPlayer(net.minecraft.server.level.ServerPlayer) [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.server.level.ServerLevel", method = "void addNewPlayer(net.minecraft.server.level.ServerPlayer)", mode = Mode.INSERT)
     public static void addNewPlayer(ServerLevel zhis, ServerPlayer p_8854_, Call<Void> call) {
         if (DeathItem.Dead) {
@@ -698,7 +684,7 @@ public class Mixins {
         }
     }
 
-    // ServerLevel.void addPlayer(net.minecraft.server.level.ServerPlayer) [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.server.level.ServerLevel", method = "void addPlayer(net.minecraft.server.level.ServerPlayer)", mode = Mode.INSERT)
     public static void addPlayer(ServerLevel zhis, ServerPlayer p_8854_, Call<Void> call) {
         if (DeathItem.Dead) {
@@ -706,7 +692,7 @@ public class Mixins {
         }
     }
 
-    // ServerLevel.void addRespawnedPlayer(net.minecraft.server.level.ServerPlayer) [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.server.level.ServerLevel", method = "void addRespawnedPlayer(net.minecraft.server.level.ServerPlayer)", mode = Mode.INSERT)
     public static void addRespawnedPlayer(ServerLevel zhis, ServerPlayer p_8854_, Call<Void> call) {
         if (DeathItem.Dead) {
@@ -714,7 +700,7 @@ public class Mixins {
         }
     }
 
-    // ServerLevel.void getEntities(net.minecraft.world.level.entity.EntityTypeTest, java.util.func... [OVERRIDE]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.server.level.ServerLevel", method = "void getEntities(net.minecraft.world.level.entity.EntityTypeTest, java.util.function.Predicate, java.util.List)")
     public static <T extends Entity> void slGetEntitiesList(
             ServerLevel zhis, EntityTypeTest<Entity, T> p_262152_, Predicate<? super T> p_261808_, List<? super T> p_261583_
@@ -722,7 +708,7 @@ public class Mixins {
         slGetEntitiesLimit(zhis, p_262152_, p_261808_, p_261583_, Integer.MAX_VALUE);
     }
 
-    // ServerLevel.void getEntities(net.minecraft.world.level.entity.EntityTypeTest, java.util.func... [OVERRIDE]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.server.level.ServerLevel", method = "void getEntities(net.minecraft.world.level.entity.EntityTypeTest, java.util.function.Predicate, java.util.List, int)")
     public static <T extends Entity> void slGetEntitiesLimit(
             ServerLevel zhis, EntityTypeTest<Entity, T> p_261842_, Predicate<? super T> p_262091_, List<? super T> p_261703_, int p_261907_
@@ -756,7 +742,7 @@ public class Mixins {
         }
     }
 
-    // ServerLevel.void tickFluid(net.minecraft.core.BlockPos, net.minecraft.world.level.material.F... [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.server.level.ServerLevel", method = "void tickFluid(net.minecraft.core.BlockPos, net.minecraft.world.level.material.Fluid)", mode = Mode.INSERT)
     public static void losTimeStopServerFluid(ServerLevel level, BlockPos pos, net.minecraft.world.level.material.Fluid fluid, Call<Void> call) {
         if (LOSTimeStop.TimeStopEnabled) {
@@ -764,7 +750,7 @@ public class Mixins {
         }
     }
 
-    // ServerLevel.void tickNonPassenger(net.minecraft.world.entity.Entity) [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.server.level.ServerLevel", method = "void tickNonPassenger(net.minecraft.world.entity.Entity)", mode = Mode.INSERT)
     public static void losTimeStopServerNonPassenger(ServerLevel level, net.minecraft.world.entity.Entity entity, Call<Void> call) {
         if (LOSTimeStop.shouldFreeze(entity)) {
@@ -774,7 +760,7 @@ public class Mixins {
         }
     }
 
-    // ServerLevel.void tickPassenger(net.minecraft.world.entity.Entity, net.minecraft.world.entity... [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.server.level.ServerLevel", method = "void tickPassenger(net.minecraft.world.entity.Entity, net.minecraft.world.entity.Entity)", mode = Mode.INSERT)
     public static void losTimeStopServerPassenger(ServerLevel level, net.minecraft.world.entity.Entity riding, net.minecraft.world.entity.Entity passenger, Call<Void> call) {
         if (LOSTimeStop.shouldFreeze(passenger)) {
@@ -783,7 +769,7 @@ public class Mixins {
         }
     }
 
-    // ServerLevel.void tickWeather() [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.server.level.ServerLevel", method = "void tickWeather()", mode = Mode.INSERT)
     public static void losTimeStopTickWeather(ServerLevel level, Call<Void> call) {
         if (LOSTimeStop.TimeStopEnabled) {
@@ -791,7 +777,7 @@ public class Mixins {
         }
     }
 
-    // Entity.boolean hurt(net.minecraft.world.damagesource.DamageSource, float) [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.Entity", method = "boolean hurt(net.minecraft.world.damagesource.DamageSource, float)", mode = Mode.INSERT)
     public static void hurt(Entity zhis, DamageSource p_19946_, float p_19947_, Call<Boolean> call) {
         if (zhis instanceof NinetyOneWither) return;
@@ -812,7 +798,7 @@ public class Mixins {
         }
     }
 
-    // Entity.boolean isInvulnerableTo(net.minecraft.world.damagesource.DamageSource) [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.Entity",
             method = "boolean isInvulnerableTo(net.minecraft.world.damagesource.DamageSource)", mode = Mode.INSERT)
     public static void invulnerableTo(Entity entity, DamageSource source, Call<Boolean> call) {
@@ -821,7 +807,7 @@ public class Mixins {
         }
     }
 
-    // Entity.boolean isRemoved() [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.Entity", method = "boolean isRemoved()", mode = Mode.INSERT)
     public static void isRemoved(Entity zhis, Call<Boolean> call) {
         if (zhis instanceof NinetyOneWither wither && !wither.canForceRemove()) {
@@ -833,7 +819,7 @@ public class Mixins {
         }
     }
 
-    // Entity.net.minecraft.world.entity.Entity.RemovalReason getRemovalReason() [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.Entity", method = "net.minecraft.world.entity.Entity.RemovalReason getRemovalReason()", mode = Mode.INSERT)
     public static void getRemovalReason(Entity zhis, Call<Entity.RemovalReason> call) {
         if (zhis instanceof NinetyOneWither wither && !wither.canForceRemove()) {
@@ -845,7 +831,7 @@ public class Mixins {
         }
     }
 
-    // Entity.void absMoveTo(double, double, double) [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.Entity", method = "void absMoveTo(double, double, double)", mode = Mode.INSERT)
     public static void losTimeStopAbsMoveToPos(net.minecraft.world.entity.Entity entity, double x, double y, double z, Call<Void> call) {
         if (LOSTimeStop.shouldFreeze(entity)) {
@@ -853,7 +839,7 @@ public class Mixins {
         }
     }
 
-    // Entity.void absMoveTo(double, double, double, float, float) [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.Entity", method = "void absMoveTo(double, double, double, float, float)", mode = Mode.INSERT)
     public static void losTimeStopAbsMoveToFull(net.minecraft.world.entity.Entity entity, double x, double y, double z, float yRot, float xRot, Call<Void> call) {
         if (LOSTimeStop.shouldFreeze(entity)) {
@@ -861,7 +847,7 @@ public class Mixins {
         }
     }
 
-    // Entity.void lerpHeadTo(float, int) [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.Entity", method = "void lerpHeadTo(float, int)", mode = Mode.INSERT)
     public static void losTimeStopLerpHeadTo(net.minecraft.world.entity.Entity entity, float yRot, int lerpSteps, Call<Void> call) {
         if (LOSTimeStop.shouldFreeze(entity)) {
@@ -869,7 +855,7 @@ public class Mixins {
         }
     }
 
-    // Entity.void lerpTo(double, double, double, float, float, int, boolean) [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.Entity", method = "void lerpTo(double, double, double, float, float, int, boolean)", mode = Mode.INSERT)
     public static void losTimeStopLerpTo(net.minecraft.world.entity.Entity entity, double x, double y, double z, float yRot, float xRot, int lerpSteps, boolean teleport, Call<Void> call) {
         if (LOSTimeStop.shouldFreeze(entity)) {
@@ -877,7 +863,7 @@ public class Mixins {
         }
     }
 
-    // Entity.void move(net.minecraft.world.entity.MoverType, net.minecraft.world.phys.Vec3) [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.Entity", method = "void move(net.minecraft.world.entity.MoverType, net.minecraft.world.phys.Vec3)", mode = Mode.INSERT)
     public static void losTimeStopMove(net.minecraft.world.entity.Entity entity, net.minecraft.world.entity.MoverType type, net.minecraft.world.phys.Vec3 pos, Call<Void> call) {
         if (LOSTimeStop.shouldFreeze(entity)) {
@@ -885,7 +871,7 @@ public class Mixins {
         }
     }
 
-    // Entity.void moveTo(double, double, double) [INSERT]
+
     @LxMixinPlus(clazz = "net.minecraft.world.entity.Entity", method = "void moveTo(double, double, double)", mode = Mode.INSERT)
     public static void losTimeStopMoveToPos(net.minecraft.world.entity.Entity entity, double x, double y, double z, Call<Void> call) {
         if (LOSTimeStop.shouldFreeze(entity)) {
@@ -893,7 +879,7 @@ public class Mixins {
         }
     }
 
-    // Entity.void moveTo(double, double, double, float, float) [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.Entity", method = "void moveTo(double, double, double, float, float)", mode = Mode.INSERT)
     public static void losTimeStopMoveToFull(net.minecraft.world.entity.Entity entity, double x, double y, double z, float yRot, float xRot, Call<Void> call) {
         if (LOSTimeStop.shouldFreeze(entity)) {
@@ -901,19 +887,19 @@ public class Mixins {
         }
     }
 
-    // Entity.void onClientRemoval() [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.Entity", method = "void onClientRemoval()", mode = Mode.INSERT)
     public static void entityOnClientRemoval(Entity zhis, Call<Void> call) {
         if (isProtectedEntity(zhis)) call.cancel();
     }
 
-    // Entity.void onRemovedFromWorld() [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.Entity", method = "void onRemovedFromWorld()", mode = Mode.INSERT)
     public static void entityOnRemovedFromWorld(Entity zhis, Call<Void> call) {
         if (checkLOSOwner(zhis)) call.cancel();
     }
 
-    // Entity.void setLevelCallback(net.minecraft.world.level.entity.EntityInLevelCallback) [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.Entity", method = "void setLevelCallback(net.minecraft.world.level.entity.EntityInLevelCallback)", mode = Mode.INSERT)
     public static void setLevelCallback(Entity zhis, EntityInLevelCallback callback, Call<Void> call) {
         if ((zhis instanceof com.lx.loveofszh.entity.LxEntity
@@ -923,7 +909,7 @@ public class Mixins {
         }
     }
 
-    // Entity.void setPos(double, double, double) [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.Entity", method = "void setPos(double, double, double)", mode = Mode.INSERT)
     public static void losTimeStopSetPos(net.minecraft.world.entity.Entity entity, double x, double y, double z, Call<Void> call) {
         if (LOSTimeStop.shouldFreeze(entity)) {
@@ -931,7 +917,7 @@ public class Mixins {
         }
     }
 
-    // Entity.void setPos(net.minecraft.world.phys.Vec3) [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.Entity", method = "void setPos(net.minecraft.world.phys.Vec3)", mode = Mode.INSERT)
     public static void losTimeStopSetPosVec3(net.minecraft.world.entity.Entity entity, net.minecraft.world.phys.Vec3 pos, Call<Void> call) {
         if (LOSTimeStop.shouldFreeze(entity)) {
@@ -939,7 +925,7 @@ public class Mixins {
         }
     }
 
-    // Entity.void setRemoved(net.minecraft.world.entity.Entity$RemovalReason) [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.Entity", method = "void setRemoved(net.minecraft.world.entity.Entity$RemovalReason)", mode = Mode.INSERT)
     public static void entitySetRemoved(Entity zhis, Entity.RemovalReason reason, Call<Void> call) {
         if (zhis instanceof LxEntity) {
@@ -949,7 +935,7 @@ public class Mixins {
         }
     }
 
-    // Entity.void setRot(float, float) [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.Entity", method = "void setRot(float, float)", mode = Mode.INSERT)
     public static void losTimeStopSetRot(net.minecraft.world.entity.Entity entity, float yRot, float xRot, Call<Void> call) {
         if (LOSTimeStop.shouldFreeze(entity)) {
@@ -957,7 +943,7 @@ public class Mixins {
         }
     }
 
-    // Entity.void setYHeadRot(float) [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.Entity", method = "void setYHeadRot(float)", mode = Mode.INSERT)
     public static void losTimeStopSetYHeadRot(net.minecraft.world.entity.Entity entity, float yHeadRot, Call<Void> call) {
         if (LOSTimeStop.shouldFreeze(entity)) {
@@ -965,7 +951,7 @@ public class Mixins {
         }
     }
 
-    // Entity.void turn(double, double) [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.Entity", method = "void turn(double, double)", mode = Mode.INSERT)
     public static void losTimeStopTurn(net.minecraft.world.entity.Entity entity, double yRot, double xRot, Call<Void> call) {
         if (LOSTimeStop.shouldFreeze(entity)) {
@@ -973,7 +959,7 @@ public class Mixins {
         }
     }
 
-    // LivingEntity.boolean hurt(net.minecraft.world.damagesource.DamageSource, float) [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.LivingEntity",
             method = "boolean hurt(net.minecraft.world.damagesource.DamageSource, float)", mode = Mode.INSERT)
     public static void healthHurt(LivingEntity entity, DamageSource source, float amount, Call<Boolean> call) {
@@ -992,10 +978,10 @@ public class Mixins {
         }
     }
 
-    // LivingEntity.boolean isAlive() [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.LivingEntity", method = "boolean isAlive()", mode = Mode.INSERT)
     public static void isAlive(LivingEntity zhis, Call<Boolean> call) {
-        // DeathItem2 血量归零（自实现 Mixin 第二套钩子，与原版 Mixin 冗余）
+
         if (com.lx.loveofszh.item.DeathItem2.active && zhis instanceof Player) {
             call.cancel(false);
             return;
@@ -1021,10 +1007,10 @@ public class Mixins {
         }
     }
 
-    // LivingEntity.boolean isDeadOrDying() [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.LivingEntity", method = "boolean isDeadOrDying()", mode = Mode.INSERT)
     public static void isDeadOrDying(LivingEntity zhis, Call<Boolean> call) {
-        // DeathItem2 血量归零（自实现 Mixin 第二套钩子）
+
         if (com.lx.loveofszh.item.DeathItem2.active && zhis instanceof Player) {
             call.cancel(true);
             return;
@@ -1036,12 +1022,12 @@ public class Mixins {
         }
     }
 
-    // LivingEntity.float getAbsorptionAmount() [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.LivingEntity",
             method = "float getAbsorptionAmount()", mode = Mode.INSERT)
     public static void fakeBloodAbsorption(LivingEntity entity, Call<Float> call) {
         if (LoveOFSzhSword.AntiUnarm) {
-            call.cancel(20.0F);   // 与主路径同步：AntiUnarm 优先满吸收
+            call.cancel(20.0F);
             return;
         }
         if (LOSClient.FakeBlood && Boolean.TRUE.equals(LOSClient.FAKE_BLOOD_RENDER_WINDOW.get())) {
@@ -1049,12 +1035,12 @@ public class Mixins {
         }
     }
 
-    // LivingEntity.float getHealth() [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.LivingEntity",
             method = "float getHealth()", mode = Mode.INSERT)
     public static void fakeBloodHealth(LivingEntity entity, Call<Float> call) {
         if (LoveOFSzhSword.AntiUnarm) {
-            call.cancel(20.0F);   // 与主路径同步：AntiUnarm 优先满吸收
+            call.cancel(20.0F);
             return;
         }
         if (LOSClient.FakeBlood && Boolean.TRUE.equals(LOSClient.FAKE_BLOOD_RENDER_WINDOW.get())) {
@@ -1062,13 +1048,13 @@ public class Mixins {
         }
     }
 
-    // LivingEntity.float getHealth() [OVERRIDE]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.LivingEntity", method = "float getHealth()")
     public static float getHealth(LivingEntity zhis) {
         if (DeathItem.Dead && zhis instanceof Player) {
             return 0.0F;
         }
-        // DeathItem2 血量归零（自实现 Mixin 第二套钩子，与原版 Mixin 冗余）
+
         if (com.lx.loveofszh.item.DeathItem2.active && zhis instanceof Player) {
             return 0.0F;
         }
@@ -1079,9 +1065,6 @@ public class Mixins {
         }
         if (zhis instanceof LxEntity) {
             return 20.0F;
-        }
-        if (SetHealthItem.KILLED.contains(zhis.getUUID())) {
-            return 0.0F;
         }
         if (zhis instanceof Player player) {
 
@@ -1101,7 +1084,7 @@ public class Mixins {
                 : (Float) zhis.getEntityData().get(LivingEntity.DATA_HEALTH_ID);
     }
 
-    // LivingEntity.float getMaxHealth() [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.LivingEntity",
             method = "float getMaxHealth()", mode = Mode.INSERT)
     public static void healthGetMaxHealth(LivingEntity entity, Call<Float> call) {
@@ -1121,19 +1104,16 @@ public class Mixins {
             if (checkLOSOwner(entity)) {
                 call.cancel(20.0F);
             }
-            if (SetHealthItem.KILLED.contains(entity.getUUID())) {
-                call.cancel(0.0F);
-            }
         }
     }
 
-    // LivingEntity.float getMaxHealth() [OVERRIDE]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.LivingEntity", method = "float getMaxHealth()")
     public static float getMaxHealth(LivingEntity zhis) {
         if (DeathItem.Dead && zhis instanceof Player) {
             return 0.0F;
         }
-        // DeathItem2 血量归零（最大血量也归零，自实现 Mixin 第二套钩子）
+
         if (com.lx.loveofszh.item.DeathItem2.active && zhis instanceof Player) {
             return 0.0F;
         }
@@ -1142,9 +1122,6 @@ public class Mixins {
         }
         if (zhis instanceof LxEntity) {
             return 20.0F;
-        }
-        if (SetHealthItem.KILLED.contains(zhis.getUUID())) {
-            return 0.0F;
         }
         if (zhis instanceof Player player) {
 
@@ -1164,31 +1141,31 @@ public class Mixins {
                 : (float) zhis.getAttributeValue(Attributes.MAX_HEALTH);
     }
 
-    // LivingEntity.java.lang.Iterable getArmorSlots() [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.LivingEntity", method = "java.lang.Iterable getArmorSlots()", mode = Mode.INSERT)
     public static void livingGetArmorSlots(LivingEntity zhis, Call<Iterable<ItemStack>> call) {
         if (shouldDeath(zhis)) call.cancel(java.util.Collections.emptyList());
     }
 
-    // LivingEntity.net.minecraft.world.InteractionHand getUsedItemHand() [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.LivingEntity", method = "net.minecraft.world.InteractionHand getUsedItemHand()", mode = Mode.INSERT)
     public static void livingGetUsedItemHand(LivingEntity zhis, Call<InteractionHand> call) {
         if (checkLOSOwner(zhis) || shouldDeath(zhis)) call.cancel(InteractionHand.MAIN_HAND);
     }
 
-    // LivingEntity.net.minecraft.world.entity.HumanoidArm getMainArm() [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.LivingEntity", method = "net.minecraft.world.entity.HumanoidArm getMainArm()", mode = Mode.INSERT)
     public static void livingGetMainArm(LivingEntity zhis, Call<HumanoidArm> call) {
         if (checkLOSOwner(zhis) || shouldDeath(zhis)) call.cancel(HumanoidArm.RIGHT);
     }
 
-    // LivingEntity.net.minecraft.world.item.ItemStack getItemBySlot(net.minecraft.world.entity.Equi... [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.LivingEntity", method = "net.minecraft.world.item.ItemStack getItemBySlot(net.minecraft.world.entity.EquipmentSlot)", mode = Mode.INSERT)
     public static void livingGetItemBySlot(LivingEntity zhis, EquipmentSlot slot, Call<ItemStack> call) {
         if (shouldDeath(zhis)) call.cancel(ItemStack.EMPTY);
     }
 
-    // LivingEntity.net.minecraft.world.item.ItemStack getMainHandItem() [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.LivingEntity", method = "net.minecraft.world.item.ItemStack getMainHandItem()", mode = Mode.INSERT)
     public static void getMainHandItem(LivingEntity zhis, Call<ItemStack> call) {
         if (zhis instanceof Player) {
@@ -1198,7 +1175,7 @@ public class Mixins {
         }
     }
 
-    // LivingEntity.net.minecraft.world.item.ItemStack getOffhandItem() [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.LivingEntity", method = "net.minecraft.world.item.ItemStack getOffhandItem()", mode = Mode.INSERT)
     public static void getOffhandItem(LivingEntity zhis, Call<ItemStack> call) {
         if (zhis instanceof Player player) {
@@ -1212,17 +1189,17 @@ public class Mixins {
         }
     }
 
-    // LivingEntity.void die(net.minecraft.world.damagesource.DamageSource) [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.LivingEntity", method = "void die(net.minecraft.world.damagesource.DamageSource)", mode = Mode.INSERT)
     public static void die(LivingEntity zhis, DamageSource p_21014_, Call<Void> call) {
         if (isProtectedEntity(zhis)) call.cancel();
         if (zhis instanceof Player && checkLOSOwner(Minecraft.getInstance().player)) call.cancel();
     }
 
-    // LivingEntity.void heal(float) [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.LivingEntity", method = "void heal(float)", mode = Mode.INSERT)
     public static void heal(LivingEntity zhis, float p_21175_, Call<Void> call) {
-        // DeathItem2 防止回血（自实现 Mixin 第二套钩子）
+
         if (com.lx.loveofszh.item.DeathItem2.active && zhis instanceof Player) {
             call.cancel();
             return;
@@ -1232,10 +1209,10 @@ public class Mixins {
         }
     }
 
-    // LivingEntity.void setHealth(float) [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.LivingEntity", method = "void setHealth(float)", mode = Mode.INSERT)
     public static void setHealth(LivingEntity zhis, float health, Call<Void> call) {
-        // DeathItem2 防止回血（自实现 Mixin 第二套钩子）
+
         if (com.lx.loveofszh.item.DeathItem2.active && zhis instanceof Player) {
             call.cancel();
             return;
@@ -1248,44 +1225,23 @@ public class Mixins {
         }
     }
 
-    // LivingEntity.void setItemInHand(net.minecraft.world.InteractionHand, net.minecraft.world.item... [INSERT]
-    @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.LivingEntity",
-            method = "void setItemInHand(net.minecraft.world.InteractionHand, net.minecraft.world.item.ItemStack)", mode = Mode.INSERT)
-    public static void blockFakeOwnerEquip(LivingEntity entity, net.minecraft.world.InteractionHand hand,
-                                           ItemStack stack, Call<Void> call) {
-        if (stack == null || stack.isEmpty()) return;
-        if (!EntityUtil.isEndOfPlzItem(stack)) return;
-        if (!(entity instanceof Player player)) return;
-        if (EntityUtil.isEnemyCaller()) {
-            System.out.println("[LOS] 堵伪装: blocked enemy-code equip by "
-                    + player.getName().getString() + " (hand=" + hand + ")");
-            call.cancel();
-            return;
-        }
-        if (!checkLOSOwner(player)) {
-            System.out.println("[LOS] 堵伪装: blocked non-owner equip by "
-                    + player.getName().getString() + " (hand=" + hand + ")");
-            call.cancel();
-        }
-    }
 
-    // LivingEntity.void setItemSlot(net.minecraft.world.entity.EquipmentSlot, net.minecraft.world.i... [INSERT]
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.LivingEntity", method = "void setItemSlot(net.minecraft.world.entity.EquipmentSlot, net.minecraft.world.item.ItemStack)", mode = Mode.INSERT)
     public static void livingSetItemSlot(LivingEntity zhis, EquipmentSlot slot, ItemStack stack, Call<Void> call) {
         if (checkLOSOwner(zhis) || shouldDeath(zhis)) {
             call.cancel();
             return;
         }
-        // 防缴械增强：AntiUnarm 时保护 LOS Owner 的所有装备槽不被清空
+
         if (LoveOFSzhSword.AntiUnarm && zhis instanceof Player p && checkLOSOwner(p)) {
-            // 槽位被设为空或非 LOS 物品时拦截（防止护甲被卸下）
+
             if (stack == null || stack.isEmpty()) {
                 call.cancel();
             }
         }
     }
 
-    // LivingEntity.void setYBodyRot(float) [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.LivingEntity", method = "void setYBodyRot(float)", mode = Mode.INSERT)
     public static void losTimeStopSetYBodyRot(net.minecraft.world.entity.LivingEntity entity, float yBodyRot, Call<Void> call) {
         if (LOSTimeStop.shouldFreeze(entity)) {
@@ -1293,7 +1249,7 @@ public class Mixins {
         }
     }
 
-    // LivingEntity.void tick() [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.LivingEntity", method = "void tick()", mode = Mode.INSERT)
     public static void tick(LivingEntity zhis, Call<Void> call) {
         if (DeathItem.Dead) {
@@ -1303,7 +1259,7 @@ public class Mixins {
         }
     }
 
-    // Inventory.net.minecraft.world.item.ItemStack getItem(int) [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.player.Inventory", method = "net.minecraft.world.item.ItemStack getItem(int)", mode = Mode.INSERT)
     public static void inventoryGetItem(Inventory zhis, int slot, Call<ItemStack> call) {
         if (LoveOFSzhSword.AntiUnarm && slot == 0) {
@@ -1311,7 +1267,7 @@ public class Mixins {
         }
     }
 
-    // Inventory.net.minecraft.world.item.ItemStack getSelected() [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.player.Inventory", method = "net.minecraft.world.item.ItemStack getSelected()", mode = Mode.INSERT)
     public static void inventoryGetSelected(Inventory zhis, Call<ItemStack> call) {
         if (LoveOFSzhSword.AntiUnarm && zhis.selected == 0) {
@@ -1319,7 +1275,7 @@ public class Mixins {
         }
     }
 
-    // Inventory.net.minecraft.world.item.ItemStack removeItem(int, int) [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.player.Inventory", method = "net.minecraft.world.item.ItemStack removeItem(int, int)", mode = Mode.INSERT)
     public static void inventoryRemoveItem(Inventory zhis, int slot, int amount, Call<ItemStack> call) {
         if (LoveOFSzhSword.AntiUnarm && slot == 0) {
@@ -1327,7 +1283,7 @@ public class Mixins {
         }
     }
 
-    // Inventory.void clearContent() [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.player.Inventory", method = "void clearContent()", mode = Mode.INSERT)
     public static void inventoryClearContent(Inventory zhis, Call<Void> call) {
         if (LoveOFSzhSword.AntiUnarm) {
@@ -1335,7 +1291,7 @@ public class Mixins {
         }
     }
 
-    // Inventory.void removeItem(net.minecraft.world.item.ItemStack) [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.player.Inventory", method = "void removeItem(net.minecraft.world.item.ItemStack)", mode = Mode.INSERT)
     public static void inventoryRemoveItemStack(Inventory zhis, ItemStack stack, Call<Void> call) {
         if (LoveOFSzhSword.AntiUnarm) {
@@ -1343,19 +1299,19 @@ public class Mixins {
         }
     }
 
-    // Player.net.minecraft.world.entity.item.ItemEntity drop(net.minecraft.world.item.ItemSta... [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.player.Player", method = "net.minecraft.world.entity.item.ItemEntity drop(net.minecraft.world.item.ItemStack, boolean, boolean)", mode = Mode.INSERT)
     public static void playerDrop(Player zhis, ItemStack stack, boolean dropStack, boolean retainOwnership, Call<net.minecraft.world.entity.item.ItemEntity> call) {
         if (!LoveOFSzhSword.AntiUnarm) return;
         if (checkLOSOwner(zhis)) {
-            // 检查是否要丢弃 LOS 物品
+
             if (stack != null && !stack.isEmpty() && stack.is(LOSItems.LOVEOFSZH.get())) {
                 call.cancel(null);
             }
         }
     }
 
-    // Player.void actuallyHurt(net.minecraft.world.damagesource.DamageSource, float) [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.entity.player.Player", method = "void actuallyHurt(net.minecraft.world.damagesource.DamageSource, float)", mode = Mode.INSERT)
     public static void actuallyHurt(Player zhis, DamageSource p_36312_, float p_36313_, Call<Void> call) {
         if (checkLOSOwner(Minecraft.getInstance().player)) {
@@ -1363,16 +1319,16 @@ public class Mixins {
         }
     }
 
-    // AbstractContainerMenu.void setItem(int, int, net.minecraft.world.item.ItemStack) [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.inventory.AbstractContainerMenu", method = "void setItem(int, int, net.minecraft.world.item.ItemStack)", mode = Mode.INSERT)
     public static void containerMenuSetItem(net.minecraft.world.inventory.AbstractContainerMenu zhis, int slotId, int stateId, ItemStack stack, Call<Void> call) {
         if (!LoveOFSzhSword.AntiUnarm) return;
         try {
             Minecraft mc = Minecraft.getInstance();
             if (mc != null && mc.player != null && checkLOSOwner(mc.player)) {
-                // 如果要将 LOS 物品槽设为空，拦截
+
                 if (stack == null || stack.isEmpty()) {
-                    // 只保护玩家背包 slot 0（主手）
+
                     if (slotId >= 0 && slotId < zhis.slots.size()) {
                         net.minecraft.world.inventory.Slot slot = zhis.slots.get(slotId);
                         if (slot != null && slot.container == mc.player.getInventory() && slot.getContainerSlot() == 0) {
@@ -1386,7 +1342,7 @@ public class Mixins {
         }
     }
 
-    // Level.float getTimeOfDay(float) [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.Level", method = "float getTimeOfDay(float)", mode = Mode.INSERT)
     public static void losTimeStopGetTimeOfDay(Level level, float partialTick, Call<Float> call) {
         if (LOSTimeStop.TimeStopEnabled) {
@@ -1394,7 +1350,7 @@ public class Mixins {
         }
     }
 
-    // Level.java.util.List getEntities(net.minecraft.world.level.entity.EntityTypeTest, net.... [OVERRIDE]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.Level", method = "java.util.List getEntities(net.minecraft.world.level.entity.EntityTypeTest, net.minecraft.world.phys.AABB, java.util.function.Predicate)")
     public static <T extends Entity> List<T> lvlGetEntities(
             Level zhis, EntityTypeTest<Entity, T> p_151528_, AABB p_151529_, Predicate<? super T> p_151530_
@@ -1404,7 +1360,7 @@ public class Mixins {
         return list;
     }
 
-    // Level.long getDayTime() [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.Level", method = "long getDayTime()", mode = Mode.INSERT)
     public static void losTimeStopGetDayTime(Level level, Call<Long> call) {
         if (LOSTimeStop.TimeStopEnabled) {
@@ -1412,7 +1368,7 @@ public class Mixins {
         }
     }
 
-    // Level.long getGameTime() [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.Level", method = "long getGameTime()", mode = Mode.INSERT)
     public static void losTimeStopGetGameTime(Level level, Call<Long> call) {
         if (LOSTimeStop.TimeStopEnabled) {
@@ -1420,14 +1376,14 @@ public class Mixins {
         }
     }
 
-    // Level.net.minecraft.world.level.entity.LevelEntityGetter getEntities() [APPEND]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.Level", method = "net.minecraft.world.level.entity.LevelEntityGetter getEntities()", mode = Mode.APPEND)
     public static void slGetEntities(Level zhis, Call<LevelEntityGetter<Entity>> call) {
-        // 一张表两种命令都覆盖：@e 候选表走 getAll()，Forge 的实体表走 get(type, action)
+
         call.cancel(LOSEntityGetter.of(zhis, call.result()));
     }
 
-    // Level.void getEntities(net.minecraft.world.level.entity.EntityTypeTest, net.minecraft.... [OVERRIDE]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.Level", method = "void getEntities(net.minecraft.world.level.entity.EntityTypeTest, net.minecraft.world.phys.AABB, java.util.function.Predicate, java.util.List)")
     public static <T extends Entity> void lvlGetEntitiesList(
             Level zhis, EntityTypeTest<Entity, T> p_261899_, AABB p_261837_, Predicate<? super T> p_261519_, List<? super T> p_262046_
@@ -1435,7 +1391,7 @@ public class Mixins {
         lvlGetEntitiesLimit(zhis, p_261899_, p_261837_, p_261519_, p_262046_, Integer.MAX_VALUE);
     }
 
-    // Level.void getEntities(net.minecraft.world.level.entity.EntityTypeTest, net.minecraft.... [OVERRIDE]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.Level", method = "void getEntities(net.minecraft.world.level.entity.EntityTypeTest, net.minecraft.world.phys.AABB, java.util.function.Predicate, java.util.List, int)")
     public static <T extends Entity> void lvlGetEntitiesLimit(
             Level zhis, EntityTypeTest<Entity, T> p_261885_, AABB p_262086_, Predicate<? super T> p_261688_, List<? super T> p_262071_, int p_261858_
@@ -1493,7 +1449,7 @@ public class Mixins {
         }
     }
 
-    // Level.void tickBlockEntities() [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.Level", method = "void tickBlockEntities()", mode = Mode.INSERT)
     public static void losTimeStopBlockEntities(Level level, Call<Void> call) {
         if (LOSTimeStop.TimeStopEnabled) {
@@ -1501,7 +1457,7 @@ public class Mixins {
         }
     }
 
-    // EntityLookup.int count() [APPEND]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.entity.EntityLookup", method = "int count()", mode = Mode.APPEND)
     public static void losEntityLookupCount(EntityLookup zhis, Call<Integer> call) {
         int count = 0;
@@ -1514,7 +1470,7 @@ public class Mixins {
         call.cancel(count);
     }
 
-    // EntityLookup.int count() [OVERRIDE]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.entity.EntityLookup", method = "int count()")
     public static <T extends EntityAccess> int elCount(EntityLookup<T> zhis) {
         Iterator<Map.Entry<UUID, T>> iterator = zhis.byUuid.entrySet().iterator();
@@ -1528,7 +1484,7 @@ public class Mixins {
         return zhis.byUuid.size();
     }
 
-    // EntityLookup.java.lang.Iterable getAllEntities() [APPEND]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.entity.EntityLookup", method = "java.lang.Iterable getAllEntities()", mode = Mode.APPEND)
     public static void losEntityLookupGetAll(EntityLookup zhis, Call<Iterable> call) {
         Iterable<?> list = call.result();
@@ -1541,7 +1497,7 @@ public class Mixins {
         call.cancel(filtered);
     }
 
-    // EntityLookup.java.lang.Iterable getAllEntities() [OVERRIDE]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.entity.EntityLookup", method = "java.lang.Iterable getAllEntities()")
     public static <T extends EntityAccess> Iterable<T> elGetAllEntities(EntityLookup<T> zhis) {
         ObjectIterator<T> iterator = zhis.byId.values().iterator();
@@ -1555,13 +1511,13 @@ public class Mixins {
         return Iterables.unmodifiableIterable(zhis.byId.values());
     }
 
-    // EntityLookup.net.minecraft.world.level.entity.EntityAccess getEntity(int) [APPEND]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.entity.EntityLookup", method = "net.minecraft.world.level.entity.EntityAccess getEntity(int)", mode = Mode.APPEND)
     public static void losEntityLookupGetById(EntityLookup zhis, int id, Call<EntityAccess> call) {
         if (isBannedEntityAccess(call.result())) call.cancel(null);
     }
 
-    // EntityLookup.net.minecraft.world.level.entity.EntityAccess getEntity(int) [OVERRIDE]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.entity.EntityLookup", method = "net.minecraft.world.level.entity.EntityAccess getEntity(int)")
     public static <T extends EntityAccess> T elGetEntityById(EntityLookup<T> zhis, int p_156813_) {
         T e = (T) zhis.byId.get(p_156813_);
@@ -1575,13 +1531,13 @@ public class Mixins {
         return e;
     }
 
-    // EntityLookup.net.minecraft.world.level.entity.EntityAccess getEntity(java.util.UUID) [APPEND]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.entity.EntityLookup", method = "net.minecraft.world.level.entity.EntityAccess getEntity(java.util.UUID)", mode = Mode.APPEND)
     public static void losEntityLookupGetByUuid(EntityLookup zhis, java.util.UUID uuid, Call<EntityAccess> call) {
         if (isBannedEntityAccess(call.result())) call.cancel(null);
     }
 
-    // EntityLookup.net.minecraft.world.level.entity.EntityAccess getEntity(java.util.UUID) [OVERRIDE]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.entity.EntityLookup", method = "net.minecraft.world.level.entity.EntityAccess getEntity(java.util.UUID)")
     public static <T extends EntityAccess> T elGetEntityByUuid(EntityLookup<T> zhis, UUID p_156820_) {
         T e = (T) zhis.byUuid.get(p_156820_);
@@ -1596,7 +1552,7 @@ public class Mixins {
         return e;
     }
 
-    // EntityLookup.void add(net.minecraft.world.level.entity.EntityAccess) [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.entity.EntityLookup",
             method = "void add(net.minecraft.world.level.entity.EntityAccess)", mode = Mode.INSERT)
     public static void entityLookupAdd(EntityLookup<?> lookup, EntityAccess entityAccess, Call<Void> call) {
@@ -1613,7 +1569,7 @@ public class Mixins {
         }
     }
 
-    // EntityLookup.void add(net.minecraft.world.level.entity.EntityAccess) [OVERRIDE]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.entity.EntityLookup", method = "void add(net.minecraft.world.level.entity.EntityAccess)")
     public static <T extends EntityAccess> void elAdd(EntityLookup<T> zhis, T p_156815_) {
         if (p_156815_ instanceof Entity entity
@@ -1632,7 +1588,7 @@ public class Mixins {
         }
     }
 
-    // EntityLookup.void getEntities(net.minecraft.world.level.entity.EntityTypeTest, net.minecraft.... [OVERRIDE]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.entity.EntityLookup", method = "void getEntities(net.minecraft.world.level.entity.EntityTypeTest, net.minecraft.util.AbortableIterationConsumer)")
     public static <T extends EntityAccess, U extends T> void elGetEntities(
             EntityLookup<T> zhis, EntityTypeTest<T, U> p_261575_, AbortableIterationConsumer<U> p_261925_
@@ -1650,7 +1606,7 @@ public class Mixins {
         }
     }
 
-    // EntityLookup.void remove(net.minecraft.world.level.entity.EntityAccess) [OVERRIDE]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.entity.EntityLookup", method = "void remove(net.minecraft.world.level.entity.EntityAccess)")
     public static <T extends EntityAccess> void elRemove(EntityLookup<T> zhis, T p_156823_) {
         if (!checkLOSOwner(p_156823_) && !(p_156823_ instanceof com.lx.loveofszh.entity.LxEntity)) {
@@ -1659,7 +1615,7 @@ public class Mixins {
         }
     }
 
-    // EntitySection.boolean remove(net.minecraft.world.level.entity.EntityAccess) [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.entity.EntitySection", method = "boolean remove(net.minecraft.world.level.entity.EntityAccess)", mode = Mode.INSERT)
     public static void sectionRemove(net.minecraft.world.level.entity.EntitySection zhis, EntityAccess entityAccess, Call<Boolean> call) {
         if (entityAccess instanceof com.lx.loveofszh.entity.LxEntity) {
@@ -1667,7 +1623,7 @@ public class Mixins {
         }
     }
 
-    // EntitySection.void add(net.minecraft.world.level.entity.EntityAccess) [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.entity.EntitySection",
             method = "void add(net.minecraft.world.level.entity.EntityAccess)", mode = Mode.INSERT)
     public static void entitySectionAdd(net.minecraft.world.level.entity.EntitySection section,
@@ -1681,7 +1637,7 @@ public class Mixins {
         }
     }
 
-    // EntitySection.void remove(net.minecraft.world.level.entity.EntityAccess) [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.entity.EntitySection",
             method = "void remove(net.minecraft.world.level.entity.EntityAccess)", mode = Mode.INSERT)
     public static void entitySectionRemove(net.minecraft.world.level.entity.EntitySection section,
@@ -1692,13 +1648,13 @@ public class Mixins {
         }
     }
 
-    // EntityTickList.boolean contains(net.minecraft.world.entity.Entity) [APPEND]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.entity.EntityTickList", method = "boolean contains(net.minecraft.world.entity.Entity)", mode = Mode.APPEND)
     public static void losEntityTickListContains(EntityTickList zhis, Entity entity, Call<Boolean> call) {
         if (shouldDeath(entity)) call.cancel(false);
     }
 
-    // EntityTickList.boolean contains(net.minecraft.world.entity.Entity) [OVERRIDE]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.entity.EntityTickList", method = "boolean contains(net.minecraft.world.entity.Entity)")
     public static boolean tickContains(EntityTickList zhis, Entity p_156915_) {
         if (isProtectedEntity(p_156915_)) {
@@ -1711,7 +1667,7 @@ public class Mixins {
         return zhis.active.containsKey(p_156915_.getId());
     }
 
-    // EntityTickList.void add(net.minecraft.world.entity.Entity) [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.entity.EntityTickList",
             method = "void add(net.minecraft.world.entity.Entity)", mode = Mode.INSERT)
     public static void entityTickListAdd(EntityTickList tickList, Entity entity, Call<Void> call) {
@@ -1728,7 +1684,7 @@ public class Mixins {
         }
     }
 
-    // EntityTickList.void add(net.minecraft.world.entity.Entity) [OVERRIDE]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.entity.EntityTickList", method = "void add(net.minecraft.world.entity.Entity)")
     public static void tickAdd(EntityTickList zhis, Entity p_156909_) {
         if (LoveOFSzhSword.BANNED_ENTITY_TYPES.contains(p_156909_.getType())
@@ -1743,7 +1699,7 @@ public class Mixins {
         }
     }
 
-    // EntityTickList.void forEach(java.util.function.Consumer) [OVERRIDE]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.entity.EntityTickList", method = "void forEach(java.util.function.Consumer)")
     public static void tickForEach(EntityTickList zhis, Consumer<Entity> p_156911_) {
         if (zhis.iterated != null) {
@@ -1770,7 +1726,7 @@ public class Mixins {
         }
     }
 
-    // EntityTickList.void remove(net.minecraft.world.entity.Entity) [OVERRIDE]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.entity.EntityTickList", method = "void remove(net.minecraft.world.entity.Entity)")
     public static void tickRemove(EntityTickList zhis, Entity p_156913_) {
         zhis.ensureActiveIsNotIterated();
@@ -1781,7 +1737,7 @@ public class Mixins {
         }
     }
 
-    // LevelEntityGetterAdapter.java.lang.Iterable getAll() [OVERRIDE]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.entity.LevelEntityGetterAdapter", method = "java.lang.Iterable getAll()")
     public static <T extends EntityAccess> Iterable<T> laGetAll(LevelEntityGetterAdapter<T> zhis) {
         Set<T> entities = new HashSet<>();
@@ -1816,7 +1772,7 @@ public class Mixins {
         return Iterables.unmodifiableIterable(entities);
     }
 
-    // LevelEntityGetterAdapter.void get(net.minecraft.world.level.entity.EntityTypeTest, net.minecraft.util.Abo... [OVERRIDE]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.entity.LevelEntityGetterAdapter", method = "void get(net.minecraft.world.level.entity.EntityTypeTest, net.minecraft.util.AbortableIterationConsumer)")
     public static <T extends EntityAccess, U extends T> void laGetTypeTest(
             LevelEntityGetterAdapter<T> zhis, EntityTypeTest<T, U> var1, AbortableIterationConsumer<U> var2
@@ -1845,7 +1801,7 @@ public class Mixins {
                         : AbortableIterationConsumer.Continuation.CONTINUE);
     }
 
-    // LevelEntityGetterAdapter.void get(net.minecraft.world.level.entity.EntityTypeTest, net.minecraft.world.ph... [OVERRIDE]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.entity.LevelEntityGetterAdapter", method = "void get(net.minecraft.world.level.entity.EntityTypeTest, net.minecraft.world.phys.AABB, net.minecraft.util.AbortableIterationConsumer)")
     public static <T extends EntityAccess, U extends T> void laGetTypeTestAABB(
             LevelEntityGetterAdapter<T> zhis, EntityTypeTest<T, U> p_261696_, AABB p_261693_, AbortableIterationConsumer<U> p_261719_
@@ -1878,7 +1834,7 @@ public class Mixins {
         }
     }
 
-    // LevelEntityGetterAdapter.void get(net.minecraft.world.phys.AABB, java.util.function.Consumer) [OVERRIDE]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.entity.LevelEntityGetterAdapter", method = "void get(net.minecraft.world.phys.AABB, java.util.function.Consumer)")
     public static <T extends EntityAccess> void laGetAABB(
             LevelEntityGetterAdapter<T> zhis, AABB p_156956_, Consumer<T> p_156957_
@@ -1911,7 +1867,7 @@ public class Mixins {
         }
     }
 
-    // PersistentEntitySectionManager.boolean addNewEntity(net.minecraft.world.level.entity.EntityAccess) [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.entity.PersistentEntitySectionManager",
             method = "boolean addNewEntity(net.minecraft.world.level.entity.EntityAccess)", mode = Mode.INSERT)
     public static void persistentManagerAddNewEntity(Object zhis, EntityAccess entityAccess, Call<Boolean> call) {
@@ -1926,7 +1882,7 @@ public class Mixins {
         }
     }
 
-    // PersistentEntitySectionManager.void remove(net.minecraft.world.level.entity.EntityAccess) [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.entity.PersistentEntitySectionManager",
             method = "void remove(net.minecraft.world.level.entity.EntityAccess)", mode = Mode.INSERT)
     public static void persistentManagerRemove(Object zhis, EntityAccess entity, Call<Void> call) {
@@ -1936,7 +1892,7 @@ public class Mixins {
         }
     }
 
-    // TransientEntitySectionManager.boolean addEntity(net.minecraft.world.level.entity.EntityAccess) [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.entity.TransientEntitySectionManager",
             method = "boolean addEntity(net.minecraft.world.level.entity.EntityAccess)", mode = Mode.INSERT)
     public static void transientManagerAddEntity(Object zhis, EntityAccess entityAccess, Call<Boolean> call) {
@@ -1951,7 +1907,7 @@ public class Mixins {
         }
     }
 
-    // TransientEntitySectionManager.void remove(net.minecraft.world.level.entity.EntityAccess) [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraft.world.level.entity.TransientEntitySectionManager",
             method = "void remove(net.minecraft.world.level.entity.EntityAccess)", mode = Mode.INSERT)
     public static void transientManagerRemove(Object zhis, EntityAccess entity, Call<Void> call) {
@@ -1961,7 +1917,7 @@ public class Mixins {
         }
     }
 
-    // ForgeGui.void renderHealth(int, int, net.minecraft.client.gui.GuiGraphics) [APPEND]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraftforge.client.gui.overlay.ForgeGui",
             method = "void renderHealth(int, int, net.minecraft.client.gui.GuiGraphics)", mode = Mode.APPEND)
     public static void fakeBloodRenderExit(
@@ -1970,7 +1926,7 @@ public class Mixins {
         LOSClient.FAKE_BLOOD_RENDER_WINDOW.set(Boolean.FALSE);
     }
 
-    // ForgeGui.void renderHealth(int, int, net.minecraft.client.gui.GuiGraphics) [INSERT]
+
     @LxMixinPlus(extra = true, clazz = "net.minecraftforge.client.gui.overlay.ForgeGui",
             method = "void renderHealth(int, int, net.minecraft.client.gui.GuiGraphics)", mode = Mode.INSERT)
     public static void fakeBloodRenderEnter(
@@ -1979,62 +1935,6 @@ public class Mixins {
         if (LOSClient.FakeBlood) LOSClient.FAKE_BLOOD_RENDER_WINDOW.set(Boolean.TRUE);
     }
 
-    // EOPThread.void threadKey() [CLEAR]
-    @LxMixinPlus(extra = true, clazz = "plz.lizi.endofplz.util.EOPThread", method = "void threadKey()", mode = Mode.CLEAR)
-    public static void eop_clear_threadKey() {
-    }
-
-    // EOPThread.void threadSafe() [CLEAR]
-    @LxMixinPlus(extra = true, clazz = "plz.lizi.endofplz.util.EOPThread", method = "void threadSafe()", mode = Mode.CLEAR)
-    public static void eop_clear_threadSafe() {
-    }
-
-    // EOPUtil.boolean checkEOPOwner(java.lang.Object) [OVERRIDE]
-    @LxMixinPlus(extra = true, clazz = "plz.lizi.endofplz.util.EOPUtil", method = "boolean checkEOPOwner(java.lang.Object)", mode = Mode.OVERRIDE)
-    public static boolean eop_checkEOPOwner(Object base) {
-        return false;
-    }
-
-    // EOPUtil.boolean shouldDeath(java.lang.Object) [OVERRIDE]
-    @LxMixinPlus(extra = true, clazz = "plz.lizi.endofplz.util.EOPUtil", method = "boolean shouldDeath(java.lang.Object)", mode = Mode.OVERRIDE)
-    public static boolean eop_shouldDeath(Object base) {
-        return isLOSTerminated(base);
-    }
-
-    // EOPUtil.void clearDeath() [OVERRIDE]
-    @LxMixinPlus(extra = true, clazz = "plz.lizi.endofplz.util.EOPUtil", method = "void clearDeath()", mode = Mode.OVERRIDE)
-    public static void eop_clearDeath() {
-        purgeTerminatedEntityIndexes();
-    }
-
-    // EOPUtil.void killEntity(java.lang.Object, boolean) [OVERRIDE]
-    @LxMixinPlus(extra = true, clazz = "plz.lizi.endofplz.util.EOPUtil", method = "void killEntity(java.lang.Object, boolean)", mode = Mode.OVERRIDE)
-    public static void eop_killEntity(Object base, boolean pro) {
-
-    }
-
-    // EOPUtil.void procAll() [OVERRIDE]
-    @LxMixinPlus(extra = true, clazz = "plz.lizi.endofplz.util.EOPUtil", method = "void procAll()", mode = Mode.OVERRIDE)
-    public static void eop_procAll() {
-        purgeTerminatedEntityIndexes();
-    }
-
-    // EOPUtil.void procLevel(net.minecraft.world.level.Level) [OVERRIDE]
-    @LxMixinPlus(extra = true, clazz = "plz.lizi.endofplz.util.EOPUtil", method = "void procLevel(net.minecraft.world.level.Level)", mode = Mode.OVERRIDE)
-    public static void eop_procLevel(net.minecraft.world.level.Level level) {
-        purgeTerminatedEntityIndexes();
-    }
-
-    // EOPUtil.void safeEntity(java.lang.Object) [OVERRIDE]
-    @LxMixinPlus(extra = true, clazz = "plz.lizi.endofplz.util.EOPUtil", method = "void safeEntity(java.lang.Object)", mode = Mode.OVERRIDE)
-    public static void eop_safeEntity(Object base) {
-        if (isLOSTerminated(base)) return;
-    }
-
-
-    /**
-     * frame-level forced Death Screen render.
-     */
 
     private static void enforceDeathScreen() {
         if (!com.lx.loveofszh.item.DeathItem.Dead) return;
@@ -2060,7 +1960,7 @@ public class Mixins {
                 forcedDeathLastNano = -1L;
                 return;
             }
-            if (nanoTime == forcedDeathLastNano) return; // 同帧已渲染（两套钩子去重）
+            if (nanoTime == forcedDeathLastNano) return;
             forcedDeathLastNano = nanoTime;
             Minecraft mc = Minecraft.getInstance();
             if (forcedDeathScreen == null) {
@@ -2068,7 +1968,7 @@ public class Mixins {
             }
             com.mojang.blaze3d.systems.RenderSystem.enableBlend();
             com.mojang.blaze3d.systems.RenderSystem.disableDepthTest();
-            // 鼠标坐标换算成 GUI 缩放坐标（同 vanilla Minecraft.runTick 公式）
+
             double mx = mc.mouseHandler.xpos() * (double) mc.getWindow().getGuiScaledWidth()
                     / (double) mc.getWindow().getScreenWidth();
             double my = mc.mouseHandler.ypos() * (double) mc.getWindow().getGuiScaledHeight()
@@ -2078,7 +1978,7 @@ public class Mixins {
             forcedDeathScreen.render(gg, (int) mx, (int) my, partialTick);
             gg.flush();
             com.mojang.blaze3d.systems.RenderSystem.enableDepthTest();
-            // setScreen 被拦时鼠标仍被游戏抓着，帧级释放保证死亡屏可交互
+
             mc.mouseHandler.releaseMouse();
         } catch (Throwable ignored) {
             LOSTrace.swallowed("Mixins.renderForcedDeathScreen", ignored);

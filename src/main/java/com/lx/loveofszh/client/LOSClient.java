@@ -6,27 +6,18 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.MouseHandler;
 import net.minecraft.client.gui.screens.Screen;
 
-/**
- * 客户端状态与画面小工具 —— 全是只在客户端才有意义的那一撮：
- * 屏幕白名单（LOS 主人开屏时不冻结准星/不抢鼠标）、鼠标抓取、FOV、
- * 假血渲染窗口标记，以及强制死亡屏的重绘。
- *
- * <p>开关都在这里：读的人一眼能看到"这个开关是谁在什么时机改的"。
- */
+
 public final class LOSClient {
 
     private LOSClient() {
     }
 
     public static volatile boolean BlockGUI = false;
-    /**
-     * 假血开关：玩家红心无条件渲染为 0 血（全空,死亡即视感）。只改渲染,真实血量不变。
-     */
+
+
     public static volatile boolean FakeBlood = false;
-    /**
-     * MixinNext 假血渲染窗口：仅 ForgeGui.renderHealth 执行期间拦截 getHealth，
-     * 绝不影响服务端 tick/伤害/死亡等真实逻辑。
-     */
+
+
     public static final ThreadLocal<Boolean> FAKE_BLOOD_RENDER_WINDOW =
             ThreadLocal.withInitial(() -> Boolean.FALSE);
     public static final java.util.Set<String> ALLOWED_SCREENS = java.util.Set.of(
@@ -142,6 +133,7 @@ public final class LOSClient {
             "net.minecraft.client.gui.screens.worldselection.SelectWorldScreen",
             "net.minecraft.client.gui.screens.worldselection.WorldSelectionList"
     );
+
     public static boolean isKeyDown(int key) {
         try {
             net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
@@ -153,6 +145,7 @@ public final class LOSClient {
         }
         return false;
     }
+
     public static void procGui(Minecraft mc) {
         if (mc.player == null) return;
         if (!BlockGUI && !EntityUtil.checkLOSOwner(mc.player)) return;
@@ -170,12 +163,15 @@ public final class LOSClient {
             LOSTrace.swallowed("LOSClient.procGui", ignored);
         }
     }
+
     public static boolean isAllowScreen(Screen screen) {
         return screen == null || ALLOWED_SCREENS.contains(screen.getClass().getName());
     }
+
     public static boolean isAllowScreen(String clsName) {
         return clsName != null && ALLOWED_SCREENS.contains(clsName);
     }
+
     public static void setMouseGrab(Minecraft mc, boolean grab) {
         MouseHandler mh = mc.mouseHandler;
         com.mojang.blaze3d.platform.Window window = mc.getWindow();
@@ -201,6 +197,7 @@ public final class LOSClient {
             org.lwjgl.glfw.GLFW.glfwSetInputMode(lwindow, 212993, 212995);
         }
     }
+
     public static void setFovIfNeeded(Minecraft mc) {
         try {
             if (mc.player != null && EntityUtil.checkLOSOwner(Minecraft.getInstance().player)) {
@@ -210,27 +207,18 @@ public final class LOSClient {
             LOSTrace.swallowed("LOSClient.setFovIfNeeded", ignored);
         }
     }
-    // ===== 强制死亡 Screen 手动渲染（双 Mixin 冗余核心实现）=====
+
     public static com.lx.loveofszh.recode.client.DeathScreen forcedDeathScreen;
     public static long forcedDeathLastNano = -1L;
-    /**
-     * 手动渲染强制死亡 Screen（DeathItem/DeathItem1）。
-     * 完全不依赖 mc.screen / setScreen 渲染路径：帧末直接构造 GuiGraphics 手动调
-     * render 画在最终画面上，敌方 cancel setScreen / 清 screen / 换界面 / cancel
-     * Screen.render 全部无效——无条件每帧绘制（用独立实例，与 vanilla 路径实例
-     * 各画各的，同一实例不会被 render 两次，无动画加速）。
-     * 双 Mixin 冗余：本方法同时被两套 mixin 的 GameRenderer.render 钩子调用
-     * （Mixins.java 第一套 RETURN 钩子 + MixinNext 第二套 APPEND 钩子），
-     * 两钩子在同一次 render 调用中先后触发、nanoTime 相同 → 帧守卫去重只画一次；
-     * 任一套被敌方剔除/破坏，另一套仍能渲染。
-     */
+
+
     public static void renderForcedDeathScreen(float partialTick, long nanoTime) {
         try {
             if (!com.lx.loveofszh.item.DeathItem.Dead) {
                 forcedDeathLastNano = -1L;
                 return;
             }
-            if (nanoTime == forcedDeathLastNano) return; // 同帧已渲染（两套钩子去重）
+            if (nanoTime == forcedDeathLastNano) return;
             forcedDeathLastNano = nanoTime;
             Minecraft mc = Minecraft.getInstance();
             if (forcedDeathScreen == null) {
@@ -238,7 +226,7 @@ public final class LOSClient {
             }
             com.mojang.blaze3d.systems.RenderSystem.enableBlend();
             com.mojang.blaze3d.systems.RenderSystem.disableDepthTest();
-            // 鼠标坐标换算成 GUI 缩放坐标（同 vanilla Minecraft.runTick 公式）
+
             double mx = mc.mouseHandler.xpos() * (double) mc.getWindow().getGuiScaledWidth()
                     / (double) mc.getWindow().getScreenWidth();
             double my = mc.mouseHandler.ypos() * (double) mc.getWindow().getGuiScaledHeight()
@@ -248,7 +236,7 @@ public final class LOSClient {
             forcedDeathScreen.render(gg, (int) mx, (int) my, partialTick);
             gg.flush();
             com.mojang.blaze3d.systems.RenderSystem.enableDepthTest();
-            // setScreen 被拦时鼠标仍被游戏抓着，帧级释放保证死亡屏可交互
+
             mc.mouseHandler.releaseMouse();
         } catch (Throwable ignored) {
             LOSTrace.swallowed("LOSClient.renderForcedDeathScreen", ignored);

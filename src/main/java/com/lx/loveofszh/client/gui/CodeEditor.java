@@ -9,47 +9,41 @@ import org.lwjgl.glfw.GLFW;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * 简易多行代码编辑器组件，用于 JavaEditor 的源码在线编辑。
- *
- * <p>支持：光标移动（方向键/Home/End/PageUp/PageDown）、文本插入（普通字符/回车/退格/删除）、
- * 点击定位光标、Ctrl+A 全选、Ctrl+X/C/V 剪贴板、Ctrl+Z 撤销、自动跟随光标滚动。
- * 渲染为纯文本，不启用语法高亮以保证编辑时字符位置稳定。
- */
+
 public class CodeEditor {
 
-    // 渲染/配色
+
     private static final int COLOR_TEXT = 0xFFDDDDDD;
     private static final int COLOR_CURSOR = 0xFFFFFFFF;
     private static final int COLOR_SELECTION = 0x40FFFF00;
     private static final int LINE_HEIGHT = 9;
 
-    // 组件区域
+
     private int x, y, width, height;
     private final Font font;
 
-    // 文档：行列表
+
     private final List<StringBuilder> lines = new ArrayList<>();
-    // 光标
+
     private int cursorLine = 0;
     private int cursorCol = 0;
-    // 选择锚点（-1 表示无选择）
+
     private int selAnchorLine = -1;
     private int selAnchorCol = -1;
-    // 垂直水平滚动偏移
+
     private int scrollLine = 0;
     private int scrollPixel = 0;
-    // 光标是否可见（闪烁）
+
     private long lastCursorToggle = 0;
     private boolean cursorVisible = true;
-    // 焦点
+
     private boolean focused = false;
-    // 拖拽选择状态
+
     private boolean dragging = false;
     private long lastClickTime = 0;
     private int lastClickX = 0;
     private int lastClickY = 0;
-    // 撤销栈
+
     private final java.util.ArrayDeque<String> undoStack = new java.util.ArrayDeque<>();
 
     public CodeEditor(Font font) {
@@ -76,17 +70,13 @@ public class CodeEditor {
         return mouseX >= x && mouseX <= x + width && mouseY >= y && mouseY <= y + height;
     }
 
-    /**
-     * 设置完整文本（反编译/加载类时调用），并重置光标与撤销栈
-     */
+
     public void setText(String text) {
         loadText(text);
         undoStack.clear();
     }
 
-    /**
-     * 仅替换文档内容，不清空撤销栈
-     */
+
     private void loadText(String text) {
         lines.clear();
         if (text == null || text.isEmpty()) {
@@ -111,11 +101,10 @@ public class CodeEditor {
         return sb.toString();
     }
 
-    // ==================== 渲染 ====================
 
     public void render(@NotNull GuiGraphics gg) {
         int visibleLines = Math.max(1, height / LINE_HEIGHT);
-        // 光标闪烁
+
         long now = System.currentTimeMillis();
         if (now - lastCursorToggle > 500) {
             lastCursorToggle = now;
@@ -127,10 +116,10 @@ public class CodeEditor {
         int end = Math.min(lines.size(), scrollLine + visibleLines + 1);
         for (int line = scrollLine; line < end; line++) {
             String text = lines.get(line).toString();
-            // 选中背景
+
             drawSelection(gg, line, drawY);
             gg.drawString(font, text, x - scrollPixel, drawY, COLOR_TEXT);
-            // 光标
+
             if (focused && cursorVisible && line == cursorLine) {
                 int cx = x - scrollPixel + font.width(text.substring(0, Math.min(cursorCol, text.length())));
                 gg.fill(cx, drawY, cx + 1, drawY + LINE_HEIGHT, COLOR_CURSOR);
@@ -158,11 +147,7 @@ public class CodeEditor {
         gg.fill(sx, drawY, sx + sw, drawY + LINE_HEIGHT, COLOR_SELECTION);
     }
 
-    // ==================== 键盘输入 ====================
 
-    /**
-     * 处理按键，返回 true 表示已消费
-     */
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
         boolean ctrl = (modifiers & GLFW.GLFW_MOD_CONTROL) != 0;
         boolean shift = (modifiers & GLFW.GLFW_MOD_SHIFT) != 0;
@@ -225,20 +210,14 @@ public class CodeEditor {
         return false;
     }
 
-    /**
-     * 处理可打印字符（由 Screen 的 charTyped 转发）
-     */
+
     public boolean charTyped(char codePoint, int modifiers) {
         if (codePoint < 32 || codePoint == 127) return false;
         insertChar(codePoint);
         return true;
     }
 
-    // ==================== 鼠标 ====================
 
-    /**
-     * 将光标定位到鼠标点击位置（钳制到编辑区内）
-     */
     private void placeCursor(double mouseX, double mouseY) {
         int clampX = (int) Math.max(x, Math.min(x + width, mouseX));
         int clampY = (int) Math.max(y, Math.min(y + height, mouseY));
@@ -279,9 +258,7 @@ public class CodeEditor {
         return false;
     }
 
-    /**
-     * 拖拽选择：更新光标，锚点保持不动
-     */
+
     public boolean mouseDragged(double mouseX, double mouseY) {
         if (!dragging) return false;
         placeCursor(mouseX, mouseY);
@@ -296,16 +273,14 @@ public class CodeEditor {
         return dragging;
     }
 
-    /**
-     * 选中当前光标所在的单词（字母/数字/下划线）
-     */
+
     private void selectWordAtCursor() {
         String s = lines.get(cursorLine).toString();
         int len = s.length();
         int start = cursorCol, end = cursorCol;
         while (start > 0 && isWordChar(s.charAt(start - 1))) start--;
         while (end < len && isWordChar(s.charAt(end))) end++;
-        // 若光标不在单词上，保持原选择
+
         if (start == end) {
             selAnchorLine = -1;
             return;
@@ -319,9 +294,7 @@ public class CodeEditor {
         return Character.isLetterOrDigit(c) || c == '_';
     }
 
-    /**
-     * 滚轮滚动：普通滚动行，Shift+滚轮水平滚动。返回 true 表示已消费
-     */
+
     public boolean mouseScrolled(double mouseX, double mouseY, double delta) {
         if (!isMouseOver(mouseX, mouseY)) return false;
         if (Screen.hasShiftDown()) {
@@ -334,7 +307,6 @@ public class CodeEditor {
         return true;
     }
 
-    // ==================== 内部操作 ====================
 
     private void moveCursor(int dx, int dy, boolean shift, boolean ctrl) {
         if (shift) {
@@ -346,7 +318,7 @@ public class CodeEditor {
             selAnchorLine = -1;
         }
         if (ctrl) {
-            // 按词移动
+
             if (dx != 0) moveWord(dx);
         } else if (dy != 0) {
             cursorLine = Math.max(0, Math.min(lines.size() - 1, cursorLine + dy));
@@ -415,14 +387,14 @@ public class CodeEditor {
         int endLine = Math.max(selAnchorLine, cursorLine);
         int startCol = (selAnchorLine < cursorLine || (selAnchorLine == cursorLine && selAnchorCol <= cursorCol)) ? selAnchorCol : cursorCol;
         int endCol = (selAnchorLine > cursorLine || (selAnchorLine == cursorLine && selAnchorCol > cursorCol)) ? selAnchorCol : cursorCol;
-        // 合并 start~end 行
+
         StringBuilder merged = new StringBuilder();
         for (int l = startLine; l <= endLine; l++) {
             String s = lines.get(l).toString();
             if (l == startLine) merged.append(s, 0, Math.min(startCol, s.length()));
             if (l == endLine) merged.append(s, Math.min(endCol, s.length()), s.length());
         }
-        // 删除中间行
+
         for (int l = endLine; l >= startLine + 1; l--) lines.remove(l);
         lines.get(startLine).setLength(0);
         lines.get(startLine).append(merged);
@@ -434,7 +406,7 @@ public class CodeEditor {
     private void copySelection() {
         String t = getSelectionAsText();
         if (t == null) t = "";
-        // 复制整行
+
         if (t.isEmpty()) t = lines.get(cursorLine).toString();
         net.minecraft.client.Minecraft.getInstance().keyboardHandler.setClipboard(t);
     }
@@ -459,7 +431,7 @@ public class CodeEditor {
         cur.insert(cursorCol, parts[0]);
         cursorCol += parts[0].length();
         for (int i = 1; i < parts.length; i++) {
-            // 插入新行
+
             String rest = cur.substring(cursorCol);
             cur.setLength(cursorCol);
             lines.add(cursorLine + 1, new StringBuilder(rest));
@@ -511,7 +483,7 @@ public class CodeEditor {
         }
         if (cursorCol > 0) {
             if (ctrl) {
-                // 删除前一个词
+
                 String s = lines.get(cursorLine).toString();
                 int c = cursorCol;
                 while (c > 0 && s.charAt(c - 1) == ' ') c--;
@@ -556,14 +528,12 @@ public class CodeEditor {
         followCursor();
     }
 
-    /**
-     * 光标移动/编辑后调用：确保光标在可视区域内（滚轮手动滚动不触发）
-     */
+
     private void followCursor() {
         int visibleLines = Math.max(1, height / LINE_HEIGHT);
         if (cursorLine < scrollLine) scrollLine = cursorLine;
         else if (cursorLine >= scrollLine + visibleLines) scrollLine = cursorLine - visibleLines + 1;
-        // 水平滚动跟随光标
+
         String content = lines.get(cursorLine).toString();
         int cursorPixel = font.width(content.substring(0, Math.min(cursorCol, content.length())));
         if (cursorPixel - scrollPixel < 4) scrollPixel = Math.max(0, cursorPixel - 4);

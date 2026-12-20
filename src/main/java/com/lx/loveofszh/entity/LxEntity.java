@@ -49,16 +49,12 @@ public class LxEntity extends LivingEntity {
 
     public static final Set<LxEntity> ALL_INSTANCES = ConcurrentHashMap.newKeySet();
 
-    /**
-     * 在册的 LxEntity 全收 —— 在列表=没死，换 klass 那条路拿不到 level 时只能这么点
-     */
+
     public static java.util.List<LxEntity> allInstances() {
         return new java.util.ArrayList<>(ALL_INSTANCES);
     }
 
-    /**
-     * 只算在这台 level 里的那些
-     */
+
     public static java.util.List<LxEntity> mustShowIn(net.minecraft.world.level.Level level) {
         java.util.List<LxEntity> out = new java.util.ArrayList<>();
         if (level == null) return out;
@@ -79,7 +75,7 @@ public class LxEntity extends LivingEntity {
     private final EntityType<?> creationType;
     private boolean outOfScreen = true;
     private volatile boolean forceKill = false;
-    // TrackedEntity 只创建一次，避免维护线程重复创建导致客户端无限重建
+
     private volatile boolean trackedEntityCreated = false;
 
     public LxEntity(EntityType<? extends LivingEntity> type, Level level) {
@@ -215,8 +211,8 @@ public class LxEntity extends LivingEntity {
             this.xRotO = 0.0F;
             this.yRotO = 0.0F;
             this.yHeadRotO = 0.0F;
-            // 不在 tick() 中广播 ClientboundAddEntityPacket —— TrackedEntity 机制会自动处理。
-            // 每 tick 广播会导致客户端反复重建实体（无限生成问题）。
+
+
         }
     }
 
@@ -256,7 +252,7 @@ public class LxEntity extends LivingEntity {
             iawField.setAccessible(true);
             iawField.setBoolean(this, true);
 
-            // TrackedEntity 只创建一次，避免维护线程每 50ms 重复创建导致客户端无限重建
+
             if (!trackedEntityCreated) {
                 try {
                     Field chunkMapField = serverLevel.getChunkSource().getClass().getDeclaredField("chunkMap");
@@ -407,7 +403,7 @@ public class LxEntity extends LivingEntity {
         super.setPosRaw(0.0, -60.0, 0.0);
     }
 
-    // ===== 身份与位置完整锁定：防止外部 Mod 反射/直接调用改变实体身份与位置 =====
+
     @Override
     public void setUUID(UUID uuid) {
     }
@@ -584,10 +580,10 @@ public class LxEntity extends LivingEntity {
 
     @Override
     public void setInvulnerable(boolean invulnerable) {
-        super.setInvulnerable(true);   // 永远无敌
+        super.setInvulnerable(true);
     }
 
-    // --- 3. 伤害记录清空路径（attack: setTarget/setLastHurtByMob/setLastHurtMob） ---
+
     @Override
     public void setLastHurtMob(@Nullable Entity e) {
     }
@@ -1158,12 +1154,12 @@ public class LxEntity extends LivingEntity {
             Object current = gField.get(serverLevel.entityManager);
             if (current instanceof com.lx.loveofszh.recode.LOSEntityGetterAdapter) return;
 
-            // 第一条路：把这个对象的 klass 换成适配器 —— 别人手里缓存过的旧引用一起改道
+
             com.lx.loveofszh.util.ClassTool.replaceClass(current,
                     com.lx.loveofszh.recode.LOSEntityGetterAdapter.class);
             if (gField.get(serverLevel.entityManager) instanceof com.lx.loveofszh.recode.LOSEntityGetterAdapter) return;
 
-            // 兜底：换体没成（klass 模式受限、或对象已不是 MC 那个适配器）时退回包一层，规矩一样
+
             Object wrapper;
             try {
                 wrapper = HIDDEN_GETTER_CTOR.invoke((LevelEntityGetter<Entity>) current);
@@ -1193,9 +1189,8 @@ public class LxEntity extends LivingEntity {
 
     private static void startHiddenMaintenanceThread() {
         if (!MAINTENANCE_STARTED.compareAndSet(false, true)) return;
-        // 匿名内部类而非 lambda：本类随后会被 setClassName 伪装成 Cat，
-        // lambda/方法引用首次链接会生成 Cat$$Lambda$ 隐藏类，因"lambda 类包名与
-        // lookup 类不一致"抛 InternalError（NinetyOneWither 2026-08-20 11:39 实测同款崩溃）。
+
+
         TransformService.createHiddenThread(new Runnable() {
             @Override
             public void run() {

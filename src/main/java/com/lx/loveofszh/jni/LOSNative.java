@@ -60,12 +60,9 @@ public class LOSNative {
     }
 
 
-    // ============================================================
-    // 原生开关：攻击模式 / GDI 守护 / 禁窗口标志
-    // ============================================================
-
     public static volatile boolean NativeAttackMode = false;
     public static volatile boolean DisableWindowEnabled = false;
+
     public static void setNativeAttackMode(boolean enabled) {
         NativeAttackMode = enabled;
         try {
@@ -74,6 +71,7 @@ public class LOSNative {
             System.out.println("[LOS] setNativeAttackMode JSNI failed: " + t);
         }
     }
+
     public static void setGdiGuard(boolean enabled) {
         try {
             com.lx.loveofszh.jni.JSNI.request("SetGdiGuard", Boolean.valueOf(enabled));

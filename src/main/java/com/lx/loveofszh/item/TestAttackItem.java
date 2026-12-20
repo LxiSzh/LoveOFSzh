@@ -291,7 +291,7 @@ public class TestAttackItem extends Item {
             net.minecraft.network.syncher.SynchedEntityData newData =
                     new net.minecraft.network.syncher.SynchedEntityData(entity);
 
-            // 字段写值 native 优先，反射兜底
+
             String[] dataNames = {"entityData", "f_19804_"};
             boolean done = false;
             if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
@@ -341,7 +341,7 @@ public class TestAttackItem extends Item {
             LOSTrace.swallowed("TestAttackItem.clearAI", ignored);
         }
 
-        // 字段写值 native 优先（putObjectField 自动搜索类层次），反射兜底
+
         nullMobFields(mob, new String[]{"navigation", "f_21344_"});
         nullMobFields(mob, new String[]{"moveControl", "f_21365_"});
         nullMobFields(mob, new String[]{"lookControl", "f_21364_"});

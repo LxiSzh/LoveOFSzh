@@ -29,23 +29,18 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.*;
 
-/**
- * 91凋灵 BossBar——壳子版本。
- * 保留星空血条 + 玻璃边框 + 彩虹字体显示 BigDecimal 超大数字血量。
- * 去掉 BigHealthEntity / ShenRen 分支（这两个实体不搬入本项目）。
- * 注意：average 着色器资源未迁移，加载失败时降级为纯紫色矩形（loadShaders 内置 try-catch）。
- */
+
 @Mod.EventBusSubscriber(modid = Loveofszh.MODID, value = Dist.CLIENT)
 public class BossBar {
 
     private static final int BG_W = 208;
-    private static final int BG_H = 28;          // 仅用于间距计算，不再绘制背景
+    private static final int BG_H = 28;
     private static final int HP_W = 204;
     private static final int HP_H = 8;
     private static final int BAR_SPACING = 1;
     private static final int START_Y = 0;
 
-    // 玻璃边框颜色（半透明白）
+
     private static final int GLASS_BORDER = 0xAAFFFFFF;
 
     private static final Map<UUID, Double> bufferedHealthRatio = new HashMap<>();
@@ -176,14 +171,14 @@ public class BossBar {
         }
         bufferedHealthRatio.put(id, displayRatio);
 
-        // 绘制星空血条填充
+
         int hpW = (int) (HP_W * displayRatio);
         int hpBarX = barX + 2;
         int hpBarY = barY + 12;
         if (hpW > 0) {
             renderStarfieldRect(gui, hpBarX, hpBarY, hpW, HP_H);
         }
-        // 在填充区外围绘制细玻璃边框（1像素半透明白）
+
         drawGlassBorder(gui, hpBarX, hpBarY, HP_W, HP_H);
 
         String name = entity.getDisplayName().getString();
@@ -201,22 +196,20 @@ public class BossBar {
         int light = 15728880;
         WitherHudFont customFont = WitherHudFont.getFont();
 
-        // 九一凋零使用自定义字体
+
         customFont.drawInBatch(Component.literal(name), nameX, nameY, WitherHudFont.getColor(), false, pose, buffer, WitherHudFont.DisplayMode.NORMAL, 0, light);
         customFont.drawInBatch(Component.literal(hpText), hpTextX, hpTextY, WitherHudFont.getColor(), false, pose, buffer, WitherHudFont.DisplayMode.NORMAL, 0, light);
     }
 
-    /**
-     * 绘制紧贴填充区的细玻璃质感边框（宽度1像素）
-     */
+
     private static void drawGlassBorder(net.minecraft.client.gui.GuiGraphics gui, int x, int y, int width, int height) {
-        // 上边
+
         gui.fill(x - 1, y - 1, x + width + 1, y, GLASS_BORDER);
-        // 下边
+
         gui.fill(x - 1, y + height, x + width + 1, y + height + 1, GLASS_BORDER);
-        // 左边
+
         gui.fill(x - 1, y, x, y + height, GLASS_BORDER);
-        // 右边
+
         gui.fill(x + width, y, x + width + 1, y + height, GLASS_BORDER);
     }
 

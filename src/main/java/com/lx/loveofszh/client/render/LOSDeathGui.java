@@ -12,9 +12,7 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
 import net.minecraftforge.client.gui.overlay.ForgeGui;
 
-/**
- * LOS 自定义死亡 GUI — 在 swapBuffers 接管时渲染。
- */
+
 public class LOSDeathGui extends ForgeGui {
 
     public static long lastTickTime = System.currentTimeMillis();

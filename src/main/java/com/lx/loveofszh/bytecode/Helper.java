@@ -125,9 +125,7 @@ public final class Helper {
             if (UNSAFE_ATTEMPTED) return null;
             UNSAFE_ATTEMPTED = true;
 
-            // 优先级 1：native 自实现读静态字段。对方拦 Unsafe 靠的是 hook Java 层的
-            // setAccessible / VarHandle 查找 / Field.get，这些在本层根本没过 —— 只要它的
-            // 拦截优先级没我们高，就拦不到我们。
+
             try {
                 if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
                     Object viaNative = com.lx.loveofszh.jni.NativeUnsafe
@@ -143,7 +141,7 @@ public final class Helper {
 
             }
 
-            // 优先级 2：trusted IMPL_LOOKUP 开 VarHandle —— 也绕开了 setAccessible 检查
+
             try {
                 Lookup trusted = getTrustedLookup();
                 if (trusted != null) {
@@ -224,11 +222,7 @@ public final class Helper {
         }
     }
 
-    /**
-     * 用 trusted lookup (IMPL_LOOKUP) 调用 ClassLoader.findLoadedClass，
-     * 绕过 Java 17 模块系统对 java.lang 的访问限制。
-     * 只检查类是否已加载，不触发加载。
-     */
+
     public static Class<?> findLoadedClass(ClassLoader loader, String className) {
         try {
             Lookup trusted = getTrustedLookup();
@@ -239,7 +233,7 @@ public final class Helper {
                 return (Class<?>) mh.invoke(loader, className);
             }
         } catch (Throwable t) {
-            // fall through
+
         }
         return null;
     }
@@ -379,8 +373,8 @@ public final class Helper {
                 ModuleLayer layer = (ModuleLayer) layerVH.get(layerInfo);
                 if (layer == null) continue;
                 for (Module module : layer.modules()) {
-                    // Module identity is preferred; name is the controlled fallback because
-                    // parallel ModLauncher layers create distinct Module objects for one jar.
+
+
                     if (module != helperModule && !moduleName.equals(module.getName())) continue;
                     moduleSeen = true;
                     log("coexistenceCoreAndMod: completed layer module=" + module.getName()
@@ -417,7 +411,7 @@ public final class Helper {
                 return false;
             }
 
-            // Commit configuration metadata only after every matching layer passed preflight.
+
             try {
                 for (ConfigTxn tx : transactions) {
                     tx.access.write((java.lang.module.Configuration) tx.config,
@@ -443,8 +437,7 @@ public final class Helper {
                 return false;
             }
 
-            // Discovery removal is the final commit step. If it fails, restore both the
-            // configuration metadata and the original discovery list before reporting failure.
+
             String helperJar = getJarPath(Helper.class);
             int removedCount = 0;
             try {
@@ -485,7 +478,7 @@ public final class Helper {
                     + " layers=" + transactions.size() + " foundRemoved=" + removedCount);
             return true;
         } catch (Throwable t) {
-            // No discovery or configuration mutation occurs before preflight/commit.
+
             log("coexistenceCoreAndMod failed", t);
             return false;
         }
@@ -726,9 +719,7 @@ public final class Helper {
         }
     }
 
-    // ==================== 共享字段读写入口（原 LOSEarlyWindowProvider 私有实现） ====================
 
-    /** ModLauncher Launcher.INSTANCE，native 自实现优先、trusted VarHandle 兜底。 */
     public static Object resolveLauncher() {
         try {
             if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
@@ -741,22 +732,19 @@ public final class Helper {
         }
     }
 
-    /**
-     * 沿父类链找字段。直接 getDeclaredField 只看 target 自己的类，
-     * 字段声明在父类时（ModLauncher 的 handler 常是子类实例）会白找一趟返回 null。
-     */
+
     static java.lang.reflect.Field findField(Class<?> c, String fieldName) throws NoSuchFieldException {
         for (Class<?> k = c; k != null; k = k.getSuperclass()) {
             try {
                 return k.getDeclaredField(fieldName);
             } catch (NoSuchFieldException e) {
-                // 继续往上
+
             }
         }
         throw new NoSuchFieldException(c.getName() + "." + fieldName);
     }
 
-    /** 实例字段读值：native 优先，反射兜底；失败返回 null。 */
+
     public static Object readField(Object target, String fieldName) {
         try {
             if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
@@ -770,7 +758,7 @@ public final class Helper {
         }
     }
 
-    /** 实例字段写值：native 优先，反射兜底。 */
+
     public static void writeField(Object target, String fieldName, Object value) {
         try {
             if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
@@ -785,14 +773,13 @@ public final class Helper {
         }
     }
 
-    // ==================== ModLauncher 发现列表（found）共享入口 ====================
 
     static volatile VarHandle modDirFoundVarHandle;
     static volatile boolean modDirFoundAttempted;
     static volatile VarHandle classpathFoundVarHandle;
     static volatile boolean classpathFoundAttempted;
 
-    /** `ModDirTransformerDiscoverer.found`。只解析一次 VarHandle，失败后不再重试。 */
+
     @SuppressWarnings("unchecked")
     public static java.util.List<cpw.mods.modlauncher.api.NamedPath> getModDirFoundList() {
         VarHandle vh = modDirFoundVarHandle;
@@ -826,7 +813,7 @@ public final class Helper {
         }
     }
 
-    /** `ClasspathTransformerDiscoverer.found`。同上，只解析一次。 */
+
     @SuppressWarnings("unchecked")
     public static java.util.List<cpw.mods.modlauncher.api.NamedPath> getClasspathFoundList() {
         VarHandle vh = classpathFoundVarHandle;
@@ -860,7 +847,7 @@ public final class Helper {
         }
     }
 
-    /** 发现列表里是否已有这个 jar（按绝对路径归一化比较）。 */
+
     public static boolean isOurJarInList(java.util.List<cpw.mods.modlauncher.api.NamedPath> foundList,
                                          java.nio.file.Path ourPath) {
         for (cpw.mods.modlauncher.api.NamedPath np : foundList) {
@@ -877,12 +864,7 @@ public final class Helper {
         return false;
     }
 
-    // ==== 系统类加载器固化（原在 IWP，SM 装上后走它会多一次权限回调） ====
 
-    /**
-     * 系统类加载器固化值。SM 装上之后 ClassLoader.getSystemClassLoader() 会多走一次
-     * checkClassLoaderPermission → sm.checkPermission，与上面的惰性加载互为条件。
-     */
     private static volatile ClassLoader cachedSystemLoader;
 
     public static ClassLoader systemLoader() {

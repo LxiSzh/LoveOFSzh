@@ -24,41 +24,21 @@ import java.util.jar.JarFile;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
-/**
- * 敌方字节码处置：清 ModLauncher / TransformingClassLoader / ServiceLoader 各层缓存里的敌方
- * transformer，把已加载的敌方类重定义成空壳，以及生成这些空壳字节码。
- *
- * <p>从原 ClassFixer 类拆出（未改逻辑）：该类只管"LOS 自身与受保护类的
- * 篡改跟踪 + 还原"（活实现在 TransformService.initClassFixer 与 ServiceGuard，
- * 原类 2026-10-02 已作为死代码删除），本类只管"敌方的类怎么从运行期抹掉"。
- * 两件事共用一份 jar 读取实现。
- *
- * <p>黑名单数据一律消费 {@code LosBlacklist} 的扫描结果，本类不硬编码敌方条目。
- */
+
 public final class EnemyBytecode {
 
     private EnemyBytecode() {
     }
 
-    // retransform 去重记录（原在 IWP）
+
     static volatile Set<String> RETRANSFORMED_HOSTILE_CLASSES = new HashSet<>();
 
-    // ==== 自原 ClassFixer 类搬入（未改逻辑；原类已删） ====
 
-    /**
-     * 清除全局 ServiceLoader 缓存。
-     * 目标：java.util.ServiceLoader$LazyClassPathLookup / LazyClassPathLookup 的缓存（providers map）
-     * ServiceLoader 内部有一个全局缓存，强制下次重新加载。
-     * 通用判定：类名不在 TRUSTED_PACKAGES 中即移除。
-     */
     @SuppressWarnings("unchecked")
     public static boolean nukeGlobalServiceLoaderCache() {
         boolean any = false;
         try {
-            // JDK 17 ServiceLoader 内部缓存：
-            //   - ServiceLoader.LazyClassPathLookup.cache (instance field, Map)
-            //   - 每个 ServiceLoader 实例的 providers 缓存
-            // 通过遍历所有已加载类中的 ServiceLoader 类型的静态字段，清除缓存
+
 
             Class<?>[] allClasses;
             try {
@@ -69,10 +49,10 @@ public final class EnemyBytecode {
             if (allClasses == null) return false;
 
             for (Class<?> cls : allClasses) {
-                if (cls == null) continue;  // getAllLoadedClasses 可能返回含 null 的数组
+                if (cls == null) continue;
                 String clsName = cls.getName();
-                // 只扫描 com.lx, cpw.mods, net.minecraftforge, org.spongepowered 等可信类中的 ServiceLoader 缓存
-                // 避免扫描太多类
+
+
                 if (!clsName.startsWith("com.lx.")
                         && !clsName.startsWith("cpw.mods.modlauncher.")
                         && !clsName.startsWith("net.minecraftforge.")
@@ -84,9 +64,9 @@ public final class EnemyBytecode {
                         int mods = f.getModifiers();
                         if (!java.lang.reflect.Modifier.isStatic(mods)) continue;
                         Class<?> ft = f.getType();
-                        // 检查是否是 ServiceLoader 类型
+
                         if (!ServiceLoader.class.isAssignableFrom(ft)) continue;
-                        // 优先用 NativeUnsafe 读取静态字段，避免 setAccessible 被拦截
+
                         ServiceLoader<?> sl;
                         if (NativeUnsafe.isAvailable()) {
                             sl = (ServiceLoader<?>) NativeUnsafe.getObjectStaticField(cls, f.getName());
@@ -96,7 +76,7 @@ public final class EnemyBytecode {
                         }
                         if (sl == null) continue;
                         try {
-                            sl.reload(); // 清除缓存
+                            sl.reload();
                             LOSTrace.log("Nuked ServiceLoader cache on " + clsName + "." + f.getName());
                             any = true;
                         } catch (Throwable ignored) {
@@ -108,8 +88,7 @@ public final class EnemyBytecode {
                 }
             }
 
-            // 清除 ModLauncher TransformationServicesHandler.serviceLookup 中敌方 ServiceLoader 缓存
-            // （这个已经在 nukeServiceLookup 处理，这里补充清除 ServiceLoaderUtils 缓存）
+
             try {
                 Object launcher = null;
                 if (NativeUnsafe.isAvailable()) {
@@ -132,8 +111,8 @@ public final class EnemyBytecode {
                         tsh = (tshVH != null) ? tshVH.get(launcher) : null;
                     }
                     if (tsh != null) {
-                        // ServiceLoaderUtils 没有实例字段，是工具类，无缓存
-                        // 但 TransformationServicesHandler 可能有 serviceLookup（已处理）
+
+
                     }
                 }
             } catch (Throwable ignored) {
@@ -145,20 +124,16 @@ public final class EnemyBytecode {
         return any;
     }
 
-    /**
-     * 清除 TransformingClassLoader.classCache。
-     * 目标：TransformingClassLoader 的 classCache（缓存变换后的类），强制重新加载被敌方篡改的类。
-     * 通用判定：清除所有非 LOS 类的缓存（让 ModLauncher 重新走 transform 管道）。
-     */
+
     @SuppressWarnings("unchecked")
     public static boolean nukeTransformingClassLoaderCache() {
         boolean any = false;
         try {
-            // 遍历所有线程的 ContextClassLoader，找到 TransformingClassLoader
+
             java.util.Set<ClassLoader> seen = new java.util.HashSet<>();
             java.util.List<ClassLoader> tcls = new java.util.ArrayList<>();
 
-            // 从当前线程和所有线程收集 ClassLoader
+
             for (Thread t : new ArrayList<>(Thread.getAllStackTraces().keySet())) {
                 try {
                     ClassLoader cl = t.getContextClassLoader();
@@ -176,7 +151,7 @@ public final class EnemyBytecode {
                     LOSTrace.swallowed("EnemyBytecode.nukeTransformingClassLoaderCache", ignored);
                 }
             }
-            // 加上 LOS 自己的 ClassLoader
+
             ClassLoader losCl = LOSEarlyWindowProvider.class.getClassLoader();
             ClassLoader cur = losCl;
             while (cur != null && seen.add(cur)) {
@@ -189,10 +164,8 @@ public final class EnemyBytecode {
 
             for (ClassLoader cl : tcls) {
                 try {
-                    // TransformingClassLoader 有多个可能的缓存字段：
-                    // - classCache (Map<String, Class<?>>)
-                    // - packageCache (Map)
-                    // - resourceCache (Map)
+
+
                     for (String fieldName : new String[]{"classCache", "cache", "resourceCache", "packageCache"}) {
                         try {
                             Object raw;
@@ -207,8 +180,8 @@ public final class EnemyBytecode {
                                 Map<String, ?> cache = (Map<String, ?>) raw;
                                 int sizeBefore = cache.size();
                                 if (sizeBefore > 0) {
-                                    // 保留 LOS + Mixin 修改过的类（net.minecraft./org.spongepowered./cpw.mods.），
-                                    // 清除其他（敌方注入的类缓存）
+
+
                                     cache.entrySet().removeIf(e -> !EnemyPurge.isCacheKeySafe(String.valueOf(e.getKey())));
                                     int sizeAfter = cache.size();
                                     if (sizeAfter < sizeBefore) {
@@ -232,16 +205,12 @@ public final class EnemyBytecode {
         return any;
     }
 
-    /**
-     * 清除 ModLauncher TransformerCache。
-     * 目标：TransformerCache 的 cache 字段（缓存变换后的字节码），强制重新变换被敌方篡改的类。
-     * 通用判定：清除所有非 com.lx. 开头的缓存条目。
-     */
+
     @SuppressWarnings("unchecked")
     public static boolean nukeModLauncherTransformerCache() {
         boolean any = false;
         try {
-            // 优先用 NativeUnsafe 读取静态字段 Launcher.INSTANCE
+
             Object launcher = null;
             if (NativeUnsafe.isAvailable()) {
                 try {
@@ -257,11 +226,10 @@ public final class EnemyBytecode {
             }
             if (launcher == null) return false;
 
-            // TransformerCache 存储在 TransformingClassLoader 中（transformerCache 字段）
-            // 或在 Launcher.transformerCache 字段
+
             java.util.List<Object> targets = new java.util.ArrayList<>();
 
-            // 1. Launcher.transformerCache
+
             try {
                 Object tc;
                 if (NativeUnsafe.isAvailable()) {
@@ -275,7 +243,7 @@ public final class EnemyBytecode {
                 LOSTrace.swallowed("EnemyBytecode.nukeModLauncherTransformerCache", ignored);
             }
 
-            // 2. TransformingClassLoader.transformerCache
+
             try {
                 ClassLoader cl = LOSEarlyWindowProvider.class.getClassLoader();
                 while (cl != null) {
@@ -302,7 +270,7 @@ public final class EnemyBytecode {
 
             for (Object tc : targets) {
                 try {
-                    // TransformerCache 有一个 cache 字段（Map<String, byte[]>）
+
                     for (String fieldName : new String[]{"cache", "classCache", "transformerCache"}) {
                         try {
                             Object raw;
@@ -317,7 +285,7 @@ public final class EnemyBytecode {
                                 Map<String, ?> cache = (Map<String, ?>) raw;
                                 int sizeBefore = cache.size();
                                 if (sizeBefore > 0) {
-                                    // 保留 LOS + Mixin 修改过的类，清除其他
+
                                     cache.entrySet().removeIf(e -> !EnemyPurge.isCacheKeySafe(String.valueOf(e.getKey())));
                                     int sizeAfter = cache.size();
                                     if (sizeAfter < sizeBefore) {
@@ -353,7 +321,6 @@ public final class EnemyBytecode {
 
             any |= nukeLaunchPluginHandler(launcher);
             any |= nukeClassTransformerPlugins(launcher);
-            any |= nukeTransformStore(launcher);
         } catch (Throwable t) {
             LOSTrace.log("nukeModLauncherTransformers failed", t);
         }
@@ -415,7 +382,7 @@ public final class EnemyBytecode {
                     continue;
                 }
 
-                // 保留 Mixin 相关 launch plugin（类名含 Mixin 或以 org.spongepowered. 开头）
+
                 if (LosBlacklist.isFromTrustedPackage(className) || className.contains("Mixin")
                         || className.startsWith("org.spongepowered.")) {
                     continue;
@@ -436,7 +403,7 @@ public final class EnemyBytecode {
     @SuppressWarnings("unchecked")
     private static boolean nukeClassTransformerPlugins(Object launcher) {
         try {
-            // 优先用 NativeUnsafe 读取 classTransformer 字段，不需要预先获取 Field 对象
+
             boolean useReflect = !NativeUnsafe.isAvailable();
             java.lang.reflect.Field classTransformerField = null;
             if (useReflect) {
@@ -583,8 +550,8 @@ public final class EnemyBytecode {
                             Object entry = list.get(i);
                             if (entry == null) continue;
                             String className = entry.getClass().getName();
-                            // 关键：保留 Mixin 相关 transformer（org.spongepowered.asm.mixin.*）
-                            // 即使 TRUSTED_PACKAGES 漏匹配，类名包含 Mixin 也跳过
+
+
                             if (LosBlacklist.isFromTrustedPackage(className) || className.contains("Mixin")
                                     || className.startsWith("org.spongepowered.")) {
                                 continue;
@@ -604,102 +571,6 @@ public final class EnemyBytecode {
         }
 
         return any;
-    }
-
-    @SuppressWarnings("unchecked")
-    private static boolean nukeTransformStore(Object launcher) {
-        try {
-            Object tsh;
-            if (NativeUnsafe.isAvailable()) {
-                tsh = NativeUnsafe.getObjectField(launcher, "transformationServicesHandler");
-            } else {
-                VarHandle tshVH = Helper.getVarHandle(Launcher.class, "transformationServicesHandler", Object.class);
-                tsh = (tshVH != null) ? tshVH.get(launcher) : null;
-            }
-            if (tsh == null) return false;
-
-            Object transformStore = null;
-            for (String fieldName : new String[]{"transformStore", "store"}) {
-                try {
-                    if (NativeUnsafe.isAvailable()) {
-                        transformStore = NativeUnsafe.getObjectField(tsh, fieldName);
-                    } else {
-                        java.lang.reflect.Field tsField = tsh.getClass().getDeclaredField(fieldName);
-                        tsField.setAccessible(true);
-                        transformStore = tsField.get(tsh);
-                    }
-                    if (transformStore != null) break;
-                } catch (Throwable ignored) {
-                    LOSTrace.swallowed("EnemyBytecode.nukeTransformStore", ignored);
-                }
-            }
-            if (transformStore == null) return false;
-
-            boolean any = false;
-
-            try {
-                Object rawSet;
-                if (NativeUnsafe.isAvailable()) {
-                    rawSet = NativeUnsafe.getObjectField(transformStore, "classNeedsTransforming");
-                } else {
-                    java.lang.reflect.Field cntField = transformStore.getClass().getDeclaredField("classNeedsTransforming");
-                    cntField.setAccessible(true);
-                    rawSet = cntField.get(transformStore);
-                }
-                if (rawSet instanceof Set) {
-                    Set<Object> classNeedsTransforming = (Set<Object>) rawSet;
-                    int before = classNeedsTransforming.size();
-                    classNeedsTransforming.removeIf(entry -> {
-                        if (entry == null) return false;
-                        String str = entry.toString();
-                        return str.contains("pig2") || str.contains("kakiku") || str.contains("net.star");
-                    });
-                    if (classNeedsTransforming.size() < before) {
-                        any = true;
-                        LOSTrace.log("Nuked TransformStore.classNeedsTransforming: removed " + (before - classNeedsTransforming.size()) + " hostile entries");
-                    }
-                }
-            } catch (Throwable t) {
-                LOSTrace.log("nukeTransformStore: classNeedsTransforming cleanup failed", t);
-            }
-
-            try {
-                for (String fieldName : new String[]{"transformers", "transformerMap"}) {
-                    try {
-                        Object rawMap;
-                        if (NativeUnsafe.isAvailable()) {
-                            rawMap = NativeUnsafe.getObjectField(transformStore, fieldName);
-                        } else {
-                            java.lang.reflect.Field mapField = transformStore.getClass().getDeclaredField(fieldName);
-                            mapField.setAccessible(true);
-                            rawMap = mapField.get(transformStore);
-                        }
-                        if (rawMap instanceof Map) {
-                            Map<Object, Object> map = (Map<Object, Object>) rawMap;
-                            boolean removed = false;
-                            for (Object key : new ArrayList<>(map.keySet())) {
-                                String keyStr = key.toString().toLowerCase(Locale.ROOT);
-                                if (keyStr.contains("pig2") || keyStr.contains("kakiku") || keyStr.contains("net.star")) {
-                                    map.remove(key);
-                                    removed = true;
-                                    LOSTrace.log("Nuked TransformStore." + fieldName + ": removed key=" + key);
-                                }
-                            }
-                            any |= removed;
-                        }
-                    } catch (Throwable ignored) {
-                        LOSTrace.swallowed("EnemyBytecode.nukeTransformStore", ignored);
-                    }
-                }
-            } catch (Throwable t) {
-                LOSTrace.log("nukeTransformStore: transformer map cleanup failed", t);
-            }
-
-            return any;
-        } catch (Throwable t) {
-            LOSTrace.log("nukeTransformStore failed", t);
-            return false;
-        }
     }
 
     public static int retransformAlreadyLoadedHostileClasses() {
@@ -1146,11 +1017,7 @@ public final class EnemyBytecode {
         }
     }
 
-    /**
-     * 读 jar 内一个条目的原始字节，失败返回 null 并播报一次。
-     * 全仓唯一实现（S6/R3 合并后）：TransformService.readClassBytes / readEntry
-     * 已改为委托本方法的薄壳；原 ClassFixer.readEntry 也曾委托到这里（该类已删）。
-     */
+
     public static byte[] readJarEntry(JarFile jar, JarEntry entry) {
         try (InputStream is = jar.getInputStream(entry);
              ByteArrayOutputStream bos = new ByteArrayOutputStream()) {

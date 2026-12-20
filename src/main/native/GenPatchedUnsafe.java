@@ -1,18 +1,20 @@
 import org.objectweb.asm.*;
+
 public class GenPatchedUnsafe {
     private static final String TL_OWNER = "com/lx/loveofszh/item/LoveOFSzhSword";
-    private static final String TL_NAME  = "KLASS_WRITE_ALLOWED";
-    private static final String TL_DESC  = "Ljava/lang/ThreadLocal;";
+    private static final String TL_NAME = "KLASS_WRITE_ALLOWED";
+    private static final String TL_DESC = "Ljava/lang/ThreadLocal;";
     private static final String[][] METHODS = {
-        {"putInt",            "(Ljava/lang/Object;JI)V",   null},
-        {"putIntVolatile",    "(Ljava/lang/Object;JI)V",   null},
-        {"putLong",           "(Ljava/lang/Object;JJ)V",   null},
-        {"putLongVolatile",   "(Ljava/lang/Object;JJ)V",   null},
-        {"compareAndSwapInt",  "(Ljava/lang/Object;JII)Z",  "ICONST_0_IRETURN"},
-        {"compareAndSwapLong", "(Ljava/lang/Object;JJJ)Z",  "ICONST_0_IRETURN"},
-        {"getAndSetInt",       "(Ljava/lang/Object;JI)I",   "ICONST_0_IRETURN"},
-        {"getAndAddInt",       "(Ljava/lang/Object;JI)I",   "ICONST_0_IRETURN"},
+            {"putInt", "(Ljava/lang/Object;JI)V", null},
+            {"putIntVolatile", "(Ljava/lang/Object;JI)V", null},
+            {"putLong", "(Ljava/lang/Object;JJ)V", null},
+            {"putLongVolatile", "(Ljava/lang/Object;JJ)V", null},
+            {"compareAndSwapInt", "(Ljava/lang/Object;JII)Z", "ICONST_0_IRETURN"},
+            {"compareAndSwapLong", "(Ljava/lang/Object;JJJ)Z", "ICONST_0_IRETURN"},
+            {"getAndSetInt", "(Ljava/lang/Object;JI)I", "ICONST_0_IRETURN"},
+            {"getAndAddInt", "(Ljava/lang/Object;JI)I", "ICONST_0_IRETURN"},
     };
+
     public static void main(String[] args) throws Exception {
         Class<?> unsafeClass;
         String nameInternal;
@@ -31,7 +33,7 @@ public class GenPatchedUnsafe {
         cr.accept(new ClassVisitor(Opcodes.ASM9, cw) {
             @Override
             public MethodVisitor visitMethod(int access, String name, String desc,
-                                              String sig, String[] ex) {
+                                             String sig, String[] ex) {
                 for (String[] m : METHODS) {
                     if (m[0].equals(name) && m[1].equals(desc) && !renamed.contains(name)) {
                         renamed.add(name);
@@ -47,6 +49,7 @@ public class GenPatchedUnsafe {
                 }
                 return super.visitMethod(access, name, desc, sig, ex);
             }
+
             @Override
             public void visitEnd() {
                 for (String[] m : METHODS) {
@@ -58,12 +61,6 @@ public class GenPatchedUnsafe {
             }
         }, 0);
         byte[] bytes = cw.toByteArray();
-        System.out.println("// Auto-generated patched " + internalName + " bytecode");
-        System.out.println("// Patched class: " + internalName);
-        System.out.println("// Methods guarded: putInt, putIntVolatile, putLong, putLongVolatile,");
-        System.out.println("//                   compareAndSwapInt, compareAndSwapLong,");
-        System.out.println("//                   getAndSetInt, getAndAddInt");
-        System.out.println("// Guard: ThreadLocal KLASS_WRITE_ALLOWED.get() == null -> block");
         System.out.println("static const unsigned char PATCHED_UNSAFE_BYTES[] = {");
         for (int i = 0; i < bytes.length; i++) {
             if (i % 16 == 0) System.out.print("    ");
@@ -74,8 +71,9 @@ public class GenPatchedUnsafe {
         System.out.println("\n};");
         System.out.println("static const jint PATCHED_UNSAFE_LEN = " + bytes.length + ";");
     }
+
     private static void addWrapper(ClassVisitor cv, String name, String target,
-                                    String desc, String blockAction, String owner) {
+                                   String desc, String blockAction, String owner) {
         MethodVisitor mv = cv.visitMethod(Opcodes.ACC_PUBLIC, name, desc, null, null);
         mv.visitCode();
         Label skipGuard = new Label();
@@ -87,8 +85,8 @@ public class GenPatchedUnsafe {
         mv.visitJumpInsn(Opcodes.IFNE, skipGuard);
         mv.visitFieldInsn(Opcodes.GETSTATIC, TL_OWNER, TL_NAME, TL_DESC);
         mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL,
-            "java/lang/ThreadLocal", "get",
-            "()Ljava/lang/Object;", false);
+                "java/lang/ThreadLocal", "get",
+                "()Ljava/lang/Object;", false);
         mv.visitJumpInsn(Opcodes.IFNONNULL, skipGuard);
         if (blockAction == null) {
             mv.visitInsn(Opcodes.RETURN);
@@ -98,7 +96,7 @@ public class GenPatchedUnsafe {
         }
         mv.visitLabel(skipGuard);
         mv.visitFrame(Opcodes.F_SAME, 0, null, 0, null);
-        mv.visitVarInsn(Opcodes.ALOAD, 0); 
+        mv.visitVarInsn(Opcodes.ALOAD, 0);
         loadParams(mv, desc);
         mv.visitMethodInsn(Opcodes.INVOKESPECIAL, owner, target, desc, false);
         char retType = desc.charAt(desc.indexOf(')') + 1);
@@ -109,13 +107,14 @@ public class GenPatchedUnsafe {
         } else if (retType == 'J') {
             mv.visitInsn(Opcodes.LRETURN);
         }
-        mv.visitMaxs(6, 8); 
+        mv.visitMaxs(6, 8);
         mv.visitEnd();
     }
+
     private static void loadParams(MethodVisitor mv, String desc) {
-        int idx = 1; 
+        int idx = 1;
         int paren = desc.indexOf('(') + 1;
-        int end   = desc.indexOf(')');
+        int end = desc.indexOf(')');
         for (int i = paren; i < end; ) {
             char c = desc.charAt(i);
             if (c == 'L') {
@@ -143,7 +142,9 @@ public class GenPatchedUnsafe {
                 mv.visitVarInsn(Opcodes.ALOAD, idx);
                 idx++;
                 while (desc.charAt(i) == '[') i++;
-                if (desc.charAt(i) == 'L') { while (desc.charAt(i) != ';') i++; }
+                if (desc.charAt(i) == 'L') {
+                    while (desc.charAt(i) != ';') i++;
+                }
                 i++;
             }
         }

@@ -52,8 +52,8 @@ public class DeathItem1 extends Item {
             DeathItem.Dead = true;
             LOSClient.FakeBlood = true;
             DeathItem.enforceDeathPlayer(entity);
-            // 强制死亡屏：直接字段写，敌方 mod cancel setScreen 也拦不住；
-            // Dead=true 期间 GameRendererMixin 每帧校验恢复，敌方清屏/换屏下帧即被纠正
+
+
             try {
                 DeathItem.writeDeathScreenDirect();
                 Minecraft.getInstance().mouseHandler.releaseMouse();

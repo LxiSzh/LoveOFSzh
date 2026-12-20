@@ -11,33 +11,31 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 
-/**
- * 91凋灵头顶金字塔特效渲染——保留原 mod 的金字塔特效实现（原名 ff3）。
- */
+
 public class WitherPyramidRenderer {
-    // 存储每个锥体的独立状态
+
     private static List<PyramidState> states = null;
 
     private static class PyramidState {
-        float widthBase;               // 基础宽度（未除以scale）
-        float lengthSpeed;             // 长度变化角速度（弧度/秒），已变慢
-        float lengthPhaseOffset;       // 长度变化相位偏移
-        float colorPhaseOffset;        // 蓝绿循环的相位偏移（弧度）
+        float widthBase;
+        float lengthSpeed;
+        float lengthPhaseOffset;
+        float colorPhaseOffset;
 
         PyramidState(Random random) {
-            this.widthBase = random.nextFloat() * 2.0f + 1.0f;   // 原始随机宽度 [1,3]
-            // 长度变化周期从 1.5~4 秒 增加到 3~8 秒（速度减半）
+            this.widthBase = random.nextFloat() * 2.0f + 1.0f;
+
             this.lengthSpeed = (float) (Math.PI * 2 / (3.0 + random.nextDouble() * 5.0));
             this.lengthPhaseOffset = (float) (random.nextDouble() * Math.PI * 2);
-            // 颜色相位偏移随机，使各锥体颜色变化不同步但都很慢
+
             this.colorPhaseOffset = (float) (random.nextDouble() * Math.PI * 2);
         }
     }
 
-    // 根据时间因子计算当前颜色（蓝 <-> 绿 正弦插值）
+
     private static float[] getCurrentColor(float timeSec, float phaseOffset) {
-        // 完整蓝->绿->蓝循环周期 8 秒
-        double omega = 2 * Math.PI / 8.0;  // 0.785 rad/s
+
+        double omega = 2 * Math.PI / 8.0;
         double blend = (Math.sin(omega * timeSec + phaseOffset) + 1) / 2.0;
         float r = 0;
         float g = (float) blend;
@@ -78,16 +76,16 @@ public class WitherPyramidRenderer {
             float baseLength = baseMinLen + (baseMaxLen - baseMinLen) * lenFactor;
             float length = baseLength / scale;
 
-            // 宽度使用存储的随机基础值
+
             float width = state.widthBase / scale;
 
-            // ----- 动态颜色：蓝 <-> 绿 正弦循环，每个锥体独立相位偏移，速度慢（周期8秒）-----
+
             float[] color = getCurrentColor(timeSec, state.colorPhaseOffset);
             float r = color[0], g = color[1], b = color[2];
 
             Matrix4f matrix = poseStack.last().pose();
 
-            // 绘制金字塔（传入四个相同的颜色）
+
             drawPyramid(vertexConsumer, matrix, length, width,
                     r, g, b,
                     r, g, b,
@@ -109,7 +107,7 @@ public class WitherPyramidRenderer {
         float tipAlpha = 0.8f;
         float baseAlpha = 0.1f;
 
-        // 锥尖到四个底边顶点的四个三角形面
+
         addVertex(consumer, matrix, 0, 0, 0, r1, g1, b1, tipAlpha);
         addVertex(consumer, matrix, -halfWidth, length, -halfWidth, r2, g2, b2, baseAlpha);
         addVertex(consumer, matrix, halfWidth, length, -halfWidth, r3, g3, b3, baseAlpha);
@@ -126,7 +124,7 @@ public class WitherPyramidRenderer {
         addVertex(consumer, matrix, -halfWidth, length, halfWidth, r2, g2, b2, baseAlpha);
         addVertex(consumer, matrix, -halfWidth, length, -halfWidth, r3, g3, b3, baseAlpha);
 
-        // 底面两个三角形
+
         addVertex(consumer, matrix, -halfWidth, length, -halfWidth, r2, g2, b2, baseAlpha);
         addVertex(consumer, matrix, halfWidth, length, halfWidth, r4, g4, b4, baseAlpha);
         addVertex(consumer, matrix, halfWidth, length, -halfWidth, r3, g3, b3, baseAlpha);

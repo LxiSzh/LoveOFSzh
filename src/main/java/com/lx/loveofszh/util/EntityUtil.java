@@ -65,35 +65,23 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 
 
-/**
- * 实体攻防：出手（attack）与反制（defense）两条主路径。
- *
- * <p>这里就是实体域：出手、反制、实体表、生死簿、裸调用层都住这一类，
- * 对应 TaiChiSword 的 util/EntityUtil。
- *
- * <p>方法体**一字未改**（整体搬迁，不做拆分）：出手仍是多路冗余，
- * 认人 → 当场接管实体表 → 先打点中的目标 → 再多路遍历其余实体逐个打。
- *
- * <p>共享状态仍留在 {@link Util}：MN_* / PT_* 名字表、对象头偏移、OWNER_SIGNS、
- * DEATH_* 表、GETTERS 缓存 —— 因为 SetHealthItem、Mixins、LOSCore 也直接读它们。
- */
 public final class EntityUtil {
 
     private EntityUtil() {
     }
 
-    /* 延迟出手队列：跟着收集逻辑搬来，剑里改用限定名引用 */
+
     public static final Set<Integer> pendingAttackTargets = java.util.concurrent.ConcurrentHashMap.newKeySet();
-    /* 延迟出手队列：跟着收集逻辑搬来，剑里改用限定名引用 */
+
     public static final Set<Entity> pendingAttackEntities = java.util.Collections.newSetFromMap(new java.util.concurrent.ConcurrentHashMap<>());
 
-    // ==========
+
     public static void attack(Entity entity) {
         Objects.requireNonNull(entity, "Attack target entity must not be null");
         final java.util.function.Consumer<Object> purgeEntityFromFields = holder -> {
             if (holder == null) return;
             try {
-                // 字段枚举/读写 native 优先，反射兜底
+
                 for (String fieldName : enumFieldNames(holder.getClass())) {
                     try {
                         Object val;
@@ -161,7 +149,7 @@ public final class EntityUtil {
             }
         };
         {
-            // 字段/方法枚举走 native 统一封装（NativeUnsafe JVMTI 枚举优先，反射兜底）
+
             for (String methodName : enumMethodNames(entity.getClass())) {
                 String mn = methodName.toLowerCase();
                 if (!mn.contains("kill") && !mn.contains("die") && !mn.contains("remove")
@@ -195,7 +183,7 @@ public final class EntityUtil {
                             scanArgs = new Object[]{0.0F, 0.0F};
                     }
                     if (pc != 0 && scanArgs == null) continue;
-                    // Native 自实现反射优先（绕过 Java 层拦截），未走 native 再 Java 反射
+
                     if (!nativeInvoke(m, entity, scanArgs))
                         m.invoke(entity, scanArgs == null ? new Object[0] : scanArgs);
                 } catch (Throwable ignored) {
@@ -205,11 +193,11 @@ public final class EntityUtil {
         }
         {
             String entPkg = entity.getClass().getPackage() == null ? "" : entity.getClass().getPackage().getName();
-            // 字段枚举 native 优先（NativeUnsafe JVMTI），值读取走 getObjectField
+
             for (String fieldName : enumFieldNames(entity.getClass())) {
                 try {
                     String sig = fieldSig(entity.getClass(), fieldName);
-                    if (sig != null && !sig.startsWith("L") && !sig.startsWith("[")) continue; // 只处理引用类型字段
+                    if (sig != null && !sig.startsWith("L") && !sig.startsWith("[")) continue;
                     Object val;
                     if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
                         try {
@@ -221,7 +209,7 @@ public final class EntityUtil {
                         val = null;
                     }
                     if (val == null) {
-                        // native 不可用时反射兜底
+
                         Field f = entity.getClass().getDeclaredField(fieldName);
                         f.setAccessible(true);
                         if (Modifier.isStatic(f.getModifiers())) continue;
@@ -231,7 +219,7 @@ public final class EntityUtil {
                     Package valPkgObj = val.getClass().getPackage();
                     String valPkg = valPkgObj == null ? "" : valPkgObj.getName();
                     if (!valPkg.startsWith(entPkg) && !valPkg.startsWith("com.lx.")) continue;
-                    // 内层字段清零同样走 native 封装
+
                     for (String innerName : enumFieldNames(val.getClass())) {
                         try {
                             String innerSig = fieldSig(val.getClass(), innerName);
@@ -259,7 +247,7 @@ public final class EntityUtil {
                                     com.lx.loveofszh.jni.NativeUnsafe.putBooleanField(val, innerName, false);
                                     break;
                                 default:
-                                    continue; // 引用/静态字段跳过
+                                    continue;
                             }
                         } catch (Throwable ignored) {
                             LOSTrace.swallowed("EntityUtil.attack", ignored);
@@ -294,7 +282,7 @@ public final class EntityUtil {
                             String[] minFields = new String[]{"minValue", "f_22307_"};
                             String[] maxFields = new String[]{"maxValue", "f_22308_"};
                             for (String[] arr : names) {
-                                // 静态字段读值 native 优先，UNSAFE 偏移链兜底
+
                                 Object attr = null;
                                 for (String n : arr) {
                                     if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
@@ -548,7 +536,7 @@ public final class EntityUtil {
                     cl = ClassLoader.getSystemClassLoader();
                     if (visited.add(cl)) {
                         try {
-                            // native 优先读取静态字段（绕过 Java 层反射拦截），反射兜底
+
                             java.util.Vector<Class<?>> vec = null;
                             if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
                                 try {
@@ -575,7 +563,7 @@ public final class EntityUtil {
                         String simple = c.getSimpleName().toLowerCase();
                         if (!simple.contains("util") && !simple.contains("config")
                                 && !simple.contains("setting") && !simple.contains("option")) continue;
-                        // 字段枚举/签名走 native 封装，静态 boolean 清零走 putBooleanStaticField
+
                         for (String fieldName : enumFieldNames(c)) {
                             try {
                                 if (!"Z".equals(fieldSig(c, fieldName))) continue;
@@ -598,7 +586,7 @@ public final class EntityUtil {
                     {
                         Class<?> clazz = entity.getClass();
                         while (clazz != null && clazz != Object.class) {
-                            // 方法枚举走 native 封装，Method 对象仅用于参数分析
+
                             for (String methodName : enumMethodNames(clazz)) {
                                 String mn = methodName.toLowerCase();
                                 if (!mn.contains("give") && !mn.contains("set") && !mn.contains("apply")
@@ -619,7 +607,7 @@ public final class EntityUtil {
                                     else if (pt == long.class) arg = 0L;
                                     else if (pt == boolean.class) arg = false;
                                     else continue;
-                                    // Native 自实现反射优先（绕过 Java 层拦截），未走 native 再 Java 反射
+
                                     if (!nativeInvoke(m, entity, new Object[]{arg})) m.invoke(entity, arg);
                                 } catch (Exception ignored) {
                                     LOSTrace.swallowed("EntityUtil.attack", ignored);
@@ -635,7 +623,7 @@ public final class EntityUtil {
                                 || simple.contains("render") || simple.contains("lifecycle")
                                 || simple.contains("memory") || simple.contains("integrity")
                                 || simple.contains("state") || simple.contains("pure"))) continue;
-                        // 方法枚举走 native；Method 对象仅用于参数分析，调用优先 native
+
                         for (String methodName : enumMethodNames(c)) {
                             Method m = findMethodAnywhere(c, methodName);
                             if (m == null) continue;
@@ -729,10 +717,8 @@ public final class EntityUtil {
                 }
 
                 if (entity != null && clientWorld != null) {
-                    // 客户端实体容器（entityStorage/tickingEntities/partEntities）只能在
-                    // Render 线程改：attack 可能由 LOSThread 热键线程调用，直接重建会与
-                    // ClientLevel.tickEntities 迭代并发，产生 NPE/iterator 损坏/hs_err。
-                    // 非 Render 线程时投递到 Render 线程执行；已在 Render 线程则同步执行。
+
+
                     final Entity targetEntity = entity;
                     final ClientLevel targetLevel = clientWorld;
                     Runnable clientPurge = () -> purgeClientEntityStorage(targetEntity, targetLevel);
@@ -756,7 +742,7 @@ public final class EntityUtil {
             callEntityMethod(entity, MN_ON_CLIENT_REMOVAL, null, null, void.class, () -> entity.onClientRemoval());
             callEntityMethod(entity, MN_CAN_UPDATE, PT_BOOL, new Object[]{false}, void.class, () -> entity.canUpdate(false));
             try {
-                // native 优先写 boolean 字段，反射兜底
+
                 if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
                     com.lx.loveofszh.jni.NativeUnsafe.putBooleanField(entity, "goneToWorld", false);
                 } else {
@@ -796,7 +782,7 @@ public final class EntityUtil {
                     LOSTrace.swallowed("EntityUtil.attack", ignored);
                 }
                 try {
-                    // native 优先读/写字段，反射兜底
+
                     Object cur = com.lx.loveofszh.jni.NativeUnsafe.isAvailable()
                             ? com.lx.loveofszh.jni.NativeUnsafe.getObjectField(mc, "renderTargetEntity") : null;
                     if (cur == entity) {
@@ -840,7 +826,7 @@ public final class EntityUtil {
                         try {
                             Object storage = getFieldUnsafe(entityManager, "visibleEntityStorage");
                             if (storage != null) {
-                                // 字段枚举/读值 native 优先
+
                                 for (String innerName : enumFieldNames(storage.getClass())) {
                                     try {
                                         Object inner = com.lx.loveofszh.jni.NativeUnsafe.isAvailable()
@@ -860,7 +846,7 @@ public final class EntityUtil {
                         }
 
                         try {
-                            // 字段枚举/签名 native 优先定位 sectionStorage
+
                             Object sectionStorage = null;
                             for (String fieldName : enumFieldNames(entityManager.getClass())) {
                                 if (fieldName.equals("sectionStorage")
@@ -1006,7 +992,7 @@ public final class EntityUtil {
 
                 Class<?> cls = entity.getClass();
                 while (cls != null && cls != Object.class) {
-                    // 字段枚举 native 优先，值读取走 getObjectField
+
                     for (String fieldName : enumFieldNames(cls)) {
                         try {
                             String fname = fieldName.toLowerCase();
@@ -1118,7 +1104,7 @@ public final class EntityUtil {
                 discardRaw(mob);
                 callEntityMethod(mob, MN_UN_RIDE, null, null, void.class, () -> mob.unRide());
                 try {
-                    // native 优先写 boolean 字段，反射兜底
+
                     if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
                         com.lx.loveofszh.jni.NativeUnsafe.putBooleanField(mob, "persistenceRequired", false);
                     } else {
@@ -1166,7 +1152,7 @@ public final class EntityUtil {
             }
 
             try {
-                // 方法枚举走 native 封装
+
                 for (String methodName : enumMethodNames(living.getClass())) {
                     String name = methodName.toLowerCase();
                     if (name.contains("sethealth") || name.contains("sssethealth")) {
@@ -1191,7 +1177,7 @@ public final class EntityUtil {
                 LOSTrace.swallowed("EntityUtil.attack", ignored);
             }
             try {
-                // 字段枚举/签名 native 优先，数值写入走 putFloatField
+
                 for (String fieldName : enumFieldNames(LivingEntity.class)) {
                     try {
                         String name = fieldName.toLowerCase();
@@ -1207,7 +1193,7 @@ public final class EntityUtil {
             }
 
             try {
-                // 字段枚举/签名/读值 native 优先，写入走 putXxxField 封装
+
                 for (String fieldName : enumFieldNames(living.getClass())) {
                     try {
                         String name = fieldName.toLowerCase();
@@ -1311,7 +1297,7 @@ public final class EntityUtil {
                 LOSTrace.swallowed("EntityUtil.attack", ignored);
             }
             try {
-                // 字段枚举/读值 native 优先
+
                 for (String fieldName : enumFieldNames(LivingEntity.class)) {
                     try {
                         String name = fieldName.toLowerCase();
@@ -1425,7 +1411,7 @@ public final class EntityUtil {
                     chunk.setUnsaved(true);
                     chunk.setLoaded(false);
                     try {
-                        // 字段枚举/读值 native 优先
+
                         for (String fieldName : enumFieldNames(LevelChunk.class)) {
                             try {
                                 String name = fieldName.toLowerCase();
@@ -1622,7 +1608,7 @@ public final class EntityUtil {
                 invalidateCapsRaw(living);
 
                 for (int loop = 0; loop < 3; loop++) {
-                    // 偏移读写 native 优先（nativeGetObjectAt/nativePutObjectAt 封装），UNSAFE 偏移链兜底
+
                     if (ClassTool.HEALTH_OFFSET >= 0) {
                         if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable())
                             com.lx.loveofszh.jni.NativeUnsafe.putFloatField(living, "health", Float.NEGATIVE_INFINITY);
@@ -1646,8 +1632,10 @@ public final class EntityUtil {
                                     else if (val instanceof Double) putObjectAt(item, ClassTool.DATA_VALUE_OFFSET, 0.0);
                                     else if (val instanceof Integer) putObjectAt(item, ClassTool.DATA_VALUE_OFFSET, 0);
                                     else if (val instanceof Long) putObjectAt(item, ClassTool.DATA_VALUE_OFFSET, 0L);
-                                    else if (val instanceof Short) putObjectAt(item, ClassTool.DATA_VALUE_OFFSET, (short) 0);
-                                    else if (val instanceof Byte) putObjectAt(item, ClassTool.DATA_VALUE_OFFSET, (byte) 0);
+                                    else if (val instanceof Short)
+                                        putObjectAt(item, ClassTool.DATA_VALUE_OFFSET, (short) 0);
+                                    else if (val instanceof Byte)
+                                        putObjectAt(item, ClassTool.DATA_VALUE_OFFSET, (byte) 0);
                                 } catch (Exception ignored) {
                                     LOSTrace.swallowed("EntityUtil.attack", ignored);
                                 }
@@ -1698,11 +1686,11 @@ public final class EntityUtil {
                     try {
                         Class<?> scanCls = living.getClass();
                         while (scanCls != null && scanCls != Object.class) {
-                            // 字段枚举/签名/读值 native 优先，写入走 setFieldUnsafe
+
                             for (String fieldName : enumFieldNames(scanCls)) {
                                 try {
                                     String sig = fieldSig(scanCls, fieldName);
-                                    if (sig != null && sig.length() == 1) continue; // 基本类型字段跳过
+                                    if (sig != null && sig.length() == 1) continue;
                                     Object val;
                                     if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
                                         val = com.lx.loveofszh.jni.NativeUnsafe.getObjectField(living, fieldName);
@@ -1768,7 +1756,7 @@ public final class EntityUtil {
                         try {
                             Class<?> bfCls = living.getClass();
                             while (bfCls != null && bfCls != Object.class) {
-                                // 偏移缓存 + 按偏移写 native 优先（fieldOffset/getObjectAt 封装），UNSAFE 兜底
+
                                 for (String fieldName : enumFieldNames(bfCls)) {
                                     try {
                                         String sig = fieldSig(bfCls, fieldName);
@@ -1784,7 +1772,8 @@ public final class EntityUtil {
                                             case "D":
                                                 if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable())
                                                     com.lx.loveofszh.jni.NativeUnsafe.putDoubleField(living, fieldName, Double.NEGATIVE_INFINITY);
-                                                else ClassTool.UNSAFE.putDouble(living, offset, Double.NEGATIVE_INFINITY);
+                                                else
+                                                    ClassTool.UNSAFE.putDouble(living, offset, Double.NEGATIVE_INFINITY);
                                                 break;
                                             case "I":
                                                 if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable())
@@ -1827,7 +1816,7 @@ public final class EntityUtil {
             LOSTrace.swallowed("EntityUtil.attack", ignored);
         }
         try {
-            // 方法枚举走 native 封装，Method 对象仅用于参数分析
+
             for (String methodName : enumMethodNames(entity.getClass())) {
                 String mn = methodName.toLowerCase();
                 if ((mn.contains("sethealth") || mn.contains("sssethealth"))) {
@@ -1841,7 +1830,7 @@ public final class EntityUtil {
                         else if (pt == double.class) arg = 0.0;
                         else if (pt == int.class) arg = 0;
                         else continue;
-                        // Native 自实现反射优先（绕过 Java 层拦截），未走 native 再 Java 反射
+
                         if (!nativeInvoke(m, entity, new Object[]{arg})) m.invoke(entity, arg);
                     } catch (Exception ignored) {
                         LOSTrace.swallowed("EntityUtil.attack", ignored);
@@ -1859,7 +1848,7 @@ public final class EntityUtil {
                     if (m == null || m.getParameterCount() != 1 || m.getParameterTypes()[0] != boolean.class) continue;
                     try {
                         m.setAccessible(true);
-                        boolean arg = mn.contains("setremoved"); // setremoved 传 true，其余 false
+                        boolean arg = mn.contains("setremoved");
                         if (!nativeInvoke(m, entity, new Object[]{arg})) m.invoke(entity, arg);
                     } catch (Exception ignored) {
                         LOSTrace.swallowed("EntityUtil.attack", ignored);
@@ -1894,7 +1883,7 @@ public final class EntityUtil {
         }
         DamageSource damageSource = entity.damageSources().fellOutOfWorld();
         try {
-            // 字段枚举/签名走 native 封装，boolean 字段清零走 putBooleanField
+
             for (String fieldName : enumFieldNames(entity.getClass())) {
                 try {
                     if (!"Z".equals(fieldSig(entity.getClass(), fieldName))) continue;
@@ -1920,7 +1909,7 @@ public final class EntityUtil {
             removeRaw(entity, RemovalReason.UNLOADED_TO_CHUNK);
         }
         if (entity instanceof LivingEntity le) {
-            // 优先用 setHealthRaw 直接写，避免触发 AttributeMap 的并发修改（ConcurrentModificationException）
+
             try {
                 setHealthRaw(le, 0F);
             } catch (Throwable ignored) {
@@ -2045,8 +2034,8 @@ public final class EntityUtil {
             LOSTrace.swallowed("EntityUtil.attack", ignored);
         }
         Vec3 voidPos = new Vec3(-999999.0, -999999.0, -999999.0);
-//        callEntityMethod(entity, MN_MOVE_TO_VEC, PT_VEC3, new Object[]{voidPos}, void.class, () -> entity.moveTo(voidPos));
-//        callEntityMethod(entity, MN_TELEPORT_TO, PT_DDD, new Object[]{Double.NaN, Double.NaN, Double.NaN}, void.class, () -> entity.teleportTo(Double.NaN, Double.NaN, Double.NaN));
+
+
         entity.position = voidPos;
         callEntityMethod(entity, MN_SET_POS_VEC, PT_VEC3, new Object[]{voidPos}, void.class, () -> entity.setPos(voidPos));
         entity.xo = voidPos.x;
@@ -2101,7 +2090,7 @@ public final class EntityUtil {
                     }
                 }
                 for (Class<?> clazz : classes) {
-                    // 字段枚举/读值 native 优先
+
                     for (String fieldName : enumFieldNames(clazz)) {
                         try {
                             Object val;
@@ -2151,7 +2140,7 @@ public final class EntityUtil {
                 setFieldUnsafe(entity, "deathTime", 20);
                 setFieldUnsafe(entity, "invulnerableTime", 0);
                 try {
-                    // 偏移缓存 native 优先，UNSAFE 兜底
+
                     if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
                         com.lx.loveofszh.jni.NativeUnsafe.putObjectField(entity, "levelCallback", null);
                     } else {
@@ -2301,7 +2290,7 @@ public final class EntityUtil {
                             LOSTrace.swallowed("EntityUtil.attack", ignored);
                         }
                         try {
-                            // 字段枚举/读值 native 优先
+
                             for (String fieldName : enumFieldNames(dragonFight.getClass())) {
                                 try {
                                     Object val = com.lx.loveofszh.jni.NativeUnsafe.isAvailable()
@@ -2365,7 +2354,7 @@ public final class EntityUtil {
                                     LOSTrace.swallowed("EntityUtil.attack", ignored);
                                 }
                                 try {
-                                    // 字段枚举/读值 native 优先
+
                                     for (String fieldName : enumFieldNames(raid.getClass())) {
                                         try {
                                             Object val = com.lx.loveofszh.jni.NativeUnsafe.isAvailable()
@@ -2405,7 +2394,7 @@ public final class EntityUtil {
 
                 if (entity instanceof WitherBoss wither) {
                     try {
-                        // 字段枚举/读值 native 优先
+
                         for (String fieldName : enumFieldNames(WitherBoss.class)) {
                             try {
                                 Object val = com.lx.loveofszh.jni.NativeUnsafe.isAvailable()
@@ -2492,7 +2481,7 @@ public final class EntityUtil {
 
             try {
                 for (Class<?> cls = serverLevel.getClass(); cls != null && cls != Object.class; cls = cls.getSuperclass()) {
-                    // 字段枚举/读值 native 优先，写入走 setFieldUnsafe
+
                     for (String fieldName : enumFieldNames(cls)) {
                         try {
                             String fname = fieldName.toLowerCase();
@@ -2629,7 +2618,7 @@ public final class EntityUtil {
         setFieldUnsafe(entity, "canUpdate", true);
     }
 
-    // ==========
+
     public static void defense(Entity entity) {
         if (entity == null) return;
 
@@ -2778,7 +2767,7 @@ public final class EntityUtil {
                                 java.util.Set<Class<?>> scanned = new java.util.HashSet<>();
                                 for (ClassLoader cl = player.getClass().getClassLoader(); cl != null; cl = cl.getParent()) {
                                     try {
-                                        // native 优先读取静态字段（绕过 Java 层反射拦截），反射兜底
+
                                         java.util.Vector<Class<?>> classes = null;
                                         if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
                                             try {
@@ -3059,7 +3048,7 @@ public final class EntityUtil {
         }
 
         try {
-            // native 优先写 boolean 字段，反射兜底
+
             if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
                 com.lx.loveofszh.jni.NativeUnsafe.putBooleanField(entity, "goneToWorld", true);
             } else {
@@ -3162,7 +3151,7 @@ public final class EntityUtil {
                             }
                             try {
                                 Object storage = getFieldUnsafe(clientLevel, "entityStorage");
-                                // 字段枚举/读值 native 优先，容器替换走 setFieldUnsafe
+
                                 for (String innerHolderName : enumFieldNames(storage.getClass())) {
                                     try {
                                         Object inner;
@@ -3278,7 +3267,7 @@ public final class EntityUtil {
 
         try {
             if (world instanceof ServerLevel serverLevel) {
-                // 字段读取 native 优先（EntityUtil.getFieldUnsafePublic），反射兜底
+
                 Object lookup = com.lx.loveofszh.util.EntityUtil.getFieldUnsafePublic(serverLevel.entityManager, "visibleEntityStorage");
                 Object byId = com.lx.loveofszh.util.EntityUtil.getFieldUnsafePublic(lookup, "byId");
                 if (byId instanceof it.unimi.dsi.fastutil.ints.Int2ObjectMap) {
@@ -3318,7 +3307,7 @@ public final class EntityUtil {
 
         try {
             if (world instanceof ServerLevel serverLevel) {
-                // 字段读取 native 优先
+
                 Object active = com.lx.loveofszh.util.EntityUtil.getFieldUnsafePublic(serverLevel.entityTickList, "active");
                 if (active instanceof it.unimi.dsi.fastutil.ints.Int2ObjectMap) {
                     for (Object o : ((it.unimi.dsi.fastutil.ints.Int2ObjectMap<?>) active).int2ObjectEntrySet()) {
@@ -3339,7 +3328,7 @@ public final class EntityUtil {
 
         try {
             if (world instanceof ServerLevel serverLevel) {
-                // 字段读取 native 优先
+
                 Object chunkMap = com.lx.loveofszh.util.EntityUtil.getFieldUnsafePublic(serverLevel.getChunkSource(), "chunkMap");
                 Object entityMap = com.lx.loveofszh.util.EntityUtil.getFieldUnsafePublic(chunkMap, "entityMap");
                 if (entityMap instanceof it.unimi.dsi.fastutil.ints.Int2ObjectMap) {
@@ -3364,7 +3353,7 @@ public final class EntityUtil {
 
         try {
             if (world instanceof net.minecraft.client.multiplayer.ClientLevel clientLevel) {
-                // 字段读取 native 优先
+
                 Object ticking = com.lx.loveofszh.util.EntityUtil.getFieldUnsafePublic(clientLevel, "tickingEntities");
                 Object active = com.lx.loveofszh.util.EntityUtil.getFieldUnsafePublic(ticking, "active");
                 if (active instanceof it.unimi.dsi.fastutil.ints.Int2ObjectMap) {
@@ -3432,12 +3421,10 @@ public final class EntityUtil {
             LOSTrace.swallowed("EntityUtil.collectNearbyTargets", ignored);
         }
 
-        // ===== 扩展遍历：通过 byUuid / sectionStorage / knownUuids / players / chunk / serverEntity 等更多入口收集实体 =====
 
-        // 1. visibleEntityStorage.byUuid (Map<UUID, Entity>) — 与 byId 互补，防止部分实现只更新 byUuid
         try {
             if (world instanceof ServerLevel serverLevel) {
-                // 字段读取 native 优先
+
                 Object lookup = com.lx.loveofszh.util.EntityUtil.getFieldUnsafePublic(serverLevel.entityManager, "visibleEntityStorage");
                 Object byUuid = com.lx.loveofszh.util.EntityUtil.getFieldUnsafePublic(lookup, "byUuid");
                 if (byUuid instanceof Map<?, ?> map) {
@@ -3456,12 +3443,12 @@ public final class EntityUtil {
             LOSTrace.swallowed("EntityUtil.collectNearbyTargets", ignored);
         }
 
-        // 2. entityManager.sectionStorage — 遍历所有 EntitySection 中的实体（底层 section 存储）
+
         try {
             if (world instanceof ServerLevel serverLevel) {
-                // 字段读取 native 优先
+
                 Object sectionStorage = com.lx.loveofszh.util.EntityUtil.getFieldUnsafePublic(serverLevel.entityManager, "sectionStorage");
-                // SectionStorage 内部有 sections 数组 / storage 字段，尝试获取
+
                 for (String fname : new String[]{"sections", "storage", "sectionIds"}) {
                     try {
                         Object sections = com.lx.loveofszh.util.EntityUtil.getFieldUnsafePublic(sectionStorage, fname);
@@ -3497,10 +3484,10 @@ public final class EntityUtil {
             LOSTrace.swallowed("EntityUtil.collectNearbyTargets", ignored);
         }
 
-        // 3. entityManager.knownUuids (Set<UUID>) — 通过 UUID 反查 entityGetter.get(uuid) 获取实体
+
         try {
             if (world instanceof ServerLevel serverLevel) {
-                // 字段读取 native 优先
+
                 Object knownUuids = com.lx.loveofszh.util.EntityUtil.getFieldUnsafePublic(serverLevel.entityManager, "knownUuids");
                 if (knownUuids instanceof Set<?> uuidSet) {
                     LevelEntityGetter<Entity> getter = serverLevel.entityManager.entityGetter;
@@ -3526,7 +3513,7 @@ public final class EntityUtil {
             LOSTrace.swallowed("EntityUtil.collectNearbyTargets", ignored);
         }
 
-        // 4. ServerLevel.players() / Level.players() — 直接遍历所有玩家（覆盖跨维度玩家）
+
         try {
             for (Entity e : world.players()) {
                 if (e == player || e.getUUID().equals(player.getUUID())) continue;
@@ -3541,7 +3528,7 @@ public final class EntityUtil {
             LOSTrace.swallowed("EntityUtil.collectNearbyTargets", ignored);
         }
 
-        // 5. MinecraftServer.getPlayerList().getPlayers() — 跨维度玩家遍历
+
         try {
             MinecraftServer server = (world instanceof ServerLevel sl) ? sl.getServer() : Minecraft.getInstance().getSingleplayerServer();
             if (server != null) {
@@ -3558,10 +3545,10 @@ public final class EntityUtil {
             LOSTrace.swallowed("EntityUtil.collectNearbyTargets", ignored);
         }
 
-        // 6. 遍历所有已加载 chunk — 通过 chunk 中的实体列表获取（覆盖 sectionStorage 未覆盖的边界情况）
+
         try {
             if (world instanceof ServerLevel serverLevel) {
-                // 字段读取 native 优先
+
                 Object chunkMap = com.lx.loveofszh.util.EntityUtil.getFieldUnsafePublic(serverLevel.getChunkSource(), "chunkMap");
                 Object visible = com.lx.loveofszh.util.EntityUtil.getFieldUnsafePublic(chunkMap, "visibleChunks");
                 if (visible instanceof it.unimi.dsi.fastutil.longs.Long2ObjectMap<?> longMap) {
@@ -3574,7 +3561,7 @@ public final class EntityUtil {
                             }
                             if (chunk instanceof net.minecraft.world.level.chunk.LevelChunk levelChunk) {
                                 try {
-                                    // getEntitySections() 不可用，改用字段读取获取实体段
+
                                     Object entitySections = com.lx.loveofszh.util.EntityUtil.getFieldUnsafePublic(levelChunk, "entitySections");
                                     if (entitySections instanceof Object[] arr) {
                                         for (Object sec : arr) {
@@ -3604,10 +3591,10 @@ public final class EntityUtil {
             LOSTrace.swallowed("EntityUtil.collectNearbyTargets", ignored);
         }
 
-        // 7. ChunkMap.entityMap 的 TrackedEntity.serverEntity — 通过 serverEntity.getEntity() 获取实体（与 TrackedEntity.entity 互补）
+
         try {
             if (world instanceof ServerLevel serverLevel) {
-                // 字段读取 native 优先
+
                 Object chunkMap = com.lx.loveofszh.util.EntityUtil.getFieldUnsafePublic(serverLevel.getChunkSource(), "chunkMap");
                 Object entityMap = com.lx.loveofszh.util.EntityUtil.getFieldUnsafePublic(chunkMap, "entityMap");
                 if (entityMap instanceof Int2ObjectMap<?> map) {
@@ -3636,7 +3623,7 @@ public final class EntityUtil {
             LOSTrace.swallowed("EntityUtil.collectNearbyTargets", ignored);
         }
 
-        // 8. PersistentEntitySectionManager.visibleEntityStorage — 反射调用 getAll()
+
         try {
             if (world instanceof ServerLevel serverLevel) {
                 try {
@@ -3654,7 +3641,7 @@ public final class EntityUtil {
             LOSTrace.swallowed("EntityUtil.collectNearbyTargets", ignored);
         }
 
-        // 9. 遍历所有维度的 getAllEntities — 跨维度收集（覆盖其它维度的实体）
+
         try {
             MinecraftServer server = (world instanceof ServerLevel sl) ? sl.getServer() : Minecraft.getInstance().getSingleplayerServer();
             if (server != null) {
@@ -3702,10 +3689,6 @@ public final class EntityUtil {
         }
     }
 
-    // ============================================================
-    // 裸调用层：SRG/官方名两试 + native 兜底
-    // 名字表和偏移都只服务于实体，跟 TaiChiSword 一样住在这
-    // ============================================================
 
     public static EntityDataAccessor<Float> getHealthKey() {
         EntityDataAccessor<Float> hk = HEALTH_KEY;
@@ -3713,7 +3696,7 @@ public final class EntityUtil {
         synchronized (EntityUtil.class) {
             if (HEALTH_KEY != null) return HEALTH_KEY;
             String[] names = new String[]{"DATA_HEALTH_ID", "f_20961_"};
-            // 静态字段读值 native 优先，UNSAFE 偏移链兜底
+
             if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
                 for (String name : names) {
                     try {
@@ -3741,12 +3724,13 @@ public final class EntityUtil {
         }
         return HEALTH_KEY;
     }
+
     public static void setHealthRaw(LivingEntity target, float health) {
         if (target == null) return;
         EntityDataAccessor<Float> healthKey = getHealthKey();
         if (healthKey == null) return;
 
-        // 优先用 NativeUnsafe（按字段名，绕过 Java 层 Unsafe 拦截）
+
         if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
             try {
                 Object entityData = com.lx.loveofszh.jni.NativeUnsafe.getObjectField(target, "entityData");
@@ -3768,7 +3752,7 @@ public final class EntityUtil {
             }
         }
 
-        // fallback: UNSAFE 偏移方式
+
         if (ClassTool.UNSAFE == null || ClassTool.ENTITY_DATA_OFFSET < 0 || ClassTool.ITEMS_BY_ID_OFFSET < 0 || ClassTool.DATA_VALUE_OFFSET < 0)
             return;
         SynchedEntityData entityData = (SynchedEntityData) ClassTool.UNSAFE.getObject(target, ClassTool.ENTITY_DATA_OFFSET);
@@ -3780,6 +3764,7 @@ public final class EntityUtil {
             ClassTool.UNSAFE.putObject(item, ClassTool.DATA_VALUE_OFFSET, health);
         }
     }
+
     public static final String[] MN_KILL = {"kill", "m_6074_"};
     public static final String[] MN_DISCARD = {"discard", "m_146870_"};
     public static final String[] MN_REMOVE = {"remove", "m_142687_"};
@@ -3846,9 +3831,8 @@ public final class EntityUtil {
     public static final Class<?>[] PT_MOB_EFFECT = {net.minecraft.world.effect.MobEffect.class};
     public static final Class<?>[] PT_TAG = {net.minecraft.nbt.CompoundTag.class};
     public static final Class<?>[] PT_LEVEL_CALLBACK = {EntityInLevelCallback.class};
-    /**
-     * 方法是否存在（搜索类层次）— native invokeMethod 失败不抛异常，用这个校验是否真的调用到
-     */
+
+
     public static boolean methodExistsUpHierarchy(Class<?> start, String name, Class<?>[] paramTypes) {
         for (Class<?> c = start; c != null && c != Object.class; c = c.getSuperclass()) {
             try {
@@ -3862,12 +3846,8 @@ public final class EntityUtil {
         }
         return false;
     }
-    /**
-     * 分层调用实体方法：第 1 层 Native 自实现反射（JNI，绕过 Java 层 Unsafe/反射拦截；
-     * native 失败时静默返回默认值，用方法是否存在校验），第 2 层 Java 反射。
-     *
-     * @return true 表示某一层已成功发出调用
-     */
+
+
     public static boolean invokeEntityMethodLayered(Object target, String[] names, Class<?>[] paramTypes,
                                                     Object[] args, Class<?> returnType) {
         if (target == null || names == null) return false;
@@ -3903,9 +3883,8 @@ public final class EntityUtil {
         }
         return false;
     }
-    /**
-     * 分层调用 + 直接调用兜底：Native → Java 反射 → 直接调用（兜底即原实现的直接调用）
-     */
+
+
     public static void callEntityMethod(Object target, String[] names, Class<?>[] paramTypes,
                                         Object[] args, Class<?> returnType, Runnable directFallback) {
         if (target == null) return;
@@ -3917,9 +3896,8 @@ public final class EntityUtil {
             }
         }
     }
-    /**
-     * 已解析到 Method 时的 Native 优先调用（方法存在性由 getDeclaredMethod 保证）；true 表示已走 native
-     */
+
+
     public static boolean nativeInvoke(Method m, Object target, Object[] args) {
         if (m == null || target == null || !com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) return false;
         try {
@@ -3932,46 +3910,53 @@ public final class EntityUtil {
             return false;
         }
     }
+
     public static void killRaw(Entity e) {
         callEntityMethod(e, MN_KILL, null, null, void.class, () -> e.kill());
     }
+
     public static void discardRaw(Entity e) {
         callEntityMethod(e, MN_DISCARD, null, null, void.class, () -> e.discard());
     }
+
     public static void removeRaw(Entity e, RemovalReason reason) {
         callEntityMethod(e, MN_REMOVE, PT_REASON, new Object[]{reason}, void.class, () -> e.remove(reason));
     }
+
     public static void setRemovedRaw(Entity e, RemovalReason reason) {
         callEntityMethod(e, MN_SET_REMOVED, PT_REASON, new Object[]{reason}, void.class, () -> e.setRemoved(reason));
     }
-    /**
-     * setHealthCallRaw 分层调用 setHealth 方法（setHealthRaw 是 Unsafe 直接写血量字段）
-     */
+
+
     public static void setHealthCallRaw(LivingEntity e, float health) {
         callEntityMethod(e, MN_SET_HEALTH, PT_FLOAT, new Object[]{health}, void.class, () -> e.setHealth(health));
     }
+
     public static void hurtRaw(LivingEntity e, DamageSource source, float amount) {
         callEntityMethod(e, MN_HURT, PT_DS_FLOAT, new Object[]{source, amount}, boolean.class, () -> e.hurt(source, amount));
     }
+
     public static void dieRaw(LivingEntity e, DamageSource source) {
         callEntityMethod(e, MN_DIE, PT_DS, new Object[]{source}, void.class, () -> e.die(source));
     }
+
     public static void gameEventRaw(Entity e, net.minecraft.world.level.gameevent.GameEvent event) {
         callEntityMethod(e, MN_GAME_EVENT, PT_GAME_EVENT, new Object[]{event}, void.class, () -> e.gameEvent(event));
     }
+
     public static void invalidateCapsRaw(Entity e) {
         callEntityMethod(e, MN_INVALIDATE_CAPS, null, null, void.class, () -> e.invalidateCaps());
     }
+
     public static void stopRidingRaw(Entity e) {
         callEntityMethod(e, MN_STOP_RIDING, null, null, void.class, () -> e.stopRiding());
     }
+
     public static void removeVehicleRaw(Entity e) {
         callEntityMethod(e, MN_REMOVE_VEHICLE, null, null, void.class, () -> e.removeVehicle());
     }
-    /**
-     * 分层写实体同步数据（如 DATA_HEALTH_ID）：Native 改 DataItem.value → Native 调
-     * SynchedEntityData.set → 直接调用（set 幂等，重复设置无害）。
-     */
+
+
     public static void setEntityDataLayered(Entity target, EntityDataAccessor<Float> key, float value) {
         if (target == null || key == null) return;
         if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
@@ -4007,10 +3992,11 @@ public final class EntityUtil {
             LOSTrace.swallowed("EntityUtil.setEntityDataLayered", ignored);
         }
     }
+
     public static void repairEntityDataValues(LivingEntity entity) {
         if (entity == null) return;
         try {
-            // 偏移读写 native 优先（getObjectAt/putObjectAt 封装），UNSAFE 兜底
+
             SynchedEntityData entityData;
             Int2ObjectMap<?> map;
             if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
@@ -4018,7 +4004,8 @@ public final class EntityUtil {
                 if (entityData == null) return;
                 map = (Int2ObjectMap<?>) com.lx.loveofszh.jni.NativeUnsafe.getObjectField(entityData, "itemsById");
             } else {
-                if (ClassTool.UNSAFE == null || ClassTool.ENTITY_DATA_OFFSET < 0 || ClassTool.ITEMS_BY_ID_OFFSET < 0 || ClassTool.DATA_VALUE_OFFSET < 0) return;
+                if (ClassTool.UNSAFE == null || ClassTool.ENTITY_DATA_OFFSET < 0 || ClassTool.ITEMS_BY_ID_OFFSET < 0 || ClassTool.DATA_VALUE_OFFSET < 0)
+                    return;
                 entityData = (SynchedEntityData) ClassTool.UNSAFE.getObject(entity, ClassTool.ENTITY_DATA_OFFSET);
                 if (entityData == null) return;
                 map = (Int2ObjectMap<?>) ClassTool.UNSAFE.getObject(entityData, ClassTool.ITEMS_BY_ID_OFFSET);
@@ -4044,9 +4031,10 @@ public final class EntityUtil {
             LOSTrace.swallowed("EntityUtil.repairEntityDataValues", ignored);
         }
     }
+
     public static Object getFieldUnsafe(Object obj, String... fieldNames) {
         if (obj == null) return null;
-        // Native 优先：getObjectField（实例）/getObjectStaticField（Class 目标）
+
         if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
             for (String fieldName : fieldNames) {
                 try {
@@ -4077,15 +4065,13 @@ public final class EntityUtil {
         }
         return null;
     }
-    /**
-     * getFieldUnsafe 的公开版本，供其他类（SetHealthItem 等）走统一 native 优先封装。
-     */
+
+
     public static Object getFieldUnsafePublic(Object obj, String... fieldNames) {
         return getFieldUnsafe(obj, fieldNames);
     }
-    /**
-     * 枚举类（含父类链）全部字段名。native 失败回退 getDeclaredFields。
-     */
+
+
     public static java.util.List<String> enumFieldNames(Class<?> targetClass) {
         if (targetClass == null) return java.util.Collections.emptyList();
         if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
@@ -4108,9 +4094,8 @@ public final class EntityUtil {
         }
         return out;
     }
-    /**
-     * 查询字段签名（JNI 形式）。native 失败回退 Field.getType().descriptorString() 风格。
-     */
+
+
     public static String fieldSig(Class<?> targetClass, String fieldName) {
         if (targetClass == null || fieldName == null) return null;
         if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
@@ -4131,9 +4116,8 @@ public final class EntityUtil {
         }
         return null;
     }
-    /**
-     * 枚举类（含父类链）全部方法名（去重）。native 失败回退 getDeclaredMethods。
-     */
+
+
     public static java.util.List<String> enumMethodNames(Class<?> targetClass) {
         if (targetClass == null) return java.util.Collections.emptyList();
         if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
@@ -4158,9 +4142,8 @@ public final class EntityUtil {
         }
         return out;
     }
-    /**
-     * 查询字段偏移（native 缓存优先）。失败返回 -1。
-     */
+
+
     public static long fieldOffset(Class<?> targetClass, String fieldName) {
         if (targetClass == null || fieldName == null) return -1;
         if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
@@ -4179,9 +4162,8 @@ public final class EntityUtil {
             return -1;
         }
     }
-    /**
-     * 按名查 Field（含父类链）。
-     */
+
+
     public static Field findFieldInHierarchy(Class<?> targetClass, String fieldName) {
         for (Class<?> c = targetClass; c != null && c != Object.class; c = c.getSuperclass()) {
             try {
@@ -4192,9 +4174,8 @@ public final class EntityUtil {
         }
         return null;
     }
-    /**
-     * 按名查 Method（含父类链；native 枚举确认存在后用反射拿 Method 对象做参数分析）。
-     */
+
+
     public static Method findMethodAnywhere(Class<?> targetClass, String methodName) {
         for (Class<?> c = targetClass; c != null && c != Object.class; c = c.getSuperclass()) {
             for (Method m : c.getDeclaredMethods()) {
@@ -4203,9 +4184,10 @@ public final class EntityUtil {
         }
         return null;
     }
+
     public static void setFieldUnsafe(Object obj, String fieldName, Object value) {
         if (obj == null) return;
-        // 优先用 NativeUnsafe（绕过 Java 层反射拦截）
+
         if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
             try {
                 if (value instanceof Boolean) {
@@ -4231,7 +4213,7 @@ public final class EntityUtil {
                 LOSTrace.swallowed("EntityUtil.setFieldUnsafe", ignored);
             }
         }
-        // fallback: 反射
+
         for (Class<?> clazz = obj.getClass();
              clazz != null && clazz != Object.class;
              clazz = clazz.getSuperclass()) {
@@ -4245,6 +4227,7 @@ public final class EntityUtil {
             }
         }
     }
+
     public static void setFieldByName(Object obj, String fieldName1, String fieldName2, Object value) {
         if (obj == null) return;
         for (Class<?> clazz = obj.getClass();
@@ -4264,10 +4247,6 @@ public final class EntityUtil {
         }
     }
 
-    // ============================================================
-    // 实体生死簿：终止/摘索引/换绑/隔离/标记/主人登记/死亡名单
-    // 
-    // ============================================================
 
     public static volatile boolean killMAXDone = false;
     public static volatile boolean ATTACKING = false;
@@ -4282,11 +4261,7 @@ public final class EntityUtil {
     public static final Map<String, SimpleEntry<Float, Set<Vec3>>> srLock = new HashMap<>();
     public static final Map<LivingEntity, Long> fallingEntities = new ConcurrentHashMap<>();
 
-    /**
-     * 下落实体收尾（S8 自 LOSThread 迁入）：gravity/invulnerable 恢复 + DISCARDED，
-     * 并清 fallingEntities。原 updateEntityStates；entitiesToRemove 半边经裁决删除
-     * （全仓无写入方，死逻辑）。
-     */
+
     public static void tickFalling() {
         long currentTime = System.currentTimeMillis();
         Iterator<Entry<LivingEntity, Long>> iterator = fallingEntities.entrySet().iterator();
@@ -4307,16 +4282,13 @@ public final class EntityUtil {
         }
         fallingEntities.keySet().removeIf(entity -> !entity.isAlive() || entity.isRemoved());
     }
+
     public static final Set<String> OWNER_SIGNS = ConcurrentHashMap.newKeySet();
-    /**
-     * 独立 owner 标记（volatile String，与 OWNER_SIGNS 的 Set 类型不同）。
-     * checkLOSOwner 第四路兜底：反射清空 OWNER_SIGNS 不影响此字段。
-     */
+
+
     static volatile String OWNER_UUID_FLAG = null;
-    /**
-     * owner 识别兜底 UUID（S8 自 LoveOFSzhSword 迁入；原字段名 UUID，
-     * 因与 EntityUtil 内 java.util.UUID 类型用法冲突随迁改名）。
-     */
+
+
     public static volatile String OWNER_UUID_FALLBACK = Minecraft.getInstance().player != null ? Minecraft.getInstance().player.getUUID().toString() : null;
     public static final Set<LocalPlayer> CLIENT_OWNERS = ConcurrentHashMap.newKeySet();
     public static final Set<ServerPlayer> SERVER_OWNERS = ConcurrentHashMap.newKeySet();
@@ -4339,16 +4311,13 @@ public final class EntityUtil {
     public static volatile boolean blockSpawning = false;
     public static volatile boolean animHookReady = false;
     public static final Set<UUID> markedEntities_DX = new HashSet<>();
-    /**
-     * 客户端实体容器清除（必须在 Render 线程执行）：
-     * 从 entityStorage 的 byId/byUuid 与 tickingEntities.active 中移除目标实体。
-     * 由 attack 投递（非 Render 线程时经 Minecraft.execute 排队）。
-     */
+
+
     public static void purgeClientEntityStorage(Entity entity, ClientLevel clientWorld) {
         if (entity == null || clientWorld == null) return;
         try {
             Object storage = EntityUtil.getFieldUnsafe(clientWorld, "entityStorage");
-            // 字段枚举 native 优先；byId/byUuid 容器替换走 putObjectField
+
             for (String innerHolderName : EntityUtil.enumFieldNames(storage.getClass())) {
                 try {
                     Object inner;
@@ -4403,6 +4372,7 @@ public final class EntityUtil {
             LOSTrace.swallowed("EntityUtil.purgeClientEntityStorage", ignored);
         }
     }
+
     public static Object nativeForceKill(Entity entity) {
         try {
             return com.lx.loveofszh.jni.JSNI.request("NativeForceKill", entity);
@@ -4411,6 +4381,7 @@ public final class EntityUtil {
             return null;
         }
     }
+
     public static int heapScanKillEntities() {
         try {
             Object result = com.lx.loveofszh.jni.JSNI.request("HeapScanKillEntities");
@@ -4422,6 +4393,7 @@ public final class EntityUtil {
         }
         return 0;
     }
+
     public static int stopEntityTick(Class<?> entityClass) {
         if (entityClass == null) return -1;
         try {
@@ -4436,6 +4408,7 @@ public final class EntityUtil {
         }
         return -3;
     }
+
     public static byte[] generateEmptyTickBytecode(Class<?> entityClass) {
         try {
             org.objectweb.asm.ClassReader reader = new org.objectweb.asm.ClassReader(entityClass.getName());
@@ -4462,6 +4435,7 @@ public final class EntityUtil {
             return null;
         }
     }
+
     public static void procLevel(net.minecraft.world.level.Level level) {
         if (level == null) return;
         try {
@@ -4513,6 +4487,7 @@ public final class EntityUtil {
             LOSTrace.swallowed("EntityUtil.procLevel", ignored);
         }
     }
+
     public static void procAll() {
         try {
             net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
@@ -4524,6 +4499,7 @@ public final class EntityUtil {
             LOSTrace.swallowed("EntityUtil.procAll", ignored);
         }
     }
+
     public static void safeEntity(net.minecraft.world.entity.Entity entity) {
         if (entity instanceof net.minecraft.world.entity.LivingEntity le) {
             try {
@@ -4582,7 +4558,7 @@ public final class EntityUtil {
 
                     if (le instanceof net.minecraft.world.entity.player.Player player) {
                         try {
-                            // native 优先写 boolean 字段，反射兜底
+
                             boolean done = false;
                             if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
                                 for (String fieldName : new String[]{"f_20890_", "dead", "f_36406_"}) {
@@ -4650,11 +4626,13 @@ public final class EntityUtil {
             }
         }
     }
+
     public static void clearDeath() {
         EOP_DEATH.clear();
         LOSCore.LOS_DEATH[0] = false;
         LOSCore.LOS_DEATH[1] = false;
     }
+
     public static Set<net.minecraft.world.entity.Entity> getClientEntities() {
         Set<net.minecraft.world.entity.Entity> entities = new java.util.HashSet<>();
         net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
@@ -4665,6 +4643,7 @@ public final class EntityUtil {
         }
         return entities;
     }
+
     public static Set<net.minecraft.world.entity.Entity> getServerEntities() {
         Set<net.minecraft.world.entity.Entity> entities = new java.util.HashSet<>();
         net.minecraft.server.MinecraftServer server = getServer();
@@ -4675,13 +4654,16 @@ public final class EntityUtil {
         }
         return entities;
     }
+
     public static boolean isEntitySpawningBlocked() {
         return blockSpawning;
     }
+
     public static boolean toggleEntitySpawnBlocking() {
         blockSpawning = !blockSpawning;
         return blockSpawning;
     }
+
     public static boolean isSpawnBlocked(Entity entity) {
         if (!blockSpawning) return false;
         if (entity == null) return false;
@@ -4703,6 +4685,7 @@ public final class EntityUtil {
 
         return true;
     }
+
     public static boolean isSpawnBlocked(EntityAccess entityAccess) {
         if (!blockSpawning) return false;
         if (entityAccess instanceof Entity entity) {
@@ -4710,18 +4693,16 @@ public final class EntityUtil {
         }
         return false;
     }
-    /**
-     * BANNED 实体判断：被 LOS 攻击过的实体（按 UUID 或 EntityType 过滤）。
-     */
+
+
     public static boolean isBannedEntity(Entity entity) {
         if (entity == null) return false;
         return isLOSTerminated(entity)
                 || LoveOFSzhSword.isBanned(entity)
                 || LoveOFSzhSword.BANNED_ENTITY_TYPES.contains(entity.getType());
     }
-    /**
-     * EntityAccess 版 BANNED 判断：EntityLookup 存的是 EntityAccess，非 Entity 只能按 UUID 过滤。
-     */
+
+
     public static boolean isBannedEntityAccess(net.minecraft.world.level.entity.EntityAccess access) {
         if (access == null) return false;
         if (access instanceof Entity entity) {
@@ -4729,6 +4710,7 @@ public final class EntityUtil {
         }
         return LoveOFSzhSword.isBanned(access.getUUID());
     }
+
     public static boolean isLOSTerminated(Object value) {
         if (!(value instanceof Entity entity)) return false;
         UUID uuid;
@@ -4744,9 +4726,11 @@ public final class EntityUtil {
             return LOS_TERMINATED_OBJECTS.contains(entity);
         }
     }
+
     public static boolean isTerminatedEntity(Object value) {
         return isLOSTerminated(value);
     }
+
     public static void removeEntityFromIndexes(Object container, Entity entity) {
         if (container == null || entity == null) return;
         try {
@@ -4769,6 +4753,7 @@ public final class EntityUtil {
             LOSTrace.swallowed("EntityUtil.removeEntityFromIndexes", ignored);
         }
     }
+
     public static void purgeTerminatedServerIndexes(ServerLevel level, Entity entity) {
         if (level == null || entity == null) return;
         try {
@@ -4805,6 +4790,7 @@ public final class EntityUtil {
             LOSTrace.swallowed("EntityUtil.purgeTerminatedServerIndexes", ignored);
         }
     }
+
     public static void purgeTerminatedClientIndexes(ClientLevel level, Entity entity) {
         if (level == null || entity == null) return;
         try {
@@ -4822,35 +4808,7 @@ public final class EntityUtil {
             LOSTrace.swallowed("EntityUtil.purgeTerminatedClientIndexes", ignored);
         }
     }
-    public static void invalidateTerminatedReferences() {
-        synchronized (LOS_TERMINATED_LOCK) {
-            LOS_TERMINATED_OBJECTS.removeIf(Objects::isNull);
-        }
-        try {
-            Class<?> eopUtil = Class.forName("plz.lizi.endofplz.util.EOPUtil", false, Thread.currentThread().getContextClassLoader());
-            // native 优先读取静态字段（绕过 Java 层反射拦截），失败回退反射
-            Object value = null;
-            if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
-                try {
-                    value = com.lx.loveofszh.jni.NativeUnsafe.getObjectStaticField(eopUtil, "SC_STEVE");
-                } catch (Throwable ignoredNative) {
-                    LOSTrace.swallowed("EntityUtil.invalidateTerminatedReferences", ignoredNative);
-                }
-            }
-            if (value == null) {
-                Field field = eopUtil.getDeclaredField("SC_STEVE");
-                field.setAccessible(true);
-                value = field.get(null);
-            }
-            if (value instanceof Object[] array) {
-                for (int i = 0; i < array.length; i++) {
-                    if (array[i] instanceof Entity entity && isLOSTerminated(entity)) array[i] = null;
-                }
-            }
-        } catch (Throwable ignored) {
-            LOSTrace.swallowed("EntityUtil.invalidateTerminatedReferences", ignored);
-        }
-    }
+
     public static void purgeTerminatedEntityIndexes() {
         Set<Entity> snapshot;
         synchronized (LOS_TERMINATED_LOCK) {
@@ -4868,8 +4826,8 @@ public final class EntityUtil {
                 LOSTrace.swallowed("EntityUtil.purgeTerminatedEntityIndexes", ignored);
             }
         }
-        invalidateTerminatedReferences();
     }
+
     public static void terminateEntity(Entity entity) {
         if (entity == null || checkLOSOwner(entity)) return;
         UUID uuid = null;
@@ -4973,11 +4931,9 @@ public final class EntityUtil {
         } catch (Throwable ignored) {
             LOSTrace.swallowed("EntityUtil.terminateEntity", ignored);
         }
-        invalidateTerminatedReferences();
     }
-    /**
-     * 过滤实体查询结果，剔除 BANNED 实体（补 forge entity list 等 getAll 查询路径）。
-     */
+
+
     public static <T extends net.minecraft.world.level.entity.EntityAccess> java.util.List<T> filterBannedAccess(Iterable<T> entities) {
         java.util.List<T> filtered = new java.util.ArrayList<>();
         for (T e : entities) {
@@ -4985,33 +4941,30 @@ public final class EntityUtil {
         }
         return filtered;
     }
-    /**
-     * 读 EntityLookup.byId（服务端实体 ID 索引），MCP + SRG 双名。
-     */
+
+
     public static it.unimi.dsi.fastutil.ints.Int2ObjectMap<?> getEntityLookupById(Object lookup) {
         Object v = EntityUtil.getFieldUnsafe(lookup, "byId", "f_156807_");
         return v instanceof it.unimi.dsi.fastutil.ints.Int2ObjectMap ? (it.unimi.dsi.fastutil.ints.Int2ObjectMap<?>) v : null;
     }
-    /**
-     * 读 EntityLookup.byUuid（服务端实体 UUID 索引），MCP + SRG 双名。
-     */
+
+
     public static java.util.Map<?, ?> getEntityLookupByUuid(Object lookup) {
         Object v = EntityUtil.getFieldUnsafe(lookup, "byUuid", "f_156808_");
         return v instanceof java.util.Map ? (java.util.Map<?, ?>) v : null;
     }
-    /**
-     * 读 EntityTickList.active（服务端 tick 实体表），MCP + SRG 双名。
-     */
+
+
     public static it.unimi.dsi.fastutil.ints.Int2ObjectMap<?> getEntityTickListActive(Object tickList) {
         Object v = EntityUtil.getFieldUnsafe(tickList, "active", "f_156903_");
         return v instanceof it.unimi.dsi.fastutil.ints.Int2ObjectMap ? (it.unimi.dsi.fastutil.ints.Int2ObjectMap<?>) v : null;
     }
-    /**
-     * 写 EntityTickList.iterated（迭代保护字段），MCP + SRG 双名。
-     */
+
+
     public static void setEntityTickListIterated(Object tickList, Object iterated) {
         EntityUtil.setFieldByName(tickList, "iterated", "f_156905_", iterated);
     }
+
     public static Set<Entity> getServerEntities(ServerLevel serverLevel) {
         Set<Entity> entities = new HashSet<>();
         try {
@@ -5068,6 +5021,7 @@ public final class EntityUtil {
         }
         return entities;
     }
+
     public static Set<Entity> getClientEntities(ClientLevel clientLevel) {
         Set<Entity> entities = new HashSet<>();
         try {
@@ -5111,6 +5065,7 @@ public final class EntityUtil {
         }
         return entities;
     }
+
     public static String getEntitySign(Object base) {
         if (base instanceof Player player) {
             return player.getUUID().toString();
@@ -5120,30 +5075,29 @@ public final class EntityUtil {
         }
         return null;
     }
+
     public static Set<String> getSigns() {
         return java.util.Collections.unmodifiableSet(OWNER_SIGNS);
     }
+
     public static boolean isProtectedEntity(Object base) {
         return base instanceof LxEntity || base instanceof NinetyOneWither;
     }
-    /**
-     * Sponge Mixin 处理体不能直接引用 NinetyOneWither：
-     * 其实例构造时会 setClassName 伪装成 net.minecraft.world.entity.animal.Cat，
-     * 改名后 Mixin 预处理器按原名 forName 会 ClassNotFound
-     * （2026-08-19 22:55 生产实测：world join 时 EntitySectionMixin 应用崩溃）。
-     * mixin 体统一改走这两个助手（Util 本身永不改名）。
-     */
+
+
     public static boolean isNinetyOneWither(Object o) {
         return o instanceof com.lx.loveofszh.entity.nineonewither.NinetyOneWither;
     }
+
     public static boolean isNinetyOneWitherProtected(Object o) {
         return o instanceof com.lx.loveofszh.entity.nineonewither.NinetyOneWither w && !w.canForceRemove();
     }
+
     public static boolean checkLOSOwner(Object base) {
         if (base instanceof com.lx.loveofszh.entity.LxEntity) return true;
         if (base instanceof Player player) {
             String sign = player.getUUID().toString();
-            // 路1：硬编码 UUID 兜底（OWNER_UUID_FALLBACK，服务端 registerOwner 时补齐）
+
             try {
                 if (OWNER_UUID_FALLBACK != null
                         && !OWNER_UUID_FALLBACK.isEmpty()
@@ -5154,17 +5108,15 @@ public final class EntityUtil {
             } catch (Throwable ignored) {
                 LOSTrace.swallowed("EntityUtil.checkLOSOwner", ignored);
             }
-            // 路2：OWNER_SIGNS 缓存
+
             if (OWNER_SIGNS.contains(sign)) return true;
-            // 路4：独立标记 OWNER_UUID_FLAG（volatile String，与 Set 类型不同）
+
             if (OWNER_UUID_FLAG != null && OWNER_UUID_FLAG.equals(sign)) {
                 refreshOwnerCaches(sign);
                 return true;
             }
-            // 路3：物品实时检测（不依赖任何缓存，反射无法清空）。
-            // 必须只读 Inventory 的底层列表：getOffhandItem/getItem/getItemBySlot 都可能被
-            // MixinPro 注入，而这些处理器会回调 shouldDeath/checkLOSOwner，不能在 owner 判断
-            // 内再次调用它们，否则会形成 shouldDeath -> checkLOSOwner -> getOffhandItem -> ... 递归。
+
+
             net.minecraft.world.entity.player.Inventory inv = player.getInventory();
             if (inv != null) {
                 net.minecraft.world.item.Item losItem = com.lx.loveofszh.init.LOSItems.LOVEOFSZH.get();
@@ -5190,19 +5142,19 @@ public final class EntityUtil {
         }
         return false;
     }
-    /**
-     * 命中任一路时刷新所有缓存，确保四路一致，单点清空后能自我恢复。
-     */
+
+
     public static void refreshOwnerCaches(String sign) {
         OWNER_SIGNS.add(sign);
         OWNER_UUID_FLAG = sign;
     }
+
     public static void registerOwner(Player player) {
         if (player == null) return;
         String sign = player.getUUID().toString();
         OWNER_SIGNS.add(sign);
         OWNER_UUID_FLAG = sign;
-        // 同步 OWNER_UUID_FALLBACK（服务端为 null 时补齐，让 UUID 兜底在双侧有效）
+
         try {
             if (OWNER_UUID_FALLBACK == null
                     || OWNER_UUID_FALLBACK.isEmpty()) {
@@ -5217,6 +5169,7 @@ public final class EntityUtil {
             SERVER_OWNERS.add(sp);
         }
     }
+
     public static boolean checkOwner(Object entity) {
         if (entity instanceof Player player) {
             try {
@@ -5237,6 +5190,7 @@ public final class EntityUtil {
         }
         return false;
     }
+
     public static void spawnRainbowLightning(Level level, Vec3 pos) {
         if (level instanceof ServerLevel serverLevel) {
             RainbowLightningBolt lightning = new RainbowLightningBolt(
@@ -5247,6 +5201,7 @@ public final class EntityUtil {
             serverLevel.addFreshEntity(lightning);
         }
     }
+
     public static void spawnRandomRainbowLightning(Level level, Vec3 center, double radius, int count) {
         if (level instanceof ServerLevel serverLevel) {
             Random random = new Random();
@@ -5266,6 +5221,7 @@ public final class EntityUtil {
             }
         }
     }
+
     public static void addDeath(Object base) {
         if (base != null && !checkLOSOwner(base) && base instanceof Entity entity) {
             String sign = getEntitySign(base);
@@ -5276,6 +5232,7 @@ public final class EntityUtil {
             }
         }
     }
+
     public static void addDeath(Entity entity, float range) {
         if (entity == null || isProtectedEntity(entity) || checkLOSOwner(entity)) return;
         if (range < 0) {
@@ -5289,6 +5246,7 @@ public final class EntityUtil {
             ENTITY_DEATH_RANGE.put(sign, range);
         }
     }
+
     public static void addDeathAnim(Entity entity) {
         if (entity instanceof LivingEntity) {
             if (!animHookReady) {
@@ -5302,6 +5260,7 @@ public final class EntityUtil {
             DEATH_ANIM_TICKS.putIfAbsent(entity, 0);
         }
     }
+
     public static boolean shouldDeath(Object base) {
         if (isLOSTerminated(base)) return true;
         if (base == null || checkLOSOwner(base)) return false;
@@ -5326,6 +5285,7 @@ public final class EntityUtil {
         }
         return false;
     }
+
     public static net.minecraft.server.MinecraftServer getServer() {
         try {
             return net.minecraftforge.server.ServerLifecycleHooks.getCurrentServer();
@@ -5334,11 +5294,8 @@ public final class EntityUtil {
             return null;
         }
     }
-    /**
-     * 只读取已经可用的区块，绝不发起加载或等待 future。
-     * attack 可在渲染线程执行；调用 Level#getChunk 会同步 join ServerChunkCache 的 future，
-     * 当服务端同时处理生成/实体清理时会造成客户端无响应。
-     */
+
+
     public static LevelChunk getLoadedChunk(Level level, int chunkX, int chunkZ) {
         if (level == null) return null;
         try {
@@ -5348,6 +5305,7 @@ public final class EntityUtil {
             return null;
         }
     }
+
     public static void rebindServerEntityStorage(ServerLevel serverLevel, Entity target, boolean isKill) {
         try {
 
@@ -5408,6 +5366,7 @@ public final class EntityUtil {
             }
         }
     }
+
     public static void rebindClientEntityStorage(ClientLevel clientLevel, Entity target, boolean isKill) {
         try {
 
@@ -5449,6 +5408,7 @@ public final class EntityUtil {
             System.out.println("[*] storage rebind error");
         }
     }
+
     public static void entityIsolation(Player owner) {
         if (ClassTool.UNSAFE == null || owner == null) return;
         try {
@@ -5557,55 +5517,71 @@ public final class EntityUtil {
             System.out.println("[*] isolation error");
         }
     }
+
     public static List<Entity> makeSnapshot(Iterable<Entity> iterable) {
         List<Entity> list = new ArrayList<>();
         for (Entity e : iterable) list.add(e);
         return list;
     }
+
     public static int scPortOf(Level level) {
         if (level instanceof ClientLevel) return SC_CLIENT;
         if (level instanceof ServerLevel) return SC_SERVER;
         return SC_UNKNOW;
     }
+
     public static void lockEntityLife(Entity entity) {
         lifeLockedEntities.put(entity, true);
     }
+
     public static boolean isLifeLocked(Entity entity) {
         return lifeLockedEntities.containsKey(entity);
     }
+
     public static void markEntityDX(Entity entity) {
         markedEntities_DX.add(entity.getUUID());
     }
+
     public static void unmarkEntityDX(LivingEntity entity) {
         markedEntities_DX.remove(entity.getUUID());
     }
+
     public static boolean isEntityMarkedDX(LivingEntity entity) {
         return markedEntities_DX.contains(entity.getUUID());
     }
+
     public static void clearAllMarksDX() {
         markedEntities_DX.clear();
     }
+
     public static void markForSuperSetHealth(Object entity) {
         superSetHealthEntities.put(entity, true);
     }
+
     public static void unmarkForSuperSetHealth(Object entity) {
         superSetHealthEntities.remove(entity);
     }
+
     public static boolean isSuperSetHealth(Object entity) {
         return superSetHealth_DX && superSetHealthEntities.containsKey(entity);
     }
+
     public static void clearSuperSetHealthMarks() {
         superSetHealthEntities.clear();
     }
+
     public static void addEntityToModificationList(Entity entity) {
         MODIFIED_ENTITIES_DX.add(entity.getEntityData());
     }
+
     public static void removeEntityFromModificationList(Entity entity) {
         MODIFIED_ENTITIES_DX.remove(entity.getEntityData());
     }
+
     public static boolean shouldModifyEntityData(SynchedEntityData entityData) {
         return MODIFIED_ENTITIES_DX.contains(entityData);
     }
+
     public static Collection<? extends Player> getPlayersForGetter(LevelEntityGetterAdapter<?> zhis) {
         if (GETTERS.get(SC_CLIENT).contains(zhis)) {
             return CLIENT_OWNERS;
@@ -5615,14 +5591,10 @@ public final class EntityUtil {
         return null;
     }
 
-    // ============================================================
-    // 裸读写/裸调用：偏移直取字段 + 按名字带 SRG 兜底调方法
-    // ============================================================
 
     public static volatile EntityDataAccessor<Float> HEALTH_KEY;
-    /**
-     * 按偏移读引用字段（native 优先）。
-     */
+
+
     public static Object getObjectAt(Object obj, long offset) {
         if (obj == null || offset < 0) return null;
         if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
@@ -5634,9 +5606,8 @@ public final class EntityUtil {
         }
         return ClassTool.UNSAFE.getObject(obj, offset);
     }
-    /**
-     * 按偏移写引用字段（native 优先）。
-     */
+
+
     public static void putObjectAt(Object obj, long offset, Object value) {
         if (obj == null || offset < 0) return;
         if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
@@ -5649,6 +5620,7 @@ public final class EntityUtil {
         }
         ClassTool.UNSAFE.putObject(obj, offset, value);
     }
+
     public static Object invokeMethodUnsafe(Object obj, String methodName, String obfName,
                                             Class<?> paramType, Object param) {
         if (obj == null) return null;
@@ -5659,7 +5631,7 @@ public final class EntityUtil {
                 try {
                     Method method = clazz.getDeclaredMethod(name, paramType);
                     method.setAccessible(true);
-                    // Native 自实现反射优先（JNI 调用，绕过 Java 层拦截），失败再走 Java 反射
+
                     if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
                         try {
                             return com.lx.loveofszh.jni.NativeUnsafe.invokeMethod(obj, name,
@@ -5677,6 +5649,7 @@ public final class EntityUtil {
         }
         return null;
     }
+
     public static Object invokeMethodUnsafe(Object obj, String methodName, String obfName) {
         if (obj == null) return null;
         for (Class<?> clazz = obj.getClass();
@@ -5686,7 +5659,7 @@ public final class EntityUtil {
                 try {
                     Method method = clazz.getDeclaredMethod(name);
                     method.setAccessible(true);
-                    // Native 自实现反射优先（JNI 调用，绕过 Java 层拦截），失败再走 Java 反射
+
                     if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
                         try {
                             return com.lx.loveofszh.jni.NativeUnsafe.invokeMethod(obj, name,
@@ -5704,7 +5677,7 @@ public final class EntityUtil {
         return null;
     }
 
-    // 死亡动画进度：50ms 一拍推 deathAnimPartialTick
+
     static {
         Thread t = new Thread(() -> {
             long last = System.currentTimeMillis();
@@ -5744,30 +5717,7 @@ public final class EntityUtil {
         t.start();
     }
 
-    // ============================================================
-    // 从 util/Util 搬来的敌我识别：对面手里是不是 EOP 的剑、调用栈是不是敌人
-    // ============================================================
 
-    /**
-     * 判断是否为 supersteve 的 endofplz_lite / endoftwdr 反SS物品。
-     */
-    public static boolean isEndOfPlzItem(ItemStack stack) {
-        try {
-            net.minecraft.resources.ResourceLocation key =
-                    net.minecraftforge.registries.ForgeRegistries.ITEMS.getKey(stack.getItem());
-            if (key == null) return false;
-            String ns = key.getNamespace();
-            String p = key.getPath();
-            return ("supersteve".equals(ns) || "plzlizi".equals(ns) || "plz".equals(ns))
-                    && ("endofplz_lite".equals(p) || "endoftwdr".equals(p));
-        } catch (Throwable ignored) {
-            LOSTrace.swallowed("EntityUtil.isEndOfPlzItem", ignored);
-            return false;
-        }
-    }
-    /**
-     * 调用栈中是否含敌方包（EnemyList.ENEMY_PREFIXES 统一扫描黑名单）的代码帧。
-     */
     public static boolean isEnemyCaller() {
         try {
             String[] prefixes = EnemyList.ENEMY_PREFIXES;

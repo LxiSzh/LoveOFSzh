@@ -8,26 +8,18 @@ import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
 
-/**
- * 基于 srg-mappings.tsrg 的反混淆/混淆工具。
- * <p>
- * tsrg2 left right 格式：左列 = 官方名，右列 = SRG 名。
- * <ul>
- *   <li>反混淆（SRG→官方）：右列 → 左列。SRG 方法/字段名是全局唯一的，可全局替换。</li>
- *   <li>混淆（官方→SRG）：左列 → 右列。官方名不唯一，须按 owner 类 + 方法描述符定位。</li>
- * </ul>
- */
+
 public class TsrgRemapper {
 
     private static final String TSRG_RESOURCE = "/com/lx/loveofszh/bytecode/srg-mappings.tsrg";
 
-    // SRG 方法名(m_xxx_) → 官方名
+
     private final Map<String, String> srgMethodToOfficial = new HashMap<>();
-    // SRG 字段名(f_xxx_) → 官方名
+
     private final Map<String, String> srgFieldToOfficial = new HashMap<>();
-    // 类(slash) → (官方方法名+" "+描述符 → SRG方法名)
+
     private final Map<String, Map<String, String>> classMethodOfficialToSrg = new HashMap<>();
-    // 类(slash) → (官方字段名 → SRG字段名)
+
     private final Map<String, Map<String, String>> classFieldOfficialToSrg = new HashMap<>();
 
     private static volatile TsrgRemapper instance;
@@ -46,8 +38,8 @@ public class TsrgRemapper {
     }
 
     private void load() {
-        // 开发期（runClient 的工作目录是 run/，构建前 stageSrgForDev 会在那儿放一份全量表）优先读文件，
-        // 对任意 MC 类做双向改名都不缺条目；发布环境只带按引用裁剪过的那份，9.1 MB 降到 1.3 MB。
+
+
         File full = new File("srg-mappings.tsrg");
         boolean fromDisk = full.isFile();
         try (InputStream is = fromDisk ? new FileInputStream(full)
@@ -67,16 +59,16 @@ public class TsrgRemapper {
                 String content = line.substring(depth).trim();
                 if (content.isEmpty()) continue;
                 if (depth == 0) {
-                    // 类行：leftClass rightClass（可能带 "tsrg2" 头）
+
                     if (content.startsWith("tsrg2")) continue;
                     String[] parts = content.split("\\s+");
                     if (parts.length >= 1) curClass = parts[0];
                 } else if (depth == 1) {
-                    // 类成员行（参数映射在 depth>=2，忽略）
+
                     if (curClass == null) continue;
                     String[] parts = content.split("\\s+");
                     if (parts.length >= 3) {
-                        // 方法：leftName leftDesc rightName [rightDesc]
+
                         String officialName = parts[0];
                         String desc = parts[1];
                         String srgName = parts[2];
@@ -85,7 +77,7 @@ public class TsrgRemapper {
                                 .computeIfAbsent(curClass, k -> new HashMap<>())
                                 .put(officialName + " " + desc, srgName);
                     } else if (parts.length == 2) {
-                        // 字段：leftName rightName
+
                         String officialName = parts[0];
                         String srgName = parts[1];
                         srgFieldToOfficial.putIfAbsent(srgName, officialName);
@@ -106,37 +98,29 @@ public class TsrgRemapper {
     }
 
     private static boolean isMethodLine(String line) {
-        // 方法行有 3+ 个 token（名字 描述符 名字 [描述符]），字段行只有 2 个
+
         String[] p = line.trim().split("\\s+");
         return p.length >= 3;
     }
 
-    /**
-     * 是否有已加载的映射。
-     */
+
     public boolean available() {
         return !srgMethodToOfficial.isEmpty();
     }
 
-    /**
-     * 单个方法名 SRG→官方，无映射原样返回。
-     */
+
     public String methodSrgToOfficial(String srgName) {
         String o = srgMethodToOfficial.get(srgName);
         return o != null ? o : srgName;
     }
 
-    /**
-     * 单个字段名 SRG→官方，无映射原样返回。
-     */
+
     public String fieldSrgToOfficial(String srgName) {
         String o = srgFieldToOfficial.get(srgName);
         return o != null ? o : srgName;
     }
 
-    /**
-     * 反编译出的源码文本：把 SRG 方法/字段标识符替换为官方名。
-     */
+
     public String deobfuscateSource(String source) {
         if (source == null || source.isEmpty()) return source;
         StringBuilder sb = new StringBuilder(source.length());
@@ -144,7 +128,7 @@ public class TsrgRemapper {
         int n = source.length();
         while (i < n) {
             char c = source.charAt(i);
-            // 跳过字符串/字符/注释内的内容，避免误改
+
             if (c == '"' || c == '\'') {
                 char quote = c;
                 int start = i;
@@ -179,7 +163,7 @@ public class TsrgRemapper {
                     continue;
                 }
             }
-            // 识别标识符：m_###_ / f_###_
+
             if (Character.isJavaIdentifierStart(c)) {
                 int start = i;
                 while (i < n && Character.isJavaIdentifierPart(source.charAt(i))) i++;
@@ -208,9 +192,7 @@ public class TsrgRemapper {
         return null;
     }
 
-    /**
-     * 反混淆类字节码（SRG→官方），用于编译时的类型骨架。失败返回原字节。
-     */
+
     public byte[] deobfuscate(byte[] bytes) {
         try {
             ClassReader cr = new ClassReader(bytes);
@@ -233,25 +215,23 @@ public class TsrgRemapper {
         }
     }
 
-    /**
-     * 混淆字节码（官方→SRG），用于把编译产物映射回运行时 SRG 名。
-     */
+
     public byte[] reobfuscate(byte[] bytes, ClassLoader loader) {
         try {
             ClassNode cn = new ClassNode();
             new ClassReader(bytes).accept(cn, 0);
             String owner = cn.name;
-            // 1) 本类自身方法：官方名→SRG，沿父类/接口向上查找
+
             for (MethodNode mn : cn.methods) {
                 String srg = walkMethodSrg(owner, mn.name, mn.desc, loader);
                 if (srg != null) mn.name = srg;
             }
-            // 2) 字段
+
             for (FieldNode fn : cn.fields) {
                 String srg = walkFieldSrg(owner, fn.name, loader);
                 if (srg != null) fn.name = srg;
             }
-            // 3) 方法体内的调用/字段引用：按 owner 类 + 名字 + desc 定位
+
             for (MethodNode mn : cn.methods) {
                 for (AbstractInsnNode insn = mn.instructions.getFirst(); insn != null; insn = insn.getNext()) {
                     if (insn instanceof MethodInsnNode) {
@@ -273,9 +253,7 @@ public class TsrgRemapper {
         }
     }
 
-    /**
-     * 沿 owner 及其父类/接口向上查找官方方法名对应的 SRG 名。
-     */
+
     private String walkMethodSrg(String owner, String name, String desc, ClassLoader loader) {
         java.util.Set<String> visited = new java.util.HashSet<>();
         java.util.ArrayDeque<String> queue = new java.util.ArrayDeque<>();
@@ -293,14 +271,13 @@ public class TsrgRemapper {
                 Class<?> sup = cls.getSuperclass();
                 if (sup != null) queue.add(sup.getName().replace('.', '/'));
                 for (Class<?> iface : cls.getInterfaces()) queue.add(iface.getName().replace('.', '/'));
-            } catch (Throwable t) { /* 忽略无法加载的类 */ }
+            } catch (Throwable t) {
+            }
         }
         return null;
     }
 
-    /**
-     * 沿 owner 及其父类/接口向上查找官方字段名对应的 SRG 名。
-     */
+
     private String walkFieldSrg(String owner, String name, ClassLoader loader) {
         java.util.Set<String> visited = new java.util.HashSet<>();
         java.util.ArrayDeque<String> queue = new java.util.ArrayDeque<>();
@@ -315,14 +292,13 @@ public class TsrgRemapper {
                 Class<?> sup = cls.getSuperclass();
                 if (sup != null) queue.add(sup.getName().replace('.', '/'));
                 for (Class<?> iface : cls.getInterfaces()) queue.add(iface.getName().replace('.', '/'));
-            } catch (Throwable t) { /* 忽略 */ }
+            } catch (Throwable t) {
+            }
         }
         return null;
     }
 
-    /**
-     * 判断是否为 SRG 方法名。
-     */
+
     public static boolean isSrgMethodName(String name) {
         return name.length() > 3 && name.startsWith("m_") && name.endsWith("_");
     }

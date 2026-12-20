@@ -5,11 +5,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.projectile.WitherSkull;
 import net.minecraft.world.level.Level;
 
-/**
- * 九一凋零头颅——壳子版本。
- * 去掉 onHitEntity 中的 ForceKillUtil / EntityFloatFieldModifier / NineOneUtil.KlassReplacer 攻击逻辑，
- * 完全回归原版 WitherSkull 行为。
- */
+
 public class NineOneWitherSkull extends WitherSkull {
     public NineOneWitherSkull(EntityType<? extends WitherSkull> p_37598_, Level p_37599_) {
         super(p_37598_, p_37599_);

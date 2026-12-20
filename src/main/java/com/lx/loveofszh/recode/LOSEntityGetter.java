@@ -17,24 +17,7 @@ import org.jetbrains.annotations.Nullable;
 import java.util.*;
 import java.util.function.Consumer;
 
-/**
- * 实体表的 Mixin 那条路：包一层原表，改它对外露出什么。
- * 全游戏 {@link LevelEntityGetter} 正常只有 {@code LevelEntityGetterAdapter} 一个实现，
- * 而 {@code Level#getEntities()} 是它的出口 —— 这里把出口换成本类，
- * 别人手里已经缓存的旧引用不受影响（那半边由 {@link LOSEntityGetterAdapter} 换 klass 负责）。
- *
- * <p>三条规矩：
- * <ol>
- *   <li>玩家该露面的一律露面 —— LOS 主人一定在；防缴械（{@code AntiUnarm}）开着时这台 level
- *       里的玩家全算。哪怕他被人从 byId / 区块表里摘掉，也照样出现在结果里；</li>
- *   <li>BanList 里的实体一律剔除，不出现也就不会被 {@code @e} 选中、不会被遍历打到；</li>
- *   <li>{@link LxEntity} 只要在 {@code ALL_INSTANCES} 里就始终在（在列表=没死）。</li>
- * </ol>
- *
- * <p>两条路的逻辑是故意各写一遍的：一份被改掉，另一份还在。
- * 本类带 level 与 delegate 两个字段，所以它<b>不能</b>被换 klass —— 那个角色由
- * {@link LOSEntityGetterAdapter} 顶。
- */
+
 public final class LOSEntityGetter implements LevelEntityGetter<Entity> {
 
     static {
@@ -53,18 +36,12 @@ public final class LOSEntityGetter implements LevelEntityGetter<Entity> {
         return new LOSEntityGetter(level, delegate);
     }
 
-    /**
-     * 谁都不给看：死亡维度那条"表里没人"的隔离用这条。
-     * 这不是实体表规矩的退化，是另一件事（维度本身不接待任何实体），
-     * 所以 level 传 null —— {@link #mustShow()} 认这个 null，点名一律不生效。
-     */
+
     public static LOSEntityGetter empty() {
         return new LOSEntityGetter(null, NOBODY);
     }
 
-    /**
-     * 空表底座，只给 {@link #empty()} 用
-     */
+
     private static final LevelEntityGetter<Entity> NOBODY = new LevelEntityGetter<Entity>() {
         @Override
         public @Nullable Entity get(int id) {
@@ -110,9 +87,7 @@ public final class LOSEntityGetter implements LevelEntityGetter<Entity> {
         return null;
     }
 
-    /**
-     * 聊天里 {@code say @e} 的候选表走这条
-     */
+
     @Override
     public Iterable<Entity> getAll() {
         List<Entity> must = mustShow();
@@ -125,9 +100,7 @@ public final class LOSEntityGetter implements LevelEntityGetter<Entity> {
         return out;
     }
 
-    /**
-     * Forge 的实体表与不限定位置的 {@code @e} 走这条
-     */
+
     @Override
     public <U extends Entity> void get(EntityTypeTest<Entity, U> test, AbortableIterationConsumer<U> action) {
         delegate.get(test, skipBanned(action));
@@ -152,9 +125,7 @@ public final class LOSEntityGetter implements LevelEntityGetter<Entity> {
         }
     }
 
-    /**
-     * {@code @e} 带位置限定时走这条
-     */
+
     @Override
     public <U extends Entity> void get(EntityTypeTest<Entity, U> test, AABB box, AbortableIterationConsumer<U> action) {
         List<Entity> must = mustShow();
@@ -176,9 +147,7 @@ public final class LOSEntityGetter implements LevelEntityGetter<Entity> {
         }
     }
 
-    /**
-     * 该露面、但原表里已经没有的：本 level 里够格玩家 + 还活着的 LxEntity
-     */
+
     private List<Entity> mustShow() {
         List<Entity> out = new ArrayList<>(2);
         for (Player player : LoveOFSzhSword.mustShowPlayers(level)) {
@@ -200,20 +169,14 @@ public final class LOSEntityGetter implements LevelEntityGetter<Entity> {
         }
     }
 
-    /**
-     * 人可能从 byId 被摘了但区块表里还在，那样 delegate 自己就会交出来 —— 记一笔免得重复
-     */
+
     private static Set<Integer> watchIds(List<Entity> must) {
         Set<Integer> ids = new HashSet<>(must.size());
         for (Entity entity : must) ids.add(entity.getId());
         return ids;
     }
 
-    /**
-     * 把这台 server level 的实体表整个换成空表（死亡维度那种"谁也看不见"）。
-     * 归位说明：原先这是剑里的 replaceEntityGetter + 一个内嵌 EntityGetter 空壳类 ——
-     * 同一个"表该露出什么"的判断散在物品类里。现在统一在本类：{@link #empty()} 是唯一空态表示。
-     */
+
     public static void installEmpty(net.minecraft.world.level.Level world) {
         if (!(world instanceof net.minecraft.server.level.ServerLevel serverLevel)) return;
         try {
@@ -237,9 +200,7 @@ public final class LOSEntityGetter implements LevelEntityGetter<Entity> {
                 : inner.accept(candidate);
     }
 
-    /**
-     * 本 level 的玩家名单：Server 走 players()，Client 走 players()；其它 level 一律空表
-     */
+
     public static List<? extends Player> playersOf(Level level) {
         try {
             if (level instanceof ServerLevel serverLevel) return serverLevel.players();

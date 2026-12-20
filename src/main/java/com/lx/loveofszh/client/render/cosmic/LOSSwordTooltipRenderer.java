@@ -12,9 +12,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import org.joml.Matrix4f;
 
-/**
- * Renders the LOS sword's full-screen animated tooltip.
- */
+
 public final class LOSSwordTooltipRenderer {
     private LOSSwordTooltipRenderer() {
     }

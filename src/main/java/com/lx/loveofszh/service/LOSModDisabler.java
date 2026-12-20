@@ -7,11 +7,7 @@ import java.lang.instrument.ClassFileTransformer;
 import java.net.URL;
 import java.security.ProtectionDomain;
 
-/**
- * 卸载别人 mod 的 ClassFileTransformer：对 mods 目录下、又不是 com/lx/loveofszh 自身的类，
- * 把每个方法体换成"直接 return"，让对面加载到的是一份空壳。
- * 全仓目前没有人 addTransformer 它 —— 留着是当能力，不是当死代码。
- */
+
 public class LOSModDisabler implements ClassFileTransformer {
 
     public static boolean isModClassURL(URL url) {

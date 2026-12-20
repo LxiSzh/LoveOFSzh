@@ -37,14 +37,14 @@ public class CommandInit {
     private static volatile boolean commandsRegistered = false;
 
     private static final String[] REPLACE_MODE_NAMES = {
-            "Unsafe putIntVolatile",  // 0
-            "Unsafe copyMemory",      // 1
-            "Unsafe CAS",             // 2
-            "Unsafe putLong",         // 3
-            "Unsafe putInt",          // 4
-            "VarHandle",              // 5
-            "MemorySegment",          // 6
-            "JNI native"              // 7
+            "Unsafe putIntVolatile",
+            "Unsafe copyMemory",
+            "Unsafe CAS",
+            "Unsafe putLong",
+            "Unsafe putInt",
+            "VarHandle",
+            "MemorySegment",
+            "JNI native"
     };
 
     @SubscribeEvent
@@ -114,9 +114,7 @@ public class CommandInit {
                         .executes(context -> setValue(context.getSource().getPlayer(), fieldName, commandName, BoolArgumentType.getBool(context, "value"))));
     }
 
-    /**
-     * /LOS Anti <Unsafe|Reflect|MethodHandle> — 手动触发一次对应 Anti 操作（重新注入）。
-     */
+
     private static LiteralArgumentBuilder<CommandSourceStack> registerAntiCommand() {
         return Commands.literal("Anti")
                 .executes(context -> {
@@ -184,8 +182,8 @@ public class CommandInit {
         return Commands.literal("Fix")
                 .executes(context -> {
                     Player player = context.getSource().getPlayer();
-                    // 使用 LOSCore.restoreSelf() — 直接以 JAR 原始字节 RedefineClass
-                    // 不经过 LOSCore.loadClass() 的运行时变换
+
+
                     int[] result = RestoreService.restoreSelf();
                     player.sendSystemMessage(Component.literal("§e[LoveOFSzh] §7restore-self: §a" + result[0] + " §7成功, §c" + result[1] + " §7失败"));
                     return 1;
@@ -227,9 +225,7 @@ public class CommandInit {
                                         com.mojang.brigadier.arguments.StringArgumentType.getString(context, "uuid")))));
     }
 
-    /**
-     * /LOS FakeBlood [true|false] — 玩家红心无条件渲染为 0 血（死亡即视感,只改显示）
-     */
+
     private static LiteralArgumentBuilder<CommandSourceStack> registerFakeBloodCommand() {
         return Commands.literal("FakeBlood")
                 .executes(context -> {
@@ -251,12 +247,7 @@ public class CommandInit {
                         }));
     }
 
-    /**
-     * /LOS ModelModify — 把所有 Entity 的渲染模型替换为目标模型
-     * /LOS ModelModify                              → 状态
-     * /LOS ModelModify Model <pig|player|creeper|zombie|skeleton|villager|sheep|chicken|ender_dragon|off>
-     * /LOS ModelModify Player <true|false>          → 是否连玩家一起变（默认不变）
-     */
+
     private static LiteralArgumentBuilder<CommandSourceStack> registerModelModifyCommand() {
         return Commands.literal("ModelModify")
                 .executes(context -> {
@@ -314,9 +305,7 @@ public class CommandInit {
                                 })));
     }
 
-    /**
-     * /LOS NativeAttack [bool|HeapScan|StopTick <class>] — Native 攻击模式开关 + 合并子功能
-     */
+
     private static LiteralArgumentBuilder<CommandSourceStack> registerNativeAttackCommand() {
         return Commands.literal("NativeAttack")
                 .executes(context -> {
@@ -362,9 +351,7 @@ public class CommandInit {
                                 })));
     }
 
-    /**
-     * /LOS ReapplyMixin — 异步触发选择性 ReapplyMixinPro，避免阻塞命令线程。
-     */
+
     private static LiteralArgumentBuilder<CommandSourceStack> registerReapplyMixinCommand() {
         return Commands.literal("ReapplyMixin")
                 .executes(context -> {
@@ -393,9 +380,7 @@ public class CommandInit {
                 });
     }
 
-    /**
-     * /LOS ProbeJvmUnlock — 只读探测 jvm.dll 中 VM_RedefineClasses 校验点（不 patch）。
-     */
+
     private static LiteralArgumentBuilder<CommandSourceStack> registerProbeJvmUnlockCommand() {
         return Commands.literal("ProbeJvmUnlock")
                 .executes(context -> {
@@ -411,9 +396,7 @@ public class CommandInit {
                 });
     }
 
-    /**
-     * /LOS UnlockJvmti [on|off] — 解除 jvm.dll 的 RedefineClasses schema 校验限制（单机自用，可回滚）。
-     */
+
     private static LiteralArgumentBuilder<CommandSourceStack> registerUnlockJvmtiCommand() {
         return Commands.literal("UnlockJvmti")
                 .executes(context -> {
@@ -439,9 +422,7 @@ public class CommandInit {
                         }));
     }
 
-    /**
-     * /LOS DisableWindow [true|false] — 动态开关 Native disable-window 功能（阻止外部程序操纵窗口）
-     */
+
     private static LiteralArgumentBuilder<CommandSourceStack> registerDisableWindowCommand() {
         return Commands.literal("DisableWindow")
                 .executes(context -> {
@@ -580,7 +561,7 @@ public class CommandInit {
     private static void offHeapZero(Class<?> cls, LivingEntity living) {
         Class<?> c = cls;
         while (c != null && c != Object.class) {
-            // 字段枚举/签名/读值 native 优先；写地址前先 isWritableAddress 校验
+
             for (String fn : com.lx.loveofszh.util.EntityUtil.enumFieldNames(c)) {
                 if (!"J".equals(com.lx.loveofszh.util.EntityUtil.fieldSig(c, fn))) continue;
                 try {
@@ -596,7 +577,7 @@ public class CommandInit {
                     if (ptr < 0x10000L) continue;
                     if (UNSAFE != null) {
                         try {
-                            // 地址合法性校验（两端 + 中间关键点），避免把盐/nonce/MAC 当指针写入
+
                             if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()
                                     && (!com.lx.loveofszh.jni.NativeUnsafe.isWritableAddress(ptr)
                                     || !com.lx.loveofszh.jni.NativeUnsafe.isWritableAddress(ptr + 26L))) continue;
@@ -654,7 +635,7 @@ public class CommandInit {
     }
 
     private static void setFloat(Class<?> cls, Object obj, String name, float value) {
-        // native 优先按名写 float（自动搜索类层次），反射兜底
+
         if (com.lx.loveofszh.jni.NativeUnsafe.isAvailable()) {
             try {
                 com.lx.loveofszh.jni.NativeUnsafe.putFloatField(obj, name, value);

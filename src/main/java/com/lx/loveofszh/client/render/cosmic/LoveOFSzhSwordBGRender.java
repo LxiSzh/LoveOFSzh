@@ -96,7 +96,7 @@ public class LoveOFSzhSwordBGRender {
             consumer.vertex(matrix, b[0] - nx, b[1] - ny, 0.0F).color(1.0F, 1.0F, 1.0F, 1.0F).uv(u1, v1).overlayCoords(0, 0).uv2(light).normal(0.0F, 0.0F, 1.0F).endVertex();
             consumer.vertex(matrix, b[0] + nx, b[1] + ny, 0.0F).color(1.0F, 1.0F, 1.0F, 1.0F).uv(u0, v1).overlayCoords(0, 0).uv2(light).normal(0.0F, 0.0F, 1.0F).endVertex();
         }
-        // 在每个尖角处绘制圆形，使尖角圆滑
+
         for (int i = 0; i < 5; i++) {
             float[] p = outerPoints[i];
             int segments = 12;
@@ -142,7 +142,7 @@ public class LoveOFSzhSwordBGRender {
             emitColor(consumer, quadSource, matrix, b[0] - nx, b[1] - ny, 0.0F, rgbEnd, ALPHA);
             emitColor(consumer, quadSource, matrix, b[0] + nx, b[1] + ny, 0.0F, rgbEnd, ALPHA);
         }
-        // 在每个尖角处绘制圆形，使尖角圆滑
+
         for (int i = 0; i < 5; i++) {
             float[] p = outerPoints[i];
             float capHue = (hue + rainbowHues[i]) % 1.0F;

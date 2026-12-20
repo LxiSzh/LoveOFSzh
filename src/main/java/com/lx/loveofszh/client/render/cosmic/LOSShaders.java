@@ -22,10 +22,10 @@ public class LOSShaders {
     public static ShaderInstance rainbowOutlineShader;
     public static ShaderInstance blackholeShader;
 
-    // 后处理 mask 着色器（占位，当前未注册，LOSMaskRenderer 检测 null 跳过）
+
     public static ShaderInstance maskShader;
 
-    // Bloom 着色器
+
     public static ShaderInstance blurShader;
     public static ShaderInstance compositeShader;
 
@@ -36,13 +36,13 @@ public class LOSShaders {
     public static Uniform opacityUniform;
     public static Uniform cosmicuvsUniform;
 
-    // 彩虹描边着色器 uniforms（视图空间偏移方案）
+
     public static Uniform centerUniform;
     public static Uniform offsetUniform;
     public static Uniform maskCenterUniform;
     public static Uniform maskOffsetUniform;
 
-    // Bloom uniforms
+
     public static Uniform directionUniform;
     public static Uniform texelSizeUniform;
     public static Uniform intensityUniform;
@@ -73,9 +73,7 @@ public class LOSShaders {
                 System.out.println("[LOS] Cosmic shader registered successfully, uniforms: time=" + (timeUniform != null) + " yaw=" + (yawUniform != null) + " cosmicuvs=" + (cosmicuvsUniform != null));
             });
 
-            // 彩虹描边着色器：纹理只贡献 alpha（裁形状），RGB 完全使用顶点彩虹色
-            // 解决 cutout 着色器 vertexColor*textureColor 导致黑轮廓像素把彩虹乘黑的问题
-            // 视图空间偏移方案：vsh 内做 ModelViewMat 变换 + XY 偏移，避开 getModelViewMatrix 时机坑
+
             event.registerShader(new ShaderInstance(event.getResourceProvider(), ResourceLocation.tryBuild("loveofszh", "rainbow_outline"), DefaultVertexFormat.BLOCK), shader -> {
                 rainbowOutlineShader = shader;
                 centerUniform = rainbowOutlineShader.getUniform("Center");
@@ -90,12 +88,12 @@ public class LOSShaders {
                 System.out.println("[LOS] Blackhole shader registered, GameTime=" + (blackholeShader.getUniform("GameTime") != null));
             });
 
-            // Bloom source 直接使用彩虹描边 shader，确保源几何和主描边一致
+
             maskShader = null;
             maskCenterUniform = null;
             maskOffsetUniform = null;
 
-            // Bloom source 直接进入 separable blur，不再读取主颜色纹理
+
             event.registerShader(new ShaderInstance(event.getResourceProvider(),
                     ResourceLocation.tryBuild("loveofszh", "los_blur"),
                     DefaultVertexFormat.POSITION_TEX), shader -> {

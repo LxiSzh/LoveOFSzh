@@ -39,7 +39,7 @@ import java.util.List;
 
 public class LxEntityRenderer extends EntityRenderer<LxEntity> {
 
-    // 保留旧 framebuffer 辅助 API 的状态；端外实体渲染不再使用该 fallback 路线。
+
     private static RenderTarget backupFramebuffer = null;
 
     private static final ResourceLocation STEVE_TEXTURE =
@@ -47,23 +47,17 @@ public class LxEntityRenderer extends EntityRenderer<LxEntity> {
 
     private final HumanoidModel<LxEntity> model;
 
-    // ==================== Native GL 渲染状态 ====================
-    /**
-     * 模型是否已上传到 native 端
-     */
+
     private static volatile boolean modelUploaded = false;
-    /**
-     * 采集的部件变换数据（部件名 → 默认变换矩阵的 16 个 float）
-     */
+
+
     private static final List<String> partNames = new ArrayList<>();
     private static final List<float[]> partMatrices = new ArrayList<>();
-    /**
-     * 采集的顶点数据（每个部件一个 float 数组：x,y,z,u,v,nx,ny,nz 8 个 float/顶点）
-     */
+
+
     private static final List<float[]> partVertices = new ArrayList<>();
-    /**
-     * 采集的索引数据（每个部件一个 int 数组）
-     */
+
+
     private static final List<int[]> partIndices = new ArrayList<>();
 
     public LxEntityRenderer(EntityRendererProvider.Context context) {
@@ -78,7 +72,7 @@ public class LxEntityRenderer extends EntityRenderer<LxEntity> {
         return STEVE_TEXTURE;
     }
 
-    // ===== 自定义 render —— 不调用 super.render()，绕过 EntityRenderer.render 上的 Mixin =====
+
     @Override
     public void render(LxEntity entity, float entityYaw, float partialTicks, PoseStack poseStack,
                        MultiBufferSource bufferSource, int packedLight) {
@@ -158,7 +152,7 @@ public class LxEntityRenderer extends EntityRenderer<LxEntity> {
         this.renderNameTag(entity, entity.getName(), poseStack, bufferSource, packedLight);
     }
 
-    // ===== setupRotations —— 复制自 SteveRenderer =====
+
     public void setupRotations(LxEntity entity, PoseStack pose, float bob, float yBodyRot, float partialTicks) {
         if (this.isShaking(entity)) {
             yBodyRot += (float) (Math.cos(entity.tickCount * 3.25) * Math.PI * 0.4F);
@@ -183,7 +177,6 @@ public class LxEntityRenderer extends EntityRenderer<LxEntity> {
         }
     }
 
-    // ===== LivingEntityRenderer 辅助方法（因直接继承 EntityRenderer 而手动实现）=====
 
     protected float getAttackAnim(LxEntity entity, float partialTicks) {
         return (float) entity.getAttackAnim(partialTicks);
@@ -244,46 +237,40 @@ public class LxEntityRenderer extends EntityRenderer<LxEntity> {
         return false;
     }
 
-    /**
-     * 最近一次提交的 native overlay 帧；两个 GameRenderer 入口共享此去重状态。
-     */
+
     private static long lastSubmittedNanoTime = Long.MIN_VALUE;
 
     public static void renderOutOfScreen(LxEntity entity, GuiGraphics guiGraphics, float partialTick) {
         renderOutOfScreen(entity, partialTick);
     }
 
-    /**
-     * 旧版入口，保留 API 兼容；新代码应使用带 nanoTime 的 submitOutOfScreen。
-     */
+
     public static void renderOutOfScreen(LxEntity entity, float partialTick) {
         submitOutOfScreen(entity, partialTick, System.nanoTime());
     }
 
-    /**
-     * 提交当前帧的 LxEntity overlay。相同 nanoTime 只提交一次，避免两个渲染入口重复上传。
-     */
+
     public static synchronized void submitOutOfScreen(LxEntity entity, float partialTick, long nanoTime) {
         Minecraft mc;
         try {
             mc = Minecraft.getInstance();
         } catch (Throwable t) {
-            // Native 配置控制 Overlay 生命周期；客户端暂时不可用时保留最后一帧。
+
             return;
         }
         if (mc == null || mc.player == null || mc.level == null || entity == null) {
-            // Native 配置控制 Overlay 生命周期；不要因实体暂时不可用而关闭。
+
             return;
         }
         if (nanoTime == lastSubmittedNanoTime) return;
         lastSubmittedNanoTime = nanoTime;
 
-        // 首次调用时采集模型并发布到 native 端（一次性）
+
         if (!modelUploaded) {
             try {
                 collectAndUploadModel(mc);
             } catch (Throwable t) {
-                // Overlay 是否开启由 Native 配置决定；模型失败时保留最后一帧，等待后续重试。
+
                 System.out.println("[LOS] LxEntityRenderer model upload failed; native overlay state unchanged");
                 t.printStackTrace(System.out);
                 return;
@@ -291,22 +278,17 @@ public class LxEntityRenderer extends EntityRenderer<LxEntity> {
         }
 
         try {
-            // Overlay 的永久启用由 Spawn Egg 触发；渲染帧这里只提交最新状态。
+
             JSNI.setLxEntityState(buildEntityState(entity, partialTick, mc));
             JSNI.setLxFrameSequence(nanoTime);
         } catch (Throwable t) {
-            // Java 侧不再拥有关闭权限；Native 配置为 true 时继续显示最后一帧。
+
             System.out.println("[LOS] LxEntityRenderer frame submission failed; native overlay state unchanged");
             t.printStackTrace(System.out);
         }
     }
 
-    // ==================== Native GL 模型采集与上传 ====================
 
-    /**
-     * 采集 HumanoidModel 的所有部件顶点数据并上传到 native 端。
-     * 只执行一次，后续帧直接用已上传的 VBO 渲染。
-     */
     private static void collectAndUploadModel(Minecraft mc) {
         if (modelUploaded) return;
 
@@ -315,28 +297,27 @@ public class LxEntityRenderer extends EntityRenderer<LxEntity> {
         partVertices.clear();
         partIndices.clear();
 
-        // 获取 HumanoidModel 实例（通过创建临时 renderer 或反射已有 renderer）
+
         HumanoidModel<LxEntity> humanoidModel = getHumanoidModel(mc);
         if (humanoidModel == null) {
             throw new RuntimeException("Cannot get HumanoidModel instance");
         }
 
-        // 遍历所有部件，采集顶点
+
         collectPartRecursive("head", humanoidModel.head, new Matrix4f());
         collectPartRecursive("body", humanoidModel.body, new Matrix4f());
         collectPartRecursive("rightArm", humanoidModel.rightArm, new Matrix4f());
         collectPartRecursive("leftArm", humanoidModel.leftArm, new Matrix4f());
         collectPartRecursive("rightLeg", humanoidModel.rightLeg, new Matrix4f());
         collectPartRecursive("leftLeg", humanoidModel.leftLeg, new Matrix4f());
-        // hat 是 head 的子部件，但 HumanoidModel.hat 单独引用
+
         if (humanoidModel.hat != null) {
             collectPartRecursive("hat", humanoidModel.hat, new Matrix4f());
         }
 
         System.out.println("[LOS] LxEntityRenderer: collected " + partNames.size() + " parts");
 
-        // 打包为单个大端序 byte[] 一次性发布到 JSNI 共享字段，native 各实例完整读取。
-        // 不再逐部件走 JSNI.request — 双 DLL 实例会抢命令导致模型被拆分、Done 只到一个实例。
+
         try {
             java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
             java.io.DataOutputStream dos = new java.io.DataOutputStream(bos);
@@ -355,7 +336,7 @@ public class LxEntityRenderer extends EntityRenderer<LxEntity> {
                 dos.writeInt(indices.length);
                 for (int idx : indices) dos.writeInt(idx);
             }
-            // 贴图数据（读不到则写 0）
+
             byte[] texBytes = readSteveTexture();
             dos.writeInt(texBytes.length);
             if (texBytes.length > 0) dos.write(texBytes);
@@ -371,9 +352,7 @@ public class LxEntityRenderer extends EntityRenderer<LxEntity> {
         }
     }
 
-    /**
-     * 读取 steve 贴图原始字节（读不到返回空数组）。
-     */
+
     private static byte[] readSteveTexture() {
         try {
             String path = "/assets/" + Loveofszh.MODID + "/textures/entity/steve.png";
@@ -394,14 +373,11 @@ public class LxEntityRenderer extends EntityRenderer<LxEntity> {
         }
     }
 
-    /**
-     * 获取 HumanoidModel 实例。
-     * 通过 EntityRenderDispatcher 获取 LxEntity 的 renderer，反射读取 model 字段。
-     */
+
     private static HumanoidModel<LxEntity> getHumanoidModel(Minecraft mc) {
         try {
             EntityRenderDispatcher dispatcher = mc.getEntityRenderDispatcher();
-            // 创建临时 LxEntity 实例以获取 renderer
+
             LxEntity tempEntity = LxEntity.ALL_INSTANCES.isEmpty() ? null : LxEntity.ALL_INSTANCES.iterator().next();
             if (tempEntity == null) return null;
             EntityRenderer<? super LxEntity> renderer = dispatcher.getRenderer(tempEntity);
@@ -419,31 +395,22 @@ public class LxEntityRenderer extends EntityRenderer<LxEntity> {
         return null;
     }
 
-    /**
-     * 递归采集 ModelPart 及其子部件的顶点数据。
-     *
-     * @param name         部件名
-     * @param part         ModelPart
-     * @param parentMatrix 父部件的变换矩阵
-     */
+
     private static void collectPartRecursive(String name, ModelPart part, Matrix4f parentMatrix) {
         if (part == null) return;
 
-        // 计算当前部件的变换矩阵：parentMatrix * (translate + rotate + scale)
-        // ModelPart 的默认变换：translate(originX, originY, originZ) + rotate(rotX, rotY, rotZ) + scale
-        // 实际渲染时 ModelPart.render 会先 translate(origin), rotate, 然后 translate(-origin) 再画 cuboids
-        // 简化：记录部件名和空矩阵，实际动画在 native 端根据部件名计算
+
         Matrix4f partMatrix = new Matrix4f(parentMatrix);
 
-        // 采集顶点：用自定义 VertexConsumer 调用 compile方法采集
+
         PartVertexCollector collector = new PartVertexCollector();
         try {
-            // 调用 part.compile 方法（如果存在），或用 renderToBuffer
-            // ModelPart.compile(PoseStack.Pose, VertexConsumer, int, int, float, float, float, float)
+
+
             PoseStack poseStack = new PoseStack();
             part.render(poseStack, collector, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, 1f, 1f, 1f, 1f);
         } catch (Throwable t) {
-            // compile 方法可能不存在，忽略
+
         }
 
         float[] vertices = collector.getVerticesArray();
@@ -456,8 +423,7 @@ public class LxEntityRenderer extends EntityRenderer<LxEntity> {
             partIndices.add(indices);
         }
 
-        // 递归处理子部件
-        // ModelPart.children 是 Map<String, ModelPart>
+
         try {
             java.lang.reflect.Field childrenField = ModelPart.class.getDeclaredField("children");
             childrenField.setAccessible(true);
@@ -470,7 +436,7 @@ public class LxEntityRenderer extends EntityRenderer<LxEntity> {
             }
         } catch (Throwable ignored) {
             LOSTrace.swallowed("LxEntityRenderer.collectPartRecursive", ignored);
-            // children 字段访问失败，跳过子部件
+
         }
     }
 
@@ -480,22 +446,19 @@ public class LxEntityRenderer extends EntityRenderer<LxEntity> {
         return arr;
     }
 
-    /**
-     * 构建当前帧实体状态 float[41]：projection[16]|view[16]|x,y,z|yaw|bodyRot|headRot|walkSpeed|walkPos|attackAnim。
-     * 不发起 JSNI 自旋等待，由调用方经 JSNI.setLxEntityState 写入快速通道，native poller 异步读取。
-     */
+
     private static float[] buildEntityState(LxEntity entity, float partialTick, Minecraft mc) {
         Camera camera = mc.gameRenderer.getMainCamera();
         Window window = mc.getWindow();
 
-        // 投影矩阵
+
         float aspectRatio = (float) window.getWidth() / (float) window.getHeight();
         double fov = mc.gameRenderer.getFov(camera, partialTick, true);
         Matrix4f projection = new Matrix4f().perspective(
                 (float) Math.toRadians(fov), aspectRatio, 0.05F, (float) mc.gameRenderer.getDepthFar()
         );
 
-        // view 矩阵
+
         Matrix4f view = new Matrix4f();
         Vec3 camPos = camera.getPosition();
         view.rotate((float) Math.toRadians(camera.getXRot()), 1, 0, 0);
@@ -525,12 +488,7 @@ public class LxEntityRenderer extends EntityRenderer<LxEntity> {
         return state;
     }
 
-    // ==================== 顶点采集器 ====================
 
-    /**
-     * 自定义 VertexConsumer，收集 ModelPart 渲染时产生的顶点数据。
-     * 每个顶点 8 个 float：x, y, z, u, v, nx, ny, nz
-     */
     static class PartVertexCollector implements VertexConsumer {
         private final List<Float> vertices = new ArrayList<>();
         private final List<Integer> indices = new ArrayList<>();
@@ -586,7 +544,7 @@ public class LxEntityRenderer extends EntityRenderer<LxEntity> {
             vertices.add(curNX);
             vertices.add(curNY);
             vertices.add(curNZ);
-            // 四边形顶点索引：每 4 个顶点形成 2 个三角形
+
             if (vertCountInQuad == 4) {
                 int base = vertices.size() / 8 - 4;
                 indices.add(base);
@@ -620,18 +578,13 @@ public class LxEntityRenderer extends EntityRenderer<LxEntity> {
         }
     }
 
-    // ==================== Framebuffer 保存/恢复（防御对方 beforeSwap() 渲染）====================
 
-    /**
-     * 保存主 framebuffer 到备份 FBO。
-     * 在 GameRenderer.render RETURN 时调用，此时 framebuffer 包含 Minecraft 的完整渲染内容。
-     */
     public static void saveFramebuffer() {
         Minecraft mc = Minecraft.getInstance();
         RenderTarget main = mc.getMainRenderTarget();
         if (main == null) return;
 
-        // 初始化或调整备份 FBO 大小
+
         if (backupFramebuffer == null ||
                 backupFramebuffer.width != main.width ||
                 backupFramebuffer.height != main.height) {
@@ -639,8 +592,7 @@ public class LxEntityRenderer extends EntityRenderer<LxEntity> {
             backupFramebuffer = new TextureTarget(main.width, main.height, true, Minecraft.ON_OSX);
         }
 
-        // 使用 glBlitFramebuffer 复制主 FBO → 备份 FBO
-        // 设置 g_inLosRender=true 放行 glBlitFramebuffer（被 hook 的函数）
+
         boolean losBegan = false;
         try {
             try {
@@ -654,7 +606,7 @@ public class LxEntityRenderer extends EntityRenderer<LxEntity> {
             GL30.glBlitFramebuffer(
                     0, 0, main.width, main.height,
                     0, 0, main.width, main.height,
-                    0x00004000 | 0x00000100, 0x2600 // GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT, GL_NEAREST
+                    0x00004000 | 0x00000100, 0x2600
             );
         } finally {
             if (losBegan) {
@@ -667,18 +619,14 @@ public class LxEntityRenderer extends EntityRenderer<LxEntity> {
         }
     }
 
-    /**
-     * 从备份 FBO 恢复主 framebuffer。
-     * 在 TaiChiRenderBridge.beforeSwap() RETURN 时调用，覆盖对方在 beforeSwap() 中渲染的内容。
-     */
+
     public static void restoreFramebuffer() {
         if (backupFramebuffer == null) return;
         Minecraft mc = Minecraft.getInstance();
         RenderTarget main = mc.getMainRenderTarget();
         if (main == null) return;
 
-        // 使用 glBlitFramebuffer 复制备份 FBO → 主 FBO
-        // 设置 g_inLosRender=true 放行 glBlitFramebuffer
+
         boolean losBegan = false;
         try {
             try {
@@ -692,7 +640,7 @@ public class LxEntityRenderer extends EntityRenderer<LxEntity> {
             GL30.glBlitFramebuffer(
                     0, 0, backupFramebuffer.width, backupFramebuffer.height,
                     0, 0, main.width, main.height,
-                    0x00004000 | 0x00000100, 0x2600 // GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT, GL_NEAREST
+                    0x00004000 | 0x00000100, 0x2600
             );
         } finally {
             if (losBegan) {

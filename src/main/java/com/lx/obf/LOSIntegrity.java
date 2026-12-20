@@ -6,35 +6,18 @@ import java.security.MessageDigest;
 import java.util.HashMap;
 import java.util.Map;
 
-/**
- * LOS 反篡改 / 完整性校验运行时支持类。
- *
- * 由构建 task（build.gradle 的 signJarInPlace，挂在 reobfJar 之后）写入
- * META-INF/los_obf/signature.sig，每行格式：<class资源路径>|<SHA-256 hex>
- * （基于 jar 里那份最终字节，即本类 getResourceAsStream 读到的同一份）。
- * 本类在 mod 入口挂载，读取签名并对同名 .class 资源做 SHA-256 比对，
- * 检测到被篡改/二次打包时通过 CP 日志暴露（不改写 class 自身，避免自指）。
- *
- * 加强：多点校验 —— verify() 可被多次调用（不同生命周期点），维护累计篡改计数，
- * 篡改越多惩罚逐级加重（日志 → 延迟阻塞 → 随机延迟），干扰自动化分析/一键破解脚本。
- *
- * 注意：类名与 xorWithKeystream 的算法同时被 native（DEC_SEED）与构建侧引用，
- * 三处必须逐字节一致，改任何一处都要同时改另外两处。
- */
+
 public final class LOSIntegrity {
 
     private static final String SIG_PATH = "META-INF/los_obf/signature.sig";
 
-    private LOSIntegrity() {}
+    private LOSIntegrity() {
+    }
 
-    /** 累计篡改计数（跨多次校验持续累积，驱动渐进惩罚） */
+
     private static volatile int tamperCount = 0;
 
-    /**
-     * 执行完整性校验并打印结果。返回被篡改的类数量（0 = 通过）。
-     * 签名文件缺失时不视为失败（可能未启用该特性），仅提示。
-     * 篡改时触发渐进惩罚：见 escalateOnTamper()。
-     */
+
     public static int verify() {
         Map<String, String> expected = loadSignature();
         if (expected == null) {
@@ -72,16 +55,11 @@ public final class LOSIntegrity {
         return fail;
     }
 
-    /**
-     * 渐进惩罚：篡改越多次，干扰越强。
-     *   第1次：仅日志；
-     *   第2次起：按 (tamperCount * 300ms) 随机延迟阻塞，打断自动化一键流程；
-     *   多次：延迟进一步放大并随机化，破坏时间制分析。
-     */
+
     private static void escalation(int newly) {
         tamperCount += newly;
         if (tamperCount < 3) {
-            // 首次篡改：仅记录，静默观察
+
             return;
         }
         long base = 300L * tamperCount;
@@ -95,13 +73,13 @@ public final class LOSIntegrity {
         }
     }
 
-    /** 与 native DEC_SEED / build.gradle losSigSeed 一致（16 字节） */
+
     private static final byte[] SEED = {
             0x4C, 0x4F, 0x53, 0x5F, 0x4B, 0x4C, 0x41, 0x53,
             0x53, 0x5F, 0x47, 0x45, 0x31, 0x37, 0x2A, 0x7E
     };
 
-    /** SHA-256(SEED || name || be32(blockIdx)) 密钥流 XOR（与 native / build.gradle 一致） */
+
     static byte[] xorWithKeystream(byte[] data, String name) {
         try {
             MessageDigest md = MessageDigest.getInstance("SHA-256");
@@ -124,7 +102,7 @@ public final class LOSIntegrity {
             }
             return out;
         } catch (Throwable t) {
-            return data; // 解密失败按密文处理 → 校验不通过，走篡改告警
+            return data;
         }
     }
 
@@ -133,7 +111,7 @@ public final class LOSIntegrity {
         try (InputStream in = cl.getResourceAsStream(SIG_PATH)) {
             if (in == null) return null;
             byte[] data = readAll(in);
-            // signature.sig 由 LOSPostObf 用同一密钥流加密存储（防类名清单泄露）
+
             data = xorWithKeystream(data, SIG_PATH);
             String text = new String(data, StandardCharsets.UTF_8);
             Map<String, String> map = new HashMap<>();

@@ -1,13 +1,11 @@
 package amhprobe;
 
-import java.lang.invoke.MethodHandles;
-import java.lang.invoke.MethodType;
 import com.lx.loveofszh.service.LOSTrace;
 
-/**
- * AntiMethodHandle 自检探针（放在非白名单包，验证注入的 resolveOrFail 检查是否存活）。
- * 若检查生效，probe() 里的 findStatic 会因调用者 amhprobe.* 不在白名单而抛 SecurityException。
- */
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
+
+
 public final class AmhProbe {
 
     private AmhProbe() {
@@ -18,7 +16,7 @@ public final class AmhProbe {
 
     public static void probe() {
         try {
-            // 诊断：打印解析路径上的栈（看 amhprobe 帧是否出现、走哪个 resolve*）
+
             try {
                 StackTraceElement[] st = Thread.currentThread().getStackTrace();
                 System.out.println("[LOS] amh-probe: stack-before (" + st.length + "):");
